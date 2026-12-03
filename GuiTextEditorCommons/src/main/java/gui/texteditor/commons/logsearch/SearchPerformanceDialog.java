@@ -83,19 +83,21 @@ final class SearchPerformanceDialog extends JDialog {
 	private static final int MIN_DETAIL_ROWS = 4;
 	private static final int MIN_GROUP_ROWS = 3;
 
-	private static SearchPerformanceDialog open;
+	/** The open window of each source */
+	private static final java.util.Map<SearchStats.Source, SearchPerformanceDialog> OPEN = new java.util.EnumMap<SearchStats.Source, SearchPerformanceDialog>(SearchStats.Source.class);
 
 	private final JFrame ownerFrame;
 	private final File logFile;
+	private final SearchStats.Source source;
 	private final JLabel[] cardValue = new JLabel[4];
 	private final JComponent[] cardTier = new JComponent[4];
 	private final SpeedChart chart = new SpeedChart();
 	private final GroupModel groupModel = new GroupModel();
 	private final FitTable groupTable = new FitTable(groupModel);
-	private final SamplesModel model = new SamplesModel();
-	private final FitTable table = new FitTable(model);
+	private final SamplesModel model;
+	private final FitTable table;
 	private final JScrollPane groupScroll = new JScrollPane(groupTable);
-	private final JScrollPane tableScroll = new JScrollPane(table);
+	private final JScrollPane tableScroll;
 	private final JLabel lblShown = ToolStyle.mutedLabel(" ");
 	private final JLabel lblNote = ToolStyle.mutedLabel(" ");
 	private final JPanel systemPanel = new JPanel(new MigLayout("insets 0, gapy 3, gapx 10", "[][grow,fill]28[][grow,fill]"));
@@ -114,21 +116,32 @@ final class SearchPerformanceDialog extends JDialog {
 
 	/** Opens (or brings to the front) the window; {@code logFile} only tells which disk to describe */
 	static void show(JFrame owner, File logFile) {
+		show(owner, logFile, SearchStats.Source.LOG);
+	}
+
+	/** As {@link #show(JFrame, File)} for the searches of {@code source} ({@code disk}: a file or folder on the disk to describe) */
+	static void show(JFrame owner, File disk, SearchStats.Source source) {
+		SearchPerformanceDialog open = OPEN.get(source);
 		if (open != null && open.isDisplayable()) {
 			DialogFit.bringToFront(open);
 			return;
 		}
-		open = new SearchPerformanceDialog(owner, logFile);
+		open = new SearchPerformanceDialog(owner, disk, source);
+		OPEN.put(source, open);
 		open.setVisible(true);
 	}
 
-	private SearchPerformanceDialog(JFrame owner, File logFile) {
-		super(owner, I18n.t("log.perf_title"), false);
+	private SearchPerformanceDialog(JFrame owner, File logFile, SearchStats.Source source) {
+		super(owner, I18n.t(source.titleId), false);
 		this.ownerFrame = owner;
 		this.logFile = logFile;
+		this.source = source;
+		this.model = new SamplesModel(source);
+		this.table = new FitTable(model);
+		this.tableScroll = new JScrollPane(table);
 		setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 		buildGui();
-		Sample last = SearchStats.last();
+		Sample last = SearchStats.last(source);
 		selectedKind = last != null ? last.kind : SearchStats.KIND_ALL;
 		refresh();
 		loadSystem();
@@ -138,8 +151,8 @@ final class SearchPerformanceDialog extends JDialog {
 			@Override
 			public void windowClosed(java.awt.event.WindowEvent e) {
 				SearchStats.removeListener(listener);
-				if (open == SearchPerformanceDialog.this) {
-					open = null;
+				if (OPEN.get(SearchPerformanceDialog.this.source) == SearchPerformanceDialog.this) {
+					OPEN.remove(SearchPerformanceDialog.this.source);
 				}
 			}
 		});
@@ -152,7 +165,7 @@ final class SearchPerformanceDialog extends JDialog {
 		JPanel content = new JPanel(new MigLayout("insets 16, wrap 1, gapy 12", "[grow,fill]"));
 		setContentPane(content);
 
-		content.add(ToolStyle.header(I18n.t("log.perf_title"), I18n.t("log.perf_subtitle")));
+		content.add(ToolStyle.header(I18n.t(source.titleId), I18n.t(source.subtitleId)));
 
 		// statistics by type of search, full width
 		JPanel typeHeader = new JPanel(new MigLayout("insets 0", "[]push[]"));
@@ -281,7 +294,7 @@ final class SearchPerformanceDialog extends JDialog {
 	// ------------------------------------------------------------------ data
 
 	private void refresh() {
-		List<Sample> all = SearchStats.snapshot();
+		List<Sample> all = SearchStats.snapshot(source);
 		groupModel.setData(all);
 		if (selectedKind != SearchStats.KIND_ALL && groupModel.indexOfKind(selectedKind) < 0) {
 			selectedKind = SearchStats.KIND_ALL;
@@ -341,7 +354,7 @@ final class SearchPerformanceDialog extends JDialog {
 		final java.util.concurrent.FutureTask<List<String[]>> task = new java.util.concurrent.FutureTask<List<String[]>>(new java.util.concurrent.Callable<List<String[]>>() {
 			@Override
 			public List<String[]> call() {
-				return SystemSnapshot.collect(logFile);
+				return SystemSnapshot.collect(logFile, source);
 			}
 		});
 		Thread thread = new Thread(task, "LogSearch-system");
@@ -352,7 +365,7 @@ final class SearchPerformanceDialog extends JDialog {
 		} catch (java.util.concurrent.TimeoutException e) {
 			// slow disk or counter: the rows are there with "..." and filled when the data arrives
 			List<String[]> placeholder = new ArrayList<String[]>();
-			for (String label : SystemSnapshot.LABELS) {
+			for (String label : SystemSnapshot.labels(source)) {
 				placeholder.add(new String[] { label, "..." });
 			}
 			showSystem(placeholder);
@@ -424,24 +437,24 @@ final class SearchPerformanceDialog extends JDialog {
 	}
 
 	private void reset() {
-		if (SearchStats.snapshot().isEmpty()) {
+		if (SearchStats.snapshot(source).isEmpty()) {
 			return;
 		}
-		if (new JOptionHelperExtended(this).yesOrNo(I18n.t("log.perf_reset_confirm"), I18n.t("log.perf_title"))) {
-			SearchStats.reset();
+		if (new JOptionHelperExtended(this).yesOrNo(I18n.t("log.perf_reset_confirm"), I18n.t(source.titleId))) {
+			SearchStats.reset(source);
 			note(I18n.t("log.perf_reset_done"), null);
 		}
 	}
 
 	private void export() {
 		String stamp = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(new Date());
-		File target = new GenericFileChooserDialog(null).fileWrite(ownerFrame, "ScreepT_LogSearch_performance_" + stamp + ".html");
+		File target = new GenericFileChooserDialog(null).fileWrite(ownerFrame, source.exportPrefix + stamp + ".html");
 		if (target == null) { // cancelled by user
 			return;
 		}
 		try {
-			List<String[]> rows = systemRows != null ? systemRows : SystemSnapshot.collect(logFile);
-			PerformanceReport.write(target, SearchStats.snapshot(), rows, GeneralConfig.APPLICATION_NAME);
+			List<String[]> rows = systemRows != null ? systemRows : SystemSnapshot.collect(logFile, source);
+			PerformanceReport.write(target, SearchStats.snapshot(source), rows, GeneralConfig.APPLICATION_NAME, source);
 			note(I18n.fmt("log.perf_exported", target.getName()), ToolStyle.GREEN);
 		} catch (Throwable e) {
 			logger.error("Cannot write the performance report", e);
@@ -595,11 +608,15 @@ final class SearchPerformanceDialog extends JDialog {
 
 	private static final class SamplesModel extends AbstractTableModel implements TierSource {
 		private static final long serialVersionUID = 1L;
-		private final String[] columns = { I18n.t("log.perf_col_time"), I18n.t("log.perf_col_type"), I18n.t("log.perf_col_duration"), I18n.t("log.perf_col_scanned"),
-				I18n.t("log.perf_col_speed"), I18n.t("log.perf_col_lines"), I18n.t("log.perf_col_matches"), I18n.t("log.perf_col_method") };
+		private final String[] columns;
 		private final SimpleDateFormat clock = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
 		/** Newest first */
 		private List<Sample> samples = new ArrayList<Sample>();
+
+		SamplesModel(SearchStats.Source source) {
+			columns = new String[] { I18n.t("log.perf_col_time"), I18n.t("log.perf_col_type"), I18n.t("log.perf_col_duration"), I18n.t("log.perf_col_scanned"),
+					I18n.t("log.perf_col_speed"), I18n.t(source.linesColumnId), I18n.t("log.perf_col_matches"), I18n.t("log.perf_col_method") };
+		}
 
 		void setSamples(List<Sample> oldestFirst) {
 			List<Sample> copy = new ArrayList<Sample>(oldestFirst);

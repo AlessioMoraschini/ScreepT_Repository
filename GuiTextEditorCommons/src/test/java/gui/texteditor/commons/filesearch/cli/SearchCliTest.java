@@ -167,4 +167,53 @@ public class SearchCliTest {
 		assertEquals(Arrays.asList("-w", "-e", "--binary", "-j", "4", "--engine-filter", "*.java", "--engine-filter", "<>*test*", "--", "a b",
 				root.getAbsolutePath()), args);
 	}
+
+	@Test
+	public void argsFileGivesTheSameResultsAndTheBannerShowsTheCommand() throws Exception {
+		File argsFile = tmp.newFile("search.args");
+		Files.write(argsFile.toPath(), Arrays.asList("--banner", "-i", "--", "gateway TIMEOUT", root.getPath()), StandardCharsets.UTF_8);
+		Run r = run("--args-file", argsFile.getPath());
+		assertEquals(0, r.code);
+		assertTrue(r.lines.contains("> screept-search -i -- \"gateway TIMEOUT\" " + root.getPath().replace(File.separatorChar, '/')));
+		assertEquals(3, r.lines.size());
+		assertTrue(r.err.contains("screept-search --help"));
+		assertEquals(2, run("--args-file", new File(root, "missing.args").getPath()).code);
+	}
+
+	@Test
+	public void aFileWithManyMatchesIsPrintedWholeAndCountedOnce() throws Exception {
+		StringBuilder sb = new StringBuilder();
+		int n = 25_000; // more than FileContentSearch.PARTIAL_LINES: the file arrives in pieces
+		for (int i = 0; i < n; i++)
+			sb.append("line ").append(i).append(" order placed\n");
+		write("big/orders.log", sb.toString());
+		File big = new File(root, "big");
+		Run all = run("-w", "order", big.getPath());
+		assertEquals(0, all.code);
+		assertEquals(n, all.lines.size());
+		assertEquals(Arrays.asList("orders.log:" + n), run("-c", "order", big.getPath()).lines.stream()
+				.map(l -> l.substring(l.lastIndexOf('/') + 1)).collect(java.util.stream.Collectors.toList()));
+		assertEquals(1, run("-l", "order", big.getPath()).lines.size());
+	}
+
+	@Test
+	public void helpHasSectionsAndExamples() {
+		Run r = run("--help");
+		assertEquals(0, r.code);
+		String all = String.join("\n", r.lines);
+		for (String section : new String[] { "USAGE", "WHAT TO MATCH", "WHICH FILES", "OUTPUT", "EXAMPLES", "EXIT CODE", "--args-file" })
+			assertTrue(section, all.contains(section));
+	}
+
+	@Test
+	public void shellQuotingAndStatsLines() {
+		assertEquals("\"C:\\a b\\x.args\"", SearchTerminalPanel.quoteForShell("C:\\a b\\x.args", new String[] { "C:\\Windows\\System32\\cmd.exe" }));
+		assertEquals("'it''s'", SearchTerminalPanel.quoteForShell("it's", new String[] { "powershell.exe", "-NoLogo" }));
+		assertEquals("'it'\\''s'", SearchTerminalPanel.quoteForShell("it's", new String[] { "/bin/bash", "-l" }));
+		assertTrue(SearchTerminalPanel.isPosix(new String[] { "C:\\Program Files\\Git\\bin\\bash.exe" }));
+		assertTrue(!SearchTerminalPanel.isPosix(new String[] { "C:\\x\\powershell.exe" }));
+		assertTrue(SearchTerminalPanel.record("v1 2000000000 3000000000 120 45 0 16 0 1 0"));
+		assertTrue(!SearchTerminalPanel.record("v1 x"));
+		assertTrue(!SearchTerminalPanel.record("v2 1 2 3 4 5 6 7 8 9"));
+	}
 }

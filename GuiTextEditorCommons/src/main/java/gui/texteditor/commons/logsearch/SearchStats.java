@@ -27,7 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import javax.swing.SwingUtilities;
 
 /**
- * Speed of the last searches (up to {@value #CAPACITY}, the oldest drop out), shared by all the LogSearch windows of the
+ * Speed of the last searches (up to {@value #CAPACITY} for each {@link Source}, the oldest drop out), shared by all the windows of the
  * session. Only numbers are kept: never the searched text nor the file path, so what is shown and exported can be shared.
  * Every method is safe to call from any thread and never throws.
  */
@@ -50,11 +50,32 @@ final class SearchStats {
 
 	/** Kind of search: what was typed (bits 0-1) plus the options of the search bar */
 	static final int KIND_TEXT = 0, KIND_MULTI = 1, KIND_REGEX = 2, KIND_BASE_MASK = 3, KIND_CASE = 4, KIND_WORD = 8;
+	/** Search in files run from the command line, in a terminal of ScreepT (its own process) */
+	static final int KIND_TERMINAL = 16;
 	/** Filter value meaning every kind */
 	static final int KIND_ALL = -1;
 
-	/** One finished search */
+	/** Which search the samples come from: each one has its own list, window and report */
+	enum Source {
+		LOG("log.perf_title", "log.perf_subtitle", "LogSearch", "Log disk", "log.perf_col_lines", "Lines", "ScreepT_LogSearch_performance_"),
+		FILES("fsearch.perf_title", "fsearch.perf_subtitle", "Search in files", "Searched disk", "fsearch.perf_col_files", "Files", "ScreepT_SearchInFiles_performance_");
+
+		final String titleId, subtitleId, englishName, diskLabel, linesColumnId, linesColumnEnglish, exportPrefix;
+
+		Source(String titleId, String subtitleId, String englishName, String diskLabel, String linesColumnId, String linesColumnEnglish, String exportPrefix) {
+			this.titleId = titleId;
+			this.subtitleId = subtitleId;
+			this.englishName = englishName;
+			this.diskLabel = diskLabel;
+			this.linesColumnId = linesColumnId;
+			this.linesColumnEnglish = linesColumnEnglish;
+			this.exportPrefix = exportPrefix;
+		}
+	}
+
+	/** One finished search; for {@link Source#FILES} {@code lines} are the files searched and {@code matches} the matching lines */
 	static final class Sample {
+		final Source source;
 		final long time;
 		final long nanos;
 		final long bytes;
@@ -65,6 +86,11 @@ final class SearchStats {
 		final int kind;
 
 		Sample(long time, long nanos, long bytes, long lines, int matches, int mode, int workers, int kind) {
+			this(Source.LOG, time, nanos, bytes, lines, matches, mode, workers, kind);
+		}
+
+		Sample(Source source, long time, long nanos, long bytes, long lines, int matches, int mode, int workers, int kind) {
+			this.source = source != null ? source : Source.LOG;
 			this.time = time;
 			this.nanos = Math.max(0, nanos);
 			this.bytes = Math.max(0, bytes);
@@ -107,7 +133,12 @@ final class SearchStats {
 		double totalSeconds;
 	}
 
-	private static final ArrayDeque<Sample> SAMPLES = new ArrayDeque<Sample>(CAPACITY + 1);
+	private static final java.util.Map<Source, ArrayDeque<Sample>> SAMPLES = new java.util.EnumMap<Source, ArrayDeque<Sample>>(Source.class);
+	static {
+		for (Source source : Source.values()) {
+			SAMPLES.put(source, new ArrayDeque<Sample>(CAPACITY + 1));
+		}
+	}
 	private static final List<Runnable> LISTENERS = new CopyOnWriteArrayList<Runnable>();
 
 	private SearchStats() {
@@ -125,30 +156,44 @@ final class SearchStats {
 			return;
 		}
 		synchronized (SAMPLES) {
-			SAMPLES.addLast(sample);
-			while (SAMPLES.size() > CAPACITY) {
-				SAMPLES.removeFirst();
+			ArrayDeque<Sample> list = SAMPLES.get(sample.source);
+			list.addLast(sample);
+			while (list.size() > CAPACITY) {
+				list.removeFirst();
 			}
 		}
 		fire();
 	}
 
-	/** Copy of the samples, the oldest first */
+	/** Copy of the LogSearch samples, the oldest first */
 	static List<Sample> snapshot() {
+		return snapshot(Source.LOG);
+	}
+
+	/** Copy of the samples of one source, the oldest first */
+	static List<Sample> snapshot(Source source) {
 		synchronized (SAMPLES) {
-			return new ArrayList<Sample>(SAMPLES);
+			return new ArrayList<Sample>(SAMPLES.get(source));
 		}
 	}
 
 	static Sample last() {
+		return last(Source.LOG);
+	}
+
+	static Sample last(Source source) {
 		synchronized (SAMPLES) {
-			return SAMPLES.peekLast();
+			return SAMPLES.get(source).peekLast();
 		}
 	}
 
 	static void reset() {
+		reset(Source.LOG);
+	}
+
+	static void reset(Source source) {
 		synchronized (SAMPLES) {
-			SAMPLES.clear();
+			SAMPLES.get(source).clear();
 		}
 		fire();
 	}
@@ -216,6 +261,9 @@ final class SearchStats {
 		}
 		if ((kind & KIND_WORD) != 0) {
 			name.append(" · ").append(english ? "Whole word" : various.common.light.i18n.I18n.t("log.perf_kind_word"));
+		}
+		if ((kind & KIND_TERMINAL) != 0) {
+			name.append(" · ").append(english ? "Terminal" : various.common.light.i18n.I18n.t("fsearch.perf_kind_terminal"));
 		}
 		return name.toString();
 	}

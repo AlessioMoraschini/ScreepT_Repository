@@ -19,4 +19,4 @@ if [ -z "$JAR" ]; then
 	echo "screept-search: ScreepT jar not found in $ROOT/Application" >&2
 	exit 2
 fi
-exec "$JAVA" -Dfile.encoding=UTF-8 -XX:+UseParallelGC -cp "$JAR:$ROOT/Application/Resources_ScreepT/lib/*" gui.texteditor.commons.filesearch.cli.SearchCli "$@"
+exec "$JAVA" -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -cp "$JAR:$ROOT/Application/Resources_ScreepT/lib/*" gui.texteditor.commons.filesearch.cli.SearchCli "$@"

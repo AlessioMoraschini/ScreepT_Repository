@@ -39,7 +39,14 @@ final class SystemSnapshot {
 	static final String NOT_AVAILABLE = "n/a";
 
 	/** Labels of the rows of {@link #collect}, in order (to show the rows before the values are known) */
-	static final String[] LABELS = { "System", "CPU cores", "Search workers", "CPU load", "Memory", "Java", "App memory", "Log disk" };
+	static final String[] LABELS = labels(SearchStats.Source.LOG);
+
+	/** Labels of the rows of {@link #collect(File, SearchStats.Source)}, in order */
+	static String[] labels(SearchStats.Source source) {
+		return source == SearchStats.Source.FILES
+				? new String[] { "System", "CPU cores", "CPU load", "Memory", "Java", "App memory", source.diskLabel }
+				: new String[] { "System", "CPU cores", "Search workers", "CPU load", "Memory", "Java", "App memory", source.diskLabel };
+	}
 
 	private interface Probe {
 		String get() throws Throwable;
@@ -50,6 +57,11 @@ final class SystemSnapshot {
 
 	/** Label and value pairs; {@code logFile} (can be null) only tells which disk to describe, its name is never reported */
 	static List<String[]> collect(final File logFile) {
+		return collect(logFile, SearchStats.Source.LOG);
+	}
+
+	/** As {@link #collect(File)}; Search in files has no fixed number of workers (it depends on the speed preset of each search) */
+	static List<String[]> collect(final File logFile, final SearchStats.Source source) {
 		final List<String[]> rows = new ArrayList<String[]>();
 		add(rows, "System", new Probe() {
 			public String get() {
@@ -61,11 +73,13 @@ final class SystemSnapshot {
 				return String.valueOf(Runtime.getRuntime().availableProcessors());
 			}
 		});
-		add(rows, "Search workers", new Probe() {
-			public String get() {
-				return String.valueOf(ChunkScan.defaultWorkers());
-			}
-		});
+		if (source != SearchStats.Source.FILES) {
+			add(rows, "Search workers", new Probe() {
+				public String get() {
+					return String.valueOf(ChunkScan.defaultWorkers());
+				}
+			});
+		}
 		add(rows, "CPU load", new Probe() {
 			public String get() {
 				return Ext.cpuLoad();
@@ -89,7 +103,7 @@ final class SystemSnapshot {
 				return ToolStyle.size(used) + " used of " + ToolStyle.size(runtime.maxMemory()) + " allowed";
 			}
 		});
-		add(rows, "Log disk", new Probe() {
+		add(rows, source.diskLabel, new Probe() {
 			public String get() throws Throwable {
 				if (logFile == null) {
 					return null;

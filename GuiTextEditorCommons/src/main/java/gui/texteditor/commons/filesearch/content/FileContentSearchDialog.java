@@ -124,8 +124,14 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 
 	public List<File> selectedSearchFiles;
 	public JOptionHelper dialogHelper;
-	/** Runs the same search from the command line, in a terminal of ScreepT (full speed, no results tree) */
-	protected JButton terminalBtn;
+	/** Where the search runs: 0 = results window (default), 1 = command line in a terminal of ScreepT (full speed, no results tree) */
+	protected JComboBox<String> modeCombo;
+	/** Speed of the last search; a click opens the statistics */
+	private JLabel speedChip;
+	/** Terminal mode: the shell inside this window (created the first time the mode is chosen) */
+	private gui.texteditor.commons.filesearch.cli.SearchTerminalPanel terminalPanel;
+	/** Size of the window in the results window mode, given back when the terminal closes */
+	private Dimension compactSize;
 
 	protected Window owner;
 
@@ -301,13 +307,9 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 		leftPanel.add(bottomPanel);
 
 		// Make a panel containing the action buttons.
-		terminalBtn = new JButton(I18n.t("fsearch.run_in_terminal"));
-		terminalBtn.setToolTipText(I18n.t("fsearch.run_in_terminal_tip"));
-		terminalBtn.setCursor(GuiUtils.CURSOR_HAND);
 		JPanel buttonPanel = new JPanel();
-		buttonPanel.setLayout(new GridLayout(6,1, 5,5));
+		buttonPanel.setLayout(new GridLayout(5,1, 5,5));
 		buttonPanel.add(searchButton);
-		buttonPanel.add(terminalBtn);
 		buttonPanel.add(cancelButton);
 		buttonPanel.add(chooseFileBtn);
 		buttonPanel.add(addFileBtn);
@@ -380,26 +382,15 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 			clearSelectedFiles();
 		});
 
-		terminalBtn.addActionListener((e) -> {
-			if(selectedSearchFiles == null || selectedSearchFiles.isEmpty()) {
-				dialogHelper.info(I18n.t("editor.select_source_before_to_search"), I18n.t("fsearch.missing_source_file_s"));
-				return;
-			}
-			FileContentSearchDTO dto = getSearchDTO();
-			if(dto.searchString == null || dto.searchString.isEmpty())
-				return;
-			if(options != null)
-				options.enrichFromDTO(dto);
-			SearchPerformance performance = SearchPerformance.values()[Math.max(0, perfCombo.getSelectedIndex())];
-			int threads = performance.threads(Runtime.getRuntime().availableProcessors());
-			gui.texteditor.commons.filesearch.cli.SearchTerminalFrame.open(thisDialog, dto.searchString,
-					gui.texteditor.commons.filesearch.cli.SearchCli.argsFor(dto, selectedSearchFiles, threads));
-		});
-
 		searchButton.addActionListener((e) -> {
 
 			if(selectedSearchFiles == null || selectedSearchFiles.isEmpty()) {
 				dialogHelper.info(I18n.t("editor.select_source_before_to_search"), I18n.t("fsearch.missing_source_file_s"));
+				return;
+			}
+
+			if(modeCombo.getSelectedIndex() == 1) {
+				runInTerminal();
 				return;
 			}
 
@@ -456,11 +447,76 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 		GuiUtils.centerComponent(thisDialog, new Dimension(Math.max(710, getRootPane().getPreferredSize().width), Math.max(200, getRootPane().getPreferredSize().height)));
 	}
 
-	/** Speed preset: threads and block size of the search (more speed = more CPU, memory and disk) */
+	/** Command line mode: the same search typed in a shell of ScreepT, which stays open for the next ones */
+	private void runInTerminal() {
+		FileContentSearchDTO dto = getSearchDTO();
+		if(dto.searchString == null || dto.searchString.isEmpty())
+			return;
+		if(options != null)
+			options.enrichFromDTO(dto);
+		SearchPerformance performance = SearchPerformance.values()[Math.max(0, perfCombo.getSelectedIndex())];
+		if(options != null)
+			options.setfSearchPerformance(performance.name());
+		int threads = performance.threads(Runtime.getRuntime().availableProcessors());
+		if(!showTerminal(true))
+			return;
+		terminalPanel.run(gui.texteditor.commons.filesearch.cli.SearchCli.argsFor(dto, selectedSearchFiles, threads), selectedSearchFiles);
+	}
+
+	/**
+	 * Terminal mode: the shell appears under the search options and the window grows to hold it;
+	 * results window mode: the shell is hidden (it keeps running) and the window goes back to its size.
+	 * @return false if the terminal cannot be created
+	 */
+	private boolean showTerminal(boolean show) {
+		if(show && terminalPanel == null) {
+			try {
+				terminalPanel = new gui.texteditor.commons.filesearch.cli.SearchTerminalPanel();
+			} catch (java.io.IOException e) {
+				dialogHelper.error(I18n.t("fsearch.an_error_occurred") + e.getMessage(), e.getClass().getName());
+				modeCombo.setSelectedIndex(0);
+				return false;
+			}
+			getContentPane().add(terminalPanel, BorderLayout.CENTER);
+		}
+		if(terminalPanel == null || terminalPanel.isVisible() == show && (!show || compactSize != null))
+			return true;
+
+		if(show) {
+			compactSize = getSize();
+			terminalPanel.setVisible(true);
+			java.awt.Rectangle screen = getGraphicsConfiguration().getBounds();
+			java.awt.Insets insets = getToolkit().getScreenInsets(getGraphicsConfiguration());
+			int maxW = screen.width - insets.left - insets.right, maxH = screen.height - insets.top - insets.bottom;
+			int w = Math.min(maxW, Math.max(compactSize.width, Math.max(980, getRootPane().getPreferredSize().width)));
+			int h = Math.min(maxH, compactSize.height + terminalPanel.getPreferredSize().height);
+			setSize(w, h);
+			// stays inside the screen
+			int x = Math.max(screen.x + insets.left, Math.min(getX(), screen.x + screen.width - insets.right - w));
+			int y = Math.max(screen.y + insets.top, Math.min(getY(), screen.y + screen.height - insets.bottom - h));
+			setLocation(x, y);
+			terminalPanel.open(selectedSearchFiles);
+		} else {
+			terminalPanel.setVisible(false);
+			if(compactSize != null)
+				setSize(compactSize);
+		}
+		revalidate();
+		repaint();
+		return true;
+	}
+
+	@Override
+	public void dispose() {
+		if(terminalPanel != null)
+			terminalPanel.dispose();
+		super.dispose();
+	}
+
+	/** Speed preset (threads and block size: more speed = more CPU, memory and disk), where the results go, speed of the last search */
 	private JPanel createPerformancePanel() {
 		int cores = Runtime.getRuntime().availableProcessors();
-		JPanel panel = new JPanel(new BorderLayout(8, 0));
-		panel.setBorder(BorderFactory.createEmptyBorder(4, 8, 0, 8));
+		JPanel panel = new JPanel(new net.miginfocom.swing.MigLayout("insets 4 8 0 8, gapx 8", "[][grow,fill]16[][grow,fill]"));
 		JLabel title = new JLabel(I18n.t("fsearch.perf"));
 		perfCombo = new JComboBox<>();
 		for(SearchPerformance performance : SearchPerformance.values())
@@ -469,8 +525,22 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 		String tip = I18n.t("fsearch.perf_tip");
 		title.setToolTipText(tip);
 		perfCombo.setToolTipText(tip);
-		panel.add(title, BorderLayout.LINE_START);
-		panel.add(perfCombo, BorderLayout.CENTER);
+		panel.add(title);
+		panel.add(perfCombo);
+
+		JLabel modeTitle = new JLabel(I18n.t("fsearch.mode"));
+		modeCombo = new JComboBox<>(new String[] { I18n.t("fsearch.mode_window"), I18n.t("fsearch.mode_terminal") });
+		String modeTip = GuiUtils.encapsulateInHtml(I18n.t("fsearch.mode_tip"));
+		modeTitle.setToolTipText(modeTip);
+		modeCombo.setToolTipText(modeTip);
+		// the results window is the default every time the window opens; the terminal opens (empty) as soon as it is chosen
+		modeCombo.addActionListener(e -> showTerminal(modeCombo.getSelectedIndex() == 1));
+		panel.add(modeTitle);
+		panel.add(modeCombo, "wrap");
+
+		speedChip = gui.texteditor.commons.logsearch.SearchMonitor.fileSearchChip(
+				() -> selectedSearchFiles == null || selectedSearchFiles.isEmpty() ? null : selectedSearchFiles.get(0));
+		panel.add(speedChip, "span, gaptop 4");
 		return panel;
 	}
 
@@ -519,8 +589,6 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 		String selectedItem = findTextCombo.getSelectedString();
 		boolean nonEmpty = selectedItem!=null && !selectedItem.isEmpty();
 		searchButton.setEnabled(nonEmpty);
-		if(terminalBtn != null)
-			terminalBtn.setEnabled(nonEmpty);
 	}
 
 	private void addComboListener() {

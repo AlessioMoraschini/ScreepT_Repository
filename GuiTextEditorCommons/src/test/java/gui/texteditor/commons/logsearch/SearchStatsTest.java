@@ -148,4 +148,25 @@ public class SearchStatsTest {
 			SearchStats.reset();
 		}
 	}
+
+	@Test
+	public void eachSourceHasItsOwnSamplesWindowTitleAndReport() {
+		SearchStats.reset(SearchStats.Source.FILES);
+		try {
+			int before = SearchStats.snapshot().size();
+			SearchMonitor.recordFileSearch(2_000_000_000L, 3L << 30, 120, 45, SearchMonitor.METHOD_BYTES, 16, false, true, false, true);
+			assertEquals(before, SearchStats.snapshot().size());
+			SearchStats.Sample s = SearchStats.last(SearchStats.Source.FILES);
+			assertEquals(120, s.lines);
+			assertEquals(45, s.matches);
+			assertEquals("Text · Match case · Terminal", SearchStats.kindName(s.kind, true));
+			String html = PerformanceReport.build(SearchStats.snapshot(SearchStats.Source.FILES), SystemSnapshot.collect(null, SearchStats.Source.FILES), "ScreepT",
+					SearchStats.Source.FILES);
+			org.junit.Assert.assertTrue(html.contains("<h1>Search in files performance</h1>"));
+			org.junit.Assert.assertTrue(html.contains("<th>Files</th>"));
+			org.junit.Assert.assertTrue(!html.contains("Search workers"));
+		} finally {
+			SearchStats.reset(SearchStats.Source.FILES);
+		}
+	}
 }

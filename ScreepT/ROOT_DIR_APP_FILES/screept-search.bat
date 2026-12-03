@@ -22,7 +22,7 @@ rem UTF-8 console while the search prints, then the previous code page
 set "OLDCP="
 for /f "tokens=2 delims=:." %%c in ('chcp') do set "OLDCP=%%c"
 chcp 65001 >nul
-"%JAVA_EXE%" -Dfile.encoding=UTF-8 -XX:+UseParallelGC -cp "%JAR%;%SR%Application\Resources_ScreepT\lib\*" gui.texteditor.commons.filesearch.cli.SearchCli %*
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -cp "%JAR%;%SR%Application\Resources_ScreepT\lib\*" gui.texteditor.commons.filesearch.cli.SearchCli %*
 set "RC=%ERRORLEVEL%"
 if defined OLDCP chcp %OLDCP% >nul
 exit /b %RC%

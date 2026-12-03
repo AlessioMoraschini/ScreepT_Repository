@@ -45,17 +45,26 @@ final class PerformanceReport {
 	}
 
 	static void write(File target, List<Sample> samples, List<String[]> system, String appName) throws IOException {
-		Files.write(target.toPath(), build(samples, system, appName).getBytes(StandardCharsets.UTF_8));
+		write(target, samples, system, appName, SearchStats.Source.LOG);
+	}
+
+	static void write(File target, List<Sample> samples, List<String[]> system, String appName, SearchStats.Source source) throws IOException {
+		Files.write(target.toPath(), build(samples, system, appName, source).getBytes(StandardCharsets.UTF_8));
 	}
 
 	static String build(List<Sample> samples, List<String[]> system, String appName) {
+		return build(samples, system, appName, SearchStats.Source.LOG);
+	}
+
+	static String build(List<Sample> samples, List<String[]> system, String appName, SearchStats.Source source) {
+		String title = esc(source.englishName) + " performance";
 		Summary summary = SearchStats.summarize(samples);
 		StringBuilder html = new StringBuilder(16384);
 		html.append("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n")
 				.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-				.append("<title>LogSearch performance</title>\n<style>").append(css()).append("</style></head><body><main>\n");
+				.append("<title>").append(title).append("</title>\n<style>").append(css()).append("</style></head><body><main>\n");
 
-		html.append("<header><h1>LogSearch performance</h1><p class=\"muted\">")
+		html.append("<header><h1>").append(title).append("</h1><p class=\"muted\">")
 				.append(esc(appName == null || appName.isEmpty() ? "ScreepT" : appName)).append(" &middot; ")
 				.append(esc(new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date())))
 				.append(" &middot; last ").append(summary.count).append(summary.count == 1 ? " search" : " searches").append("</p></header>\n");
@@ -84,7 +93,7 @@ final class PerformanceReport {
 		html.append("</section>\n");
 
 		html.append("<section><h2>Searches</h2><div class=\"scroll\"><table><thead><tr><th>#</th><th>Time</th><th>Type</th><th>Duration</th><th>Scanned</th>")
-				.append("<th>Speed</th><th>Lines</th><th>Matches</th><th>Method</th></tr></thead><tbody>\n");
+				.append("<th>Speed</th><th>").append(esc(source.linesColumnEnglish)).append("</th><th>Matches</th><th>Method</th></tr></thead><tbody>\n");
 		SimpleDateFormat clock = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
 		for (int i = samples.size() - 1; i >= 0; i--) {
 			Sample s = samples.get(i);

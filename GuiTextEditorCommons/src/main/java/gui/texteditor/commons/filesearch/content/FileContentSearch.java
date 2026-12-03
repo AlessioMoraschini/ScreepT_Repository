@@ -35,6 +35,7 @@ import org.apache.commons.io.FilenameUtils;
 
 import gui.texteditor.commons.filesearch.FileSearchActions;
 import gui.texteditor.commons.filesearch.resultview.FileSearchResultViewer;
+import gui.texteditor.commons.logsearch.SearchMonitor;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import resources.GeneralConfig;
 import various.common.light.files.FileVarious;
@@ -84,12 +85,18 @@ public class FileContentSearch {
 	/** Regex only: the literal every match must contain, to discard the lines without it before running the expression */
 	private Pattern literalLinePattern;
 	private final java.util.concurrent.atomic.AtomicLong linesFoundTotal = new java.util.concurrent.atomic.AtomicLong();
+	/** Bytes of the files opened by the fast path (for the speed shown by the monitor) */
+	private final java.util.concurrent.atomic.AtomicLong bytesRead = new java.util.concurrent.atomic.AtomicLong();
 	private final java.util.concurrent.atomic.AtomicBoolean planSampled = new java.util.concurrent.atomic.AtomicBoolean();
 	/** Blocks are cut at line breaks and decoded separately: only valid when a line break is a single byte (UTF-8, ASCII, 8-bit charsets) */
 	private boolean asciiCompatible;
 	private SearchPerformance performance = SearchPerformance.BALANCED;
 	private final java.util.concurrent.ConcurrentHashMap<String, Boolean> binaryByExtension = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final ThreadLocal<ByteBuffer> READ_BUFFER = new ThreadLocal<>();
+	/** Streaming search only: where the results of a big file go in pieces, so memory does not grow with the matches of one file */
+	private static final ThreadLocal<java.util.function.Consumer<SearchResult>> PARTIAL_SINK = new ThreadLocal<>();
+	/** Matching lines after which a streaming search hands over the results found so far in the file */
+	static final int PARTIAL_LINES = 10_000;
 	private static final ThreadLocal<byte[]> HIT_COPY = new ThreadLocal<>();
 
 	LazyProgress updateProgPanel;
@@ -160,10 +167,19 @@ public class FileContentSearch {
 		return resultLimit >= 0 ? resultLimit : GeneralConfig.MAX_RESULT_FILE_CONTENT_SEARCH;
 	}
 
+	/** How the files are searched, for the speed monitor: {@link SearchMonitor#METHOD_BYTES} (byte scan), PREFILTER (regex after a byte scan) or DECODE */
+	public int searchMethod() {
+		if(needleLo != null)
+			return useInternalRegex ? SearchMonitor.METHOD_PREFILTER : SearchMonitor.METHOD_BYTES;
+		return SearchMonitor.METHOD_DECODE;
+	}
+
 	/** Totals of a {@link #searchStreaming} run */
 	public static final class StreamStats {
 		public long filesScanned, filesWithMatches, matchingLines, occurrences, bytesScanned;
 		public int threads;
+		/** Files that could not be searched ("path: reason"): never dropped in silence */
+		public final List<String> failures = java.util.Collections.synchronizedList(new ArrayList<String>());
 	}
 
 	/**
@@ -213,18 +229,29 @@ public class FileContentSearch {
 								return FileVisitResult.TERMINATE;
 							}
 							pool.execute(() -> {
+								final boolean[] found = { false };
+								java.util.function.Consumer<SearchResult> emit = r -> {
+									found[0] = true;
+									lines.addAndGet(r.resultLines.size());
+									occurrences.addAndGet(r.getOccurrencesFound());
+									sink.accept(r);
+								};
+								PARTIAL_SINK.set(emit);
 								try {
-									SearchResult result = scanSource(file.toFile());
-									files.incrementAndGet();
-									bytes.addAndGet(size);
-									if(result != null && !result.resultLines.isEmpty()) {
-										withMatches.incrementAndGet();
-										lines.addAndGet(result.resultLines.size());
-										occurrences.addAndGet(result.getOccurrencesFound());
-										sink.accept(result);
-									}
+									// a big file is split in parts run by the other threads too: done runs when the last one ends
+									scanSourceParts(file.toFile(), size, pool, stats.threads, emit, failure -> {
+										files.incrementAndGet();
+										bytes.addAndGet(size);
+										if(failure != null) {
+											stats.failures.add(file + ": " + failure);
+											logger.error("Cannot search into " + file, failure);
+										} else if(found[0]) {
+											withMatches.incrementAndGet();
+										}
+										inFlight.release();
+									});
 								} finally {
-									inFlight.release();
+									PARTIAL_SINK.remove();
 								}
 							});
 							return stopSearch.get() ? FileVisitResult.TERMINATE : FileVisitResult.CONTINUE;
@@ -240,6 +267,8 @@ public class FileContentSearch {
 				}
 			}
 		} finally {
+			// every file done (the parts of a big file are queued by the workers: the pool cannot be shut down before)
+			inFlight.acquire(stats.threads * 64);
 			pool.shutdown();
 			pool.awaitTermination(Long.MAX_VALUE, TimeUnit.DAYS);
 		}
@@ -261,6 +290,8 @@ public class FileContentSearch {
 	public List<SearchResult> startSearch(boolean showProgressUpdater) throws ProgressBarInterruptedException{
 
 		logger.debug("Starting search ...");
+		final long began = System.nanoTime();
+		bytesRead.set(0);
 		resultViewer = onEdt(() -> new FileSearchResultViewer(false, searchActions, null, searchDTO));
 
 		logger.debug("Retrieving sources to use ...");
@@ -292,8 +323,24 @@ public class FileContentSearch {
 		try {
 			logger.info("Starting String search into files...");
 			List<Future<SearchResult>> futures = new ArrayList<>(nFiles);
+			// planner: the sizes are asked only when the files are few (a stat per file costs); big files are split in parts
+			final boolean sizesCheap = nFiles <= 4096;
 			for(File source : sourceFiles) {
-				futures.add(pool.submit(() -> scanSource(source)));
+				java.util.concurrent.CompletableFuture<SearchResult> future = new java.util.concurrent.CompletableFuture<>();
+				futures.add(future);
+				pool.execute(() -> {
+					final SearchResult[] merged = { null };
+					scanSourceParts(source, sizesCheap ? source.length() : -1, pool, nThreads, r -> {
+						if(merged[0] == null)
+							merged[0] = r;
+						else
+							merged[0].resultLines.putAll(r.resultLines);
+					}, failure -> {
+						if(failure != null)
+							logger.error("An error occurred while searching into " + source, failure);
+						future.complete(merged[0]);
+					});
+				});
 			}
 
 			long lastUpdate = 0;
@@ -352,6 +399,15 @@ public class FileContentSearch {
 		if(interrupted) {
 			// cancelled by user: what was found so far stays in the viewer, no popup
 			return results;
+		}
+
+		// complete searches only: a cut one says nothing about the speed
+		if(limitedAdvice.isEmpty()) {
+			long matchingLines = 0;
+			for(SearchResult r : results)
+				matchingLines += r.resultLines.size();
+			SearchMonitor.recordFileSearch(System.nanoTime() - began, bytesRead.get(), nFiles, matchingLines, searchMethod(), nThreads,
+					searchDTO.regex, searchDTO.matchCase, searchDTO.wholeWord, false);
 		}
 
 		// the results window is already in front and shows the totals: a popup only when the results were cut
@@ -595,6 +651,9 @@ public class FileContentSearch {
 	private static final class Plan {
 		final int k1, k2;          // positions in the needle (k2 = -1: single anchor)
 		final long p1, m1, p2, m2; // byte patterns and case masks, replicated on 8 bytes
+		/** Needle of 8 bytes or more: its first 8 bytes (lower case) and the case mask of their letters, compared in one go */
+		boolean head8;
+		long headLo, headMask;
 
 		Plan(int k1, long p1, long m1, int k2, long p2, long m2) {
 			this.k1 = k1; this.p1 = p1; this.m1 = m1;
@@ -643,7 +702,16 @@ public class FileContentSearch {
 			r2 = t;
 		}
 
-		return new Plan(r1, anchorPattern(r1), anchorMask(r1), r2, r2 >= 0 ? anchorPattern(r2) : 0, r2 >= 0 ? anchorMask(r2) : 0);
+		Plan made = new Plan(r1, anchorPattern(r1), anchorMask(r1), r2, r2 >= 0 ? anchorPattern(r2) : 0, r2 >= 0 ? anchorMask(r2) : 0);
+		if(n >= 8) {
+			made.head8 = true;
+			for(int i = 7; i >= 0; i--) {
+				made.headLo = (made.headLo << 8) | (needleLo[i] & 0xffL);
+				int b = needleLo[i] & 0xff;
+				made.headMask = (made.headMask << 8) | (!searchDTO.matchCase && b >= 'a' && b <= 'z' ? 0x20L : 0L);
+			}
+		}
+		return made;
 	}
 
 	private long anchorPattern(int k) {
@@ -669,9 +737,10 @@ public class FileContentSearch {
 
 	/**
 	 * First position >= from where the needle (case rules already applied) starts inside bb[0..len), or -1.
-	 * The anchor bytes are looked for 8 starting positions per step, then the whole needle is verified.
+	 * The anchor bytes are looked for 8 starting positions per word, 4 words per step (32 positions), then the whole needle is verified.
+	 * @param base address of the direct buffer for the unchecked reads, 0 = through the buffer
 	 */
-	private int indexOfNeedle(ByteBuffer bb, int from, int len) {
+	private int indexOfNeedle(ByteBuffer bb, long base, int from, int len) {
 		final byte[] lo = needleLo, up = needleUp;
 		final int sMax = len - lo.length;   // last possible start
 		int s = from;
@@ -681,47 +750,127 @@ public class FileContentSearch {
 		final Plan pl = plan;
 		final int k1 = pl.k1, k2 = pl.k2;
 		final long p1 = pl.p1, m1 = pl.m1;
+		final long p2 = k2 < 0 ? p1 : pl.p2, m2 = k2 < 0 ? m1 : pl.m2;
+		final int k2r = k2 < 0 ? k1 : k2;
 
 		if(k2 < 0) {
-			for(; s + 7 <= sMax; s += 8) {
-				long x = (bb.getLong(s + k1) | m1) ^ p1;
-				long t = (x - ONES) & ~x & HIGHS;
-				while(t != 0) {
-					int start = s + (Long.numberOfTrailingZeros(t) >>> 3);
-					if(verifyAt(bb, start, lo, up))
-						return start;
-					t &= t - 1;
-				}
-			}
-		} else {
-			final long p2 = pl.p2, m2 = pl.m2;
-			for(; s + 7 <= sMax; s += 8) {
-				long x1 = (bb.getLong(s + k1) | m1) ^ p1;
-				long x2 = (bb.getLong(s + k2) | m2) ^ p2;
-				long t = (x1 - ONES) & ~x1 & (x2 - ONES) & ~x2 & HIGHS;
-				while(t != 0) {
-					int start = s + (Long.numberOfTrailingZeros(t) >>> 3);
-					if(verifyAt(bb, start, lo, up))
-						return start;
-					t &= t - 1;
-				}
+			// one anchor: 4 loads per 32 starting positions
+			for(; s + 31 <= sMax; s += 32) {
+				long t0 = cand1(word(bb, base, s + k1), p1, m1);
+				long t1 = cand1(word(bb, base, s + 8 + k1), p1, m1);
+				long t2 = cand1(word(bb, base, s + 16 + k1), p1, m1);
+				long t3 = cand1(word(bb, base, s + 24 + k1), p1, m1);
+				if((t0 | t1 | t2 | t3) == 0)
+					continue;
+				int found = firstVerified(bb, base, s, t0, lo, up);
+				if(found < 0) found = firstVerified(bb, base, s + 8, t1, lo, up);
+				if(found < 0) found = firstVerified(bb, base, s + 16, t2, lo, up);
+				if(found < 0) found = firstVerified(bb, base, s + 24, t3, lo, up);
+				if(found >= 0)
+					return found;
 			}
 		}
-
+		// 32 starting positions per step: a step without candidates costs 8 loads and a few operations
+		for(; s + 31 <= sMax; s += 32) {
+			long t0 = cand(word(bb, base, s + k1), word(bb, base, s + k2r), p1, m1, p2, m2);
+			long t1 = cand(word(bb, base, s + 8 + k1), word(bb, base, s + 8 + k2r), p1, m1, p2, m2);
+			long t2 = cand(word(bb, base, s + 16 + k1), word(bb, base, s + 16 + k2r), p1, m1, p2, m2);
+			long t3 = cand(word(bb, base, s + 24 + k1), word(bb, base, s + 24 + k2r), p1, m1, p2, m2);
+			if((t0 | t1 | t2 | t3) == 0)
+				continue;
+			int found = firstVerified(bb, base, s, t0, lo, up);
+			if(found < 0) found = firstVerified(bb, base, s + 8, t1, lo, up);
+			if(found < 0) found = firstVerified(bb, base, s + 16, t2, lo, up);
+			if(found < 0) found = firstVerified(bb, base, s + 24, t3, lo, up);
+			if(found >= 0)
+				return found;
+		}
+		for(; s + 7 <= sMax; s += 8) {
+			int found = firstVerified(bb, base, s, cand(word(bb, base, s + k1), word(bb, base, s + k2r), p1, m1, p2, m2), lo, up);
+			if(found >= 0)
+				return found;
+		}
 		for(; s <= sMax; s++) {
-			if(verifyAt(bb, s, lo, up))
+			if(verifyAt(bb, base, s, lo, up))
 				return s;
 		}
 		return -1;
 	}
 
-	private static boolean verifyAt(ByteBuffer bb, int pos, byte[] lo, byte[] up) {
-		for(int j = 0; j < lo.length; j++) {
-			byte d = bb.get(pos + j);
+	private static long cand1(long w, long p, long m) {
+		long x = (w | m) ^ p;
+		return (x - ONES) & ~x & HIGHS;
+	}
+
+	/** High bit of every byte lane where both anchors match (a lane after a borrow may be a false candidate: the verification sorts it out) */
+	private static long cand(long w1, long w2, long p1, long m1, long p2, long m2) {
+		long x1 = (w1 | m1) ^ p1;
+		long x2 = (w2 | m2) ^ p2;
+		return (x1 - ONES) & ~x1 & (x2 - ONES) & ~x2 & HIGHS;
+	}
+
+	private int firstVerified(ByteBuffer bb, long base, int s, long t, byte[] lo, byte[] up) {
+		while(t != 0) {
+			int start = s + (Long.numberOfTrailingZeros(t) >>> 3);
+			if(verifyAt(bb, base, start, lo, up))
+				return start;
+			t &= t - 1;
+		}
+		return -1;
+	}
+
+	private boolean verifyAt(ByteBuffer bb, long base, int pos, byte[] lo, byte[] up) {
+		int j = 0;
+		final Plan pl = plan;
+		if(base != 0 && pl.head8) {
+			// the first 8 bytes in one comparison (letters folded to lower case when the case does not matter)
+			if(((UNSAFE.getLong(base + pos) | pl.headMask) ^ pl.headLo) != 0)
+				return false;
+			j = 8;
+		}
+		for(; j < lo.length; j++) {
+			byte d = base != 0 ? UNSAFE.getByte(base + pos + j) : bb.get(pos + j);
 			if(d != lo[j] && d != up[j])
 				return false;
 		}
 		return true;
+	}
+
+	/** 8 bytes at i, little endian: an unchecked read of the direct buffer when available (the callers stay inside the filled part) */
+	private static long word(ByteBuffer bb, long base, int i) {
+		return base != 0 ? UNSAFE.getLong(base + i) : bb.getLong(i);
+	}
+
+	// ------------------------------------------------------------------ unchecked access to the direct buffers (JVM 8 to 21)
+
+	private static final sun.misc.Unsafe UNSAFE;
+	private static final long ADDRESS_FIELD;
+	static {
+		sun.misc.Unsafe unsafe = null;
+		long offset = 0;
+		try {
+			if(ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN && !Boolean.getBoolean("screept.search.noUnsafe")) {
+				java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+				f.setAccessible(true);
+				unsafe = (sun.misc.Unsafe) f.get(null);
+				offset = unsafe.objectFieldOffset(java.nio.Buffer.class.getDeclaredField("address"));
+				// self check: what the buffer wrote must be what the address reads
+				ByteBuffer probe = ByteBuffer.allocateDirect(16).order(ByteOrder.LITTLE_ENDIAN);
+				probe.putLong(8, 0x1122334455667788L);
+				long address = unsafe.getLong(probe, offset);
+				if(address == 0 || unsafe.getLong(address + 8) != 0x1122334455667788L)
+					unsafe = null;
+			}
+		} catch (Throwable e) {
+			unsafe = null; // not available on this JVM: the buffers are read with their checked methods
+		}
+		UNSAFE = unsafe;
+		ADDRESS_FIELD = offset;
+	}
+
+	/** Address of a direct buffer for {@link #word}, or 0 when the checked reads must be used */
+	private static long addressOf(ByteBuffer bb) {
+		return UNSAFE != null && bb.isDirect() ? UNSAFE.getLong(bb, ADDRESS_FIELD) : 0;
 	}
 
 	/**
@@ -856,108 +1005,143 @@ public class FileContentSearch {
 	private SearchResult searchIntoFileFast(File source) throws IOException, ProgressBarInterruptedException {
 		if(source == null || !asciiCompatible)
 			return searchIntoFile(source, searchDTO, null);
-
-		SearchResult result = new SearchResult(source);
-		result.searchString = searchDTO.searchString;
-		String search = searchDTO.searchString;
-		if(search == null || search.isEmpty())
-			return result;
-
-		// a single line can never contain a line break
-		if(!useInternalRegex && (search.indexOf((char) 10) >= 0 || search.indexOf((char) 13) >= 0))
-			return result;
+		if(!searchable())
+			return emptyResult(source);
 
 		FileInputStream in;
 		try {
 			in = new FileInputStream(source);
 		} catch (java.io.FileNotFoundException e) {
 			if(source.isDirectory())
-				return result;
+				return emptyResult(source);
 			return searchIntoFile(source, searchDTO, null); // reports the real problem
 		}
-
 		try {
 			FileChannel channel = in.getChannel();
 			long size = channel.size();
-			int chunk = performance.chunkBytes();
-
-			int wanted = (int) Math.max(64 * 1024, Math.min(size, chunk));
-			ByteBuffer bb = READ_BUFFER.get();
-			if(bb == null || bb.capacity() < wanted) {
-				bb = newBlockBuffer(wanted);
-				READ_BUFFER.set(bb);
-			}
-			bb.clear();
-
-			long totalRead = 0;
-			long lineBase = 0;     // lines before the start of the block
-			boolean eof = size == 0;
-			boolean sniffed = searchDTO.binariesIncluded;
-			int prevLines = 0;
-
-			while(true) {
-				// fill the buffer (the part after the bytes carried over from the previous block)
-				int capacity = bb.capacity();
-				while(!eof && bb.position() < capacity) {
-					bb.limit((int) Math.min(capacity, bb.position() + (size - totalRead)));
-					int r = channel.read(bb);
-					bb.limit(capacity);
-					if(r < 0) {
-						eof = true;
-					} else {
-						totalRead += r;
-						if(totalRead >= size)
-							eof = true;
-					}
-				}
-				int filled = bb.position();
-
-				// content based binary check (NUL bytes at the start), like grep and ripgrep: skips .git objects, archives, images...
-				if(!sniffed) {
-					sniffed = true;
-					for(int i = Math.min(filled, SNIFF_BYTES) - 1; i >= 0; i--) {
-						if(bb.get(i) == 0)
-							return result;
-					}
-				}
-
-				int end = filled;
-				if(!eof) {
-					end = lastNewline(bb, filled) + 1;
-					if(end == 0) {
-						// a line longer than the block: make room (up to a limit)
-						if(capacity < MAX_LINE_BYTES) {
-							ByteBuffer bigger = newBlockBuffer(capacity * 2);
-							bb.flip();
-							bigger.put(bb);
-							bb = bigger;
-							READ_BUFFER.set(bb);
-							continue;
-						}
-						end = filled;
-					}
-				}
-
-				lineBase = searchBlock(bb, end, result, lineBase, eof);
-
-				int linesNow = result.resultLines.size();
-				if(linesFoundTotal.addAndGet(linesNow - prevLines) > resultLimit())
-					stopSearch.set(true);
-				prevLines = linesNow;
-
-				if(eof || stopSearch.get())
-					break;
-
-				// keep the unfinished last line for the next block
-				bb.limit(filled);
-				bb.position(end);
-				bb.compact();
-			}
+			bytesRead.addAndGet(size);
+			return scanRange(source, channel, 0, size, PARTIAL_SINK.get(), false).result;
 		} finally {
 			in.close();
 		}
+	}
 
+	private SearchResult emptyResult(File source) {
+		SearchResult result = new SearchResult(source);
+		result.searchString = searchDTO.searchString;
 		return result;
+	}
+
+	/** False when no line can match (empty text, or a plain text with a line break) */
+	private boolean searchable() {
+		String search = searchDTO.searchString;
+		if(search == null || search.isEmpty())
+			return false;
+		// a single line can never contain a line break
+		return useInternalRegex || (search.indexOf((char) 10) < 0 && search.indexOf((char) 13) < 0);
+	}
+
+	/** Matches of a part of a file, line numbers counted from its start, and the line feeds in it */
+	private static final class RangeResult {
+		SearchResult result;
+		long newlines;
+	}
+
+	/**
+	 * Searches bytes [from, to) of the file: from is the start of a line, to the end of one (or of the file).
+	 * @param partial where results go in pieces while the range is read (null: all at the end)
+	 * @param countAll true = line feeds of the last block counted too (a part of a split file needs its total)
+	 */
+	private RangeResult scanRange(File source, FileChannel channel, long from, long to, java.util.function.Consumer<SearchResult> partial,
+			boolean countAll) throws IOException {
+		RangeResult range = new RangeResult();
+		SearchResult result = emptyResult(source);
+		range.result = result;
+		long length = to - from;
+
+		int chunk = performance.chunkBytes();
+		int wanted = (int) Math.max(64 * 1024, Math.min(length, chunk));
+		ByteBuffer bb = READ_BUFFER.get();
+		if(bb == null || bb.capacity() < wanted) {
+			bb = newBlockBuffer(wanted);
+			READ_BUFFER.set(bb);
+		}
+		bb.clear();
+
+		long totalRead = 0;
+		long lineBase = 0;     // lines before the start of the block
+		boolean eof = length <= 0;
+		boolean sniffed = searchDTO.binariesIncluded || from > 0;
+		int prevLines = 0;
+
+		while(true) {
+			// fill the buffer (the part after the bytes carried over from the previous block)
+			int capacity = bb.capacity();
+			while(!eof && bb.position() < capacity) {
+				bb.limit((int) Math.min(capacity, bb.position() + (length - totalRead)));
+				int r = channel.read(bb, from + totalRead);
+				bb.limit(capacity);
+				if(r < 0) {
+					eof = true;
+				} else {
+					totalRead += r;
+					if(totalRead >= length)
+						eof = true;
+				}
+			}
+			int filled = bb.position();
+
+			// content based binary check (NUL bytes at the start), like grep and ripgrep: skips .git objects, archives, images...
+			if(!sniffed) {
+				sniffed = true;
+				for(int i = Math.min(filled, SNIFF_BYTES) - 1; i >= 0; i--) {
+					if(bb.get(i) == 0)
+						return range;
+				}
+			}
+
+			int end = filled;
+			if(!eof) {
+				end = lastNewline(bb, filled) + 1;
+				if(end == 0) {
+					// a line longer than the block: make room (up to a limit)
+					if(capacity < MAX_LINE_BYTES) {
+						ByteBuffer bigger = newBlockBuffer(capacity * 2);
+						bb.flip();
+						bigger.put(bb);
+						bb = bigger;
+						READ_BUFFER.set(bb);
+						continue;
+					}
+					end = filled;
+				}
+			}
+
+			lineBase = searchBlock(bb, end, result, lineBase, eof && !countAll);
+
+			int linesNow = result.resultLines.size();
+			if(linesFoundTotal.addAndGet(linesNow - prevLines) > resultLimit())
+				stopSearch.set(true);
+			prevLines = linesNow;
+
+			if(partial != null && linesNow >= PARTIAL_LINES && !eof) {
+				result.reorderByLine();
+				partial.accept(result);
+				result = emptyResult(source);
+				range.result = result;
+				prevLines = 0;
+			}
+
+			if(eof || stopSearch.get())
+				break;
+
+			// keep the unfinished last line for the next block
+			bb.limit(filled);
+			bb.position(end);
+			bb.compact();
+		}
+		range.newlines = lineBase;
+		return range;
 	}
 
 	private static int lastNewline(ByteBuffer bb, int len) {
@@ -968,31 +1152,47 @@ public class FileContentSearch {
 		return -1;
 	}
 
-	/** Exact count of line feeds in bb[from..len), 8 bytes per step */
-	private static long countNewlines(ByteBuffer bb, int from, int len) {
-		final long nl = 0x0A0A0A0A0A0A0A0AL, low7 = 0x7F7F7F7F7F7F7F7FL;
-		long n = 0;
+	private static final long NLS = 0x0A0A0A0A0A0A0A0AL, LOW7 = 0x7F7F7F7F7F7F7F7FL;
+
+	/** Exact count of line feeds in bb[from..len): one counter per byte lane, 32 bytes per step, folded every 255 steps */
+	private static long countNewlines(ByteBuffer bb, long base, int from, int len) {
+		long total = 0;
 		int i = from;
-		for(; i + 8 <= len; i += 8) {
-			long x = bb.getLong(i) ^ nl;
-			n += Long.bitCount(~(((x & low7) + low7) | x | low7));
+		while(i + 32 <= len) {
+			long acc = 0;
+			int stop = Math.min(len - 31, i + 255 * 32);
+			for(; i < stop; i += 32) {
+				long a0 = word(bb, base, i) ^ NLS, a1 = word(bb, base, i + 8) ^ NLS, a2 = word(bb, base, i + 16) ^ NLS, a3 = word(bb, base, i + 24) ^ NLS;
+				acc += ((~(((a0 & LOW7) + LOW7) | a0) & HIGHS) >>> 7) + ((~(((a1 & LOW7) + LOW7) | a1) & HIGHS) >>> 7)
+						+ ((~(((a2 & LOW7) + LOW7) | a2) & HIGHS) >>> 7) + ((~(((a3 & LOW7) + LOW7) | a3) & HIGHS) >>> 7);
+			}
+			// every lane holds up to 4 * 255: summed in 16 bit lanes
+			total += ((acc & 0x00FF00FF00FF00FFL) + ((acc >>> 8) & 0x00FF00FF00FF00FFL)) * 0x0001000100010001L >>> 48;
 		}
 		for(; i < len; i++) {
 			if(bb.get(i) == NL)
-				n++;
+				total++;
 		}
-		return n;
+		return total;
 	}
 
-	/** @return lines before the next block */
+	/**
+	 * @param last true = the line feeds of this block are not needed (last block of the file)
+	 * @return lines before the next block
+	 */
 	private long searchBlock(ByteBuffer bb, int len, SearchResult result, long lineBase, boolean last) {
+		long base = addressOf(bb);
 		if(needleLo != null)
 			samplePlan(bb, len);
 		if(needleLo != null && !useInternalRegex) {
-			// plain text: matches are located on the bytes, only the lines that contain them are decoded
-			searchBlockPlain(bb, len, result, lineBase);
+			// plain text: matches are located on the bytes, only the lines that contain them are decoded; the line feeds are counted once
+			return searchBlockPlain(bb, base, len, result, lineBase, last);
 
-		} else if(needleLo == null || indexOfNeedle(bb, 0, len) >= 0) {
+		} else if(needleLo != null && patternRegex != null) {
+			// regex or whole word with a literal: only the lines that contain the literal are decoded and given to the expression
+			return searchBlockRegexLines(bb, base, len, result, lineBase, last);
+
+		} else if(needleLo == null || indexOfNeedle(bb, base, 0, len) >= 0) {
 			byte[] copy = HIT_COPY.get();
 			if(copy == null || copy.length < len) {
 				copy = new byte[len];
@@ -1006,13 +1206,14 @@ public class FileContentSearch {
 		}
 
 		// counted while the block is still in the CPU cache: cheaper than reading the file again later
-		return last ? lineBase : lineBase + countNewlines(bb, 0, len);
+		return last ? lineBase : lineBase + countNewlines(bb, base, 0, len);
 	}
 
-	private void searchBlockPlain(ByteBuffer bb, int len, SearchResult result, long lineBase) {
-		int pos = indexOfNeedle(bb, 0, len);
+	/** @return lines before the next block (lineBase when last) */
+	private long searchBlockPlain(ByteBuffer bb, long base, int len, SearchResult result, long lineBase, boolean last) {
+		int pos = indexOfNeedle(bb, base, 0, len);
 		if(pos < 0)
-			return;
+			return last ? lineBase : lineBase + countNewlines(bb, base, 0, len);
 
 		final int searchLength = searchDTO.searchString.length();
 		long line = lineBase + 1;   // number of the line that starts at countedUpTo
@@ -1027,7 +1228,7 @@ public class FileContentSearch {
 				lineEnd++;
 
 			if(lineStart > countedUpTo) {
-				line += countNewlines(bb, countedUpTo, lineStart);
+				line += countNewlines(bb, base, countedUpTo, lineStart);
 				countedUpTo = lineStart;
 			}
 
@@ -1049,9 +1250,241 @@ public class FileContentSearch {
 			while(pos >= 0 && pos < lineEnd) {
 				int charStart = oneBytePerChar ? pos - lineStart : new String(copy, 0, pos - lineStart, charset).length();
 				result.addMatch((int) line, charStart, charStart + searchLength, text);
-				pos = indexOfNeedle(bb, pos + 1, len);
+				pos = indexOfNeedle(bb, base, pos + 1, len);
 			}
 		}
+		// line - 1 = lines before countedUpTo; the rest of the block is counted from there
+		return last ? lineBase : (line - 1) + countNewlines(bb, base, countedUpTo, len);
+	}
+
+	/**
+	 * Every match of the expression contains the literal: the lines without it are never decoded, the others are decoded
+	 * one by one and the expression runs on each of them (same results as running it line by line on the whole block).
+	 * @return lines before the next block (lineBase when last)
+	 */
+	private long searchBlockRegexLines(ByteBuffer bb, long base, int len, SearchResult result, long lineBase, boolean last) {
+		int pos = indexOfNeedle(bb, base, 0, len);
+		if(pos < 0)
+			return last ? lineBase : lineBase + countNewlines(bb, base, 0, len);
+
+		long line = lineBase + 1;   // number of the line that starts at countedUpTo
+		int countedUpTo = 0;
+		Matcher matcher = null;
+		while(pos >= 0) {
+			int lineStart = pos;
+			while(lineStart > 0 && bb.get(lineStart - 1) != NL)
+				lineStart--;
+			int lineEnd = pos;
+			while(lineEnd < len && bb.get(lineEnd) != NL)
+				lineEnd++;
+
+			if(lineStart > countedUpTo) {
+				line += countNewlines(bb, base, countedUpTo, lineStart);
+				countedUpTo = lineStart;
+			}
+
+			int textEnd = lineEnd > lineStart && bb.get(lineEnd - 1) == CR ? lineEnd - 1 : lineEnd;
+			int textLength = textEnd - lineStart;
+			byte[] copy = HIT_COPY.get();
+			if(copy == null || copy.length < textLength) {
+				copy = new byte[Math.max(textLength, 1024)];
+				HIT_COPY.set(copy);
+			}
+			ByteBuffer view = bb.duplicate();
+			view.limit(textEnd);
+			view.position(lineStart);
+			view.get(copy, 0, textLength);
+			String text = new String(copy, 0, textLength, charset);
+
+			matcher = matcher == null ? patternRegex.matcher(text) : matcher.reset(text);
+			while(matcher.find())
+				result.addMatch((int) line, matcher.start(), matcher.end(), text);
+
+			pos = lineEnd < len ? indexOfNeedle(bb, base, lineEnd + 1, len) : -1;
+		}
+		return last ? lineBase : (line - 1) + countNewlines(bb, base, countedUpTo, len);
+	}
+
+	// ------------------------------------------------------------------ big files: parts searched in parallel
+
+	/** Files from this size up are split in parts searched at the same time by several threads (ripgrep reads each file with one) */
+	static final long SPLIT_MIN_BYTES = Long.getLong("screept.search.splitMinMB", 16) << 20;
+	/** From this size a file is split even when the other threads have work: it would be the last one to finish */
+	static final long SPLIT_ALWAYS_BYTES = Long.getLong("screept.search.splitAlwaysMB", 256) << 20;
+	private static final long PART_MIN_BYTES = Long.getLong("screept.search.partMinMB", 4) << 20, PART_MAX_BYTES = Long.getLong("screept.search.partMaxMB", 32) << 20;
+
+	/** Tests only: split every file from this size in parts of this size */
+	private long splitMinBytes = SPLIT_MIN_BYTES, forcedPartBytes;
+
+	void forceSplit(long fromBytes, long partBytes) {
+		this.splitMinBytes = fromBytes;
+		this.forcedPartBytes = partBytes;
+	}
+
+	/** Bytes of one part: enough parts for every thread, never so small that opening and line counting cost more than they give */
+	private long partBytes(long size, int threads) {
+		if(forcedPartBytes > 0)
+			return forcedPartBytes;
+		long part = size / Math.max(1, threads * 4L);
+		return Math.max(PART_MIN_BYTES, Math.min(PART_MAX_BYTES, part));
+	}
+
+	/**
+	 * Runs on the pool, never waits (the size comes from the folder walk, free): a small file is searched here; a big one is split in parts queued on the same pool,
+	 * whose results reach {@code piece} in file order with the right line numbers; {@code done} runs once at the end.
+	 * Plain or regex search of an ASCII compatible file only (the parts are cut at line feeds).
+	 */
+	private void scanSourceParts(File source, long knownSize, java.util.concurrent.Executor pool, int threads, java.util.function.Consumer<SearchResult> piece,
+			java.util.function.Consumer<Throwable> done) {
+		if(stopSearch.get()) {
+			done.accept(null);
+			return;
+		}
+		long size = asciiCompatible && searchable() ? knownSize : -1;   // -1: size unknown (not asked: a stat per file costs), not split
+		// planner: splitting costs a little, so a file is split only when the queue is too short to keep every thread busy
+		// (few files) or when it is so big that it would keep one thread working long after the others
+		boolean busy = pool instanceof java.util.concurrent.ThreadPoolExecutor && ((java.util.concurrent.ThreadPoolExecutor) pool).getQueue().size() >= threads;
+		boolean split = size >= splitMinBytes && (!busy || size >= SPLIT_ALWAYS_BYTES || forcedPartBytes > 0) && threads > 1;
+		if(!split || (!searchDTO.binariesIncluded && isBinary(source))) {
+			try {
+				SearchResult result = scanSource(source);
+				if(result != null && !result.resultLines.isEmpty())
+					piece.accept(result);
+				done.accept(null);
+			} catch (Throwable e) {
+				done.accept(e);
+			}
+			return;
+		}
+
+		try {
+			SplitJob job = new SplitJob(source, size, partBytes(size, threads), piece, done);
+			if(job.binary) {
+				done.accept(null);
+				return;
+			}
+			bytesRead.addAndGet(size);
+			for(int k = 1; k < job.parts(); k++) {
+				final int part = k;
+				pool.execute(() -> job.run(part));
+			}
+			job.run(0);
+		} catch (Throwable e) {
+			done.accept(e);
+		}
+	}
+
+	/** One big file split in parts: each part owns the lines that start inside it; results are handed over in order */
+	private final class SplitJob {
+		final File source;
+		final long[] bounds;   // part k = [bounds[k], bounds[k + 1]), cut right after a line feed
+		final SearchResult[] results;
+		final long[] newlines;
+		final boolean[] finished;
+		final java.util.function.Consumer<SearchResult> piece;
+		final java.util.function.Consumer<Throwable> done;
+		boolean binary;
+		private int next;
+		private long lineBase;
+		private Throwable failure;
+
+		SplitJob(File source, long size, long partBytes, java.util.function.Consumer<SearchResult> piece, java.util.function.Consumer<Throwable> done)
+				throws IOException {
+			this.source = source;
+			this.piece = piece;
+			this.done = done;
+			int n = (int) Math.max(1, (size + partBytes - 1) / partBytes);
+			bounds = new long[n + 1];
+			try (FileInputStream in = new FileInputStream(source)) {
+				FileChannel channel = in.getChannel();
+				binary = !searchDTO.binariesIncluded && startsWithBinary(channel);
+				for(int k = 1; k < n; k++)
+					bounds[k] = Math.max(bounds[k - 1], lineStartAfter(channel, k * partBytes, size));
+			}
+			bounds[n] = size;
+			results = new SearchResult[n];
+			newlines = new long[n];
+			finished = new boolean[n];
+		}
+
+		int parts() {
+			return results.length;
+		}
+
+		void run(int k) {
+			try {
+				if(!stopSearch.get() && bounds[k + 1] > bounds[k]) {
+					try (FileInputStream in = new FileInputStream(source)) {
+						RangeResult r = scanRange(source, in.getChannel(), bounds[k], bounds[k + 1], null, true);
+						results[k] = r.result;
+						newlines[k] = r.newlines;
+					}
+				}
+			} catch (Throwable e) {
+				synchronized(this) {
+					if(failure == null)
+						failure = e;
+				}
+			}
+			finish(k);
+		}
+
+		/** Hands over every part that is complete and whose previous parts are all complete */
+		private synchronized void finish(int k) {
+			finished[k] = true;
+			while(next < results.length && finished[next]) {
+				SearchResult r = results[next];
+				results[next] = null;
+				if(r != null && !r.resultLines.isEmpty() && failure == null)
+					piece.accept(shift(r, lineBase));
+				lineBase += newlines[next];
+				next++;
+			}
+			if(next == results.length)
+				done.accept(failure);
+		}
+	}
+
+	/** The same matches with the line numbers moved down by {@code lines} */
+	private static SearchResult shift(SearchResult r, long lines) {
+		SearchResult moved = new SearchResult(r.ownerFile);
+		moved.searchString = r.searchString;
+		java.util.TreeMap<Integer, ArrayList<SearchResult.Match>> map = new java.util.TreeMap<>();
+		for(java.util.Map.Entry<Integer, ArrayList<SearchResult.Match>> e : r.resultLines.entrySet())
+			map.put((int) (e.getKey() + lines), e.getValue());
+		moved.resultLines = map;
+		return moved;
+	}
+
+	/** Position right after the first line feed at or after pos - 1: the start of the first line that starts at or after pos */
+	private static long lineStartAfter(FileChannel channel, long pos, long size) throws IOException {
+		if(pos <= 0)
+			return 0;
+		ByteBuffer small = ByteBuffer.allocate(64 * 1024);
+		long at = pos - 1;
+		while(at < size) {
+			small.clear();
+			int r = channel.read(small, at);
+			if(r <= 0)
+				break;
+			for(int i = 0; i < r; i++) {
+				if(small.get(i) == NL)
+					return at + i + 1;
+			}
+			at += r;
+		}
+		return size;
+	}
+
+	/** NUL bytes at the start of the file (binary content), like the check of the first block */
+	private static boolean startsWithBinary(FileChannel channel) throws IOException {
+		ByteBuffer head = ByteBuffer.allocate(SNIFF_BYTES);
+		int r = channel.read(head, 0);
+		for(int i = 0; i < r; i++) {
+			if(head.get(i) == 0)
+				return true;
+		}
+		return false;
 	}
 
 	/** Searches a decoded block; lineOffset = lines before it */

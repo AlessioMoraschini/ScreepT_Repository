@@ -46,27 +46,55 @@ import various.common.light.files.om.SearchResult;
 public final class SearchCli {
 
 	static final String USAGE = String.join(System.lineSeparator(),
-			"Usage: screept-search [options] TEXT [PATH...]",
-			"Searches TEXT in the files under each PATH (default: the current folder) with every core of the PC.",
+			"screept-search - search in files at full speed, with the engine of ScreepT's Search in files",
 			"",
-			"  -i, --ignore-case          case insensitive (default: case sensitive)",
+			"USAGE",
+			"  screept-search [options] TEXT [PATH...]",
+			"  Searches TEXT in every file under each PATH (default: the current folder) with every core of the PC.",
+			"  Options can go before or after TEXT; after -- everything is TEXT or PATH (to search for \"-x\").",
+			"",
+			"WHAT TO MATCH",
+			"  -i, --ignore-case          ignore upper/lower case (default: exact case)",
 			"  -w, --word                 whole words only",
 			"  -e, --regex                TEXT is a regular expression (Java syntax)",
-			"  -g, --glob FILTER          only the files whose path matches FILTER (* any text, ? one character);",
-			"                             start it with ! to exclude; repeatable",
-			"      --binary               search binary files too",
+			"",
+			"WHICH FILES",
+			"  -g, --glob FILTER          only the files whose path matches FILTER: * any text, ? one character;",
+			"                             without folders it applies to the file name; !FILTER excludes; repeatable",
+			"      --binary               search binary files too (skipped by default)",
+			"",
+			"OUTPUT",
+			"  (default)                  path:line:column:text, one line per matching line",
+			"  -c, --count                path:number of matching lines",
+			"  -l, --files-with-matches   only the paths of the files with matches",
+			"      --sort                 sorted by path (printed when the search ends)",
+			"      --color / --no-color   colours for path, line number and matches",
+			"      --stats                totals on the error stream: files, matches, time, speed",
+			"",
+			"SPEED",
 			"  -j, --threads N            worker threads (default: every core)",
-			"  -c, --count                number of matching lines of each file",
-			"  -l, --files-with-matches   only the names of the files with matches",
-			"      --sort                 output sorted by path (it waits for the end of the search)",
-			"      --color                colours (path, line number, matches)",
-			"      --stats                summary on the error stream: files, matches, time, speed",
+			"",
+			"OTHER",
+			"      --args-file FILE       read the arguments from FILE, one per line",
 			"  -h, --help                 this help",
 			"",
-			"Output: path:line:column:text. Exit code: 0 found, 1 not found, 2 error.",
+			"EXAMPLES",
+			"  screept-search TODO src                       TODO in every file under src",
+			"  screept-search -i -w order . -g \"*.java\"      the word order, any case, only in .java files",
+			"  screept-search -e \"Payment \\d+ failed\" logs    a regular expression",
+			"  screept-search -l timeout C:\\logs -g \"!*.zip\"  names of the files with timeout, zip files excluded",
+			"  screept-search -c --stats error .              matching lines per file, then the totals",
+			"",
+			"EXIT CODE",
+			"  0 something found, 1 nothing found, 2 error",
 			"");
 
-	private static final String C_PATH = "\u001b[35m", C_LINE = "\u001b[32m", C_MATCH = "\u001b[1;31m", C_RESET = "\u001b[0m";
+	/** Environment variable: file where each finished search appends its numbers (set by ScreepT for its terminal: speed monitor) */
+	public static final String ENV_STATS_FILE = "SCREEPT_SEARCH_STATS";
+	/** Environment variable: 1 = colours when the output is a console (set by ScreepT for its terminal) */
+	public static final String ENV_COLOR = "SCREEPT_SEARCH_COLOR";
+
+	private static final String C_PATH = "\u001b[35m", C_LINE = "\u001b[32m", C_MATCH = "\u001b[1;31m", C_DIM = "\u001b[90m", C_RESET = "\u001b[0m";
 
 	private SearchCli() {
 	}
@@ -82,11 +110,17 @@ public final class SearchCli {
 		final List<String> globs = new ArrayList<>();
 		/** Filters given to the engine as they are (the ones of the Search in files window) */
 		final List<String> engineFilters = new ArrayList<>();
-		boolean ignoreCase, word, regex, binary, count, filesOnly, sort, color, stats, help;
+		boolean ignoreCase, word, regex, binary, count, filesOnly, sort, color, stats, help, banner;
+		/** --color or --no-color given: no automatic choice */
+		boolean colorChosen;
 		int threads;
+		/** The arguments as given (args files expanded), for the banner */
+		List<String> given = new ArrayList<>();
 
 		static Options parse(String[] args) {
+			args = expandArgsFiles(args);
 			Options o = new Options();
+			Collections.addAll(o.given, args);
 			boolean onlyPositional = false;
 			for (int i = 0; i < args.length; i++) {
 				String a = args[i];
@@ -101,8 +135,9 @@ public final class SearchCli {
 					case "-c": case "--count": o.count = true; break;
 					case "-l": case "--files-with-matches": o.filesOnly = true; break;
 					case "--sort": o.sort = true; break;
-					case "--color": o.color = true; break;
-					case "--no-color": o.color = false; break;
+					case "--color": o.color = true; o.colorChosen = true; break;
+					case "--no-color": o.color = false; o.colorChosen = true; break;
+					case "--banner": o.banner = true; break;
 					case "--stats": o.stats = true; break;
 					case "-h": case "--help": o.help = true; break;
 					case "-g": case "--glob":
@@ -134,6 +169,46 @@ public final class SearchCli {
 			if (o.paths.isEmpty())
 				o.paths.add(".");
 			return o;
+		}
+
+		/** Every "--args-file FILE" is replaced by the lines of FILE (UTF-8, one argument per line, empty lines kept only inside) */
+		static String[] expandArgsFiles(String[] args) {
+			List<String> out = new ArrayList<>();
+			for (int i = 0; i < args.length; i++) {
+				if (args[i].equals("--args-file")) {
+					String file = value(args, ++i, "--args-file");
+					try {
+						List<String> lines = java.nio.file.Files.readAllLines(new File(file).toPath(), StandardCharsets.UTF_8);
+						while (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty())
+							lines.remove(lines.size() - 1);
+						if (!lines.isEmpty() && !lines.get(0).isEmpty() && lines.get(0).charAt(0) == '\uFEFF')
+							lines.set(0, lines.get(0).substring(1));
+						out.addAll(lines);
+					} catch (IOException e) {
+						throw new IllegalArgumentException("cannot read the arguments file " + file);
+					}
+				} else {
+					out.add(args[i]);
+				}
+			}
+			return out.toArray(new String[0]);
+		}
+
+		/** The command that runs this search again, as it can be typed (the banner and the args file are not shown) */
+		String commandLine() {
+			StringBuilder sb = new StringBuilder("screept-search");
+			for (String a : given) {
+				if (a.equals("--banner") || a.equals("--color") || a.equals("--no-color"))
+					continue;
+				sb.append(' ').append(quote(a));
+			}
+			return sb.toString();
+		}
+
+		private static String quote(String a) {
+			if (!a.isEmpty() && a.matches("[\\w.,:/\\\\*?+=@%-]+"))
+				return a;
+			return "\"" + a.replace("\"", "\\\"") + "\"";
 		}
 
 		private static String value(String[] args, int i, String option) {
@@ -233,12 +308,25 @@ public final class SearchCli {
 			engine.setPerformance(SearchPerformance.MAXIMUM);
 			engine.setResultLimit(Long.MAX_VALUE);
 
+			if (!o.colorChosen)
+				o.color = "1".equals(System.getenv(ENV_COLOR)) && System.console() != null;
+			if (o.banner) {
+				out.write(o.color ? C_DIM + "> " + o.commandLine() + C_RESET : "> " + o.commandLine());
+				out.write(System.lineSeparator());
+				out.flush();
+			}
+
 			Printer printer = new Printer(out, o);
 			long start = System.nanoTime();
 			FileContentSearch.StreamStats stats = engine.searchStreaming(printer::accept, o.threads);
 			printer.finish();
 			out.flush();
-			double seconds = (System.nanoTime() - start) / 1e9;
+			long nanos = System.nanoTime() - start;
+			double seconds = nanos / 1e9;
+			if (stats.failures.isEmpty())
+				appendStats(nanos, stats, engine.searchMethod(), o);
+			for (String failure : stats.failures)
+				err.println("screept-search: " + failure);
 
 			if (o.stats) {
 				err.println(String.format(java.util.Locale.ROOT,
@@ -246,6 +334,12 @@ public final class SearchCli {
 						stats.matchingLines, stats.occurrences, stats.filesWithMatches, stats.filesScanned,
 						stats.bytesScanned / 1e6, seconds, stats.bytesScanned / 1e9 / Math.max(seconds, 1e-9), stats.threads));
 			}
+			if (o.banner) {
+				String hint = "screept-search --help: every option  -  Up arrow: change this search  -  exit: close";
+				err.println(o.color ? C_DIM + hint + C_RESET : hint);
+			}
+			if (!stats.failures.isEmpty())
+				return 2;
 			return stats.filesWithMatches > 0 ? 0 : 1;
 
 		} catch (InterruptedException e) {
@@ -257,11 +351,30 @@ public final class SearchCli {
 		}
 	}
 
+	/** One line per finished search in the file named by {@link #ENV_STATS_FILE}, if any: read by the speed monitor of ScreepT */
+	private static void appendStats(long nanos, FileContentSearch.StreamStats s, int method, Options o) {
+		String file = System.getenv(ENV_STATS_FILE);
+		if (file == null || file.trim().isEmpty())
+			return;
+		String line = String.join(" ", "v1", String.valueOf(nanos), String.valueOf(s.bytesScanned), String.valueOf(s.filesScanned),
+				String.valueOf(s.matchingLines), String.valueOf(method), String.valueOf(s.threads),
+				o.regex ? "1" : "0", o.ignoreCase ? "0" : "1", o.word ? "1" : "0") + "\n";
+		try {
+			java.nio.file.Files.write(new File(file).toPath(), line.getBytes(StandardCharsets.UTF_8),
+					java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+		} catch (IOException | RuntimeException e) {
+			// the monitor misses one search: the search itself is done
+		}
+	}
+
 	/** Writes each file as one block (files are completed by several threads at once) */
 	static final class Printer {
 		private final Writer out;
 		private final Options o;
 		private final List<SearchResult> kept;
+		/** A big file arrives in several pieces: -l prints it once, -c adds the pieces up */
+		private final java.util.Set<String> listed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		private final java.util.concurrent.ConcurrentHashMap<String, Long> counts = new java.util.concurrent.ConcurrentHashMap<>();
 		private volatile IOException failure;
 
 		Printer(Writer out, Options o) {
@@ -271,6 +384,13 @@ public final class SearchCli {
 		}
 
 		void accept(SearchResult result) {
+			String key = result.ownerFile.getPath();
+			if (o.count) {
+				counts.merge(key, (long) result.resultLines.size(), Long::sum);
+				return;
+			}
+			if (o.filesOnly && !listed.add(key))
+				return;
 			if (kept != null) {
 				kept.add(result);
 				return;
@@ -288,6 +408,19 @@ public final class SearchCli {
 		}
 
 		void finish() throws IOException {
+			if (o.count) {
+				List<String> paths = new ArrayList<>(counts.keySet());
+				Collections.sort(paths);
+				StringBuilder sb = new StringBuilder();
+				for (String p : paths) {
+					path(sb, p).append(':').append(counts.get(p)).append(System.lineSeparator());
+					if (sb.length() > 1 << 16) {
+						out.write(sb.toString());
+						sb.setLength(0);
+					}
+				}
+				out.write(sb.toString());
+			}
 			if (kept != null) {
 				List<SearchResult> sorted = new ArrayList<>(kept);
 				sorted.sort((a, b) -> a.ownerFile.getPath().compareTo(b.ownerFile.getPath()));
