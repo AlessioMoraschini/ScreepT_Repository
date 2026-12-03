@@ -87,6 +87,88 @@ public class FileContentSearch {
 	private final java.util.concurrent.atomic.AtomicLong linesFoundTotal = new java.util.concurrent.atomic.AtomicLong();
 	/** Bytes of the files opened by the fast path (for the speed shown by the monitor) */
 	private final java.util.concurrent.atomic.AtomicLong bytesRead = new java.util.concurrent.atomic.AtomicLong();
+	/** Progress: bytes read so far (block by block, also inside the parts of a big file), files finished, totals (-1 = not known yet) */
+	private final java.util.concurrent.atomic.AtomicLong scannedBytes = new java.util.concurrent.atomic.AtomicLong();
+	private final java.util.concurrent.atomic.AtomicLong filesDone = new java.util.concurrent.atomic.AtomicLong();
+	private volatile long totalBytes = -1, totalFiles = -1;
+
+	/** Bytes read so far */
+	public long scannedBytes() {
+		return scannedBytes.get();
+	}
+
+	/** Files finished so far (streaming search) */
+	public long filesDone() {
+		return filesDone.get();
+	}
+
+	/** Bytes of all the files to search, -1 while unknown (see {@link #countTotals}) */
+	public long totalBytes() {
+		return totalBytes;
+	}
+
+	public long totalFiles() {
+		return totalFiles;
+	}
+
+	/** Percentage of the bytes read (0-100), -1 when the total is not known */
+	public int percentDone() {
+		long total = totalBytes;
+		if(total < 0)
+			return -1;
+		return total == 0 ? 100 : (int) Math.min(100, scannedBytes.get() * 100 / total);
+	}
+
+	/** Asks the search to stop as soon as possible: what was found until now is kept */
+	public void stop() {
+		stopSearch.set(true);
+	}
+
+	public boolean isStopped() {
+		return stopSearch.get();
+	}
+
+	/**
+	 * Counts files and bytes of the search (same filters) on a background thread, while the search runs: the progress becomes
+	 * a percentage when it ends. Only worth it when someone looks at the progress (a few directory reads more).
+	 */
+	public void countTotals() {
+		Thread counter = new Thread(() -> {
+			final Pattern[] inclusion = compileWildcards(getInclusionFileFilters(searchDTO.fileFilters));
+			final Pattern[] exclusion = compileWildcards(getExclusionFileFilters(searchDTO.fileFilters));
+			final long[] sums = new long[2];
+			for(File root : rawSources) {
+				try {
+					Files.walkFileTree(root.toPath(), new SimpleFileVisitor<Path>() {
+						@Override
+						public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+							if(!(attrs.isRegularFile() || attrs.isSymbolicLink()))
+								return FileVisitResult.CONTINUE;
+							if(inclusion.length > 0 || exclusion.length > 0) {
+								String path = file.toString().replace(File.separatorChar, '/');
+								if((inclusion.length > 0 && !matchesAny(path, inclusion)) || (exclusion.length > 0 && matchesAny(path, exclusion)))
+									return FileVisitResult.CONTINUE;
+							}
+							sums[0]++;
+							sums[1] += attrs.size();
+							return stopSearch.get() ? FileVisitResult.TERMINATE : FileVisitResult.CONTINUE;
+						}
+
+						@Override
+						public FileVisitResult visitFileFailed(Path file, IOException e) {
+							return FileVisitResult.CONTINUE;
+						}
+					});
+				} catch (IOException e) {
+					return;
+				}
+			}
+			totalFiles = sums[0];
+			totalBytes = sums[1];
+		}, "ScreepT-FileContentSearch-count");
+		counter.setDaemon(true);
+		counter.start();
+	}
 	private final java.util.concurrent.atomic.AtomicBoolean planSampled = new java.util.concurrent.atomic.AtomicBoolean();
 	/** Blocks are cut at line breaks and decoded separately: only valid when a line break is a single byte (UTF-8, ASCII, 8-bit charsets) */
 	private boolean asciiCompatible;
@@ -241,6 +323,7 @@ public class FileContentSearch {
 									// a big file is split in parts run by the other threads too: done runs when the last one ends
 									scanSourceParts(file.toFile(), size, pool, stats.threads, emit, failure -> {
 										files.incrementAndGet();
+										filesDone.incrementAndGet();
 										bytes.addAndGet(size);
 										if(failure != null) {
 											stats.failures.add(file + ": " + failure);
@@ -325,12 +408,15 @@ public class FileContentSearch {
 			List<Future<SearchResult>> futures = new ArrayList<>(nFiles);
 			// planner: the sizes are asked only when the files are few (a stat per file costs); big files are split in parts
 			final boolean sizesCheap = nFiles <= 4096;
+			long sumBytes = 0;
 			for(File source : sourceFiles) {
 				java.util.concurrent.CompletableFuture<SearchResult> future = new java.util.concurrent.CompletableFuture<>();
 				futures.add(future);
+				final long knownSize = sizesCheap ? source.length() : -1;
+				sumBytes += Math.max(0, knownSize);
 				pool.execute(() -> {
 					final SearchResult[] merged = { null };
-					scanSourceParts(source, sizesCheap ? source.length() : -1, pool, nThreads, r -> {
+					scanSourceParts(source, knownSize, pool, nThreads, r -> {
 						if(merged[0] == null)
 							merged[0] = r;
 						else
@@ -343,18 +429,14 @@ public class FileContentSearch {
 				});
 			}
 
-			long lastUpdate = 0;
+			if(sizesCheap)
+				totalBytes = sumBytes;   // the progress goes by bytes: smooth also inside a big file split in parts
 			for(int k = 0; k < nFiles; k++) {
-
-				// Progress: time based (5 updates a second at most), so it costs the same with 10 or 100000 small files
-				long now = System.currentTimeMillis();
-				if(now - lastUpdate > 200) {
-					lastUpdate = now;
-					int perc = Math.min(99, (int)((k + 1) * 100L / nFiles));
-					updateProgPanel.update(perc, (k + 1) + "/" + nFiles + ": " + sourceFiles.get(k).getName());
-				}
-
-				SearchResult currentResult = awaitResult(futures.get(k));
+				final int index = k;
+				// Progress: time based (5 updates a second at most), also while waiting for a big file
+				Runnable tick = () -> showProgress(index, nFiles);
+				tick.run();
+				SearchResult currentResult = awaitResult(futures.get(k), tick);
 				if(stopSearch.get() && updateProgPanel.stopRequested()) {
 					logger.info("Search interrupted by user");
 					interrupted = true;
@@ -394,7 +476,10 @@ public class FileContentSearch {
 		updateProgPanel.dispose();
 
 		searchActions.searchCompleted(results);
-		resultViewer.finish(occurrencesFound, sourceFiles.size());
+		if(interrupted)
+			resultViewer.finishInterrupted(occurrencesFound, sourceFiles.size(), progressPercent(totalSourcesScanned.get(), nFiles));
+		else
+			resultViewer.finish(occurrencesFound, sourceFiles.size());
 
 		if(interrupted) {
 			// cancelled by user: what was found so far stays in the viewer, no popup
@@ -423,7 +508,27 @@ public class FileContentSearch {
 	 * Waits for a file search keeping an eye on the stop button.
 	 * @return the result, or null if empty, failed or stopped (stopSearch is set when the user stops)
 	 */
-	private SearchResult awaitResult(Future<SearchResult> future) {
+	private long lastProgress;
+
+	/** Percentage by bytes when the sizes are known (by files otherwise), bytes read and the file being waited for */
+	private void showProgress(int k, int nFiles) {
+		long now = System.currentTimeMillis();
+		if(now - lastProgress <= 200)
+			return;
+		lastProgress = now;
+		int perc = progressPercent(k, nFiles);
+		String bytes = totalBytes > 0 ? "  ·  " + gui.commons.frameutils.frame.arch.ToolStyle.size(scannedBytes.get()) + " / "
+				+ gui.commons.frameutils.frame.arch.ToolStyle.size(totalBytes) : "";
+		updateProgPanel.update(Math.min(99, perc), perc + "%" + bytes + "  ·  " + (k + 1) + "/" + nFiles + ": " + sourceFiles.get(k).getName());
+	}
+
+	/** Progress of the window search: by bytes when the sizes are known, by files otherwise */
+	private int progressPercent(int filesDoneInOrder, int nFiles) {
+		int byBytes = percentDone();
+		return byBytes >= 0 ? byBytes : (int) Math.min(100, filesDoneInOrder * 100L / Math.max(1, nFiles));
+	}
+
+	private SearchResult awaitResult(Future<SearchResult> future, Runnable tick) {
 		while(true) {
 			if(updateProgPanel.stopRequested()) {
 				stopSearch.set(true);
@@ -432,7 +537,8 @@ public class FileContentSearch {
 			try {
 				return future.get(100, TimeUnit.MILLISECONDS);
 			} catch (TimeoutException e) {
-				// still working: check stop and wait again
+				// still working: check stop, show the progress and wait again
+				tick.run();
 			} catch (ExecutionException e) {
 				logger.error("An error occurred while searching", e);
 				return null;
@@ -1085,6 +1191,7 @@ public class FileContentSearch {
 					eof = true;
 				} else {
 					totalRead += r;
+					scannedBytes.addAndGet(r);
 					if(totalRead >= length)
 						eof = true;
 				}

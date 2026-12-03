@@ -70,6 +70,7 @@ public final class SearchCli {
 			"      --sort                 sorted by path (printed when the search ends)",
 			"      --color / --no-color   colours for path, line number and matches",
 			"      --stats                totals on the error stream: files, matches, time, speed",
+			"      --no-progress          no progress line on a console (shown at the bottom; Ctrl+C stops and keeps the results)",
 			"",
 			"SPEED",
 			"  -j, --threads N            worker threads (default: every core)",
@@ -93,6 +94,164 @@ public final class SearchCli {
 	public static final String ENV_STATS_FILE = "SCREEPT_SEARCH_STATS";
 	/** Environment variable: 1 = colours when the output is a console (set by ScreepT for its terminal) */
 	public static final String ENV_COLOR = "SCREEPT_SEARCH_COLOR";
+	/** Environment variable: file where the progress is written a few times a second (set by ScreepT for its terminal: progress bar and Stop) */
+	public static final String ENV_PROGRESS_FILE = "SCREEPT_SEARCH_PROGRESS";
+
+	/**
+	 * Progress of a run: on a console a status line at the bottom (erased before results are shown), or a file read by the
+	 * terminal of ScreepT; Ctrl+C stops the search, prints what was found and where it stopped.
+	 */
+	static final class Progress {
+		private final FileContentSearch engine;
+		private final Printer printer;
+		private final Writer out;
+		private final PrintStream err;
+		private final File file;
+		private final boolean line;
+		private volatile boolean done;
+		private int shownLength;
+		private Thread ticker;
+		private final Thread hook = new Thread(this::interrupted, "screept-search-interrupt");
+
+		Progress(FileContentSearch engine, Printer printer, Writer out, PrintStream err, String file, boolean console) {
+			this.engine = engine;
+			this.printer = printer;
+			this.out = out;
+			this.err = err;
+			this.file = file == null || file.trim().isEmpty() ? null : new File(file);
+			this.line = this.file == null && console;
+		}
+
+		void start() {
+			Runtime.getRuntime().addShutdownHook(hook);
+			if (file == null && !line)
+				return;
+			engine.countTotals();
+			long began = System.currentTimeMillis();
+			ticker = new Thread(() -> {
+				while (!done) {
+					try {
+						Thread.sleep(200);
+					} catch (InterruptedException e) {
+						return;
+					}
+					// nothing for the searches that end at once
+					if (!done && System.currentTimeMillis() - began > 300)
+						show();
+				}
+			}, "screept-search-progress");
+			ticker.setDaemon(true);
+			ticker.start();
+		}
+
+		/** "47%  1.0 GB / 2.1 GB  1,234 / 5,000 files  312 lines" (no percentage while the totals are counted) */
+		String status() {
+			int perc = engine.percentDone();
+			long total = engine.totalBytes(), files = engine.totalFiles();
+			StringBuilder sb = new StringBuilder();
+			if (perc >= 0)
+				sb.append(perc).append("%  ");
+			sb.append(size(engine.scannedBytes()));
+			if (total >= 0)
+				sb.append(" / ").append(size(total));
+			sb.append("  ").append(String.format(java.util.Locale.ROOT, "%,d", engine.filesDone()));
+			if (files >= 0)
+				sb.append(String.format(java.util.Locale.ROOT, " / %,d", files));
+			sb.append(" files  ").append(String.format(java.util.Locale.ROOT, "%,d", printer.lines.get())).append(" matching lines");
+			return sb.toString();
+		}
+
+		private void show() {
+			if (file != null) {
+				write("p " + engine.percentDone() + " " + status());
+				return;
+			}
+			synchronized (printer) {
+				try {
+					erase();
+					out.flush();
+					String text = "Searching  " + status() + "  -  Ctrl+C stops";
+					err.print(text);
+					err.flush();
+					shownLength = text.length();
+				} catch (IOException e) {
+					done = true;
+				}
+			}
+		}
+
+		/** The status line goes away: spaces over it, back to the start of the line */
+		private void erase() {
+			if (shownLength > 0) {
+				StringBuilder blank = new StringBuilder("\r");
+				for (int i = 0; i < shownLength; i++)
+					blank.append(' ');
+				err.print(blank.append('\r'));
+				err.flush();
+				shownLength = 0;
+			}
+		}
+
+		void finished() {
+			done = true;
+			try {
+				Runtime.getRuntime().removeShutdownHook(hook);
+			} catch (IllegalStateException e) {
+				// the JVM is already stopping (Ctrl+C): the hook prints the summary
+			}
+			if (ticker != null)
+				ticker.interrupt();
+			synchronized (printer) {
+				erase();
+			}
+			if (file != null)
+				write("end done 100");
+		}
+
+		/** Ctrl+C (or the Stop of the terminal of ScreepT) while searching: results so far, then where the search stopped */
+		private void interrupted() {
+			if (done)
+				return;
+			done = true;
+			engine.stop();
+			try {
+				Thread.sleep(150); // the workers end the block they are reading
+			} catch (InterruptedException e) {
+				// going on
+			}
+			int perc = engine.percentDone();
+			synchronized (printer) {
+				erase();
+				try {
+					printer.finish();
+					out.flush();
+				} catch (IOException e) {
+					// output closed
+				}
+				err.println();
+				err.println("Interrupted" + (perc >= 0 ? " at " + perc + "%" : "") + ":  " + status() + " found so far");
+				err.flush();
+			}
+			if (file != null)
+				write("end interrupted " + perc);
+		}
+
+		private void write(String text) {
+			try {
+				java.nio.file.Files.write(file.toPath(), (text + "\n").getBytes(StandardCharsets.UTF_8));
+			} catch (IOException | RuntimeException e) {
+				// the progress is only shown: the search goes on
+			}
+		}
+
+		private static String size(long bytes) {
+			if (bytes >= 1L << 30)
+				return String.format(java.util.Locale.ROOT, "%.2f GB", bytes / (double) (1L << 30));
+			if (bytes >= 1L << 20)
+				return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (double) (1L << 20));
+			return String.format(java.util.Locale.ROOT, "%d KB", bytes >> 10);
+		}
+	}
 
 	private static final String C_PATH = "\u001b[35m", C_LINE = "\u001b[32m", C_MATCH = "\u001b[1;31m", C_DIM = "\u001b[90m", C_RESET = "\u001b[0m";
 
@@ -110,7 +269,7 @@ public final class SearchCli {
 		final List<String> globs = new ArrayList<>();
 		/** Filters given to the engine as they are (the ones of the Search in files window) */
 		final List<String> engineFilters = new ArrayList<>();
-		boolean ignoreCase, word, regex, binary, count, filesOnly, sort, color, stats, help, banner;
+		boolean ignoreCase, word, regex, binary, count, filesOnly, sort, color, stats, help, banner, noProgress;
 		/** --color or --no-color given: no automatic choice */
 		boolean colorChosen;
 		int threads;
@@ -138,6 +297,7 @@ public final class SearchCli {
 					case "--color": o.color = true; o.colorChosen = true; break;
 					case "--no-color": o.color = false; o.colorChosen = true; break;
 					case "--banner": o.banner = true; break;
+					case "--no-progress": o.noProgress = true; break;
 					case "--stats": o.stats = true; break;
 					case "-h": case "--help": o.help = true; break;
 					case "-g": case "--glob":
@@ -317,8 +477,11 @@ public final class SearchCli {
 			}
 
 			Printer printer = new Printer(out, o);
+			Progress progress = new Progress(engine, printer, out, err, System.getenv(ENV_PROGRESS_FILE), System.console() != null && !o.noProgress);
+			progress.start();
 			long start = System.nanoTime();
 			FileContentSearch.StreamStats stats = engine.searchStreaming(printer::accept, o.threads);
+			progress.finished();
 			printer.finish();
 			out.flush();
 			long nanos = System.nanoTime() - start;
@@ -383,7 +546,12 @@ public final class SearchCli {
 			this.kept = o.sort ? Collections.synchronizedList(new ArrayList<>()) : null;
 		}
 
+		/** Matching lines received so far (progress and summary) */
+		final java.util.concurrent.atomic.AtomicLong lines = new java.util.concurrent.atomic.AtomicLong();
+		private boolean finished;
+
 		void accept(SearchResult result) {
+			lines.addAndGet(result.resultLines.size());
 			String key = result.ownerFile.getPath();
 			if (o.count) {
 				counts.merge(key, (long) result.resultLines.size(), Long::sum);
@@ -407,7 +575,10 @@ public final class SearchCli {
 			}
 		}
 
-		void finish() throws IOException {
+		synchronized void finish() throws IOException {
+			if (finished)
+				return;   // already printed (Ctrl+C prints what was found, then the search returns)
+			finished = true;
 			if (o.count) {
 				List<String> paths = new ArrayList<>(counts.keySet());
 				Collections.sort(paths);

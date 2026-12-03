@@ -248,10 +248,19 @@ public class FileSearchResultViewer extends ParentFrame {
 	 * Called once at the end of the search (any thread): shows everything left, sets the final title and brings the window up
 	 */
 	public void finish(int occurrences, int totalFiles) {
+		finish(I18n.t("fsearch.completed_with"), occurrences, totalFiles);
+	}
+
+	/** As {@link #finish(int, int)} for a search stopped by the user: the title says where it stopped */
+	public void finishInterrupted(int occurrences, int totalFiles, int percent) {
+		finish(I18n.fmt("fsearch.interrupted_at", percent), occurrences, totalFiles);
+	}
+
+	private void finish(String prefix, int occurrences, int totalFiles) {
 		Runnable end = () -> {
 			finished = true;
 			flushPending(Integer.MAX_VALUE);
-			setTitle(I18n.t("fsearch.completed_with") + occurrences + I18n.t("fsearch.results_in") + totalFiles + I18n.t("fsearch.files"), false, true);
+			setTitle(prefix + occurrences + I18n.t("fsearch.results_in") + totalFiles + I18n.t("fsearch.files"), false, true);
 			if(!rootExpanded) {
 				rootExpanded = true;
 				resultsTree.expandRow(0);

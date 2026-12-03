@@ -60,6 +60,11 @@ public class SearchTerminalPanel extends JPanel {
 	private final TerminalPanel terminal = new TerminalPanel();
 	private final String[] shell = ShellLauncher.command();
 	private final File statsFile;
+	private final File progressFile;
+	private final javax.swing.JProgressBar bar = new javax.swing.JProgressBar(0, 100);
+	private final JButton stop = new JButton(I18n.t("fsearch.terminal_stop"));
+	private long progressSeen;
+	private boolean stopSent;
 	private final Timer statsPoll;
 	private long statsRead;
 	private boolean started;
@@ -83,6 +88,9 @@ public class SearchTerminalPanel extends JPanel {
 		File bin = new File(dir, isPosix(shell) ? "sh" : "win");
 		env.put(pathKey, bin.getAbsolutePath() + (path == null || path.isEmpty() ? "" : File.pathSeparator + path));
 		env.put(SearchCli.ENV_STATS_FILE, statsFile.getAbsolutePath());
+		progressFile = new File(dir, "progress-" + COUNTER.incrementAndGet() + ".txt");
+		progressFile.deleteOnExit();
+		env.put(SearchCli.ENV_PROGRESS_FILE, progressFile.getAbsolutePath());
 		env.put(SearchCli.ENV_COLOR, "1");
 		terminal.setExtraEnvironment(env);
 
@@ -92,13 +100,31 @@ public class SearchTerminalPanel extends JPanel {
 		JButton help = new JButton(I18n.t("fsearch.terminal_help"));
 		help.setToolTipText("screept-search --help");
 		help.addActionListener(e -> type("screept-search --help"));
+		// while a search runs: its progress and a Stop that works like Ctrl+C (the results found so far stay)
+		bar.setStringPainted(true);
+		bar.setVisible(false);
+		stop.setToolTipText(I18n.t("fsearch.terminal_stop_tip"));
+		stop.setVisible(false);
+		stop.addActionListener(e -> {
+			stopSent = true;
+			terminal.sendString("\u0003");
+			terminal.focusTerminal();
+		});
+		JPanel actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 6, 0));
+		bar.setPreferredSize(new Dimension(320, bar.getPreferredSize().height));
+		actions.add(bar);
+		actions.add(stop);
+		actions.add(help);
 		header.add(caption, BorderLayout.CENTER);
-		header.add(help, BorderLayout.LINE_END);
+		header.add(actions, BorderLayout.LINE_END);
 		add(header, BorderLayout.NORTH);
 		add(terminal, BorderLayout.CENTER);
 		setPreferredSize(new Dimension(900, 420));
 
-		statsPoll = new Timer(700, e -> readStats());
+		statsPoll = new Timer(250, e -> {
+			readStats();
+			readProgress();
+		});
 		statsPoll.start();
 	}
 
@@ -171,6 +197,7 @@ public class SearchTerminalPanel extends JPanel {
 		readStats();
 		terminal.dispose();
 		statsFile.delete();
+		progressFile.delete();
 	}
 
 	/** New lines of the stats file (one per finished search) go to the speed monitor */
@@ -193,6 +220,68 @@ public class SearchTerminalPanel extends JPanel {
 				record(line.trim());
 		} catch (IOException | RuntimeException e) {
 			logger.warn("Cannot read the statistics of the command line search: " + e.getMessage());
+		}
+	}
+
+	/** Progress written by the running search: "p PERCENT STATUS" while it runs, "end done|interrupted PERCENT" when it ends */
+	private void readProgress() {
+		long modified = progressFile.lastModified();
+		if (modified == 0) {
+			showProgress(false, null, -1);
+			return;
+		}
+		String line = null;
+		if (modified != progressSeen) {
+			progressSeen = modified;
+			try {
+				List<String> lines = Files.readAllLines(progressFile.toPath(), StandardCharsets.UTF_8);
+				line = lines.isEmpty() ? null : lines.get(0).trim();
+			} catch (IOException | RuntimeException e) {
+				return; // being written: next time
+			}
+		}
+		// a search killed without a last word, or a line already handled
+		boolean stale = System.currentTimeMillis() - modified > 3000;
+		if (line == null) {
+			if (stale)
+				showProgress(false, null, -1);
+			return;
+		}
+		if (line.startsWith("end ")) {
+			showProgress(false, null, -1);
+			if (stopSent && !isPosix(shell))
+				terminal.sendString("Y\r");   // cmd asks "Terminate batch job (Y/N)?" after Ctrl+C in a .cmd
+			stopSent = false;
+		} else if (line.startsWith("p ") && !stale) {
+			String[] parts = line.split(" ", 3);
+			int percent;
+			try {
+				percent = Integer.parseInt(parts[1]);
+			} catch (NumberFormatException e) {
+				percent = -1;
+			}
+			showProgress(true, parts.length > 2 ? parts[2] : "", percent);
+		}
+	}
+
+	private void showProgress(boolean running, String status, int percent) {
+		if (!running) {
+			if (bar.isVisible()) {
+				bar.setVisible(false);
+				stop.setVisible(false);
+				revalidate();
+			}
+			return;
+		}
+		bar.setIndeterminate(percent < 0);
+		if (percent >= 0)
+			bar.setValue(percent);
+		bar.setString(percent >= 0 ? percent + "%" : "...");
+		bar.setToolTipText(status);
+		if (!bar.isVisible()) {
+			bar.setVisible(true);
+			stop.setVisible(true);
+			revalidate();
 		}
 	}
 

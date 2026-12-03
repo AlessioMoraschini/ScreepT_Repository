@@ -93,7 +93,9 @@ public final class SearchMonitor {
 			addMouseListener(new MouseAdapter() {
 				@Override
 				public void mouseClicked(MouseEvent e) {
-					SearchPerformanceDialog.show(frameOf(SwingUtilities.getWindowAncestor(SpeedChip.this)), disk != null ? disk.get() : null, SpeedChip.this.source);
+					Window window = SwingUtilities.getWindowAncestor(SpeedChip.this);
+					SearchPerformanceDialog.show(frameOf(window), disk != null ? disk.get() : null, SpeedChip.this.source,
+							window != null && window.isAlwaysOnTop());
 				}
 			});
 			update();

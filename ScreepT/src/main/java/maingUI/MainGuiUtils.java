@@ -751,19 +751,18 @@ public class MainGuiUtils {
 	public void openQuickSearchIntoWorkspace() {
 
 		SwingUtilities.invokeLater(()->{
-//			File workspace = new File(MainGUI.textEditorPanel.currentConfiguration.getTextEditorOpt().defaultWorkspacePath);
-			FileNameSearchDialog dialog = new FileNameSearchDialog(
-					MainGUI.mainAPP.getMainFrame(),
-					MainGUI.textEditorPanel.currentConfiguration);
-			dialog.setTitle("Search files by name - " + GeneralConfig.APPLICATION_NAME);
-			dialog.setEnabled(false);
-
+			// the dialog needs the configuration of the text editor: it is started first when it is not loaded yet
 			if(MainGUI.textEditorPanel == null) {
 				startTextEditor(false);
 				waitTextEditorToBeLoaded();
 			}
+			if(MainGUI.textEditorPanel == null)
+				return;
 
-			dialog.setEnabled(true);
+			FileNameSearchDialog dialog = new FileNameSearchDialog(
+					MainGUI.mainAPP.getMainFrame(),
+					MainGUI.textEditorPanel.currentConfiguration);
+			dialog.setTitle("Search files by name - " + GeneralConfig.APPLICATION_NAME);
 			dialog.setDoubleClickItemAction((file) ->{
 				MainGUI.mainGuiUtils.openFilesInTextEditor(new File[] {file}, null);
 			});

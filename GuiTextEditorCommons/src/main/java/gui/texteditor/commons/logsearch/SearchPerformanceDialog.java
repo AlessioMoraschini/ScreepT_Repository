@@ -121,14 +121,25 @@ final class SearchPerformanceDialog extends JDialog {
 
 	/** As {@link #show(JFrame, File)} for the searches of {@code source} ({@code disk}: a file or folder on the disk to describe) */
 	static void show(JFrame owner, File disk, SearchStats.Source source) {
+		show(owner, disk, source, false);
+	}
+
+	/** @param onTop true when opened from an always on top window: otherwise it would open behind it */
+	static void show(JFrame owner, File disk, SearchStats.Source source, boolean onTop) {
 		SearchPerformanceDialog open = OPEN.get(source);
-		if (open != null && open.isDisplayable()) {
-			DialogFit.bringToFront(open);
-			return;
+		if (open == null || !open.isDisplayable()) {
+			open = new SearchPerformanceDialog(owner, disk, source);
+			OPEN.put(source, open);
 		}
-		open = new SearchPerformanceDialog(owner, disk, source);
-		OPEN.put(source, open);
-		open.setVisible(true);
+		if (onTop) {
+			open.setAlwaysOnTop(true);
+		}
+		if (open.isVisible()) {
+			DialogFit.bringToFront(open);
+		} else {
+			open.setVisible(true);
+		}
+		open.toFront();
 	}
 
 	private SearchPerformanceDialog(JFrame owner, File logFile, SearchStats.Source source) {
