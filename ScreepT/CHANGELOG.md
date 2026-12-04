@@ -6,6 +6,26 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.100 - 2026-12-04
+> Search in files is faster than ripgrep on many files and on huge files, with a terminal mode inside the window, progress and Stop everywhere and speed statistics
+
+### New
+- Search in files: "Results in: Window | Terminal". Terminal opens the interactive shell of ScreepT inside the window (it grows, and shrinks back on Window) and runs the search there with screept-search; the shell stays open for the next searches (Up arrow changes the last one, Help shows every option).
+- Search in files: progress bar and Stop also in the terminal; on a console screept-search shows a progress line at the bottom, and Ctrl+C prints what was found and the percentage reached.
+- Search in files: speed statistics like LogSearch (average, median, best, worst, by type, terminal searches included) with an HTML report to share.
+- Calculator: Compound Interest mode (Mode > Accessories) with four levels, chart, year by year table and sensitivity.
+
+### Improved
+- Search in files engine: a big file is split in parts searched by every thread at once, faster scanning and line counting, regular expressions run only on the lines that contain their fixed part. Measured on 2 GB: one huge file 1.4x faster than ripgrep from the command line; 120,000 small files 1.9x faster.
+- Search in files: the progress goes by the data read (smooth also inside a big file); a stopped search says where it stopped ("Interrupted at 47% with ...").
+- screept-search: help with sections and examples, --args-file, --no-progress, colours only on a real console, faster start.
+
+### Fixed
+- screept-search: huge files with very many matching lines could run out of memory and be left out without any error; now the results come out in pieces and every problem is reported (exit code 2).
+- Speed statistics opened behind the Search in files window.
+- Search files by name failed when the file editor was not loaded yet.
+- Calculator: base and unit conversions with big numbers, decimals with a comma, dark text on the dark theme.
+
 ## 0.9.99 - 2026-11-28
 > ScreepT is open source (Apache License 2.0), and Search in files runs from the command line at full speed
 
