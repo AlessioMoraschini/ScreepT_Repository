@@ -41,6 +41,8 @@ final class LogQuery {
 	private ByteTerm[] excludedBytes;
 	/** Fixed pieces that every line matching a regular expression must contain: cheap byte test run before the regex */
 	private ByteTerm[] prefilter = new ByteTerm[0];
+	/** For an expression made of alternatives ("ERROR|WARN"): one fixed piece per alternative, a matching line has at least one */
+	private ByteTerm[] alternatives = new ByteTerm[0];
 
 	/** Union of the required parts, to tint the matching text of a line (null when there is nothing to tint) */
 	final Pattern highlight;
@@ -48,15 +50,25 @@ final class LogQuery {
 	/** What kind of search this is, for the speed statistics (see {@link SearchStats#KIND_TEXT}) */
 	final int kind;
 
+	final boolean matchCase;
+	/** The regular expression as an automaton program (see {@link LineDfa}); null when java.util.regex must do it */
+	final LineDfa.Program program;
+
 	LogQuery(String text, boolean regex, boolean matchCase, boolean wholeWord) {
 		int flags = matchCase ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
 		List<ByteTerm> reqB = new ArrayList<ByteTerm>();
 		List<ByteTerm> exB = new ArrayList<ByteTerm>();
 		boolean ascii = !regex;
+		this.matchCase = matchCase;
+		LineDfa.Program compiled = null;
 		if (regex) {
 			if (!text.isEmpty()) {
 				required.add(Pattern.compile(wrap(text, wholeWord), flags));
 				prefilter = prefilterOf(text, matchCase);
+				if (prefilter.length == 0) {
+					alternatives = alternativesOf(text, matchCase);
+				}
+				compiled = LineDfa.compile(wrap(text, wholeWord), matchCase);
 			}
 		} else {
 			for (String term : split(text)) {
@@ -76,6 +88,8 @@ final class LogQuery {
 			requiredBytes = reqB.toArray(new ByteTerm[0]);
 			excludedBytes = exB.toArray(new ByteTerm[0]);
 		}
+		// an expression that matches the empty text matches every line, also the empty ones: java.util.regex says so directly
+		program = compiled != null && compiled.matchesEmpty() ? null : compiled;
 		int base = regex ? SearchStats.KIND_REGEX : (required.size() > 1 || !excluded.isEmpty()) ? SearchStats.KIND_MULTI : SearchStats.KIND_TEXT;
 		kind = base | (matchCase ? SearchStats.KIND_CASE : 0) | (wholeWord ? SearchStats.KIND_WORD : 0);
 		if (required.isEmpty()) {
@@ -150,6 +164,44 @@ final class LogQuery {
 			}
 		}
 		return terms.toArray(new ByteTerm[0]);
+	}
+
+	/** One fixed piece for each top level alternative of the expression, or none when an alternative has no fixed piece */
+	private static ByteTerm[] alternativesOf(String regex, boolean matchCase) {
+		List<String> branches = new ArrayList<String>();
+		int depth = 0;
+		int from = 0;
+		boolean inClass = false;
+		for (int i = 0; i < regex.length(); i++) {
+			char c = regex.charAt(i);
+			if (c == '\\') {
+				i++;
+			} else if (inClass) {
+				inClass = c != ']';
+			} else if (c == '[') {
+				inClass = true;
+			} else if (c == '(') {
+				depth++;
+			} else if (c == ')') {
+				depth--;
+			} else if (c == '|' && depth == 0) {
+				branches.add(regex.substring(from, i));
+				from = i + 1;
+			}
+		}
+		branches.add(regex.substring(from));
+		if (branches.size() < 2 || branches.size() > 8) {
+			return new ByteTerm[0];
+		}
+		ByteTerm[] terms = new ByteTerm[branches.size()];
+		for (int i = 0; i < terms.length; i++) {
+			List<String> literals = requiredLiterals(branches.get(i));
+			terms[i] = literals.isEmpty() ? null : ByteTerm.of(literals.get(0), matchCase, false);
+			if (terms[i] == null) {
+				return new ByteTerm[0];
+			}
+		}
+		return terms;
 	}
 
 	/**
@@ -266,6 +318,46 @@ final class LogQuery {
 			i++;
 		}
 		return i;
+	}
+
+	/**
+	 * A literal that every matching line contains, as bytes (lower case when the case does not matter), to find the candidate
+	 * lines on a whole piece of the file at once: the longest required word, or the longest fixed piece of the regular expression.
+	 * Null when there is none (only excluded words, or an expression without fixed pieces).
+	 */
+	byte[] anchor() {
+		ByteTerm best = null;
+		if (requiredBytes != null) {
+			for (ByteTerm term : requiredBytes) {
+				if (best == null || term.pattern.length > best.pattern.length) {
+					best = term;
+				}
+			}
+		} else if (prefilter.length > 0) {
+			best = prefilter[0];
+		}
+		return best == null ? null : best.pattern;
+	}
+
+	/** Literals of which every matching line contains at least one: the {@link #anchor()}, or one per alternative; null when none */
+	byte[][] anchors() {
+		byte[] one = anchor();
+		if (one != null) {
+			return new byte[][] { one };
+		}
+		if (alternatives.length == 0) {
+			return null;
+		}
+		byte[][] all = new byte[alternatives.length][];
+		for (int i = 0; i < all.length; i++) {
+			all[i] = alternatives[i].pattern;
+		}
+		return all;
+	}
+
+	/** True when finding the {@link #anchor()} in a line is already the whole verdict (one word, nothing excluded, not whole word) */
+	boolean anchorDecides() {
+		return requiredBytes != null && requiredBytes.length == 1 && excludedBytes.length == 0 && !requiredBytes[0].wholeWord;
 	}
 
 	/** True when {@link #testBytes} can be used (plain text made of ASCII characters) */

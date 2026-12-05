@@ -297,6 +297,8 @@ final class SearchPerformanceDialog extends JDialog {
 			return I18n.t("log.perf_mode_bytes");
 		case SearchStats.MODE_PREFILTER:
 			return I18n.t("log.perf_mode_prefilter");
+		case SearchStats.MODE_AUTOMATON:
+			return I18n.t("log.perf_mode_automaton");
 		default:
 			return I18n.t("log.perf_mode_decode");
 		}

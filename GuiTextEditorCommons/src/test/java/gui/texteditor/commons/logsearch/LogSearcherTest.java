@@ -133,7 +133,9 @@ public class LogSearcherTest {
 	public void regexQueriesMatchTheReference() throws IOException {
 		prepare("\n", true);
 		String[] regexes = { "ERR\\d{3}", "conn\\w+ reset", "(foo|bar)", "^2026-11-1[01]", "retry \\d", "timeout$", "\\[main-[0-3]\\]", "Caused by: .*(disk|reset)",
-				"user=(alice|bob)", "café", "x", "\\bfoo\\b", "ERROR.*ERROR" };
+				"user=(alice|bob)", "café", "x", "\\bfoo\\b", "ERROR.*ERROR",
+				// automaton (no fixed piece), alternatives (one anchor each), a non-ASCII alternative, a class without letters
+				"[0-9]{2}:[0-9]{2}", "ERROR|WARN", "timeout|perché", "(?:conn|health)\\w+", "[^a-z ]{6}", "\\d+\\.\\d+|reset" };
 		for (String regex : regexes) {
 			for (boolean matchCase : new boolean[] { false, true }) {
 				for (boolean wholeWord : new boolean[] { false, true }) {

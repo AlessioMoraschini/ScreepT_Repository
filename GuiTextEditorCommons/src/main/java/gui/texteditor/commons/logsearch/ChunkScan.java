@@ -25,7 +25,13 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.util.Arrays;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -36,15 +42,27 @@ import java.util.function.Supplier;
  * by all the threads at once) and scans it; results are handed back strictly in file order, so the callers can count lines.
  * A piece owns the lines that <i>start</i> inside it, so a line is never split nor read twice. Memory is a few buffers per worker
  * (a few MB), whatever the file size. No memory mapping: on Windows it would lock the log against rotation.
+ * The threads come from a pool and keep their buffer for the next scan (searching while typing starts many scans); how many
+ * work at once depends on the {@link ScanMode}, so the same code scales from a laptop to a many core workstation.
  */
 final class ChunkScan {
 
-	/** Size of a piece (the property is only there for tests: tiny pieces exercise the lines that cross a boundary) */
-	private static final int CHUNK = Math.max(16, Integer.getInteger("screept.logsearch.chunk", 2 * 1024 * 1024));
 	/** Extra room after a piece for the end of its last line (grows for longer lines) */
 	private static final int TAIL = 64 * 1024;
-	/** How many pieces a worker may be ahead of the one still to be handed back (limits what waits in memory) */
-	private static final int AHEAD = 16;
+
+	/** Worker threads, kept a little while after a scan so that the next one starts at once with warm buffers */
+	private static final ExecutorService POOL;
+	static {
+		final AtomicInteger number = new AtomicInteger();
+		ThreadPoolExecutor pool = new ThreadPoolExecutor(0, Integer.MAX_VALUE, 30, TimeUnit.SECONDS, new SynchronousQueue<Runnable>(), r -> {
+			Thread t = new Thread(r, "LogSearch-worker-" + number.getAndIncrement());
+			t.setDaemon(true);
+			return t;
+		});
+		POOL = pool;
+	}
+	/** The read buffer of each worker thread, reused from one scan to the next */
+	private static final ThreadLocal<byte[]> BUFFER = new ThreadLocal<byte[]>();
 
 	/** Work on one piece; runs on several threads, one {@code Task} instance per thread */
 	interface Task {
@@ -65,9 +83,14 @@ final class ChunkScan {
 	private ChunkScan() {
 	}
 
+	/** Threads used by a scan in the current {@link ScanMode} (the property is there for tests and benchmarks) */
 	static int defaultWorkers() {
-		int cpus = Runtime.getRuntime().availableProcessors();
-		return Integer.getInteger("screept.logsearch.workers", Math.max(1, Math.max(Math.min(4, cpus - 1), Math.min(8, cpus / 2))));
+		return Math.max(1, Integer.getInteger("screept.logsearch.workers", ScanMode.current().workers(Runtime.getRuntime().availableProcessors())));
+	}
+
+	/** Size of a piece (the property is only there for tests: tiny pieces exercise the lines that cross a boundary) */
+	static int chunkSize() {
+		return Math.max(16, Integer.getInteger("screept.logsearch.chunk", 2 * 1024 * 1024));
 	}
 
 	/** Runs on worker threads; returns when everything is done or cancelled */
@@ -81,7 +104,13 @@ final class ChunkScan {
 		if (startOffset >= length) {
 			return;
 		}
-		final int workers = (int) Math.max(1, Math.min(defaultWorkers(), (length - startOffset + CHUNK - 1) / CHUNK));
+		final int chunk = chunkSize();
+		// no more threads than pieces, and the read buffers (plus the JVM's own copies) within an eighth of the heap: a 128 thread
+		// machine with the default heap still runs, just with fewer threads
+		long memoryCap = Math.max(1, Runtime.getRuntime().maxMemory() / 8 / (2L * (chunk + TAIL)));
+		final int workers = (int) Math.max(1, Math.min(Math.min(defaultWorkers(), memoryCap), (length - startOffset + chunk - 1) / chunk));
+		// how many pieces a worker may be ahead of the one still to be handed back (limits what waits in memory)
+		final int ahead = Math.max(16, 2 * workers);
 		final AtomicLong claim = new AtomicLong();
 		final Object commitLock = new Object();
 		final TreeMap<Long, Object[]> pending = new TreeMap<Long, Object[]>();
@@ -89,34 +118,37 @@ final class ChunkScan {
 		final AtomicBoolean failed = new AtomicBoolean();
 		final AtomicReference<IOException> ioError = new AtomicReference<IOException>();
 
-		Thread[] threads = new Thread[workers];
+		final CountDownLatch done = new CountDownLatch(workers);
 		for (int w = 0; w < workers; w++) {
 			final Task task = tasks.get();
-			threads[w] = new Thread(new Runnable() {
+			POOL.execute(new Runnable() {
 				@Override
 				public void run() {
+					byte[] data = BUFFER.get();
+					if (data == null || data.length < chunk + TAIL || data.length > 4 * (chunk + TAIL)) {
+						data = new byte[chunk + TAIL];
+					}
 					try (FileInputStream in = new FileInputStream(file); FileChannel channel = in.getChannel()) {
-						byte[] data = new byte[CHUNK + TAIL];
 						final byte[] probe = new byte[TAIL];
 						while (!cancelled.get() && !failed.get()) {
 							long sequence = claim.getAndIncrement();
-							long position = startOffset + sequence * CHUNK;
+							long position = startOffset + sequence * chunk;
 							if (position >= length) {
 								return;
 							}
 							// not too far ahead of the piece that is still to be handed back
 							synchronized (commitLock) {
-								while (sequence - next[0] >= AHEAD && !cancelled.get() && !failed.get()) {
+								while (sequence - next[0] >= ahead && !cancelled.get() && !failed.get()) {
 									commitLock.wait(20);
 								}
 							}
 							if (cancelled.get() || failed.get()) {
 								return;
 							}
-							long first = position == startOffset ? position : firstLineStart(channel, probe, position, length);
+							long first = position == startOffset ? position : firstLineStart(channel, probe, position, length, chunk);
 							Object[] result = null; // null: no line starts in this piece
-							if (first < position + CHUNK && first < length) {
-								int want = (int) (Math.min(position + CHUNK, length) - first);
+							if (first < position + chunk && first < length) {
+								int want = (int) (Math.min(position + chunk, length) - first);
 								int have = readFully(channel, data, 0, want, first);
 								boolean unterminated = false;
 								if (have > 0 && data[have - 1] != '\n') { // the last line goes on after the piece
@@ -147,8 +179,8 @@ final class ChunkScan {
 									Object partial = task.process(data, have, first, unterminated);
 									result = new Object[] { partial, first + have };
 								}
-								if (data.length > 4 * (CHUNK + TAIL)) { // a very long line: the big buffer is not kept
-									data = new byte[CHUNK + TAIL];
+								if (data.length > 4 * (chunk + TAIL)) { // a very long line: the big buffer is not kept
+									data = new byte[chunk + TAIL];
 								}
 							}
 							synchronized (commitLock) {
@@ -171,20 +203,31 @@ final class ChunkScan {
 						failed.set(true);
 					} catch (RuntimeException | Error t) {
 						failed.set(true);
+					} finally {
+						if (data.length <= 4 * (chunk + TAIL)) { // a very long line: the big buffer is not kept
+							BUFFER.set(data);
+						}
+						synchronized (commitLock) {
+							commitLock.notifyAll();
+						}
+						done.countDown();
 					}
 				}
-			}, "LogSearch-worker-" + w);
-			threads[w].setDaemon(true);
-			threads[w].start();
+			});
 		}
 
-		for (Thread t : threads) {
+		boolean interrupted = false;
+		while (true) {
 			try {
-				t.join();
+				done.await();
+				break;
 			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
+				interrupted = true;
 				cancelled.set(true);
 			}
+		}
+		if (interrupted) {
+			Thread.currentThread().interrupt();
 		}
 		if (ioError.get() != null) {
 			throw ioError.get();
@@ -204,9 +247,9 @@ final class ChunkScan {
 	}
 
 	/** Start of the first line that begins at or after {@code position} ({@link Long#MAX_VALUE}: none in this piece) */
-	private static long firstLineStart(FileChannel channel, byte[] probe, long position, long length) throws IOException {
+	private static long firstLineStart(FileChannel channel, byte[] probe, long position, long length, int chunk) throws IOException {
 		long at = position - 1; // the line break just before the piece makes the piece start on a line
-		long limit = Math.min(length, position + CHUNK);
+		long limit = Math.min(length, position + chunk);
 		while (at < limit) {
 			int read = readFully(channel, probe, 0, probe.length, at);
 			if (read <= 0) {

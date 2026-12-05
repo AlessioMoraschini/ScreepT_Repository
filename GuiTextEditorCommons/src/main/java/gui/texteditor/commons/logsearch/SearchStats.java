@@ -46,7 +46,7 @@ final class SearchStats {
 	static final int TIER_NONE = -1, TIER_SLOW = 0, TIER_FAIR = 1, TIER_GOOD = 2, TIER_EXCELLENT = 3;
 
 	/** How the lines were tested (more or less work per line) */
-	static final int MODE_BYTES = 0, MODE_PREFILTER = 1, MODE_DECODE = 2;
+	static final int MODE_BYTES = 0, MODE_PREFILTER = 1, MODE_DECODE = 2, MODE_AUTOMATON = 3;
 
 	/** Kind of search: what was typed (bits 0-1) plus the options of the search bar */
 	static final int KIND_TEXT = 0, KIND_MULTI = 1, KIND_REGEX = 2, KIND_BASE_MASK = 3, KIND_CASE = 4, KIND_WORD = 8;

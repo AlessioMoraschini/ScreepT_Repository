@@ -680,14 +680,24 @@ public class MainGuiUtils {
 		});
 	}
 
-	public void waitTextEditorToBeLoaded() {
-		while (MainGUI.textEditorPanel == null) {
-			try {
-				Thread.sleep(150);
-			} catch (InterruptedException e) {
-				e.printStackTrace();
+	/**
+	 * Runs the action on the EDT as soon as the text editor exists. Never waits on the EDT: the editor is created there
+	 * ({@link #startTextEditor}), so a wait would block both forever.
+	 */
+	public void whenTextEditorLoaded(Runnable action) {
+		whenTextEditorLoaded(action, 0);
+	}
+
+	private void whenTextEditorLoaded(Runnable action, int attempt) {
+		SwingUtilities.invokeLater(() -> {
+			if (MainGUI.textEditorPanel != null) {
+				action.run();
+			} else if (attempt < 1000) {
+				whenTextEditorLoaded(action, attempt + 1);
+			} else {
+				logger.warn("Text editor not loaded, action not run");
 			}
-		}
+		});
 	}
 
 	public void startTextEditor(final boolean forceRestart) {
@@ -736,9 +746,7 @@ public class MainGuiUtils {
 			MainGUI.mainGuiUtils.startTextEditor(MainGUI.textEditorPanel == null);
 		}
 
-		SwingUtilities.invokeLater(()->{
-			waitTextEditorToBeLoaded();
-
+		whenTextEditorLoaded(()->{
 			MainGUI.textEditorPanel.getCurrentTabEditor().loadFiles(filesToLoad);
 
 			SwingUtilities.invokeLater(()->{
@@ -752,24 +760,23 @@ public class MainGuiUtils {
 
 		SwingUtilities.invokeLater(()->{
 			// the dialog needs the configuration of the text editor: it is started first when it is not loaded yet
-			if(MainGUI.textEditorPanel == null) {
-				startTextEditor(false);
-				waitTextEditorToBeLoaded();
-			}
 			if(MainGUI.textEditorPanel == null)
-				return;
-
-			FileNameSearchDialog dialog = new FileNameSearchDialog(
-					MainGUI.mainAPP.getMainFrame(),
-					MainGUI.textEditorPanel.currentConfiguration);
-			dialog.setTitle("Search files by name - " + GeneralConfig.APPLICATION_NAME);
-			dialog.setDoubleClickItemAction((file) ->{
-				MainGUI.mainGuiUtils.openFilesInTextEditor(new File[] {file}, null);
-			});
-
-			dialog.setLocationRelativeTo(mainAppReference.getMainFrame());
-			dialog.setVisible(true);
+				startTextEditor(false);
+			whenTextEditorLoaded(this::showQuickSearchDialog);
 		});
+	}
+
+	private void showQuickSearchDialog() {
+		FileNameSearchDialog dialog = new FileNameSearchDialog(
+				MainGUI.mainAPP.getMainFrame(),
+				MainGUI.textEditorPanel.currentConfiguration);
+		dialog.setTitle("Search files by name - " + GeneralConfig.APPLICATION_NAME);
+		dialog.setDoubleClickItemAction((file) ->{
+			MainGUI.mainGuiUtils.openFilesInTextEditor(new File[] {file}, null);
+		});
+
+		dialog.setLocationRelativeTo(mainAppReference.getMainFrame());
+		dialog.setVisible(true);
 	}
 
 	public JPanel getMainPanel() {

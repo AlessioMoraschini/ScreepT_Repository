@@ -39,7 +39,7 @@ final class PerformanceReport {
 
 	private static final String[] TIER_CLASS = { "slow", "fair", "good", "excellent" };
 	private static final String[] TIER_NAME = { "Slow", "Fair", "Good", "Excellent" };
-	private static final String[] MODE_NAME = { "Bytes", "Pre-filter", "Decode" };
+	private static final String[] MODE_NAME = { "Bytes", "Pre-filter", "Decode", "Automaton" };
 
 	private PerformanceReport() {
 	}

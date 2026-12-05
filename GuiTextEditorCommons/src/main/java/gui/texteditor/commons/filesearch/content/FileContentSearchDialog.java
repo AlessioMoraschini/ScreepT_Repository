@@ -59,6 +59,7 @@ import org.fife.ui.rtextarea.SearchContext;
 
 import gui.texteditor.commons.dialogs.AbstractFileSearchDialog;
 import gui.texteditor.commons.dialogs.DialogOpacity;
+import gui.texteditor.commons.dialogs.DialogMaximize;
 import gui.texteditor.commons.filesearch.FileSearchActions;
 import initializer.configs.impl.om.FileOptions;
 import resources.GeneralConfig;
@@ -497,10 +498,13 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 			setLocation(x, y);
 			terminalPanel.open(selectedSearchFiles);
 		} else {
+			DialogMaximize.setEnabled(this, false); // back to the normal window first, then to the compact size
 			terminalPanel.setVisible(false);
 			if(compactSize != null)
 				setSize(compactSize);
 		}
+		if(show)
+			DialogMaximize.setEnabled(this, true); // the terminal can use the whole screen
 		revalidate();
 		repaint();
 		return true;

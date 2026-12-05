@@ -6,6 +6,20 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.101 - 2026-12-05
+> LogSearch is up to 15 times faster, with a new regular expression engine and a Speed choice from Base to Ultra: 2 to 6 times faster than klogg on every search we measured
+
+### New
+- LogSearch: Speed combo in the header (Base, Balanced, Fast, Ultra) to choose how much of the PC a search uses; Ultra uses every thread, up to 128, for very big processors.
+- Search in files: in Terminal mode the window has the maximize button in its title bar, and the terminal fills the screen.
+
+### Improved
+- LogSearch engine: text is found on the whole block read, 8 bytes at a time, and only the lines that contain it are checked; regular expressions without a fixed part run on a new engine that reads every byte once, and alternatives like ERROR|WARN look for each word. Measured on a 2 GB log: 4 to 5 GB/s for text (1.6 to 2.3 times faster than before), 2 to 5 GB/s for regular expressions (up to 15 times faster), 2 to 6 times faster than klogg; the results are the same as before.
+- LogSearch: the threads are reused between searches and the reading buffers are limited to one eighth of the memory, so very big processors do not run out of memory.
+
+### Fixed
+- ScreepT froze when Search files by name (or a file opened from a search) started while the file editor was not loaded yet.
+
 ## 0.9.100 - 2026-12-04
 > Search in files is faster than ripgrep on many files and on huge files, with a terminal mode inside the window, progress and Stop everywhere and speed statistics
 

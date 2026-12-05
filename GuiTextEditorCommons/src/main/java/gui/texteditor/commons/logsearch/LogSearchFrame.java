@@ -174,6 +174,8 @@ public class LogSearchFrame extends JFrame {
 	private static boolean liveSearch = readFlag("liveSearch", true);
 	private static final long BIG_FILE_BYTES = 5L * 1024 * 1024 * 1024;
 	private final javax.swing.JCheckBox chkLive = new javax.swing.JCheckBox(I18n.t("log.live_search"), liveSearch);
+	/** How much of the machine indexing and searching use (same results in every mode) */
+	private final javax.swing.JComboBox<ScanMode> cmbMode = new javax.swing.JComboBox<ScanMode>(ScanMode.values());
 	private final javax.swing.JButton btnSearchNow = new javax.swing.JButton(I18n.t("log.search_button"));
 	/** Text of the last search started: Enter searches again only when the text changed */
 	private String lastRunText = "";
@@ -558,6 +560,23 @@ public class LogSearchFrame extends JFrame {
 				warnBigFile();
 			}
 		});
+		cmbMode.setSelectedItem(ScanMode.current());
+		cmbMode.setFocusable(false);
+		String modeTip = I18n.t("log.mode_tip");
+		cmbMode.setToolTipText(modeTip);
+		cmbMode.addActionListener(e -> {
+			ScanMode mode = (ScanMode) cmbMode.getSelectedItem();
+			if (mode != null && mode != ScanMode.current()) {
+				ScanMode.select(mode);
+				if (query != null) {
+					runSearch(); // the same search again, at the new speed
+				}
+			}
+		});
+		javax.swing.JLabel lblMode = new javax.swing.JLabel(I18n.t("log.mode"));
+		lblMode.setToolTipText(modeTip);
+		pills.add(lblMode);
+		pills.add(cmbMode);
 		pills.add(chkLive);
 		pills.add(chkMonitor);
 		pills.add(btnRefresh);
