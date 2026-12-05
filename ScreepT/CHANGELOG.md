@@ -6,6 +6,28 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.102 - 2026-12-05
+> The file editor shows what changed since the last save next to the line numbers, compares the text with the saved file in JMeld and formats code in every common language with one key
+
+### New
+- File editor: the line number column marks the lines changed since the last save: blue for modified lines, green for new lines, a red mark where lines were removed. It works on every text tab (not on encrypted files, viewers, tail mode and files over 8 MB) and runs in the background.
+- File editor: "Compare with saved file" in the right click menu and in the toolbar opens JMeld with the file on disk and the text of the tab (shown when the Code Comparator plugin is installed).
+- File editor: Format button in the toolbar and Ctrl+Shift+F format the selected lines, or the whole text, with one undo: JSON, XML and HTML, SQL and PL/SQL, Java, JavaScript, C, C#, CSS and the other languages with braces, Lua, Bash, Batch, Visual Basic and Delphi; Python, YAML and Markdown get a clean up of spaces and blank lines.
+- A short startup sound, generated anew at every start (General Options > Startup sound, volume from the general volume). All the other sounds of the application were removed.
+
+### Improved
+- Main window, start and file editor rewritten in smaller, documented parts: same features, fewer threads (one autosave thread instead of two) and menu entries that never stay locked after an error.
+- Dialogs: Esc and focus fixes are now active in every ScreepT dialog; information messages no longer show an error icon.
+- Crypter: a whole folder is reported as failed when any of its files fails (before, only the last file counted); the specific reason of an error is kept and shown.
+- Puppynoid: sounds no longer lag the game, and the sound setting no longer switches itself at every new level.
+
+### Fixed
+- File editor: "Close all" after a "Cancel" did not close anymore; with two panels the save question could save the tab in front and close the modified one, losing its changes.
+- File editor: a failed opening could bind the file to the tab in front, so a later save wrote over the wrong file; the file icon never showed on the first tab; the tail mode eye was copied on every tab.
+- File editor: "Save as" with overwrite refused showed an error instead of cancelling; the syntax preference was saved with the previous value.
+- Configuration: "Save current configuration as default", when cancelled, still moved the configuration to the default file; reload and reset of the configuration went on after a read error; the default autosave interval was 5 milliseconds instead of 5 minutes; a configuration file with broken line ends could not be loaded.
+- Crypter: names of files without extension got a final dot, and folders with a dot in their path got wrong names; legacy AES accepted an empty password and encrypted with a fixed key: an empty password is now refused when encrypting (old files still open).
+
 ## 0.9.101 - 2026-12-05
 > LogSearch is up to 15 times faster, with a new regular expression engine and a Speed choice from Base to Ultra: 2 to 6 times faster than klogg on every search we measured
 
