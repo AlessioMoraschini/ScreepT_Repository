@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>ScreepT - Architettura e rilascio</title>
+<style>
+	@page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+	body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; color: #1d2329; line-height: 1.45; }
+	h1 { font-size: 26pt; margin: 0 0 6px 0; color: #0b5563; }
+	h2 { font-size: 15pt; color: #0b5563; border-bottom: 2px solid #0b5563; padding-bottom: 3px; margin-top: 26px; page-break-after: avoid; }
+	h3 { font-size: 12pt; color: #12343b; margin: 16px 0 6px 0; page-break-after: avoid; }
+	code { font-family: Consolas, monospace; font-size: 9.5pt; background: #eef3f4; padding: 0 3px; border-radius: 3px; }
+	pre { font-family: Consolas, monospace; font-size: 9pt; background: #12343b; color: #e6f1f2; padding: 8px 10px; border-radius: 5px; white-space: pre-wrap; page-break-inside: avoid; }
+	table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9.5pt; page-break-inside: auto; }
+	th { background: #0b5563; color: white; text-align: left; padding: 4px 6px; }
+	td { border-bottom: 1px solid #d5dee0; padding: 3px 6px; vertical-align: top; }
+	tr { page-break-inside: avoid; }
+	.cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
+	.subtitle { font-size: 14pt; color: #4a5a60; margin-bottom: 30px; }
+	.meta td { border: none; padding: 2px 10px 2px 0; font-size: 10.5pt; }
+	.note { background: #fff7e0; border-left: 4px solid #e0a800; padding: 6px 10px; margin: 8px 0; }
+	.layers { margin: 10px 0; }
+	.layer { display: flex; gap: 6px; margin: 4px 0; align-items: stretch; }
+	.layer .name { width: 120px; font-weight: bold; color: #0b5563; font-size: 9pt; display: flex; align-items: center; }
+	.box { flex: 1 1 0; min-width: 0; background: #e3f0f2; border: 1px solid #9cc4ca; border-radius: 4px; padding: 4px 3px; font-size: 8pt; text-align: center; }
+	.box.app { background: #0b5563; color: white; border-color: #0b5563; }
+	.box.plugin { background: #f3ecfa; border-color: #c3a9dd; }
+	.flow { display: flex; align-items: center; gap: 4px; margin: 10px 0; flex-wrap: wrap; }
+	.flow .step { background: #e3f0f2; border: 1px solid #9cc4ca; border-radius: 4px; padding: 5px 8px; font-size: 9pt; text-align: center; }
+	.flow .arrow { color: #0b5563; font-weight: bold; }
+	.pagebreak { page-break-before: always; }
+	ol li, ul li { margin: 2px 0; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+	<h1>ScreepT</h1>
+	<div class="subtitle">Architettura, build e modalità di rilascio</div>
+	<table class="meta">
+		<tr><td><b>Versione documento</b></td><td>1</td></tr>
+		<tr><td><b>Data</b></td><td>2026-12-05</td></tr>
+		<tr><td><b>Commit di riferimento</b></td><td><code>ScreepT-public 0461bef</code> &middot; <code>ScreepT_Repository c23da7e7</code></td></tr>
+		<tr><td><b>Versione applicazione</b></td><td>ultima rilasciata 0.9.101, in sviluppo 0.9.102</td></tr>
+		<tr><td><b>Sorgente</b></td><td><code>ScreepT/docs/architecture/ScreepT_Architecture_and_Release.html</code> (PDF generato da questo file)</td></tr>
+	</table>
+	<p style="margin-top:30px; color:#4a5a60">Il documento descrive lo stato dei due repository ai commit indicati. Per aggiornarlo si parte dal diff tra quei commit e quelli nuovi e si cambiano solo le sezioni toccate (vedi la cronologia in fondo).</p>
+</div>
+
+<h2>1. Panoramica</h2>
+<p>ScreepT è un'applicazione desktop Swing portatile e leggera: editor di testo e script, viewer per file enormi (LogSearch), terminale, cifratura di file (Crypter) con chiavi steganografiche in immagini, Image Studio, calcolatrici, lettore PDF, plugin esterni. Gira con Java 8&ndash;21 (il codice è compilato per Java 8) e si distribuisce come cartella o zip, senza installazione di sistema.</p>
+<table>
+	<tr><th>Tema</th><th>Scelte</th></tr>
+	<tr><td>Linguaggio e build</td><td>Java 8 (JDK 1.8.0_162 per la build), Maven 3.8.x (la 3.9 rompe l'antrun), build offline (<code>-o</code>)</td></tr>
+	<tr><td>Interfaccia</td><td>Swing con MigLayout e JGoodies; tema di default <code>ScreepTDarkLaf</code> su FlatLaf; scala dell'interfaccia con <code>UiScaleManager</code></td></tr>
+	<tr><td>Editor</td><td>RSyntaxTextArea (sintassi, folding, spell checker)</td></tr>
+	<tr><td>Configurazione</td><td>file INI con ini4j (<code>Resources_ScreepT/CONFIG.ini</code>), Java Preferences per poche preferenze di finestra</td></tr>
+	<tr><td>Log</td><td>log4j 1.2 dietro <code>SafeLogger</code></td></tr>
+	<tr><td>Nativo</td><td>JNA (barra del titolo scura, always-on-top, ConPTY del terminale su Windows 64 bit)</td></tr>
+	<tr><td>Piattaforme</td><td>Windows (principale), Linux; macOS non provato</td></tr>
+</table>
+
+<h2>2. Repository e moduli</h2>
+<p>Il codice sta in due repository git (branch <code>master</code>); la cartella <code>ScreepT_Build</code> accanto contiene l'output della build e gli strumenti di rilascio e <b>non</b> è versionata.</p>
+<table>
+	<tr><th>Repository</th><th>Contenuto</th></tr>
+	<tr><td><code>ScreepT-public</code></td><td>Parent Maven (<code>CommonParentGlobal</code>, reactor <code>ScreepT_Parent</code>), librerie comuni, updater, interfaccia plugin, plugin esterni e moduli embedded</td></tr>
+	<tr><td><code>ScreepT_Repository</code></td><td>Applicazione: <code>ScreepT</code>, <code>ScreepT_Launcher</code>, <code>GuiTextEditorCommons</code>, <code>NetworkCommons</code>, <code>ScreepT_Crypter</code></td></tr>
+</table>
+
+<h3>2.1 Strati e dipendenze</h3>
+<p>Ogni modulo usa solo moduli degli strati sotto il suo.</p>
+<div class="layers">
+	<div class="layer"><div class="name">Applicazione</div><div class="box app">ScreepT (42k righe)</div><div class="box app">ScreepT_Launcher (6k)</div></div>
+	<div class="layer"><div class="name">Funzioni</div><div class="box">GuiTextEditorCommons (27k)</div><div class="box">ScreepT_Crypter (9k)</div><div class="box">NetworkCommons (5k)</div><div class="box">MultimediaConversion (4k)</div></div>
+	<div class="layer"><div class="name"></div><div class="box">UltimateCalculator (10k)</div><div class="box">AM_Rkanoid (3k)</div><div class="box">HardwareCommons (2k)</div></div>
+	<div class="layer"><div class="name">GUI comune</div><div class="box">GuiCommons (36k)</div></div>
+	<div class="layer"><div class="name">Servizi</div><div class="box">Initializer_Configs (3k)</div><div class="box">UpdaterModule (4k)</div><div class="box">OsCommons (3k)</div><div class="box">GeneralResources (1k)</div></div>
+	<div class="layer"><div class="name">Base</div><div class="box">VariousCommonsLight (30k)</div><div class="box">ExternalPluginInterface (1k)</div><div class="box">TestUtils (solo test)</div></div>
+	<div class="layer"><div class="name">Plugin esterni</div><div class="box plugin">CodeComparator</div><div class="box plugin">MarkdownViewer</div><div class="box plugin">Hacks / Tricks</div></div>
+</div>
+
+<table>
+	<tr><th>Modulo</th><th>Ruolo</th><th>Dipende da</th></tr>
+	<tr><td>VariousCommonsLight</td><td>Base senza dipendenze interne: file, stringhe, hash, proprietà, i18n (<code>I18n.t</code>), dialog (<code>JOptionHelper</code>), utilità GUI (<code>GuiUtils</code>, <code>ScreenMemory</code>, <code>ShortcutKeys</code>), FTP/HTTP, easter egg base</td><td>&ndash;</td></tr>
+	<tr><td>OsCommons</td><td>Sistema operativo: <code>SysUtils</code>, <code>JvmLocator</code>, autostart, integrazione desktop</td><td>VariousCommonsLight</td></tr>
+	<tr><td>GeneralResources</td><td><code>GeneralConfig</code> (percorsi e costanti), <code>IconsPathConfigurator</code></td><td>OsCommons, VariousCommonsLight</td></tr>
+	<tr><td>Initializer_Configs</td><td><code>INItializer</code>: sezioni di <code>CONFIG.ini</code> nei bean di opzioni (<code>GenericOption</code>, <code>GuiOption</code>, <code>TextEditorOption</code>, ...)</td><td>VariousCommonsLight</td></tr>
+	<tr><td>UpdaterModule</td><td>Aggiornamenti (<code>UpdatesManager</code>), plugin (<code>PluginManager</code>, <code>PluginManagerGUI</code>), updater standalone (<code>main.MainStandAloneUpdater</code>), estrazione licenze</td><td>VariousCommonsLight</td></tr>
+	<tr><td>GuiCommons</td><td>Componenti GUI: LAF e scala, pannelli opzioni, tab, alberi file, terminale (<code>ConPty</code>, <code>VtScreen</code>), Image Studio, <code>JOptionHelperExtended</code>, <code>DialogFit</code></td><td>Initializer_Configs, OsCommons, UpdaterModule, VariousCommonsLight</td></tr>
+	<tr><td>GuiTextEditorCommons</td><td>Editor a tab (<code>CustomTabbedEditor</code>, <code>TabTextEditorObject</code>), LogSearch, ricerca nei file, temi</td><td>GuiCommons, Initializer_Configs</td></tr>
+	<tr><td>ScreepT_Crypter</td><td>Motore di cifratura file e chiavi immagine (in beta)</td><td>VariousCommonsLight</td></tr>
+	<tr><td>NetworkCommons</td><td>Strumenti di rete</td><td>GuiCommons</td></tr>
+	<tr><td>MultimediaConversion</td><td>Lettore PDF (ICEpdf 6.2.2), conversioni immagini</td><td>GuiCommons</td></tr>
+	<tr><td>UltimateCalculator</td><td>Calcolatrici (anche Compound Interest)</td><td>&ndash;</td></tr>
+	<tr><td>HardwareCommons, AM_Rkanoid</td><td>Informazioni hardware; gioco (easter egg)</td><td>GuiCommons; VariousCommonsLight</td></tr>
+	<tr><td>ExternalPluginInterface</td><td>Contratto dei plugin: <code>IPlugin</code>, <code>IPluginTextEditor</code>, <code>IPluginCrypter</code>, <code>IPluginPanelMode</code>, <code>IPluginExternalAppJar</code>, <code>PluginPanel</code></td><td>VariousCommonsLight</td></tr>
+	<tr><td>ScreepT_Launcher</td><td>Launcher: scelta Java e RAM, impostazioni di avvio, installazione aggiornamenti in attesa</td><td>GuiCommons, OsCommons, UpdaterModule, VariousCommonsLight</td></tr>
+	<tr><td>ScreepT</td><td>Applicazione: <code>MainGUI</code>, pannelli, finestre, home/assistente, easter egg, plugin embedded</td><td>quasi tutti i moduli sopra</td></tr>
+</table>
+<div class="note"><b>Copie incorporate:</b> UpdaterModule, HardwareCommons, NetworkCommons e ScreepT_Crypter incorporano copie di VariousCommonsLight/GuiCommons. Dopo una modifica a queste librerie serve la build completa, non quella del solo modulo.</div>
+
+<h2 class="pagebreak">3. Architettura a runtime</h2>
+
+<h3>3.1 Avvio</h3>
+<div class="flow">
+	<div class="step">Starter<br><code>ScreepT.exe</code> / <code>.bat</code> / <code>.sh</code></div><div class="arrow">&rarr;</div>
+	<div class="step">Java trovata?<br>altrimenti Temurin 21 in <code>jre/</code></div><div class="arrow">&rarr;</div>
+	<div class="step">Launcher<br><code>mainlauncher.ScreepTLauncher</code></div><div class="arrow">&rarr;</div>
+	<div class="step">App<br><code>maingUI.MainGuiGeneralAppStarter</code></div><div class="arrow">&rarr;</div>
+	<div class="step"><code>MainGUI</code><br>+ file signal</div>
+</div>
+<ul>
+	<li><b>Starter</b> (<code>ROOT_DIR_APP_FILES</code>): cercano Java 8+; se manca propongono di scaricare Temurin 21 JRE in <code>jre/</code> (SHA-256 dall'API Adoptium). Gli exe sono C# (<code>ScreepT_Launcher/native/ScreepT.cs</code>, <code>build_exe.bat</code>) e non fanno parte della build Maven. Sui PC aziendali l'exe può essere bloccato: i flussi di riavvio usano il <code>.bat</code>.</li>
+	<li><b>Launcher</b>: legge <code>LAUNCHER/Launcher_Configuration.ini</code> (gestito da <code>IniFileManager</code>: Java scelta con <code>JvmLocator</code>, RAM di default 1,5 GB, parametri JVM), installa gli aggiornamenti in attesa e avvia l'app in un processo figlio con output su file. Con "Hide launcher at start" (<code>flagHideNStartDirect</code>) riusa lo starter già verificato (<code>ExistingStarterReuse</code>) e non mostra la finestra.</li>
+	<li><b>App</b>: carica la configurazione (<code>INItializer</code>), applica LAF e scala, apre <code>MainGUI</code> sul monitor usato l'ultima volta (<code>ScreenMemory</code>) e crea il file signal <code>ScreepT_temp_files/&lt;ver&gt;/mainApplicationSignalFile.ScreepT</code>, con cui il launcher capisce che l'app è partita.</li>
+	<li><b>Riavvio</b> (Help &gt; Restart, Alt+F5/F6): <code>RestartLauncherDialog</code>, <code>LauncherIniOptions</code>, <code>AdminStarter</code>.</li>
+</ul>
+
+<h3>3.2 Cartella installata</h3>
+<table>
+	<tr><th>Percorso</th><th>Contenuto</th></tr>
+	<tr><td><code>Application/</code></td><td>jar dell'app e del launcher, librerie, starter, <code>resourcesFilePathsMappings.properties</code> (mappa dei percorsi letta all'avvio)</td></tr>
+	<tr><td><code>Application/Resources_ScreepT/</code></td><td><code>CONFIG.ini</code>, icone, temi, QuickNotes, librerie dei plugin, guida (<code>Readme/ReadMe.html</code> + lingue)</td></tr>
+	<tr><td><code>Application/LAUNCHER/</code></td><td>configurazione del launcher, livello di log</td></tr>
+	<tr><td><code>Application/UPDATES/</code></td><td>manifest temporaneo e <code>updates.zip</code> scaricati, in attesa del launcher</td></tr>
+	<tr><td><code>jre/</code></td><td>Java scaricata dagli starter (facoltativa)</td></tr>
+	<tr><td><code>%USERPROFILE%/ScreepT_temp_files/&lt;ver&gt;/</code></td><td>file temporanei e signal file</td></tr>
+</table>
+
+<h3>3.3 Configurazione</h3>
+<p><code>INItializer</code> (Initializer_Configs) legge e scrive <code>CONFIG.ini</code>: sezioni <code>AES_OPTIONS</code>, <code>FILE_OPTIONS</code>, <code>GENERIC_OPTIONS</code>, <code>GUI_OPTIONS</code>, <code>STEGANO_OPTIONS</code>, <code>TEXT_EDITOR</code>, <code>IMAGE_CONVERTER</code>, ciascuna mappata su un bean (<code>getGenOpt()</code>, <code>getGuiOpt()</code>, <code>getTextEditorOpt()</code>, ...). Un valore mancante o illeggibile prende il default del bean. Le opzioni si cambiano da Graphic Preferences (anteprima live, i valori <code>BACKUP_*</code> si ripristinano alla chiusura) e da Generic Options, costruite con <code>OptionsPanel</code>/<code>OptionSection</code>; ogni opzione ha una descrizione in <code>OptionDescriptions</code>. Le migrazioni una tantum (tema scuro <code>darkLafForced</code>, RAM <code>memoryDefaultMigrated</code>) usano una chiave dedicata che non si resetta mai.</p>
+
+<h3>3.4 Interfaccia</h3>
+<ul>
+	<li><b>LAF</b>: <code>GUIStyelSettingsExtended</code>; default <code>ScreepTDarkLaf</code> (FlatLaf, palette in <code>ScreepTDarkLaf.properties</code>) con <code>DarkColorAdapter</code>, che corregge i colori chiari fissi e il contrasto.</li>
+	<li><b>Scala</b>: <code>UiSizePreset</code> (Mini ... XXL, Custom) applicato da <code>UiScaleManager</code>.</li>
+	<li><b>Finestre</b>: ogni frame o dialog si adatta al contenuto e ha le barre di scorrimento se non ci sta (<code>DialogFit</code>); le icone arrivano da <code>WindowIcons</code>; il pin always-on-top da <code>AlwaysOnTopManager</code>; Esc chiude con <code>EscapeToCloseHandler</code>.</li>
+	<li><b>Dialog</b>: tutti passano da <code>JOptionHelper</code>/<code>JOptionHelperExtended</code> (modali, sul monitor in uso, Esc = nessuna risposta). Per scegliere i file si usa sempre <code>NativeFileChooser</code>.</li>
+	<li><b>Scorciatoie</b>: <code>ShortcutKeys</code> (Ctrl su Windows e Linux, Cmd su Mac), mai <code>isControlDown()</code> diretto.</li>
+	<li><b>Testi</b>: language pack <code>.properties</code> con ID condivisi (inglese master), <code>I18n.t(id)</code>.</li>
+</ul>
+
+<h3>3.5 Plugin</h3>
+<ul>
+	<li><b>Contratto</b>: ExternalPluginInterface (<code>IPlugin</code> e varianti per editor, crypter, pannello, jar esterno).</li>
+	<li><b>Embedded</b>: si rilasciano con l'app (profilo <code>defaultAndEmbeddedPlugins</code>), per esempio il lettore PDF di MultimediaConversion.</li>
+	<li><b>Esterni</b> (CodeComparator, MarkdownViewer, Hacks/Tricks): zip separati sul server. <code>PluginManager</code> legge <code>/ScreepT/Plugins/manifest.properties</code> (per ogni zip: SHA-512, <code>PLUGIN_VERSION_</code>, <code>DESCREEPTION_</code>, <code>WARNING_MESSAGES_</code>), scarica, verifica e installa; i file da rimuovere li cancella il launcher all'avvio successivo.</li>
+	<li><b>Regole</b>: un plugin non contiene slf4j/log4j (li fornisce l'app) e non chiama mai <code>UIManager.setLookAndFeel</code>.</li>
+</ul>
+
+<h3>3.6 Aggiornamenti</h3>
+<div class="flow">
+	<div class="step">App: <code>UpdatesManager</code><br>legge il manifest remoto</div><div class="arrow">&rarr;</div>
+	<div class="step">versione nuova?<br>scarica <code>updates.zip</code> + verifica hash</div><div class="arrow">&rarr;</div>
+	<div class="step"><code>Application/UPDATES/</code><br>in attesa</div><div class="arrow">&rarr;</div>
+	<div class="step">riavvio: launcher / <code>updater.jar</code><br>installa e riparte</div>
+</div>
+<p>Sul server: <code>/ScreepT/Updates</code> (manifest con versione e hash, <code>updates.zip</code>, <code>updater.jar</code>), <code>/ScreepT/Release</code> (zip completo per le nuove installazioni e guida online), <code>/ScreepT/Plugins</code>. Le chiavi del manifest (<code>version</code>, <code>updatesZippedUrl</code>, <code>updaterJarUrl</code>) sono configurabili in <code>resourcesFilePathsMappings.properties</code>.</p>
+
+<h3>3.7 Sottosistemi principali</h3>
+<table>
+	<tr><th>Funzione</th><th>Dove</th><th>Note</th></tr>
+	<tr><td>Editor di testo</td><td>GuiTextEditorCommons <code>tabbededitor</code>, ScreepT <code>TextEditor</code></td><td>tab, pin, secondo pannello, encoding e fine riga originali, albero file <code>LevelsTree</code>, selezione rettangolare <code>ColumnTextArea</code></td></tr>
+	<tr><td>LogSearch</td><td><code>gui.texteditor.commons.logsearch</code> (Ctrl+Alt+L)</td><td>file enormi in sola lettura: <code>LogFileIndex</code> (indice sparso e livello per riga), <code>LogSearcher</code>, <code>LogQuery</code>, <code>GrepModel</code>; proposto oltre <code>maxFileSizeMb</code></td></tr>
+	<tr><td>Ricerca nei file</td><td><code>filesearch</code></td><td>motore adattivo, modalità terminale, CLI</td></tr>
+	<tr><td>Terminale</td><td>GuiCommons <code>frameutils.frame.terminal</code></td><td><code>ConPty</code> (Windows 64 bit), <code>VtScreen</code>, <code>TerminalPanel</code>, <code>TerminalSearchBar</code></td></tr>
+	<tr><td>Crypter</td><td>ScreepT_Crypter, <code>CrypterPanel</code></td><td>in beta (<code>CrypterBetaNotice</code>); nessuna promessa di sicurezza finché non è revisionato</td></tr>
+	<tr><td>Key image</td><td><code>KeyDictionaryFrame</code> (Key Image Vault)</td><td>chiavi steganografiche in <code>IMG/KEY_DICTIONARY</code></td></tr>
+	<tr><td>Image Studio</td><td>GuiCommons <code>imagestudio</code></td><td>54 filtri in pipeline, batch, pulizia metadati senza ricodifica, PSD, preset Photoshop</td></tr>
+	<tr><td>Home</td><td><code>MatrixHomePanel</code>, <code>screept.gui.panels.home</code></td><td>assistente offline (TF-IDF su guida e changelog)</td></tr>
+	<tr><td>Easter egg</td><td><code>screept.gui.easteregg</code>, <code>EasterEggCatalog</code></td><td>ogni egg nuovo va registrato nel catalogo</td></tr>
+</table>
+
+<h2 class="pagebreak">4. Build</h2>
+<ul>
+	<li>Java 8 (<code>C:\Program Files\Java\jdk1.8.0_162</code>) in testa al PATH e Maven 3.8.8; da Git Bash si usa lo script <code>mvn</code>.</li>
+	<li>Sempre offline (<code>-o</code>): alcuni plugin Maven non hanno versione fissata (antrun 1.3, <code>license-maven-plugin</code> 4.6).</li>
+</ul>
+<pre>cd ScreepT-public/ScreepT_Parent
+MAVEN_OPTS=-Dfile.encoding=UTF-8 mvn -o clean install -Dskip=true -Dproject.build.sourceEncoding=UTF-8
+#   -DskipTests                  build veloce (~1 min); MAI per un rilascio
+#   -P defaultAndEmbeddedPlugins  include i plugin embedded
+#   mvn -o compile ...            compila e basta, senza toccare ScreepT_Build</pre>
+<ul>
+	<li><b>Output</b>: <code>ScreepT_Build/ScreepT_V&lt;ver&gt;/</code> (cartella e zip) e <code>ScreepT_Build/LATEST_UPDATES_DATA/</code> (manifest, <code>updates.zip</code>, <code>updater.jar</code>). La versione è <code>screept.version</code> in <code>CommonParentGlobal/pom.xml</code>.</li>
+	<li><b>Opzioni</b>: <code>-Dskip=true</code> salta il changelog generato. La build scrive <code>LICENSE_ACCEPTED = false</code>: l'EULA la accetta l'utente al primo avvio.</li>
+	<li><b>Limiti</b>: <code>clean</code> fallisce se ScreepT è aperto (jar bloccati).</li>
+	<li><b>File generati</b> (mai committati): <code>buildNumber</code>, <code>changelog.log</code>, <code>test.ini</code>, manifest, <code>license_list</code>, <code>.classpath</code>, <code>ScreepT/Resources_ScreepT/CONFIG.ini</code>, <code>Installed_plugins.properties</code>. <code>ScreepT/resourcesFilePathsMappings.properties</code> invece è un sorgente e si committa.</li>
+	<li><b>Convenzioni</b>: file CRLF con tab, header di copyright AM-Design-Development, log4j 1.2.</li>
+</ul>
+
+<h3>4.1 Test</h3>
+<ul>
+	<li>JUnit 4: circa 1575 test su tutti i moduli (2026-12-05), 0 falliti. I test GUI aprono finestre vere: si lanciano su un desktop Windows separato (<code>CreateDesktop</code> + <code>CreateProcess</code>), mai su quello in uso, e mai in headless (salterebbe i test GUI).</li>
+	<li>Copertura con JaCoCo 0.8.12: <code>mvn -o test -Pcoverage</code> scrive <code>target/jacoco.exec</code> in ogni modulo; il report totale si fa con il merge (jacoco cli) escludendo <code>test.util</code>. Al 2026-12-05: 69,5% delle righe (62925/90569).</li>
+	<li>Regole: un test non apre l'app né dialog nativi e non aspetta input; la suite deve essere verde prima di un rilascio; un refactor si fa solo con il codice toccato già coperto da test che provano il comportamento precedente.</li>
+</ul>
+
+<h2>5. Rilascio</h2>
+<p>Il rilascio è automatizzato dalla skill <code>/screept-deploy</code> (anche quando si dice "rilascia"): build, documentazione, commit, tag e upload. I passi sono questi.</p>
+<table>
+	<tr><th>#</th><th>Passo</th><th>Dettagli</th></tr>
+	<tr><td>0</td><td>Controlli</td><td>versione nuova (mai ripubblicare un numero), nessun processo che blocca <code>ScreepT_V&lt;ver&gt;</code>, <code>git status</code> dei due repo, plugin modificati</td></tr>
+	<tr><td>1</td><td>Documentazione</td><td><code>CHANGELOG.md</code> (<code>## &lt;ver&gt; - &lt;data&gt;</code>, <code>&gt; highlight</code>, <code>### New|Improved|Fixed</code>) e guida <code>ROOT_DIR_APP_FILES/Readme/ReadMe.html</code> (anche base di conoscenza dell'assistente e README del sito; CSS 2.1 senza variabili/grid, immagini in <code>Readme/Images</code> con nomi minuscoli)</td></tr>
+	<tr><td>2</td><td>Build e prova</td><td>build completa con test verdi; jar con la data di adesso; avvio su una COPIA (<code>LICENSE_ACCEPTED=true</code>), mai dalla cartella di rilascio</td></tr>
+	<tr><td>3</td><td>Preparazione</td><td>togliere i dati di prova; in <code>ScreepT_Build/FTP.properties</code> cambiare solo <code>RELEASE_FOLDER-OR-ZIP_TO_ELABORATE</code> (le credenziali non si leggono né si toccano)</td></tr>
+	<tr><td>4</td><td>Git</td><td>commit dei soli sorgenti nei due repo (<code>Release &lt;ver&gt;: ...</code>), tag annotato <code>v&lt;ver&gt;</code>, push</td></tr>
+	<tr><td>5</td><td>Upload</td><td><code>updateReleaseHash_andUpload.bat</code> da <code>ScreepT_Build</code>, in tre passi: release in <code>/ScreepT/Release</code>, updates da <code>LATEST_UPDATES_DATA</code> in <code>/ScreepT/Updates</code>, guida. Poi si scarica <code>updates.zip</code> e si confronta lo sha512 col manifest remoto</td></tr>
+	<tr><td>6</td><td>Dopo</td><td><code>screept.version</code> alla patch successiva (secondo o primo livello solo su decisione esplicita), commit <code>Start &lt;ver&gt; development</code></td></tr>
+	<tr><td>7</td><td>Plugin esterni</td><td>solo se modificati: build da <code>PluginsParent</code> con <code>-Dlicense.skip=true</code>; manifest scaricato dal server cambiando solo le righe del plugin; upload FTP manuale di zip e poi manifest (mai <code>DONT_UPLOAD_updateHashes.bat</code>)</td></tr>
+</table>
+<div class="note"><b>Se l'upload degli updates si blocca</b> senza errore: fermare solo quel processo <code>java</code> e rilanciare il passo da <code>LATEST_UPDATES_DATA</code> con <code>java -jar updater.jar -generateHashes-uploadFtpUpdates true manifest.properties</code>. Tag e push prima dell'upload sono voluti: se l'upload fallisce si rifà solo quello.</div>
+
+<h3>5.1 Numeri di versione</h3>
+<p>Formato <code>0.9.&lt;patch&gt;</code>, senza <code>-SNAPSHOT</code>; ogni rilascio usa un numero nuovo, anche per un hotfix. Il numero in sviluppo è già quello del prossimo rilascio. Le installazioni esistenti si aggiornano dall'app (passo updates); le nuove scaricano lo zip della release.</p>
+
+<h2>6. Punti noti</h2>
+<ul>
+	<li>Lettore PDF: ICEpdf 6.2.2 su Java 9+ non disegna il testo (Java 8 funziona; l'alternativa è PDFBox 2.0.x). ICEpdf 7+ richiede Java 11.</li>
+	<li>Terminale: aggancio della ConPTY non verificato su tutti i PC.</li>
+	<li>Autostart: registra ancora l'exe invece del bat.</li>
+	<li>Tema scuro: restano colori chiari fissi in alcune finestre; il <code>DarkColorAdapter</code> ne corregge la maggior parte.</li>
+	<li>Linux e macOS: provati poco o per niente.</li>
+</ul>
+
+<h2>7. Cronologia del documento</h2>
+<table>
+	<tr><th>Versione</th><th>Data</th><th>Commit public / repo</th><th>Modifiche</th></tr>
+	<tr><td>1</td><td>2026-12-05</td><td><code>0461bef</code> / <code>c23da7e7</code></td><td>Prima versione: moduli e strati, avvio, configurazione, interfaccia, plugin, aggiornamenti, sottosistemi, build, test, rilascio, punti noti</td></tr>
+</table>
+
+</body>
+</html>
