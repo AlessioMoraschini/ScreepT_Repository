@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 
@@ -39,7 +38,6 @@ public class HashMapArrayReorderTest {
 	
 	
 	@Test
-	@Ignore
 	public void testRandArray(){
 		TestUtils.printSeparator(100);
 		TestUtils.print("Test One");
@@ -102,62 +100,6 @@ public class HashMapArrayReorderTest {
 		
 		assertTrue(Arrays.equals(bytesToCode, originalBytesFromCoded));
 		assertTrue(!Arrays.equals(bytesToCode, wrongKeyDecodedBytes));
-	}
-	
-	@Test
-	@Ignore
-	public void testMapSort(){
-		TestUtils.printSeparator(100);
-		TestUtils.print("\nTest Two");
-		TestUtils.printSeparator(100);
-		
-		// array that represents key array values of N px
-		int[] keyArray = Generator.randomIntArray(KEY_LENGTH); 
-		// init array that represents source bytes to sort
-		byte[] bytesToCode = Generator.getRandomBytes(SRC_BYTES);
-		
-		Map<Integer, Integer> keysMap = EntrophyzerUtils.arrayToIndexedMap(keyArray);
-//		Map<Integer, Integer> map = getRandMap(256);
-//		Map<Integer, Integer> keySortedMap = new HashMap<Integer, Integer>();
-		Map<Integer, Integer> valSortedMap = new HashMap<Integer, Integer>();
-
-		timerManager.updateStart();
-		
-		//keySortedMap = sortMapByKey(keysMap);
-		
-		valSortedMap = EntrophyzerUtils.sortMapByValue(keysMap);
-		
-		Integer[] indexSortedArray = new Integer[KEY_LENGTH];
-		indexSortedArray = valSortedMap.keySet().toArray(indexSortedArray);
-		
-		byte[] sortedBytes = orderFromIndexes(bytesToCode, indexSortedArray);
-		byte[] reorderedBytes = reorderBackFromIndexes(sortedBytes, indexSortedArray);
-		
-		timerManager.updateEnd();
-		
-		if (printOutput) {
-//			TestUtils.print("\n\n => Sorted MAP (BY KEY):\n");
-//			printMap(keySortedMap);
-			TestUtils.print("\n => Source MAP:\n");
-			TestUtils.printMap(keysMap);
-			TestUtils.print("\n\n => Sorted MAP (BY VALUE):\n");
-			TestUtils.printMap(valSortedMap);
-			TestUtils.print("\n => Source bytes:\n");
-			printArray(bytesToCode);
-			TestUtils.print("\n => Ordered bytes:\n");
-			printArray(sortedBytes);
-			TestUtils.print("\n => Back to Source bytes:\n");
-			printArray(reorderedBytes);
-			TestUtils.printSeparator(100);
-			TestUtils.print("\n # Values:" + Arrays.toString(keysMap.values().toArray().clone()));
-			TestUtils.print("\n\n # Keys:" + Arrays.toString(keysMap.keySet().toArray().clone()));
-			TestUtils.printSeparator(100);
-			TestUtils.print("\n # Values:" + Arrays.toString(valSortedMap.values().toArray().clone()));
-			TestUtils.print("\n\n # Keys:" + Arrays.toString(valSortedMap.keySet().toArray().clone()));
-		}
-		TestUtils.printSeparator(100);
-		TestUtils.print("\nElapsed: "+timerManager.getElapsed(true)+" ms");
-
 	}
 	
     

@@ -475,7 +475,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			}
 			if (tab == null) {
 				// never bind the file to the tab in front: a save would write its text over the file
-				dialogHelper.error("Error occurred loading file into new tab: " + file.getAbsolutePath(), (String) null);
+				dialogHelper.error(I18n.fmt("msg.error_loading_into_tab", file.getAbsolutePath()), (String) null);
 				return;
 			}
 			currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(file, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");
@@ -575,7 +575,11 @@ public class CustomTabbedEditor implements ITabsManager {
 		tab.encodingConverted = false;
 		tab.eol = EolDetector.detect(file, encoding);
 		logger.info("Reading " + file.getName() + " as " + encoding);
-		FileWorker.appendFileTxtArea(file, tab.textArea, goToStart, EOL.defaultEol, encoding);
+		// only \n in the document (a \r left there splits the line when the user types at its end): the EOL of the file is applied on save
+		FileWorker.appendFileTxtArea(file, tab.textArea, goToStart, EOL.LF, encoding);
+		if (tab.diffGutter != null) {
+			tab.diffGutter.refresh(); // the text is the file again: no faded marks, a new comparison
+		}
 	}
 
 	/**
@@ -599,6 +603,9 @@ public class CustomTabbedEditor implements ITabsManager {
 				}
 				if (tab.eol == null) {
 					tab.eol = EolDetector.detect(text);
+				}
+				if (tab.diffGutter != null && target.equals(tab.loadedFile)) {
+					tab.diffGutter.saved(); // the marks of the changes just saved stay, faded
 				}
 			}
 			return written;
@@ -705,7 +712,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			return true;
 		} catch (Throwable e) {
 			logger.error("Cannot open " + file + " with " + implementor.getDisplayName(), e);
-			new JOptionHelperExtended(parent).error("Cannot open the file with " + implementor.getDisplayName() + ":\n" + e.getMessage(), (String) null);
+			new JOptionHelperExtended(parent).error(I18n.fmt("msg.cannot_open_file_with", implementor.getDisplayName(), e.getMessage()), (String) null);
 			return false;
 		}
 	}
@@ -969,7 +976,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			alreadyLoading = false;
 
 		} else if (loadedTabObj.loadedFile == null || !loadedTabObj.loadedFile.exists()) {
-			String msg = "File does not exist";
+			String msg = I18n.t("msg.file_not_exists");
 			dialogHelper.error(msg, msg);
 		}
 

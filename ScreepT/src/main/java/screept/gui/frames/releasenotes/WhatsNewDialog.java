@@ -18,6 +18,7 @@
  */
 package screept.gui.frames.releasenotes;
 
+import maingUI.AppContext;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -147,7 +148,7 @@ public class WhatsNewDialog extends JDialog {
 			logger.debug("Cannot read the preferences: " + e.getMessage());
 		}
 		try {
-			return version.equals(MainGUI.currentConfiguration.readFromFile(INItializer.GEN_OPT, KEY_LAST_SEEN));
+			return version.equals(AppContext.live().config().readFromFile(INItializer.GEN_OPT, KEY_LAST_SEEN));
 		} catch (Exception e) {
 			return false;
 		}
@@ -162,7 +163,7 @@ public class WhatsNewDialog extends JDialog {
 			logger.debug("Cannot store the preferences: " + e.getMessage());
 		}
 		try {
-			MainGUI.currentConfiguration.writeSingleValue(INItializer.GEN_OPT, KEY_LAST_SEEN, version);
+			AppContext.live().config().writeSingleValue(INItializer.GEN_OPT, KEY_LAST_SEEN, version);
 		} catch (Exception e) {
 			logger.warn("Cannot store the last seen release notes", e);
 		}

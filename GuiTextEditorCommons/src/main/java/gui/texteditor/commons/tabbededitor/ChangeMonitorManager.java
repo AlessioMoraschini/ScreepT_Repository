@@ -18,6 +18,8 @@
  */
 package gui.texteditor.commons.tabbededitor;
 
+import various.common.light.i18n.I18n;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -179,8 +181,8 @@ public class ChangeMonitorManager implements IChangeMonManager{
 
 					if (ask) {
 						// continue or close tab?
-						String msg = "It seems that you or a software in your machine has deleted current file, wanna keep this file in editor?";
-						resp = mainEditorRef.dialogHelper.yesOrNo(msg, "File deleted by external");
+						String msg = I18n.t("msg.file_deleted_keep_q");
+						resp = mainEditorRef.dialogHelper.yesOrNo(msg, I18n.t("msg.file_deleted_externally"));
 					}
 
 					if (!resp) {
@@ -208,8 +210,8 @@ public class ChangeMonitorManager implements IChangeMonManager{
 
 					if (!mainEditorRef.loadedTabObj.getTailMode().get() && ask) {
 						// continue or reload file?
-						String msg = "It seems that you or a software in your machine has modified current file, wanna reload this file? (every change could be lost)";
-						resp = mainEditorRef.dialogHelper.yesOrNo(msg, "File changed by external");
+						String msg = I18n.t("msg.file_modified_reload_q");
+						resp = mainEditorRef.dialogHelper.yesOrNo(msg, I18n.t("msg.file_changed_externally"));
 					}
 
 					if (resp) {

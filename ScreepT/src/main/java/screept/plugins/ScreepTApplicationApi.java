@@ -1,5 +1,6 @@
 package screept.plugins;
 
+import maingUI.AppContext;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -29,8 +30,8 @@ public class ScreepTApplicationApi extends AbstractPluginApplicationApi {
 	private MainGuiUtils utils;
 
 	public ScreepTApplicationApi() {
-		this.maingui = MainGUI.mainAPP;
-		this.utils = MainGUI.mainGuiUtils;
+		this.maingui = AppContext.live().app();
+		this.utils = AppContext.live().navigator();
 	}
 
 	public static JMenu getPluginsMenu(FunctionType type, ObjectRetriever retriever, IPlugin plugin) {
@@ -67,9 +68,9 @@ public class ScreepTApplicationApi extends AbstractPluginApplicationApi {
 
 		if(utils.isTextEditorActive(false) && plugin instanceof IPluginTextEditor) {
 			fileList.add(FileVarious.getCanonicalPathSafe(
-					MainGUI.textEditorPanel.getCurrentTabEditor().loadedTabObj.loadedFile));
+					AppContext.live().textEditor().getCurrentTabEditor().loadedTabObj.loadedFile));
 		} else if(utils.isCrypterActive(false) && plugin instanceof IPluginCrypter) {
-			fileList = FileVarious.getStringListFromFiles(Arrays.asList(MainGUI.crypterPanel.panelVDragNDropPane.getTreeNodes()));
+			fileList = FileVarious.getStringListFromFiles(Arrays.asList(AppContext.live().crypter().panelVDragNDropPane.getTreeNodes()));
 		}
 
 		return fileList.toArray(new String[0]);

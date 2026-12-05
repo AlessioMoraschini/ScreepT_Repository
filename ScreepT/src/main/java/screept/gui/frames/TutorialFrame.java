@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import maingUI.AppContext;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.event.ComponentEvent;
@@ -62,7 +63,7 @@ public class TutorialFrame extends ParentFrame{
 		// GUI SETTINGS
 		GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_ABOUT, this);
 		GuiUtilsExtended.centerComponent(this, 70);
-		GuiUtilsExtended.showOnSameScreen(this, MainGUI.mainFrameScreept);
+		GuiUtilsExtended.showOnSameScreen(this, AppContext.live().frame());
 
 		mainHtmlReadmePanel = new HtmlPanel(new Integer(40), "indexList");
 		File htmlTutorialFile = guideFile();

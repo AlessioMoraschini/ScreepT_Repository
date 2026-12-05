@@ -32,6 +32,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import resources.GeneralConfig;
+import various.common.light.i18n.I18n;
 import screept.gui.panels.home.AssistantEngine.Reply;
 
 /** The home page assistant: built-in commands and answers taken from the guide and the changelog that ship with the application. */
@@ -110,12 +111,34 @@ public class AssistantEngineTest {
 		assertTrue(topics, topics.contains("Sections of the guide") && topics.contains("Easter eggs"));
 		assertEquals(topics, text(ask("indice")));
 		String eggs = text(ask("eggs"));
-		assertTrue(eggs, eggs.contains("snake") && eggs.contains("puppynoid"));
+		assertTrue(eggs, eggs.contains("snake") && eggs.contains("puppynoid") && eggs.contains("jingle"));
+		assertEquals("the jingle answers to its Italian names too", text(ask("jingle")).length() > 0, text(ask("sigla")).length() > 0);
+	}
+
+	@Test
+	public void repliesUseTheLanguageOfTheApplication() {
+		String saved = I18n.getLanguage();
+		try {
+			I18n.setLanguage("it");
+			assertTrue(text(ask("aiuto")), text(ask("aiuto")).contains("Cosa so fare?"));
+			assertEquals("commands are the same in every language", text(ask("help")), text(ask("aiuto")));
+			assertTrue(text(ask("chi sei")).contains("Assistente di ScreepT"));
+			String eggs = text(ask("uova"));
+			assertTrue(eggs, eggs.contains("Cose nascoste") && eggs.contains("jingle"));
+			String nonsense = text(ask("zxqw vbnm plkj"));
+			assertTrue(nonsense, nonsense.contains("Prova a chiedere in un altro modo"));
+			String answer = text(ask("come cifro un file"));
+			assertTrue(answer, answer.contains("fonte:") || answer.contains("Con il mouse") || answer.contains("Menu:"));
+			I18n.setLanguage("en");
+			assertTrue(text(ask("help")).contains("What can I do?"));
+		} finally {
+			I18n.setLanguage(saved);
+		}
 	}
 
 	@Test
 	public void eggsStartTheirGameWhenTheHomePageOffersIt() {
-		for (String egg : new String[] { "snake", "puppynoid", "cats", "poem", "matrix", "bugs", "cipher", "typing", "trivia", "fortune", "glitch" }) {
+		for (String egg : new String[] { "snake", "puppynoid", "cats", "poem", "matrix", "bugs", "cipher", "typing", "trivia", "fortune", "glitch", "jingle" }) {
 			Reply r = ask(egg);
 			assertEquals(egg, 1, r.entries.size());
 			// no home page here: the assistant says so instead of failing; with one it would start the game

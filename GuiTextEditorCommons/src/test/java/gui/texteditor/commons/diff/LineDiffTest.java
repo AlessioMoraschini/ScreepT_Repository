@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
 import java.util.Random;
 
 import org.junit.Test;
@@ -104,6 +105,64 @@ public class LineDiffTest {
 					assertEquals("round " + round, N, r.marks[i]);
 				}
 			}
+		}
+	}
+
+	/** Editing a single line (trailing space or tab, emptied, last line, CRLF saved file) marks only that line as modified */
+	@Test
+	public void singleLineEditMarksOnlyThatLine() {
+		String[] eols = {"\n", "\r\n"};
+		String[][] files = {{"a", "b", "c", "d"}, {"a", "b", "c", "d", ""}, {"x", "", "x", "", "x"}, {"a", "a", "a", "a"}};
+		String[] edits = {" ", "\t", "  ", null};
+		for (String eol : eols) {
+			for (String[] file : files) {
+				String saved = String.join(eol, file);
+				for (int edited = 0; edited < file.length; edited++) {
+					for (String edit : edits) {
+						String[] current = file.clone();
+						current[edited] = edit == null ? "" : file[edited] + edit;
+						if (current[edited].equals(file[edited])) {
+							continue;
+						}
+						byte[] expected = new byte[current.length];
+						expected[edited] = M;
+						String message = "eol=" + (eol.length() == 2 ? "CRLF" : "LF") + " file=" + Arrays.toString(file) + " edited=" + edited
+								+ " edit=" + (edit == null ? "empty" : "[" + edit + "]");
+						LineDiff.Result r = diff(saved, String.join(eol, current));
+						assertArrayEquals(message, expected, r.marks);
+						assertArrayEquals(message, new boolean[current.length + 1], r.removedBefore);
+					}
+				}
+			}
+		}
+	}
+
+	/** Equal lines must not shift the marks: an edited line stays modified, never "added here, removed there" */
+	@Test
+	public void editsAmongEqualLinesStayModified() {
+		LineDiff.Result r = diff("c\nc\nb\nb", "c \nc\nb\nb!");
+		assertArrayEquals(new byte[] {M, N, N, M}, r.marks);
+		assertArrayEquals(new boolean[5], r.removedBefore);
+
+		Random random = new Random(7);
+		for (int round = 0; round < 3000; round++) {
+			String[] file = new String[1 + random.nextInt(12)];
+			for (int i = 0; i < file.length; i++) {
+				file[i] = String.valueOf((char) ('a' + random.nextInt(3)));
+			}
+			String[] current = file.clone();
+			byte[] expected = new byte[file.length];
+			for (int edits = 1 + random.nextInt(3); edits > 0; edits--) {
+				int line = random.nextInt(file.length);
+				if (expected[line] == N) {
+					current[line] = file[line] + (random.nextBoolean() ? " " : "\t");
+					expected[line] = M;
+				}
+			}
+			LineDiff.Result result = LineDiff.diff(file, current);
+			String message = "round " + round + " " + Arrays.toString(file) + " -> " + Arrays.toString(current);
+			assertArrayEquals(message, expected, result.marks);
+			assertArrayEquals(message, new boolean[file.length + 1], result.removedBefore);
 		}
 	}
 

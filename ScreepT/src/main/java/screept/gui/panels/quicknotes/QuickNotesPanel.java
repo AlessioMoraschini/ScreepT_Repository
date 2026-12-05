@@ -340,10 +340,10 @@ public class QuickNotesPanel extends JPanel {
 			}
 		}
 		if (done == 0) {
-			JOptionPane.showMessageDialog(this, "There are no completed notes in this workspace.", "Clear completed", JOptionPane.INFORMATION_MESSAGE);
+			JOptionPane.showMessageDialog(this, I18n.t("msg.qn_no_completed"), I18n.t("msg.qn_clear_completed"), JOptionPane.INFORMATION_MESSAGE);
 			return;
 		}
-		int choice = JOptionPane.showConfirmDialog(this, "Delete the " + done + " completed note(s) of this workspace?", "Clear completed",
+		int choice = JOptionPane.showConfirmDialog(this, I18n.fmt("msg.qn_delete_completed_q", done), I18n.t("msg.qn_clear_completed"),
 				JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
 		if (choice == JOptionPane.YES_OPTION) {
 			store.removeCompleted();
@@ -353,7 +353,7 @@ public class QuickNotesPanel extends JPanel {
 
 	/** Asks for the name of a new workspace and switches to it */
 	private void newWorkspace() {
-		String name = JOptionPane.showInputDialog(this, "Name of the new workspace (max 40 characters)", "");
+		String name = JOptionPane.showInputDialog(this, I18n.t("msg.qn_new_workspace_name"), "");
 		if (name == null) {
 			return; // cancelled by user
 		}
@@ -367,7 +367,7 @@ public class QuickNotesPanel extends JPanel {
 
 	private void renameWorkspace() {
 		String id = workspaces.currentId();
-		String name = JOptionPane.showInputDialog(this, "New name of the workspace", workspaces.name(id));
+		String name = JOptionPane.showInputDialog(this, I18n.t("msg.qn_rename_workspace"), workspaces.name(id));
 		if (name == null) {
 			return; // cancelled by user
 		}
@@ -381,11 +381,11 @@ public class QuickNotesPanel extends JPanel {
 	private void deleteWorkspace() {
 		String id = workspaces.currentId();
 		if (workspaces.ids().size() <= 1) {
-			JOptionPane.showMessageDialog(this, "The last workspace cannot be deleted.", "Delete workspace", JOptionPane.INFORMATION_MESSAGE);
+			JOptionPane.showMessageDialog(this, I18n.t("msg.qn_last_workspace"), I18n.t("msg.qn_delete_workspace"), JOptionPane.INFORMATION_MESSAGE);
 			return;
 		}
-		int choice = JOptionPane.showConfirmDialog(this, "Delete the workspace \"" + workspaces.name(id) + "\"?\nIts notes are moved to the deleted folder, not erased.",
-				"Delete workspace", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+		int choice = JOptionPane.showConfirmDialog(this, I18n.fmt("msg.qn_delete_workspace_q", workspaces.name(id)),
+				I18n.t("msg.qn_delete_workspace"), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
 		if (choice != JOptionPane.YES_OPTION) {
 			return; // cancelled by user
 		}
@@ -393,12 +393,12 @@ public class QuickNotesPanel extends JPanel {
 			workspaces.delete(id);
 			switchWorkspace(workspaces.currentId());
 		} catch (Exception ex) {
-			JOptionPane.showMessageDialog(this, "Cannot delete the workspace: " + ex.getMessage(), "Delete failed", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(this, I18n.fmt("msg.qn_cannot_delete_workspace", ex.getMessage()), I18n.t("msg.qn_delete_failed"), JOptionPane.ERROR_MESSAGE);
 		}
 	}
 
 	private void warnName() {
-		JOptionPane.showMessageDialog(this, "The name cannot be empty and must be different from the other workspaces.", "Workspace", JOptionPane.WARNING_MESSAGE);
+		JOptionPane.showMessageDialog(this, I18n.t("msg.qn_invalid_name"), I18n.t("msg.qn_workspace"), JOptionPane.WARNING_MESSAGE);
 	}
 
 	/** Saves the current workspace and shows another one */
@@ -470,7 +470,7 @@ public class QuickNotesPanel extends JPanel {
 			File written = store.backupTo(target.getParentFile(), target.getName());
 			JOptionPane.showMessageDialog(this, I18n.fmt("app.quick_notes_saved_to_x", written.getAbsolutePath()), I18n.t("app.backup_saved"), JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception ex) {
-			JOptionPane.showMessageDialog(this, "Cannot export the notes: " + ex.getMessage(), "Export failed", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(this, I18n.fmt("msg.qn_cannot_export", ex.getMessage()), I18n.t("msg.qn_export_failed"), JOptionPane.ERROR_MESSAGE);
 		}
 	}
 

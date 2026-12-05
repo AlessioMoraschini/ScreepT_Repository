@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import maingUI.AppContext;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -123,7 +124,7 @@ public class KeyDictionaryFrame extends ParentFrame {
 
 		// SW window icon
 		GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_KEY_DICT, this);
-		GuiUtilsExtended.showOnSameScreen(this, MainGUI.mainFrameScreept);
+		GuiUtilsExtended.showOnSameScreen(this, AppContext.live().frame());
 
 		thisPanel = this;
 		singletonInstance = this;
@@ -165,7 +166,7 @@ public class KeyDictionaryFrame extends ParentFrame {
 		top.add(ToolStyle.link("Go to Key Image Generator", new Runnable() {
 			
 			public void run() {
-				MainGUI.mainAPP.windowCreator.newKeyGenFrame();
+				AppContext.live().app().windowCreator.newKeyGenFrame();
 			}
 		}), "aligny top");
 		content.add(top, "growx");
@@ -304,7 +305,7 @@ public class KeyDictionaryFrame extends ParentFrame {
 								"Directory added to dictionary :)");
 						logger.debug("Directory :" + selectedImportDir.getName() + " added in the dictionary -> " + KEY_DICTIONARY);
 					} catch (IOException e1) {
-						dialogHelper.error("Directory not imported in " + KEY_DICTIONARY, ". Some error occurred :(");
+						dialogHelper.error(I18n.fmt("msg.directory_not_imported", KEY_DICTIONARY), I18n.t("common.an_error_occurred"));
 						logger.error("Directory not imported, some error occurred :( ");
 					} finally {
 						reloadTree();
@@ -343,12 +344,12 @@ public class KeyDictionaryFrame extends ParentFrame {
 						selectedExportDir.mkdirs();
 					}
 					try {
-						String msg = "Export completed in Target Directory ->" + selectedExportDir.getAbsolutePath();
+						String msg = I18n.fmt("msg.export_completed_in", selectedExportDir.getAbsolutePath());
 						FileWorker.copyDirectoryContents(KEY_DICTIONARY_FILE, selectedExportDir, false, "png");
-						dialogHelper.info(msg, "Dictionary exported");
+						dialogHelper.info(msg, I18n.t("msg.vault_exported"));
 						logger.debug(msg);
 					} catch (IOException e1) {
-						String msg = "Directory not exported" + e1.toString();
+						String msg = I18n.fmt("msg.directory_not_exported", e1.toString());
 						dialogHelper.error(msg, ". Some error occurred :(");
 						logger.error(msg);
 					}
@@ -439,7 +440,7 @@ public class KeyDictionaryFrame extends ParentFrame {
 			BufferedImage tempImg = ImageIO.read(selected);
 			if (tempImg != null && BufferedImageType.checkIfAdmittedType(tempImg.getType())) {
 				if (FileWorker.copyFile(selected, new File(KEY_DICTIONARY + selected.getName()), currentConf.getFileOpt().isFlagOverwrite()) != null) {
-					dialogHelper.info("File correctly saved in " + KEY_DICTIONARY, "File added to dictionary :)");
+					dialogHelper.info(I18n.fmt("msg.file_saved_in", KEY_DICTIONARY), I18n.t("msg.file_added_to_dictionary"));
 					logger.debug("File :" + selected.getName() + " added in the dictionary -> " + KEY_DICTIONARY);
 				} else {
 					erorrLogNmsg();
@@ -511,8 +512,8 @@ public class KeyDictionaryFrame extends ParentFrame {
 	}
 
 	private void erorrLogNmsg() {
-		dialogHelper.error( "File not saved in " + KEY_DICTIONARY,
-				"Some error occurred :(");
+		dialogHelper.error( I18n.fmt("msg.file_not_saved_in", KEY_DICTIONARY),
+				I18n.t("common.an_error_occurred"));
 		logger.error("File not saved, some error occurred :( ");
 	}
 

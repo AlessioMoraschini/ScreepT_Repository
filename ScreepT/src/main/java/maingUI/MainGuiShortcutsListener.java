@@ -31,10 +31,18 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 
 	MainGUI currentGui;
 
+	private final AppContext ctx;
+
 	public MainGuiShortcutsListener(MainGUI currentMainGui) {
+		this(currentMainGui, AppContext.live());
+	}
+
+	/** With an explicit application context (tests can pass a fake) */
+	public MainGuiShortcutsListener(MainGUI currentMainGui, AppContext ctx) {
 		super();
 		logger.debug(this.getClass().getName() + " Started!");
 		currentGui = currentMainGui;
+		this.ctx = ctx;
 	}
 
 	@Override
@@ -66,11 +74,11 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 			 */
 			if(e.getKeyCode() == 27 && currentGui.isImmersiveModeOn.get()) {
 				try {
-					if (MainGUI.mainGuiUtils.isMainFrameFocused()) {
-						if (MainGUI.mainGuiUtils.isTextEditorActive(true)) {
-							MainGUI.textEditorPanel.textEditorUtils.setImmersiveMode(false);
+					if (ctx.navigator().isMainFrameFocused()) {
+						if (ctx.navigator().isTextEditorActive(true)) {
+							ctx.textEditor().textEditorUtils.setImmersiveMode(false);
 						} else {
-							MainGUI.mainGuiUtils.immersiveModeToggle();
+							ctx.navigator().immersiveModeToggle();
 						}
 						logger.debug("Immersive mode exit triggered with \"esc\": current mainFrame is active!");
 					} else {
@@ -86,8 +94,8 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 			 */
 			if(e.getKeyCode() == 27 && currentGui.isFullScreen.get() && !currentGui.isImmersiveModeOn.get()) {
 				try {
-					if (MainGUI.mainGuiUtils.isMainFrameFocused()) {
-						MainGUI.mainAPP.mntmFullScreenMode.doClick();
+					if (ctx.navigator().isMainFrameFocused()) {
+						ctx.app().menu.mntmFullScreenMode.doClick();
 						logger.debug("FullScreenMode exit triggered with \"esc\": current mainFrame is active!");
 					} else {
 						logger.warn("FullScreenMode esc skipped: current mainFrame is not active!");
@@ -104,13 +112,13 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 		if (e.getID() == KeyEvent.KEY_RELEASED) {
 
 			// HERE SHORTCUTS KEY WITH CTR|ALT|SHIFT
-			if (isShortcutKey(e) && MainGUI.mainGuiUtils.isMainFrameFocused()) {
+			if (isShortcutKey(e) && ctx.navigator().isMainFrameFocused()) {
 
 				/**
 				 *  TOGGLE FULL SCREEN : Alt+Shift+Enter
 				 */
 				if (e.getKeyCode() == 10 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.mntmFullScreenMode.doClick();
+					currentGui.menu.mntmFullScreenMode.doClick();
 				}
 
 				/*
@@ -120,7 +128,7 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							MainGUI.mainGuiUtils.immersiveModeToggle();
+							ctx.navigator().immersiveModeToggle();
 						}
 					});
 				}
@@ -132,49 +140,49 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  OPEN CONFIG-MANAGER : ALT+SHIFT+1
 				 */
 				else if (e.getKeyCode() == 49 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmInspectCurrentConfiguration().doClick();
+					currentGui.menu.getMntmInspectCurrentConfiguration().doClick();
 				}
 
 				/**
 				 *  EXPORT CURRENT CONFIGURATION : Ctrl+Alt+Shift+E
 				 */
 				else if (e.getKeyCode() == 69 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmExportPrjSub().doClick();
+					currentGui.menu.getMntmExportPrjSub().doClick();
 				}
 
 				/**
 				 *  RELOAD CURRENT CONFIGURATION : Ctrl+Alt+Shift+R
 				 */
 				else if (e.getKeyCode() == 82 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmReloadPrjSub().doClick();
+					currentGui.menu.getMntmReloadPrjSub().doClick();
 				}
 
 				/**
 				 *  LOAD CUSTOM CONFIGURATION : Ctrl+Alt+Shift+O
 				 */
 				else if (e.getKeyCode() == 79 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmloadPrjSub().doClick();
+					currentGui.menu.getMntmloadPrjSub().doClick();
 				}
 
 				/**
 				 *  SAVE CURRENT CONFIGURATION : Ctrl+Alt+Shift+S
 				 */
 				else if (e.getKeyCode() == 83 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmSaveCurrent().doClick();
+					currentGui.menu.getMntmSaveCurrent().doClick();
 				}
 
 				/**
 				 *  SAVE CURRENT CONFIGURATION AS: Ctrl+Alt+Shift+W
 				 */
 				else if (e.getKeyCode() == 87 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmSaveCurrentAs().doClick();
+					currentGui.menu.getMntmSaveCurrentAs().doClick();
 				}
 
 				/**
 				 *  LOAD BUILT-IN DEFAULT CONFIGURATION: Ctrl+Alt+Shift+D
 				 */
 				else if (e.getKeyCode() == 68 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmloadSrcrYptDefaultConf().doClick();
+					currentGui.menu.getMntmloadSrcrYptDefaultConf().doClick();
 				}
 
 			// SECOND MENU SECTION - OPTIONS //
@@ -183,13 +191,13 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  OPEN GENERAL OPTIONS : ALT+SHIFT+2
 				 */
 				else if (e.getKeyCode() == 50 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmGenOpt().doClick();
+					currentGui.menu.getMntmGenOpt().doClick();
 				}
 				/**
 				 *  OPEN GUI OPTIONS : ALT+SHIFT+3
 				 */
 				else if (e.getKeyCode() == 51 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmCustomizeUIView().doClick();
+					currentGui.menu.getMntmCustomizeUIView().doClick();
 				}
 
 			// THIRD MENU SECTION - SCREEPT //
@@ -198,28 +206,28 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  OPEN CRYPTER : ALT+SHIFT+S
 				 */
 				else if (e.getKeyCode() == 83 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmCrypter().doClick();
+					currentGui.menu.getMntmCrypter().doClick();
 				}
 
 				/**
 				 *  OPEN KEY-GEN : ALT+SHIFT+K
 				 */
 				else if (e.getKeyCode() == 75 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmgenerateKeyImageSub().doClick();
+					currentGui.menu.getMntmgenerateKeyImageSub().doClick();
 				}
 
 				/**
 				 *  OPEN PSW-KEY-GEN : ALT+SHIFT+K
 				 */
 				else if (e.getKeyCode() == 75 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmgenerateKeyPswSub().doClick();
+					currentGui.menu.getMntmgenerateKeyPswSub().doClick();
 				}
 
 				/**
 				 *  OPEN KEY-DICIONARY : ALT+SHIFT+D
 				 */
 				else if (e.getKeyCode() == 68 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmViewKeyDictionary().doClick();
+					currentGui.menu.getMntmViewKeyDictionary().doClick();
 				}
 
 			// FOURTH MENU SECTION - VARIOUS //
@@ -228,14 +236,14 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  OPEN TEXT-EDITOR : ALT+SHIFT+T
 				 */
 				else if (e.getKeyCode() == 84 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmTextEditor().doClick();
+					currentGui.menu.getMntmTextEditor().doClick();
 				}
 
 				/*
 				 * 	Fast file search -> CTRL+ALT+R
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_R && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					MainGUI.mainGuiUtils.openQuickSearchIntoWorkspace();
+					ctx.navigator().openQuickSearchIntoWorkspace();
 				}
 
 				/**
@@ -259,7 +267,7 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							currentGui.mntmCalculator.doClick();
+							currentGui.menu.mntmCalculator.doClick();
 						}
 					});
 				}
@@ -268,41 +276,41 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  OPEN LOGSEARCH -> Ctrl+Alt+L
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_L && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					SwingUtilities.invokeLater(() -> currentGui.mntmLogSearch.doClick());
+					SwingUtilities.invokeLater(() -> currentGui.menu.mntmLogSearch.doClick());
 				}
 
 				/*
 				 *  TOGGLE QUICK NOTES -> Ctrl+Alt+N
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_N && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					SwingUtilities.invokeLater(() -> currentGui.mntmQuickNotes.doClick());
+					SwingUtilities.invokeLater(() -> currentGui.menu.mntmQuickNotes.doClick());
 				}
 
 				/**
 				 *  OPEN IMPORT/EXPORT crypted workspace: TEXT-EDITOR : CTRL+ALT+SHIFT+I
 				 */
 				else if (e.getKeyCode() == 73 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmTxtEditorImpExpCryptedWkspc().doClick();
+					currentGui.menu.getMntmTxtEditorImpExpCryptedWkspc().doClick();
 				}
 
 				/**
 				 *  OPEN SYS-INFO : ALT+SHIFT+Y
 				 */
 				else if (e.getKeyCode() == 89 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmhwInfo().doClick();
+					currentGui.menu.getMntmhwInfo().doClick();
 				}
 				/**
 				 *  OPEN NET-INFO : ALT+SHIFT+N
 				 */
 				else if (e.getKeyCode() == 78 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmnetInfo().doClick();
+					currentGui.menu.getMntmnetInfo().doClick();
 				}
 
 				/**
 				 *  OPEN HASH CHECKER PANEL : ALT+SHIFT+U
 				 */
 				else if (e.getKeyCode() == 85 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmHashChecker().doClick();
+					currentGui.menu.getMntmHashChecker().doClick();
 				}
 
 				/*
@@ -312,7 +320,7 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							currentGui.getMntmColorPicker().doClick();
+							currentGui.menu.getMntmColorPicker().doClick();
 						}
 					});
 				}
@@ -324,7 +332,7 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							currentGui.getMntmClipboardStandalone().doClick();
+							currentGui.menu.getMntmClipboardStandalone().doClick();
 						}
 					});
 				}
@@ -334,7 +342,7 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  OPEN IMAGE STUDIO : ALT+SHIFT+O
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_O && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmImageViewer().doClick();
+					currentGui.menu.getMntmImageViewer().doClick();
 				}
 
 				// FILE & FOLDER ACTIONS
@@ -342,42 +350,42 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  UPPERCASE DIRECTORY : ALT+SHIFT+0
 				 */
 				else if (e.getKeyCode() == 48 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmTouppercaseDirectory().doClick();
+					currentGui.menu.getMntmTouppercaseDirectory().doClick();
 				}
 
 				/**
 				 *  MAKE DIRS FROM PATH : CTRL+ALT+SHIFT+9
 				 */
 				else if (e.getKeyCode() == 57 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmMakeDirsFromPath().doClick();
+					currentGui.menu.getMntmMakeDirsFromPath().doClick();
 				}
 
 				/**
 				 *  COPY DIR STRUCTURE : CTRL+ALT+SHIFT+8
 				 */
 				else if (e.getKeyCode() == 56 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmCopyDirStructure().doClick();
+					currentGui.menu.getMntmCopyDirStructure().doClick();
 				}
 
 				/**
 				 *  DELETE DIR CONTENT BY EXTENSION : CTRL+ALT+SHIFT+7
 				 */
 				else if (e.getKeyCode() == 55 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmDeleteDirectoryContentByExtension().doClick();
+					currentGui.menu.getMntmDeleteDirectoryContentByExtension().doClick();
 				}
 
 				/**
 				 *  DELETE ALL DIR CONTENT : CTRL+ALT+SHIFT+6
 				 */
 				else if (e.getKeyCode() == 54 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmDeleteDirectoryAllContentRecursive().doClick();
+					currentGui.menu.getMntmDeleteDirectoryAllContentRecursive().doClick();
 				}
 
 				/**
 				 *  EMPTY FOLDERS CONTENT : CTRL+ALT+SHIFT+5
 				 */
 				else if (e.getKeyCode() == 53 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmEmptyDirectoryRecursive().doClick();
+					currentGui.menu.getMntmEmptyDirectoryRecursive().doClick();
 				}
 
 			// FIFTH MENU SECTION - HELP //
@@ -386,56 +394,56 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  OPEN ABOUT INFO : ALT+SHIFT+.
 				 */
 				else if (e.getKeyCode() == 46 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmAboutScreept().doClick();
+					currentGui.menu.getMntmAboutScreept().doClick();
 				}
 
 				/**
 				 *  EXPORT LOGS : ALT+SHIFT+E
 				 */
 				else if (e.getKeyCode() == 69 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmExportLog().doClick();
+					currentGui.menu.getMntmExportLog().doClick();
 				}
 
 				/**
 				 *  ERASE LOGS : ALT+SHIFT+CANC
 				 */
 				else if (e.getKeyCode() == 127 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmEraseLogs().doClick();
+					currentGui.menu.getMntmEraseLogs().doClick();
 				}
 
 				/**
 				 *  RETURN TO HOME PAGE : ALT+SHIFT+H
 				 */
 				else if (e.getKeyCode() == 72 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmReturnToWelcome().doClick();
+					currentGui.menu.getMntmReturnToWelcome().doClick();
 				}
 
 				/**
 				 *  VIEW WEBSITE : CTRL+ALT+SHIFT+4
 				 */
 				else if (e.getKeyCode() == 52 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmViewWebsite().doClick();
+					currentGui.menu.getMntmViewWebsite().doClick();
 				}
 
 				/**
 				 *  LOOK FOR UPDATES : CTRL+ALT+SHIFT+5
 				 */
 				else if (e.getKeyCode() == 53 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmLookForUpdates().doClick();
+					currentGui.menu.getMntmLookForUpdates().doClick();
 				}
 
 				/**
 				 *  LOOK FOR PLUGINS : CTRL+ALT+SHIFT+6
 				 */
 				else if (e.getKeyCode() == 54 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmLookForPlugins().doClick();
+					currentGui.menu.getMntmLookForPlugins().doClick();
 				}
 
 				/**
 				 *  OPEN MANUAL : ALT+SHIFT+Q
 				 */
 				else if (e.getKeyCode() == 81 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmUserDocumentation().doClick();
+					currentGui.menu.getMntmUserDocumentation().doClick();
 				}
 
 				// RESET PANELS SHORTCUTS //
@@ -445,28 +453,28 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 				 *  RESET ALL : ALT+SHIFT+0
 				 */
 				else if (e.getKeyCode() == 48 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmResetAllPanels().doClick();
+					currentGui.menu.getMntmResetAllPanels().doClick();
 				}
 
 				/**
 				 *  RESET TXT EDITOR : ALT+SHIFT+9
 				 */
 				else if (e.getKeyCode() == 57 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmResetTextEditor().doClick();
+					currentGui.menu.getMntmResetTextEditor().doClick();
 				}
 
 				/**
 				 *  RESET CRYPTER : ALT+SHIFT+8
 				 */
 				else if (e.getKeyCode() == 56 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmResetCrypterPanel().doClick();
+					currentGui.menu.getMntmResetCrypterPanel().doClick();
 				}
 
 				/**
 				 *  RESET CONFIG MANAGER : ALT+SHIFT+7
 				 */
 				else if (e.getKeyCode() == 55 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentGui.getMntmResetConfigManager().doClick();
+					currentGui.menu.getMntmResetConfigManager().doClick();
 				}
 			}
 		}

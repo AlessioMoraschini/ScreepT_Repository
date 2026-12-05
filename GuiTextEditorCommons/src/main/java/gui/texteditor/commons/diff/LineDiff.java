@@ -35,6 +35,11 @@ public final class LineDiff {
 	/** Above this number of edits the changed block is marked as modified as a whole (bounded time and memory) */
 	static final int MAX_EDITS = 1000;
 
+	/** Hunks closer than this many equal lines are aligned together (see realign) */
+	private static final int CLUSTER_GAP = 16;
+	/** Size limit of the table used to align a cluster again */
+	private static final long MAX_REALIGN_CELLS = 1_000_000L;
+
 	/** Marks for the lines of the current text */
 	public static final class Result {
 		/** One per current line: {@link #NONE}, {@link #ADDED} or {@link #MODIFIED} */
@@ -93,6 +98,8 @@ public final class LineDiff {
 		if (!myers(a, start, endA, b, start, endB, deleted, inserted)) {
 			Arrays.fill(deleted, start, endA, true);
 			Arrays.fill(inserted, start, endB, true);
+		} else {
+			realign(a, b, start, endA, endB, deleted, inserted);
 		}
 		return toResult(deleted, inserted);
 	}
@@ -156,6 +163,103 @@ public final class LineDiff {
 			y = prevY;
 		}
 		return true;
+	}
+
+	/**
+	 * Equal lines make the edit script ambiguous: a changed line can come out as an added line plus a removal a few lines
+	 * away. Close hunks that mix pure insertions and pure deletions are aligned again with the same number of edits, but
+	 * pairing as many deleted with inserted lines as possible (those count as modified).
+	 */
+	private static void realign(int[] a, int[] b, int start, int endA, int endB, boolean[] deleted, boolean[] inserted) {
+		int i = start;
+		int j = start;
+		int clusterI = -1; // start of the open cluster, -1 if none
+		int clusterJ = -1;
+		int lastI = -1; // end of the last hunk of the cluster
+		int lastJ = -1;
+		boolean pure = false; // the cluster has a hunk with only deletions or only insertions
+		boolean anyDeleted = false;
+		boolean anyInserted = false;
+		while (i < endA || j < endB) {
+			if ((i < endA && deleted[i]) || (j < endB && inserted[j])) {
+				int hunkI = i;
+				int hunkJ = j;
+				while (i < endA && deleted[i]) {
+					i++;
+				}
+				while (j < endB && inserted[j]) {
+					j++;
+				}
+				if (clusterI >= 0 && hunkI - lastI > CLUSTER_GAP) {
+					realignCluster(a, b, clusterI, lastI, clusterJ, lastJ, pure && anyDeleted && anyInserted, deleted, inserted);
+					clusterI = -1;
+				}
+				if (clusterI < 0) {
+					clusterI = hunkI;
+					clusterJ = hunkJ;
+					pure = false;
+					anyDeleted = false;
+					anyInserted = false;
+				}
+				boolean hasDeleted = i > hunkI;
+				boolean hasInserted = j > hunkJ;
+				pure |= hasDeleted != hasInserted;
+				anyDeleted |= hasDeleted;
+				anyInserted |= hasInserted;
+				lastI = i;
+				lastJ = j;
+			} else {
+				i++;
+				j++;
+			}
+		}
+		if (clusterI >= 0) {
+			realignCluster(a, b, clusterI, lastI, clusterJ, lastJ, pure && anyDeleted && anyInserted, deleted, inserted);
+		}
+	}
+
+	/** Edit script of a[i0..i1) into b[j0..j1) with the fewest edits and, among those, the most deleted lines paired with inserted ones */
+	private static void realignCluster(int[] a, int[] b, int i0, int i1, int j0, int j1, boolean needed, boolean[] deleted, boolean[] inserted) {
+		int n = i1 - i0;
+		int m = j1 - j0;
+		if (!needed || (long) (n + 1) * (m + 1) > MAX_REALIGN_CELLS) {
+			return;
+		}
+		final int unit = 1 << 12; // cost of one inserted or deleted line; a pair costs one less than the two separate edits
+		int[][] cost = new int[n + 1][m + 1];
+		for (int x = 1; x <= n; x++) {
+			cost[x][0] = x * unit;
+		}
+		for (int y = 1; y <= m; y++) {
+			cost[0][y] = y * unit;
+		}
+		for (int x = 1; x <= n; x++) {
+			for (int y = 1; y <= m; y++) {
+				if (a[i0 + x - 1] == b[j0 + y - 1]) {
+					cost[x][y] = cost[x - 1][y - 1];
+				} else {
+					cost[x][y] = Math.min(cost[x - 1][y - 1] + 2 * unit - 1, Math.min(cost[x - 1][y], cost[x][y - 1]) + unit);
+				}
+			}
+		}
+
+		Arrays.fill(deleted, i0, i1, false);
+		Arrays.fill(inserted, j0, j1, false);
+		int x = n;
+		int y = m;
+		while (x > 0 || y > 0) {
+			if (x > 0 && y > 0 && a[i0 + x - 1] == b[j0 + y - 1]) {
+				x--;
+				y--;
+			} else if (x > 0 && y > 0 && cost[x][y] == cost[x - 1][y - 1] + 2 * unit - 1) {
+				deleted[i0 + --x] = true;
+				inserted[j0 + --y] = true;
+			} else if (x > 0 && cost[x][y] == cost[x - 1][y] + unit) {
+				deleted[i0 + --x] = true;
+			} else {
+				inserted[j0 + --y] = true;
+			}
+		}
 	}
 
 	/** Deleted lines between two matches are contiguous: they are counted at the current line where their block starts */

@@ -45,7 +45,6 @@ import org.ini4j.Wini;
 import gui.commons.dialogutils.JOptionHelperExtended;
 import initializer.configs.impl.INItializer;
 import maingUI.MainGUI;
-import maingUI.MainGuiParent;
 import resources.GeneralConfig;
 
 /**
@@ -201,7 +200,7 @@ public final class GuiTestSupport {
 				GeneralConfig.lazyInitializedGlobalReference = new GeneralConfig();
 			}
 			oldApp = MainGUI.mainAPP;
-			oldFrame = MainGuiParent.mainFrameScreept;
+			oldFrame = MainGUI.mainFrameScreept;
 			oldConf = MainGUI.currentConfiguration;
 			oldDialogHelper = MainGUI.dialogHelper;
 			oldRunning = MainGUI.mainAppRunning;
@@ -249,7 +248,7 @@ public final class GuiTestSupport {
 			// MainGUI is the application window: its constructor builds the whole application, the panels only need its frame
 			app = (MainGUI) ((sun.misc.Unsafe) u.get(null)).allocateInstance(MainGUI.class);
 			frame = new JFrame("test (never shown)");
-			MainGuiParent.mainFrameScreept = frame;
+			MainGUI.mainFrameScreept = frame;
 			MainGUI.mainAPP = app;
 			app.windowCreator = new screept.general.utils.WindowCreator(app); // only a holder: the panels ask it for sub-panels
 
@@ -277,7 +276,7 @@ public final class GuiTestSupport {
 				}
 			});
 			MainGUI.mainAPP = oldApp;
-			MainGuiParent.mainFrameScreept = oldFrame;
+			MainGUI.mainFrameScreept = oldFrame;
 			MainGUI.currentConfiguration = oldConf;
 			MainGUI.dialogHelper = oldDialogHelper;
 			MainGUI.mainAppRunning = oldRunning;

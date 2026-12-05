@@ -36,6 +36,8 @@ import java.util.regex.Pattern;
 
 import resources.GeneralConfig;
 
+import various.common.light.i18n.I18n;
+
 /**
  * Offline knowledge of the home assistant: it indexes the documents shipped with the application (the HTML guide and
  * the CHANGELOG), so the answers are always the ones written in the documentation. Nothing is stored apart from the
@@ -174,6 +176,8 @@ public final class AssistantKnowledge {
 	private volatile Index index = new Index();
 	private long guideStamp = -1;
 	private long changelogStamp = -1;
+	private long localizedStamp = -1;
+	private String loadedLanguage = "";
 	private boolean loaded;
 
 	private AssistantKnowledge() {
@@ -181,7 +185,12 @@ public final class AssistantKnowledge {
 
 	////////// LOADING ////////////////
 
-	/** Loads the documents on first use and again whenever they change on disk (cheap check: two timestamps) */
+	/**
+	 * Loads the documents on first use and again whenever they change on disk (cheap check: timestamps) or the language of
+	 * the application changes. Besides the English guide, the guide in the language of the application (ReadMe_it.html...)
+	 * is searched too when it exists: questions in that language find its sections directly. Topics and shortcuts come from
+	 * the English guide only, which is always up to date.
+	 */
 	public synchronized void ensureLoaded() {
 		String guidePath = GeneralConfig.SCREEPT_TUTORIAL_HTML_PATH != null ? GeneralConfig.SCREEPT_TUTORIAL_HTML_PATH
 				: GeneralConfig.CURRENT_EXECUTION_DIR + "../Readme/ReadMe.html";
@@ -189,14 +198,21 @@ public final class AssistantKnowledge {
 		File changelog = GeneralConfig.RELEASE_NOTES_FILE;
 		long guideTime = guide.exists() ? guide.lastModified() : 0;
 		long changelogTime = changelog.exists() ? changelog.lastModified() : 0;
-		if (loaded && guideTime == guideStamp && changelogTime == changelogStamp) {
+		String language = I18n.getLanguage();
+		File localized = "en".equals(language) ? null : new File(guide.getParentFile(), "ReadMe_" + language + ".html");
+		long localizedTime = localized != null && localized.exists() ? localized.lastModified() : 0;
+		if (loaded && guideTime == guideStamp && changelogTime == changelogStamp && localizedTime == localizedStamp
+				&& language.equals(loadedLanguage)) {
 			return;
 		}
 
 		Index fresh = new Index();
 		try {
 			if (guideTime > 0) {
-				parseGuide(read(guide), fresh);
+				parseGuide(read(guide), fresh, false);
+			}
+			if (localizedTime > 0) {
+				parseGuide(read(localized), fresh, true);
 			}
 			if (changelogTime > 0) {
 				parseChangelog(read(changelog), fresh);
@@ -208,6 +224,8 @@ public final class AssistantKnowledge {
 		index = fresh;
 		guideStamp = guideTime;
 		changelogStamp = changelogTime;
+		localizedStamp = localizedTime;
+		loadedLanguage = language;
 		loaded = true;
 	}
 
@@ -222,7 +240,8 @@ public final class AssistantKnowledge {
 	private static final Pattern BLOCK = Pattern.compile("(?i)</?(p|br|ul|ol|div|tr|table|hr|tbody|thead|td|th)[^>]*>");
 	private static final Pattern TAG = Pattern.compile("(?s)<[^>]+>");
 
-	private static void parseGuide(String html, Index target) {
+	/** @param localized a translated guide: only its sections, no topics and no shortcuts (the English guide gives them) */
+	private static void parseGuide(String html, Index target, boolean localized) {
 		String text = SCRIPT.matcher(html).replaceAll(" ");
 		text = COMMENT.matcher(text).replaceAll(" ");
 		text = HEADING.matcher(text).replaceAll("\n@@H$1@@$2\n");
@@ -249,9 +268,9 @@ public final class AssistantKnowledge {
 					continue;
 				}
 				current = new Chunk("guide", capitalize(title));
-				current.shortcuts = inShortcuts;
+				current.shortcuts = inShortcuts && !localized;
 				target.chunks.add(current);
-				if ("h2".equals(level)) {
+				if ("h2".equals(level) && !localized) {
 					target.topics.add(current.title);
 				}
 			} else if (current != null && line.length() > 2) {

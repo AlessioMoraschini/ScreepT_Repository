@@ -409,7 +409,7 @@ public class SchemeManagerGui extends JFrame {
 		});
 
 		btnSaveTheme.addActionListener((e) -> {
-			if (dialogHelper.yesOrNo("Overwrite " + getSelectedColorSchemeObj() + " ?")) {
+			if (dialogHelper.yesOrNo(I18n.fmt("msg.overwrite_q", getSelectedColorSchemeObj()))) {
 				saveCurrentTheme(true, styleFilesFolder);
 				setModified(false);
 			}

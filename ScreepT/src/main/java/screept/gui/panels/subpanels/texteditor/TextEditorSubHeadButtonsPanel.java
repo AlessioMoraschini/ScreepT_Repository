@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.subpanels.texteditor;
 
+import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -266,8 +267,8 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		// EDIT
 		btnUndo = new ToolbarComponents.Button(EditorIcons.Kind.UNDO, TextEditTooltips.tooltipUndo);
 		btnRedo = new ToolbarComponents.Button(EditorIcons.Kind.REDO, TextEditTooltips.tooltipRedo);
-		btnPrevHistory = new ToolbarComponents.Button(EditorIcons.Kind.BACK, TextEditTooltips.tooltipHystoryPrev);
-		btnNextHistory = new ToolbarComponents.Button(EditorIcons.Kind.FORWARD, TextEditTooltips.tooltipHystoryNext);
+		btnPrevHistory = new ToolbarComponents.Button(EditorIcons.Kind.BACK, TextEditTooltips.tooltipHistoryPrev);
+		btnNextHistory = new ToolbarComponents.Button(EditorIcons.Kind.FORWARD, TextEditTooltips.tooltipHistoryNext);
 		addGroup(strip, btnUndo, btnRedo, btnPrevHistory, btnNextHistory);
 
 		// FIND
@@ -293,7 +294,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		toggleBtnConsole.setSelected(currentConfiguration.getTextEditorOpt().bottomViewActive);
 		// QUICK NOTES drawer ON/OFF (same as Ctrl+Alt+N), the state follows the drawer whoever opens it
 		toggleButtonQuickNotes = new ToolbarComponents.Toggle(EditorIcons.Kind.NOTE, I18n.t("app.show_hide_the_quick_notes_ctrl"));
-		toggleButtonQuickNotes.addActionListener(e -> QuickNotesDrawer.getInstance(MainGUI.mainFrameScreept).toggle());
+		toggleButtonQuickNotes.addActionListener(e -> QuickNotesDrawer.getInstance(AppContext.live().frame()).toggle());
 		QuickNotesDrawer.addOpenListener(open -> SwingUtilities.invokeLater(() -> toggleButtonQuickNotes.setSelected(open)));
 		toggleButtonSpellCheck = new ToolbarComponents.Toggle(EditorIcons.Kind.SPELL, TextEditTooltips.tooltipSpellChecker);
 		addGroup(strip, btnToggleFileView, toggleBtnMap, toggleBtnClipboard, toggleBtnConsole, toggleButtonQuickNotes, toggleButtonSpellCheck);
@@ -639,7 +640,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		});
 
 		// COPY TO CLIPBOARD KEEPING STYLE
-		btnThemeEditor.addActionListener(e -> MainGUI.mainAPP.windowCreator.newSchemeManager());
+		btnThemeEditor.addActionListener(e -> AppContext.live().app().windowCreator.newSchemeManager());
 
 		// MAP VIEW
 		toggleBtnMap.addActionListener(e -> {
@@ -765,7 +766,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		btnCalculator.addActionListener(e -> {
 			SwingUtilities.invokeLater(() -> {
 				if (calculatorFrame == null || !CalculatorMainApp.active) {
-					calculatorMainThread = new CalculatorMainApp(MainGUI.mainAPP.getMainFrame());
+					calculatorMainThread = new CalculatorMainApp(AppContext.live().app().getMainFrame());
 				}
 			});
 		});
@@ -1039,7 +1040,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		SwingUtilities.invokeLater(() -> parent.getCurrentTabEditor().mainTabList.addChangeListener(e -> SwingUtilities.invokeLater(this::syncTailToggle)));
 
 		// FOREGROUND TEXT COLOR
-		btnImpExpCryptedWorkspace.addActionListener(e -> MainGUI.mainAPP.windowCreator.newImportExportCryptWorkspace());
+		btnImpExpCryptedWorkspace.addActionListener(e -> AppContext.live().app().windowCreator.newImportExportCryptWorkspace());
 
 		// FONT CHOOSER PANEL
 		btnFontChooser.addActionListener(e -> {
@@ -1051,7 +1052,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 			Font chosenFont = currentConfiguration.getTextEditorOpt().getFont();
 			JFontChooserExtended fontChooser = new JFontChooserExtended();
 			fontChooser.setSelectedFont(chosenFont);
-			int choice = fontChooser.showDialog(MainGUI.mainAPP.getMainFrame());
+			int choice = fontChooser.showDialog(AppContext.live().app().getMainFrame());
 
 			if (choice == JFontChooserExtended.OK_OPTION) {
 				chosenFont = fontChooser.getSelectedFont();
@@ -1257,7 +1258,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		});
 
 		// QUICK FILE SEARCH
-		btnQuickFileSearch.addActionListener(e -> MainGUI.mainGuiUtils.openQuickSearchIntoWorkspace());
+		btnQuickFileSearch.addActionListener(e -> AppContext.live().navigator().openQuickSearchIntoWorkspace());
 
 		// SAVE TEXT FILE
 		btnSaveTextFile.addActionListener(e -> saveCurrentTabText());
@@ -1631,9 +1632,9 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 			parent.revalidate();
 			parent.repaint();
 
-			textEditorUtils.setFooterVisibile(currentConfiguration.getTextEditorOpt().footerVisible);
-			textEditorUtils.setHeaderVisibileLevel1(currentConfiguration.getTextEditorOpt().headerVisible);
-			textEditorUtils.setHeaderVisibileLevel2(currentConfiguration.getTextEditorOpt().subHeaderVisible);
+			textEditorUtils.setFooterVisible(currentConfiguration.getTextEditorOpt().footerVisible);
+			textEditorUtils.setHeaderVisibleLevel1(currentConfiguration.getTextEditorOpt().headerVisible);
+			textEditorUtils.setHeaderVisibleLevel2(currentConfiguration.getTextEditorOpt().subHeaderVisible);
 
 		});
 	}

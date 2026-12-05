@@ -69,6 +69,7 @@ public final class EasterEggCatalog {
 		TEASER_CLAUSES.put("trivia", "pass a quiz about your own keyboard shortcuts");
 		TEASER_CLAUSES.put("fortune", "crack open a fortune cookie full of ScreepT wisdom");
 		TEASER_CLAUSES.put("glitch", "make the whole window go haywire, harmlessly");
+		TEASER_CLAUSES.put("jingle", "make ScreepT compose a brand new theme just for you");
 	}
 
 	private static final List<Entry> ENTRIES = new ArrayList<>();
@@ -115,6 +116,10 @@ public final class EasterEggCatalog {
 				"The main window glitches with shifting slices, color bars and scanlines, then a fake ACCESS GRANTED appears, followed by a reassuring line. "
 						+ "It works on a snapshot: nothing is touched, nobody is hacked.\n\n"
 						+ "Hidden on the home page: press G three times in a row. In the home terminal: type \"glitch\".");
+		add("jingle", "Startup theme", "a new jingle, composed on the spot",
+				"The engine that plays the theme at the start composes a brand new one: a random key, mode, chord progression and lead voice "
+						+ "(pluck, bell or marimba), with bass, pad, arpeggios and a little reverb. Never the same twice. It uses the volume of the options.\n\n"
+						+ "Hidden on the home page: hold Ctrl (Cmd on Mac) and type P L A Y. In the home terminal: type \"jingle\" or \"play\".");
 	}
 
 	private EasterEggCatalog() {

@@ -18,6 +18,7 @@
  */
 package screept.gui.panels;
 
+import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -71,7 +72,7 @@ import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.frame.arch.ModulePanel;
 import gui.commons.frameutils.frame.panels.ShellReadWritePanel;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
-import gui.commons.guistyle.GUIStyelSettingsExtended;
+import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.commons.tabbedpaneutils.CustomTabbedPaneUI_v1;
 import gui.commons.tabbedpaneutils.TabUtils;
 import gui.commons.treeutils.FileNamedTreeTransferHandler;
@@ -797,7 +798,7 @@ public class TextEditor extends ModulePanel {
 		}
 		MainGUI.dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));
 		currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces.removeAllOccurrencesByEquals(item);
-		mainApplication.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+		mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
 	}
 
 	private static boolean sameFolder(File a, File b) {
@@ -827,7 +828,7 @@ public class TextEditor extends ModulePanel {
 			// REFRESH
 			textEditorUtils.refreshTreeFromWorkspace(directory);
 			currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(directory, currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces, "lastSelectedWorkspaces");
-			mainApplication.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+			mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
 
 			if(!currentConfiguration.getTextEditorOpt().workspaceViewSelected)
 				toggleButtonFileTreeWorkspace.doClick();
@@ -963,7 +964,7 @@ public class TextEditor extends ModulePanel {
 		// Text area colors and sync tree to current file
 		SwingUtilities.invokeLater(() -> {
 
-			GUIStyelSettingsExtended.applyNimbusSize(loadedTabObj.currentScrollPane, currentConfiguration.getGuiOpt().nimbusSize);
+			GUIStyleSettingsExtended.applyNimbusSize(loadedTabObj.currentScrollPane, currentConfiguration.getGuiOpt().nimbusSize);
 			loadedTabObj.textArea.setFont(txtOptions.getFont());
 
 			if (isPreloading) {
@@ -976,7 +977,7 @@ public class TextEditor extends ModulePanel {
 				}
 
 				try {
-					TreeUtils.selectFileInNamedFileTree(MainGUI.textEditorPanel.getCurrentTabEditor().loadedTabObj.loadedFile, MainGUI.textEditorPanel.leftFileTree, true);
+					TreeUtils.selectFileInNamedFileTree(AppContext.live().textEditor().getCurrentTabEditor().loadedTabObj.loadedFile, AppContext.live().textEditor().leftFileTree, true);
 				} catch (Exception e) {
 					logger.warn("!!! Error trying to sync current file at start into JTree");
 				}
@@ -1004,7 +1005,7 @@ public class TextEditor extends ModulePanel {
 
 		textEditorUtils.resetDividerColor();
 		textEditorUtils.checkRightVisibleIfEnabled();
-//		GUIStyelSettings.applyNimbusSize(0);
+//		GUIStyleSettings.applyNimbusSize(0);
 	}
 
 	public void toggleMaximizedTextArea() {
@@ -1097,7 +1098,7 @@ public class TextEditor extends ModulePanel {
 
 			currentTextEditor.rightModuleScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
 			currentTextEditor.rightModuleScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-			GUIStyelSettingsExtended.applyNimbusSize(null, currentConfiguration.getGuiOpt().nimbusSize);
+			GUIStyleSettingsExtended.applyNimbusSize(null, currentConfiguration.getGuiOpt().nimbusSize);
 
 			textEditorUtils.syncMiniTextAreaContent();
 		});
@@ -1247,7 +1248,7 @@ public class TextEditor extends ModulePanel {
 
 				TabTextEditorObject obj = currentTabbedEditor.addTab(null);
 				obj.tempFile = temp;
-				FileWorker.appendFileTxtArea(temp, obj.textArea, true, EOL.defaultEol);
+				FileWorker.appendFileTxtArea(temp, obj.textArea, true, EOL.LF); // only \n in the document, see CustomTabbedEditor.readFileIntoTab
 				obj.unsaved = true;
 				loadedAlmostOne = true;
 			}
@@ -1340,7 +1341,7 @@ public class TextEditor extends ModulePanel {
 		if (currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces.getList().size() == 0) {
 			currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(
 					new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath), currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces, "lastSelectedWorkspaces");
-			mainApplication.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+			mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
 		}
 
 		startUnusedTempFilesCleanerThread(15*1000, true);

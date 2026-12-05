@@ -18,6 +18,8 @@
  */
 package screept.gui.frames;
 
+import various.common.light.i18n.I18n;
+
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Insets;
@@ -58,7 +60,7 @@ public class ChangeLogFrame extends ParentFrame{
 		if (!releases.isEmpty()) {
 			add(new ReleaseNotesPanel(releases, GeneralConfig.APP_VERSION, ChangeLog));
 		} else if(ChangeLog == null) {
-			dialogHelper.error("ChangeLog not found", "ChangeLog not found");
+			dialogHelper.error(I18n.t("msg.changelog_not_found"), I18n.t("msg.changelog_not_found"));
 			logger.error("Changelog not found:" + ChangeLog);
 			dispose();
 		}else {
@@ -73,7 +75,7 @@ public class ChangeLogFrame extends ParentFrame{
 				textArea.setText("");
 				FileWorker.appendFileTxtArea(ChangeLog, textArea, true);
 			} catch (Exception e) {
-				String msg = "Cannot read changeLog file: " + ChangeLog;
+				String msg = I18n.fmt("msg.cannot_read_changelog", ChangeLog);
 				textArea.setText(msg);
 				logger.error(msg, e);
 			}

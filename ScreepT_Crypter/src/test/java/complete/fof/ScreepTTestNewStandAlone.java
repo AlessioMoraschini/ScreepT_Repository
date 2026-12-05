@@ -4,7 +4,6 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 
-import org.junit.Ignore;
 import org.junit.Test;
 
 import screept.crypter.impl.manager.CryptoMode;
@@ -86,7 +85,6 @@ public class ScreepTTestNewStandAlone {
 	}
 	
 	@Test
-	@Ignore
 	public void testOnlyAESdecrypt() throws Exception{
 		
 		try {
@@ -114,7 +112,6 @@ public class ScreepTTestNewStandAlone {
 	}
 	
 	@Test
-	@Ignore
 	public void testOnlySTEGcrypt() throws Exception{
 		
 		try {
@@ -147,7 +144,6 @@ public class ScreepTTestNewStandAlone {
 	}
 	
 	@Test
-	@Ignore
 	public void testOnlySTEGDecrypt() throws Exception{
 		
 		try {
@@ -180,7 +176,6 @@ public class ScreepTTestNewStandAlone {
 	}
 	
 	@Test
-	@Ignore
 	public void testCompleteCrypt() throws Exception{
 		
 		try {
@@ -214,7 +209,6 @@ public class ScreepTTestNewStandAlone {
 	}
 	
 	@Test
-	@Ignore
 	public void testCompleteDeCrypt() throws Exception {
 		
 		try {

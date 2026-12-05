@@ -150,7 +150,7 @@ public class TextEditorInteractionGuiTest {
 		List<Throwable> real = new ArrayList<Throwable>();
 		for (Throwable t : new ArrayList<Throwable>(edtErrors.errors)) {
 			if (!(t instanceof NullPointerException && t.getStackTrace().length > 0
-					&& t.getStackTrace()[0].getClassName().equals("maingUI.MainGuiParent")))
+					&& t.getStackTrace()[0].getClassName().equals("maingUI.MainMenuBar")))
 				real.add(t);
 		}
 		edtErrors.errors.clear();

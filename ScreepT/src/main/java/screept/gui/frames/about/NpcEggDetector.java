@@ -60,6 +60,7 @@ final class NpcEggDetector {
 		eggs.put("trivia", new Keys(a("trivia", "quiz"), a("question*", "domand*", "shortcut*", "scorciatoi*", "test", "exam", "esame", "answer*", "rispost*")));
 		eggs.put("fortune", new Keys(a("fortune", "cookie", "cookies", "biscott*", "oracle", "oracolo"), a("luck*", "fortuna", "future", "futuro", "prediction*", "predi*", "horoscope", "oroscopo")));
 		eggs.put("glitch", new Keys(a("glitch*", "hack", "hacker", "hacking", "breach"), a("error*", "errore", "broken", "rotto", "screen", "schermo", "virus", "matrix", "static")));
+		eggs.put("jingle", new Keys(a("jingle*", "sigla", "melod*", "synth*", "theme song"), a("music*", "musica", "song*", "canzon*", "sound*", "suon*", "play", "tune*", "guitar*", "chitarr*", "audio")));
 	}
 
 	private static String[] a(String... values) {

@@ -18,9 +18,10 @@
  */
 package screept.gui.panels;
 
+import maingUI.AppContext;
+import maingUI.StartupDialogs;
 import various.common.light.i18n.I18n;
 import java.awt.Dialog;
-import java.awt.Dimension;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.event.ActionEvent;
@@ -51,7 +52,7 @@ import org.ini4j.Wini;
 import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.frame.arch.ModulePanel;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
-import gui.commons.guistyle.GUIStyelSettingsExtended;
+import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.texteditor.commons.dialogs.FindDialogFork;
 import gui.texteditor.commons.om.themes.Themes;
@@ -60,7 +61,6 @@ import gui.texteditor.commons.utils.dialog.ITextAreaDialogs;
 import gui.texteditor.commons.utils.dialog.TextAreaDialogs;
 import initializer.configs.impl.INItializer;
 import maingUI.MainGUI;
-import maingUI.MainGuiUtils;
 import net.miginfocom.swing.MigLayout;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
@@ -233,8 +233,8 @@ public class ConfigurationManagerPanel extends ModulePanel {
 	}
 
 	public void initGuiFromConfig() {
-		GUIStyelSettingsExtended.setStyle(config.getGuiOpt().getPreferredStyle(), config.getGuiOpt().nimbusSize);
-		GUIStyelSettingsExtended.applyNimbusSize(null, config.getGuiOpt().nimbusSize);
+		GUIStyleSettingsExtended.setStyle(config.getGuiOpt().getPreferredStyle(), config.getGuiOpt().nimbusSize);
+		GUIStyleSettingsExtended.applyNimbusSize(null, config.getGuiOpt().nimbusSize);
 		SwingUtilities.invokeLater(new Runnable() {
 			@Override
 			public void run() {
@@ -371,7 +371,7 @@ public class ConfigurationManagerPanel extends ModulePanel {
 						config.setIniFile(new Wini(new File(GeneralConfig.DEFAULT_INI)));
 						lblAvviso.setText(I18n.t("cfg.status_reset"));
 						afterLoad();
-						MainGuiUtils.askNameAtStartIfNotDefined(MainGUI.mainAPP.getMainFrame());
+						StartupDialogs.askNameAtStartIfNotDefined(AppContext.live().app().getMainFrame());
 						dialogHelper.info(I18n.t("cfg.file") + config.getIniFile().getFile().getName() + I18n.t("cfg.loaded"), "");
 						config.readConfigIniFile();
 						markSaved(); // the memory has just been replaced: the snapshot taken by afterLoad() is stale

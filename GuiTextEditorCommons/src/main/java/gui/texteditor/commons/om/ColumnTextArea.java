@@ -619,7 +619,7 @@ public class ColumnTextArea extends RSyntaxTextArea {
 
     public int NumberOfSelectionRows() {
     	try {
-    		return getSelectedText().split(EOL.defaultEol.eol).length;
+    		return getSelectedText().split("\\r?\\n").length;
     	} catch (Exception e) {
     		return 0;
     	}
@@ -631,7 +631,7 @@ public class ColumnTextArea extends RSyntaxTextArea {
 		removeAllLineHighlights();
 		String text = "";
 
-		String[] sourceLines = replaceText.split(EOL.defaultEol.eol);
+		String[] sourceLines = replaceText.split("\\r?\\n");
 		int sourceLinesIterator = 0;
 		int sourceLinesIteratorMax = sourceLines.length; // Excluded: effective max index is max-1
 		boolean useOneLinePerRow = sourceLines.length > 1;

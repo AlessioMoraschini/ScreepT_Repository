@@ -51,6 +51,9 @@ import gui.texteditor.commons.om.TabTextEditorObject;
  * Marks in the line number column the lines changed since the file was saved: blue modified, green added,
  * red triangle where lines were removed. The saved text is read from disk (only when the file changes), the diff
  * runs off the EDT and only while the tab is visible.
+ * <p>
+ * When the editor saves the tab ({@link #saved()}) the marks that were shown stay, painted faded (same colours, half
+ * opacity), until the first edit or until the file is read again ({@link #refresh()}).
  */
 public final class DiffGutter {
 
@@ -64,6 +67,11 @@ public final class DiffGutter {
 	public static final Color ADDED = new Color(0x59A869);
 	public static final Color MODIFIED = new Color(0x4C8DDB);
 	public static final Color REMOVED = new Color(0xE05252);
+
+	private static final int FADED_ALPHA = 128;
+	private static final Color FADED_ADDED = withAlpha(ADDED, FADED_ALPHA);
+	private static final Color FADED_MODIFIED = withAlpha(MODIFIED, FADED_ALPHA);
+	private static final Color FADED_REMOVED = withAlpha(REMOVED, FADED_ALPHA);
 
 	private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
 		Thread thread = new Thread(r, "diff-gutter");
@@ -79,6 +87,10 @@ public final class DiffGutter {
 	private final AtomicBoolean busy = new AtomicBoolean();
 	private volatile boolean textChanged = true;
 	private volatile LineDiff.Result result;
+	/** Marks shown when the tab was saved, drawn faded until the next edit or reload (written on the EDT, or by a document edit) */
+	private volatile LineDiff.Result faded;
+	/** Bumped by every save: a diff computed before it compares with the old file and is thrown away */
+	private volatile int generation;
 	/** File stamp of the last diff, null = to compute */
 	private String lastStamp;
 	/** Saved text read from disk, valid for {@link #savedStamp} (used only by the worker) */
@@ -89,11 +101,13 @@ public final class DiffGutter {
 		@Override
 		public void insertUpdate(DocumentEvent e) {
 			textChanged = true;
+			dropFaded();
 		}
 
 		@Override
 		public void removeUpdate(DocumentEvent e) {
 			textChanged = true;
+			dropFaded();
 		}
 
 		@Override
@@ -143,13 +157,47 @@ public final class DiffGutter {
 
 	/** Compares again now, reading the file again, even if the tab is not on screen (after a reload, an encoding change...) */
 	public void refresh() {
+		dropFaded();
 		lastStamp = null;
 		compare(true);
+	}
+
+	/**
+	 * To call after the editor wrote the text of the tab over its file: the marks shown until now stay, faded, until the
+	 * first edit or {@link #refresh()}. A save with no marks shown keeps the faded ones of the previous save.
+	 */
+	public void saved() {
+		if (!SwingUtilities.isEventDispatchThread()) {
+			SwingUtilities.invokeLater(this::saved);
+			return;
+		}
+		generation++;
+		LineDiff.Result shown = result;
+		if (shown != null) {
+			faded = shown;
+			show(null); // the text is the saved one now
+		}
 	}
 
 	/** Current marks, null when the text is the same as the saved one or the tab is not compared */
 	public LineDiff.Result getResult() {
 		return result;
+	}
+
+	/** Marks of the last save, painted faded while the text is still the saved one; null when none */
+	public LineDiff.Result getFaded() {
+		return faded;
+	}
+
+	private void dropFaded() {
+		if (faded != null) {
+			faded = null;
+			gutter.repaint();
+		}
+	}
+
+	private static Color withAlpha(Color c, int alpha) {
+		return new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha);
 	}
 
 	private void tick() {
@@ -177,11 +225,16 @@ public final class DiffGutter {
 		textChanged = false;
 		lastStamp = stamp;
 		String text = textArea.getText();
+		final int gen = generation;
 		busy.set(true);
 		WORKER.execute(() -> {
 			try {
 				LineDiff.Result diff = compute(file, stamp, encoding, text);
-				SwingUtilities.invokeLater(() -> show(diff));
+				SwingUtilities.invokeLater(() -> {
+					if (gen == generation) {
+						show(diff);
+					}
+				});
 			} catch (Exception | OutOfMemoryError ex) {
 				LOGGER.debug("Diff with the saved file not available: " + ex.getMessage());
 				SwingUtilities.invokeLater(() -> show(null));
@@ -210,7 +263,8 @@ public final class DiffGutter {
 		if (savedLines.length > MAX_LINES) {
 			return null;
 		}
-		LineDiff.Result diff = LineDiff.diff(savedLines, LineDiff.lines(text));
+		// lines of the document are split by \n only: a \r is a character of its line there
+		LineDiff.Result diff = LineDiff.diff(savedLines, LineDiff.lines(text.replace("\r", "")));
 		return diff.isClean() ? null : diff;
 	}
 
@@ -256,6 +310,10 @@ public final class DiffGutter {
 		public void paintBorder(Component c, Graphics g, int x, int y, int width, int height) {
 			super.paintBorder(c, g, x, y, width, height);
 			LineDiff.Result diff = result;
+			boolean fade = diff == null;
+			if (fade) {
+				diff = faded;
+			}
 			if (diff == null || right <= 1) {
 				return;
 			}
@@ -280,13 +338,13 @@ public final class DiffGutter {
 					if (line < lineCount && line < diff.marks.length && diff.marks[line] != LineDiff.NONE) {
 						int next = line + 1 < lineCount ? top(line + 1) : -1;
 						int h = next > top ? next - top : lineHeight;
-						g2.setColor(diff.marks[line] == LineDiff.ADDED ? ADDED : MODIFIED);
+						g2.setColor(diff.marks[line] == LineDiff.ADDED ? (fade ? FADED_ADDED : ADDED) : (fade ? FADED_MODIFIED : MODIFIED));
 						g2.fillRect(x0, top, w, h);
 					}
 					if (line < diff.removedBefore.length && diff.removedBefore[line]) {
 						int edge = line < lineCount ? top : top(lineCount - 1) + lineHeight;
 						int half = Math.max(3, w);
-						g2.setColor(REMOVED);
+						g2.setColor(fade ? FADED_REMOVED : REMOVED);
 						g2.fillPolygon(new int[] {x0, x0 + w, x0}, new int[] {edge - half, edge, edge + half}, 3);
 					}
 				}

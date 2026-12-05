@@ -48,7 +48,7 @@
 //	public String dumPath;  // contiene il path relativo a cui viene salvato il .cap
 //	public PcapIf dEV;     // contiene il device per la cattura
 //	public int minuti;    // contiene i minuti di scansione richiesti
-//    public int maxpLenght;  // contiene la massima dimensione del pacchetti
+//    public int maxpLength;  // contiene la massima dimensione del pacchetti
 //    public int timeOut;   // contiene il timeout per lo svuotamento del buffer
 //    public int npack;    // contatore pacchetti del ciclo in corso
 //    public int flag;     // contiene il flag per la modalit� promiscua
@@ -92,7 +92,7 @@
 //     	}   	
 //    	// gli altri valori vengono settati ai predefiniti
 //    	this.timeOut = 1000; //1000 millisecondi=1 secondo massimo ritardo di dispatch jmemory
-//    	this.maxpLenght = 64 * 1024;//pacchetto intero (64 KByte)
+//    	this.maxpLength = 64 * 1024;//pacchetto intero (64 KByte)
 //    }
 //    
 //       // METODI DELLA CLASSE
@@ -110,7 +110,7 @@
 //     */    
 //    public String startCycle() throws IOException {
 //    	this.npack=0;
-//    	Pcap pcap = Pcap.openLive(this.deviceName, this.maxpLenght, this.flag, this.timeOut, this.errBuffer);
+//    	Pcap pcap = Pcap.openLive(this.deviceName, this.maxpLength, this.flag, this.timeOut, this.errBuffer);
 //    	if (pcap == null) {  
 //    	    System.err.printf("Errore nell'apertura del device di cattura: \n \n" 
 //    	         	+ this.errBuffer.toString()+"\n \n");

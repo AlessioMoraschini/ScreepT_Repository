@@ -5,7 +5,6 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.net.URL;
 
-import org.junit.Ignore;
 import org.junit.Test;
 
 import resources.GeneralConfig;
@@ -17,7 +16,6 @@ import various.common.light.utility.hash.ChecksumHasher;
 import various.common.light.utility.hash.HashingFunction;
 import various.common.light.utility.log.SafeLogger;
 
-@Ignore
 public class LicenseCheckerTest {
 
 	public static File LICENSE_FILE = new File("./TEST_FILES/License_ScreepT.html");

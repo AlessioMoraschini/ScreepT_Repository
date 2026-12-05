@@ -150,7 +150,7 @@ public class TreeFileMouseListenerDictionary {
 						logger.debug(msg);
 						TEXT_LOG.setText(msg);
 					} catch (IOException e1) {
-						String msg = "Error reading the image, something went wrong :(";
+						String msg = I18n.t("msg.error_reading_image");
 						logger.debug(msg);
 						TEXT_LOG.setText(msg);
 					}
@@ -175,12 +175,12 @@ public class TreeFileMouseListenerDictionary {
 							logger.debug(path + " Deleted: " + selectedFile.delete());
 						}		        		
 			        }
-		            String msg = "Files deleted!";
+		            String msg = I18n.t("msg.files_deleted");
 	            	logger.debug(msg+Arrays.toString(treeSelArr));
 	            	TEXT_LOG.setText("\n\n ### Completed ###\n\n  "+msg);
 
 	            }else {
-	            	String msg = "Skipped after user request!";
+	            	String msg = I18n.t("msg.skipped_by_user");
 	            	// cancelled by user: no message needed
 			    	logger.debug(msg);
 	            }
@@ -199,10 +199,10 @@ public class TreeFileMouseListenerDictionary {
 				File selected = fileRead(TEXT_LOG);
 				if (selected!=null) {
 					if (FileWorker.copyFile(selected, new File(KeyGenFrame.KEY_DICTIONARY + selected.getName()),currentConfig.getFileOpt().isFlagOverwrite()) != null) {
-						dialogHelper.info("File correctly saved in " + KeyGenFrame.KEY_DICTIONARY, "File added to dictionary :)");
+						dialogHelper.info(I18n.fmt("msg.file_saved_in", KeyGenFrame.KEY_DICTIONARY), I18n.t("msg.file_added_to_dictionary"));
 						logger.debug("File :" + selected.getName() + " added in the dictionary -> " + KeyGenFrame.KEY_DICTIONARY);
 					} else {
-						dialogHelper.error("File not saved in " + KeyGenFrame.KEY_DICTIONARY, "An error occurred");
+						dialogHelper.error(I18n.fmt("msg.file_not_saved_in", KeyGenFrame.KEY_DICTIONARY), I18n.t("common.an_error_occurred"));
 						logger.error("File not saved, some error occurred :( ");
 					}
 				}
@@ -246,11 +246,11 @@ public class TreeFileMouseListenerDictionary {
 												new File(selected.getAbsolutePath() + "\\" + selectedFile.getName()), false);
 										logger.debug(selectedFile.getName() + " exported to " + selected.getAbsolutePath());
 									}
-									String msg = "Files exported!";
+									String msg = I18n.t("msg.files_exported");
 									logger.debug(msg + Arrays.toString(treeSelArr));
 									TEXT_LOG.setText("\n\n ### Completed ###\n\n  " + msg);
 									progUpdater.getPb().setValue(100);
-									dialogHelper.info(msg, "Files exported!");
+									dialogHelper.info(msg, I18n.t("msg.files_exported"));
 								
 								} catch (Exception e) {
 									logger.error("There was an Exception", e);
@@ -259,7 +259,7 @@ public class TreeFileMouseListenerDictionary {
 								}
 
 							} else {
-								String msg = "Skipped after user request!";
+								String msg = I18n.t("msg.skipped_by_user");
 								// cancelled by user: no message needed
 								logger.debug(msg);
 							}

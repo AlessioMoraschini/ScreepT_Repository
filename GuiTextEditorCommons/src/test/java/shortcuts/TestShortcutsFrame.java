@@ -17,7 +17,7 @@ import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 
 import gui.texteditor.commons.om.ColumnTextArea;
 
-public class TestShorctutsFrame {
+public class TestShortcutsFrame {
 	
 	static int i = 0;
 	static final int maxAdvices = 50;

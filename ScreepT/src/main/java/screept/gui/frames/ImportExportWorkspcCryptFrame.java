@@ -18,11 +18,11 @@
  */
 package screept.gui.frames;
 
+import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import gui.commons.frameutils.frame.arch.ParentFrame;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import initializer.configs.impl.om.TextEditorOption;
-import maingUI.MainGUI;
 import net.miginfocom.swing.MigLayout;
 import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.TextEditor;
@@ -71,7 +71,14 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 	 * @param txtOptions
 	 * @param textEditor
 	 */
+	private final AppContext ctx;
+
 	public ImportExportWorkspcCryptFrame(TextEditorOption txtOptions, TextEditor textEditor) {
+		this(txtOptions, textEditor, AppContext.live());
+	}
+
+	/** With an explicit application context (tests can pass a fake) */
+	public ImportExportWorkspcCryptFrame(TextEditorOption txtOptions, TextEditor textEditor, AppContext ctx) {
 		super();
 		
 		dialogHelper.setAdvicesEnabled(false);
@@ -87,13 +94,13 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 		logger.info("Opening frame: " + getClass().getName());
 		
 		if(textEditor == null) {
-			MainGUI.mainGuiUtils.startTextEditor(true);
-			this.textEditor = MainGUI.textEditorPanel;
+			ctx.navigator().startTextEditor(true);
+			this.textEditor = ctx.textEditor();
 		} else {
 			this.textEditor = textEditor;
 		}
 		
-		this.textOptions = (txtOptions != null) ? txtOptions : MainGUI.currentConfiguration.getTextEditorOpt();
+		this.textOptions = (txtOptions != null) ? txtOptions : ctx.config().getTextEditorOpt();
 		
 		getContentPane().setLayout(new MigLayout("", "[168.00][grow][][100px][:100px:140px][]", "[:40px:40px,grow][grow][][grow]"));
 		
@@ -165,6 +172,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 		});
 		
 		logger.info("Frame loaded: " + getClass().getName());
+		this.ctx = ctx;
 	}
 	
 	public void syncWithCurrentWOrkspace() {
@@ -198,7 +206,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 			
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				File selectedToImport = fileChooser.directoRead(MainGUI.mainAPP.getMainFrame(), "Select crypted workspace to import");
+				File selectedToImport = fileChooser.directoRead(ctx.app().getMainFrame(), "Select crypted workspace to import");
 				
 				updateToImport(selectedToImport);
 			}
@@ -220,16 +228,16 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 					if (selectedForExport != null && selectedForExport.exists() && selectedForExport.isDirectory()) {
 						while (textEditor == null || textEditor.textEditorUtils == null) {
 							Thread.sleep(250);
-							textEditor = MainGUI.textEditorPanel;
+							textEditor = ctx.textEditor();
 						}
 						textEditor.textEditorUtils.openFileInScreeptWithReturnAction(selectedForExport, getAfterExportRunnable());
 					} else {
 						dialogHelper.error(I18n.t("app.please_select_a_workspace_before_to"), "Invalid selection");
 					}
 				} catch (Exception e1) {
-					String errorMessage = "Cannot proceed with export, an error occurred!";
+					String errorMessage = I18n.t("msg.cannot_export");
 					logger.error(errorMessage, e1);
-					dialogHelper.error(errorMessage, "An error occurred");
+					dialogHelper.error(errorMessage, I18n.t("common.an_error_occurred"));
 				}
 			}
 		});
@@ -245,9 +253,9 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 						dialogHelper.error(I18n.t("app.please_select_a_workspace_before_to_2"), "Invalid selection");
 					}
 				} catch (Exception e1) {
-					String errorMessage = "Cannot proceed with import, an error occurred!";
+					String errorMessage = I18n.t("msg.cannot_import");
 					logger.error(errorMessage, e1);
-					dialogHelper.error(errorMessage, "An error occurred");
+					dialogHelper.error(errorMessage, I18n.t("common.an_error_occurred"));
 				}
 			}
 		});
@@ -259,10 +267,10 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 			@Override
 			public void run() {
 				try {
-					CrypterPanel cipherPanel = MainGUI.mainAPP.getPanelCrypter();
+					CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
 					File completed = new File(cipherPanel.getCompletedDirectoryImportExport().getCanonicalPath() + File.separator + selectedForExport.getName());
 					if(completed != null && completed.exists() && completed.isDirectory()) {
-						MainGUI.mainGuiUtils.startTextEditor(false);
+						ctx.navigator().startTextEditor(false);
 						
 						resetCrypterActions();
 					}
@@ -279,17 +287,17 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 			@Override
 			public void run() {
 				try {
-					final CrypterPanel cipherPanel = MainGUI.mainAPP.getPanelCrypter();
+					final CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
 					if(cipherPanel != null) {
 						File completed = new File(cipherPanel.getCompletedDirectoryImportExport().getCanonicalPath() + File.separator + selectedForImport.getName());
 						if(completed != null && completed.exists() && completed.isDirectory()) {
 							try {
 								textEditor.setWorkspace(completed);
 								textOptions.addFileToTopLimitedList(completed, textOptions.lastSelectedWorkspaces, "lastSelectedWorkspaces");
-								MainGUI.mainAPP.updateLastOpenedWorkspaces(textOptions.lastSelectedWorkspaces);
+								ctx.app().menu.updateLastOpenedWorkspaces(textOptions.lastSelectedWorkspaces);
 								textEditor.textEditorUtils.refreshTreeFromWorkspace(completed);
 								
-								MainGUI.mainGuiUtils.startTextEditor(true);
+								ctx.navigator().startTextEditor(true);
 								
 								resetCrypterActions();
 							} catch (Exception e) {
@@ -307,7 +315,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 	private void resetCrypterActions() {
 		SwingUtilities.invokeLater(new Runnable() {
 			public void run() {
-				final CrypterPanel cipherPanel = MainGUI.mainAPP.getPanelCrypter();
+				final CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
 				cipherPanel.setAfterCompleteRunnable(null);
 				cipherPanel.setCompletedDirectoryImportExport(null);
 			}
@@ -325,9 +333,9 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 					dialogHelper.error(I18n.t("app.invalid_selection"), "Invalid selction");
 				}
 			} catch (Exception e) {
-				String errorMessage = "Cannot update file to import, an error occurred.";
+				String errorMessage = I18n.t("msg.cannot_update_import_file");
 				logger.error(errorMessage, e);
-				dialogHelper.error(errorMessage, "An error occurred");
+				dialogHelper.error(errorMessage, I18n.t("common.an_error_occurred"));
 			} 
 		}
 	}
@@ -343,7 +351,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 				dialogHelper.error(I18n.t("app.invalid_selection"), "Invalid selction");
 			}
 		} catch (Exception e) {
-			String errorMessage = "Cannot update file to export, an error occurred.";
+			String errorMessage = I18n.t("msg.cannot_update_export_file");
 			logger.error(errorMessage, e);
 		} 
 	}

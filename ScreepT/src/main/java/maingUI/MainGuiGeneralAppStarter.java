@@ -60,6 +60,7 @@ import resources.ImagesPathConfigurator;
 import resources.SoundsConfigurator;
 import screept.general.utils.DarkThemeMigration;
 import screept.general.utils.EditorThemeInstaller;
+import screept.general.utils.EmergencyKillHook;
 import screept.general.utils.SafetyScreepTShortcutsListener;
 import screept.general.utils.ScreepTLoggerUtils;
 import screept.gui.frames.releasenotes.WhatsNewDialog;
@@ -126,7 +127,7 @@ public class MainGuiGeneralAppStarter {
 	/** Files passed on the command line: they open in the text editor */
 	public static File[] argumentsFiles;
 
-	public static AWTExceptionHandler mainTrheadAwtErrorHandler;
+	public static AWTExceptionHandler mainThreadAwtErrorHandler;
 
 	public static JOptionHelperExtended dialogHelper;
 	public static GenericFileChooserDialog fileDialogHelper;
@@ -396,7 +397,7 @@ public class MainGuiGeneralAppStarter {
 
 	/** Errors not caught anywhere: AWT asks the user first, this runs when the user chooses to close */
 	private static void installErrorHandler() {
-		mainTrheadAwtErrorHandler = new AWTExceptionHandler(new ParametricExceptionThread(() -> {
+		mainThreadAwtErrorHandler = new AWTExceptionHandler(new ParametricExceptionThread(() -> {
 			try {
 				handleError(true, new Throwable("\n\n  ----  MAIN APPLICATION ERROR DETECTED!   ----\n\n"));
 			} catch (Exception e) {
@@ -577,6 +578,7 @@ public class MainGuiGeneralAppStarter {
 
 	/** Separate key listener for emergency operations, like quitting ScreepT when it is stuck */
 	public static void startSafeKeyBoardThreadListener() {
+		EmergencyKillHook.install();
 		new Thread(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(new SafetyScreepTShortcutsListener())).start();
 	}
 

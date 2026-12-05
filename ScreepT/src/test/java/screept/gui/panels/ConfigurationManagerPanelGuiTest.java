@@ -56,7 +56,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import initializer.configs.impl.INItializer;
-import maingUI.MainGuiParent;
+import maingUI.MainGUI;
 import resources.GeneralConfig;
 import screept.gui.GuiTestSupport;
 import screept.gui.GuiTestSupport.Fixture;
@@ -247,7 +247,7 @@ public class ConfigurationManagerPanelGuiTest {
 	@After
 	public void noWindowWasShown() {
 		if (panel != null) {
-			assertFalse("the test frame must stay hidden", MainGuiParent.mainFrameScreept.isVisible());
+			assertFalse("the test frame must stay hidden", MainGUI.mainFrameScreept.isVisible());
 		}
 	}
 

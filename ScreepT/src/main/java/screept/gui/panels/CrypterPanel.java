@@ -23,8 +23,6 @@ import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.Insets;
@@ -78,7 +76,7 @@ import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.frame.arch.ModulePanel;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
-import gui.commons.guistyle.GUIStyelSettingsExtended;
+import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.commons.treeutils.TreeUtils;
 import gui.commons.treeutils.om.FileTreeModel;
 import gui.commons.utils.ImageWorkerExtended;
@@ -1070,7 +1068,7 @@ public class CrypterPanel extends ModulePanel {
 
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				mainApplication.getMntmgenerateKeyImageSub().doClick();
+				mainApplication.menu.getMntmgenerateKeyImageSub().doClick();
 			}
 		});
 
@@ -1081,7 +1079,7 @@ public class CrypterPanel extends ModulePanel {
 			public void actionPerformed(ActionEvent e) {
 				CryptoMode m = (CryptoMode) comboModeCrypto.getSelectedItem();
 				// only the Legacy modes are limited to 16 characters
-				mainApplication.windowCreator.newGeneratePassordFrame(m != null && m.profile == null ? AesCipher.limit : null);
+				mainApplication.windowCreator.newGeneratePasswordFrame(m != null && m.profile == null ? AesCipher.limit : null);
 			}
 		});
 	}
@@ -1786,7 +1784,7 @@ public class CrypterPanel extends ModulePanel {
 			return true;
 		} catch (IOException | RuntimeException e) {
 			if (interactive) {
-				dialogHelper.error("Choose a colour photo (png, jpg or bmp): " + f.getName() + " cannot be used.", "Hide in a picture");
+				dialogHelper.error(I18n.fmt("msg.choose_colour_photo", f.getName()), I18n.t("msg.hide_in_picture"));
 			}
 			return false;
 		}
@@ -2093,8 +2091,8 @@ public class CrypterPanel extends ModulePanel {
 				textAreaLog.setFont(new Font(logFont.getName(), logFont.getStyle(), currentConf.getGuiOpt().getLogFontSize()-1));
 				textAreaMain.setFont(new Font("Segoe UI", Font.PLAIN, 17));
 
-				GUIStyelSettingsExtended.setStyle(currentConf.getGuiOpt().getPreferredStyle(), currentConf.getGuiOpt().nimbusSize);
-				GUIStyelSettingsExtended.applyNimbusSize(null, currentConf.getGuiOpt().nimbusSize);
+				GUIStyleSettingsExtended.setStyle(currentConf.getGuiOpt().getPreferredStyle(), currentConf.getGuiOpt().nimbusSize);
+				GUIStyleSettingsExtended.applyNimbusSize(null, currentConf.getGuiOpt().nimbusSize);
 //				SplitPaneUtils.resetAllDIviderColors(thisPanel, new Color(40,40,40));
 			}
 		});
@@ -2102,7 +2100,7 @@ public class CrypterPanel extends ModulePanel {
 
 	public void showMessageImageNotSupported() {
 		if(dialogHelper.yesOrNo(I18n.t("app.image_type_not_supported_do_you"), I18n.t("crypter.image_not_supported"))) {
-			mainApplication.getMntmImageViewer().doClick();
+			mainApplication.menu.getMntmImageViewer().doClick();
 		}
 	}
 

@@ -6,7 +6,6 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.Random;
 
-import org.junit.Ignore;
 import org.junit.Test;
 
 import screept.crypter.impl.steg.StegCipher;
@@ -42,14 +41,12 @@ public class TestByteIntConversion_ImagesStuff {
 	///////////////////////////////////////////////////////////////
 	
 	@Test
-	@Ignore
 	public void deleteFileRecursive() {
 		print("startDelete");
 		FileWorker.deleteDirContentRecursive(new File("C:\\Users\\xx\\Desktop\\MultiCrypterTest\\2"));
 	}
 	
 	@Test
-	@Ignore
 	public void test3FromInt() {
 		print(" => 3byte - TEST FROM INT\n");
 		
@@ -65,7 +62,6 @@ public class TestByteIntConversion_ImagesStuff {
 	}
 	
 	@Test
-	@Ignore
 	public void test3FromByte() {
 		print(" => 3 byte - TEST FROM BYTE\n");
 		
@@ -81,7 +77,6 @@ public class TestByteIntConversion_ImagesStuff {
 	}
 	
 	@Test
-	@Ignore
 	public void test4FromByte() {
 		print(" => 3 byte - TEST FROM BYTE\n");
 		
@@ -97,7 +92,6 @@ public class TestByteIntConversion_ImagesStuff {
 	}
 	
 	@Test
-	@Ignore
 	public void testSecureShiftSum() {
 		print(" => TEST secure byte\n");
 		
@@ -120,7 +114,6 @@ public class TestByteIntConversion_ImagesStuff {
 	}
 	
 	@Test
-	@Ignore
 	public void testNegativeSecureShiftSum() {
 		print(" => TEST secure byte subctraction\n");
 		
@@ -143,7 +136,6 @@ public class TestByteIntConversion_ImagesStuff {
 	}
 	
 	@Test
-	@Ignore
 	public void testPossibleBitsPerPX() {
 		print(" => TEST image types bit X pixel\n");
 		for(BufferedImageType current : BufferedImageType.values()) {
@@ -155,7 +147,6 @@ public class TestByteIntConversion_ImagesStuff {
 	
 	@Test	
 	@RepeatTest(times = 10)
-	@Ignore
 	public void xorTest() {
 		print(" => XOR BYTE ARRAY TEST\n");
 		

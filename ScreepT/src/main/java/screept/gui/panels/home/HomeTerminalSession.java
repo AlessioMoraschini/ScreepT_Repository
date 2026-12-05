@@ -30,6 +30,8 @@ import java.util.concurrent.TimeUnit;
 
 import javax.swing.SwingUtilities;
 
+import various.common.light.i18n.I18n;
+
 /**
  * State of the home terminal, independent from the home panel (which is rebuilt every time the home page is shown):
  * lines, typed text, history and the running questions live here, so leaving the home page (text editor, crypter...)
@@ -104,8 +106,8 @@ public final class HomeTerminalSession {
 			return thread;
 		});
 
-		append(Kind.SYSTEM, "ScreepT assistant - offline, no cloud, no keys.", false);
-		append(Kind.SYSTEM, "Type a question about ScreepT, or \"help\".", false);
+		append(Kind.SYSTEM, I18n.t("home.welcome_1"), false);
+		append(Kind.SYSTEM, I18n.t("home.welcome_2"), false);
 		// documents are read in the background, so the first answer is immediate
 		executor.execute(() -> AssistantKnowledge.get().ensureLoaded());
 	}
@@ -299,6 +301,11 @@ public final class HomeTerminalSession {
 
 	////////// QUESTIONS ////////////////
 
+	/** A line from outside the assistant (an easter egg telling what it does) */
+	public void announce(String text) {
+		append(Kind.SYSTEM, text, true);
+	}
+
 	public void registerAction(String name, Runnable action) {
 		actions.put(name, action);
 	}
@@ -351,7 +358,7 @@ public final class HomeTerminalSession {
 		append(Kind.INPUT, PROMPT + question, false);
 
 		if (pending >= MAX_PENDING) {
-			append(Kind.ERROR, "Too many questions in a row, give me a second.", true);
+			append(Kind.ERROR, I18n.t("home.too_many"), true);
 			return;
 		}
 		pending++;
@@ -362,7 +369,7 @@ public final class HomeTerminalSession {
 				reply = AssistantEngine.reply(question, this);
 			} catch (Throwable error) {
 				reply = new AssistantEngine.Reply();
-				reply.add(Kind.ERROR, "Something went wrong while thinking: " + error.getClass().getSimpleName());
+				reply.add(Kind.ERROR, I18n.fmt("home.went_wrong", error.getClass().getSimpleName()));
 			}
 			final AssistantEngine.Reply done = reply;
 			SwingUtilities.invokeLater(() -> deliver(done));
@@ -381,7 +388,7 @@ public final class HomeTerminalSession {
 			try {
 				reply.uiAction.run();
 			} catch (RuntimeException e) {
-				append(Kind.ERROR, "That did not work: " + e.getMessage(), true);
+				append(Kind.ERROR, I18n.fmt("home.did_not_work", e.getMessage()), true);
 			}
 		}
 		changed();

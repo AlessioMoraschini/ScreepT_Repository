@@ -26,7 +26,7 @@ import javax.swing.JScrollPane;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 
-import gui.commons.guistyle.GUIStyelSettingsExtended;
+import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.texteditor.commons.utils.dialog.ITextAreaDialogs;
 import gui.texteditor.commons.utils.panels.arch.IParentPanel;
 import gui.texteditor.commons.utils.panels.arch.TogglePanelTextArea;
@@ -74,7 +74,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 		txtAreaMiniMap.setFont(GeneralConfig.TXT_EDITOR_MINIMAP_FONT);
 		txtAreaMiniMap.setAntiAliasingEnabled(true);
 		txtAreaMiniMap.setEditable(false);
-		GUIStyelSettingsExtended.applyNimbusSize(null, 0);
+		GUIStyleSettingsExtended.applyNimbusSize(null, 0);
 		
 		txtAreaMiniMap.addMouseListener(new MouseListener() {
 			
@@ -82,7 +82,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 			public void mouseReleased(MouseEvent e) {
 				SwingUtilities.invokeLater(new Runnable() {
 					public void run() {
-						GUIStyelSettingsExtended.applyNimbusSize(null, 0);
+						GUIStyleSettingsExtended.applyNimbusSize(null, 0);
 						safeSyncCaretToTxtReference();
 //						txtAreaMiniMap.setText(targetTemp.getText());
 					}

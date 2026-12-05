@@ -28,7 +28,6 @@ import mainlauncher.ScreepTLauncher;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
-import javax.swing.UIManager;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -37,7 +36,7 @@ import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import resources.ImagesPathConfigurator;
-import various.common.light.gui.GUIStyelSettings;
+import various.common.light.gui.GUIStyleSettings;
 import various.common.light.gui.GuiUtils;
 import various.common.light.network.proxy.ProxySettingsGUI;
 
@@ -58,10 +57,7 @@ import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
 import java.awt.Cursor;
-import java.awt.Insets;
 import java.awt.Dialog.ModalityType;
-import java.awt.Image;
-import javax.swing.BorderFactory;
 import screept.launcher.utils.DesktopIntegration;
 import various.common.light.gui.dialogs.msg.JOptionHelper;
 import screept.launcher.gui.utils.LauncherTheme;
@@ -396,7 +392,7 @@ public class LauncherMainPanel extends JFrame{
 		LauncherTheme.apply();
 		SwingUtilities.invokeLater(new Runnable() {
 			public void run() {
-				GUIStyelSettings.setFocusDefaultBtn();
+				GUIStyleSettings.setFocusDefaultBtn();
 			}
 		});
 	}

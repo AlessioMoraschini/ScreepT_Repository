@@ -56,7 +56,7 @@ import org.ini4j.Wini;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import initializer.configs.impl.INItializer;
-import maingUI.MainGuiParent;
+import maingUI.MainGUI;
 import plugin.api.AbstractPluginApplicationApi;
 import screept.gui.GuiTestSupport;
 import screept.gui.GuiTestSupport.EdtErrors;
@@ -262,7 +262,7 @@ public class TextEditorGuiTest {
 	@After
 	public void noWindowWasShown() {
 		if (editor != null) {
-			assertFalse("the test frame must stay hidden", MainGuiParent.mainFrameScreept.isVisible());
+			assertFalse("the test frame must stay hidden", MainGUI.mainFrameScreept.isVisible());
 		}
 	}
 

@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.shortcutshandler;
 
+import maingUI.AppContext;
 import various.common.light.gui.ShortcutKeys;
 import java.awt.KeyEventDispatcher;
 import java.awt.event.KeyEvent;
@@ -100,7 +101,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 		}
 		try {
 			java.awt.Component focus = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-			if (focus == null || focus instanceof javax.swing.text.JTextComponent || !MainGUI.mainGuiUtils.isTextEditorActive(true)) {
+			if (focus == null || focus instanceof javax.swing.text.JTextComponent || !AppContext.live().navigator().isTextEditorActive(true)) {
 				return false;
 			}
 			gui.texteditor.commons.om.TabTextEditorObject tab = currentTabEditor().loadedTabObj;
@@ -163,7 +164,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				searchOrReplaceActive();
 			}
 
-			if (isShortcutKey(e)&& MainGUI.mainGuiUtils.isTextEditorActive(true)) {
+			if (isShortcutKey(e)&& AppContext.live().navigator().isTextEditorActive(true)) {
 
 				// SCROLL UP -> Ctrl + arrow up
 				if (e.getKeyCode()==38 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {

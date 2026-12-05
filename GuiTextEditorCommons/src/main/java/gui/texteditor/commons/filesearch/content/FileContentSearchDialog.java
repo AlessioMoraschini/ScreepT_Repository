@@ -38,8 +38,6 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JRootPane;
-import javax.swing.JSlider;
 import javax.swing.JTextField;
 import javax.swing.SpringLayout;
 import javax.swing.SwingUtilities;
@@ -67,7 +65,7 @@ import resources.IconsPathConfigurator;
 import various.common.light.files.FileVarious;
 import various.common.light.files.om.FileContentSearchDTO;
 import various.common.light.files.om.FileNamed;
-import various.common.light.gui.GUIStyelSettings;
+import various.common.light.gui.GUIStyleSettings;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.ScreepTGuiFactory;
 import various.common.light.gui.dialogs.msg.JOptionHelper;
@@ -353,14 +351,14 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 			@Override
 			public void focusLost(FocusEvent e) {
 				SwingUtilities.invokeLater(() -> {
-					GUIStyelSettings.applyNimbusSize(thisDialog, 2);
+					GUIStyleSettings.applyNimbusSize(thisDialog, 2);
 				});
 			}
 
 			@Override
 			public void focusGained(FocusEvent e) {
 				SwingUtilities.invokeLater(() -> {
-					GUIStyelSettings.applyNimbusSize(thisDialog, 2);
+					GUIStyleSettings.applyNimbusSize(thisDialog, 2);
 				});
 			}
 		});

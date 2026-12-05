@@ -20,7 +20,7 @@ public class Prova_copia_cap {
 		File OUT=new File(out);		
 		String date = new SimpleDateFormat("yyyy_MM_dd.HH.mm.ss").format(new Date());
 		
-		System.out.println(date+"Lenght1: "+IN1.length()+" - Lenght2: "+IN2.length()+" - Lenght output: "+OUT.length());
+		System.out.println(date+"Length1: "+IN1.length()+" - Length2: "+IN2.length()+" - Length output: "+OUT.length());
 		
 		
 		

@@ -8,7 +8,6 @@ package gui.texteditor.commons.dialogs;
  * RSTAUI.License.txt file for details.
  */
 
-import various.common.light.i18n.I18n;
 import java.awt.BorderLayout;
 import java.awt.ComponentOrientation;
 import java.awt.Dialog;
@@ -49,7 +48,7 @@ import org.fife.ui.rtextarea.SearchContext;
 import org.fife.ui.rtextarea.SearchEngine;
 
 import resources.GeneralConfig;
-import various.common.light.gui.GUIStyelSettings;
+import various.common.light.gui.GUIStyleSettings;
 import various.common.light.gui.GuiUtils;
 
 /**
@@ -425,14 +424,14 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 			@Override
 			public void focusLost(FocusEvent e) {
 				SwingUtilities.invokeLater(() -> {
-					GUIStyelSettings.applyNimbusSize(thisDialog, 2);
+					GUIStyleSettings.applyNimbusSize(thisDialog, 2);
 				});
 			}
 			
 			@Override
 			public void focusGained(FocusEvent e) {
 				SwingUtilities.invokeLater(() -> {
-					GUIStyelSettings.applyNimbusSize(thisDialog, 2);
+					GUIStyleSettings.applyNimbusSize(thisDialog, 2);
 				});
 			}
 		});

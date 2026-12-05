@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.filedialog;
 
+import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -27,7 +28,6 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.log4j.Logger;
-import org.ini4j.Ini;
 import org.ini4j.Wini;
 
 import gui.commons.dialogutils.ExtensionFileFilter;
@@ -50,10 +50,13 @@ import java.util.List;
 
 public class INIfileChoosER {
 
+	/** Application state; tests may swap it for a fake */
+	public static AppContext ctx = AppContext.live();
+
 	// INItializer logger creation		
 	static Logger logger = Logger.getLogger(INIfileChoosER.class); 
 	
-	private static JOptionHelperExtended dialogHelper = new JOptionHelperExtended(MainGUI.mainAPP != null ? MainGUI.mainAPP.getMainFrame() : null);
+	private static JOptionHelperExtended dialogHelper = new JOptionHelperExtended(ctx.app() != null ? ctx.app().getMainFrame() : null);
 	
 	/**
 	 * Read file INI updating textArea and label
@@ -61,11 +64,11 @@ public class INIfileChoosER {
 	public static void readNloadIniWithTextAreaOutput(INItializer fileINI, JTextArea textA, JLabel lblAvviso) {
 		
 		final INItializer backupINI = fileINI;
-    	GenericFileChooserDialog chooserDialogHelper = new GenericFileChooserDialog(MainGUI.currentConfiguration);
+    	GenericFileChooserDialog chooserDialogHelper = new GenericFileChooserDialog(ctx.config());
     	chooserDialogHelper.defaultDirectory = new File("./INI_FILES");
-    	File iniRead = chooserDialogHelper.fileRead(MainGUI.mainAPP.getMainFrame(), new FileNameExtensionFilter("Configuration file (.ini)", "ini"));
+    	File iniRead = chooserDialogHelper.fileRead(ctx.app().getMainFrame(), new FileNameExtensionFilter("Configuration file (.ini)", "ini"));
 		
-		dialogHelper = new JOptionHelperExtended(MainGUI.mainAPP.getMainFrame());
+		dialogHelper = new JOptionHelperExtended(ctx.app().getMainFrame());
 		
         if (iniRead != null) {
         	String fileExtension = FilenameUtils.getExtension(iniRead.getName());
@@ -98,11 +101,11 @@ public class INIfileChoosER {
 		
 		final INItializer backupINI = fileINI;
 		
-    	GenericFileChooserDialog chooserDialogHelper = new GenericFileChooserDialog(MainGUI.currentConfiguration);
+    	GenericFileChooserDialog chooserDialogHelper = new GenericFileChooserDialog(ctx.config());
     	chooserDialogHelper.defaultDirectory = new File(defDir);
-    	File iniRead = chooserDialogHelper.fileRead(MainGUI.mainAPP.getMainFrame(), new FileNameExtensionFilter("Configuration file (.ini)", "ini"));
+    	File iniRead = chooserDialogHelper.fileRead(ctx.app().getMainFrame(), new FileNameExtensionFilter("Configuration file (.ini)", "ini"));
 		
-		dialogHelper = new JOptionHelperExtended(MainGUI.mainAPP.getMainFrame());
+		dialogHelper = new JOptionHelperExtended(ctx.app().getMainFrame());
 		
         if (iniRead != null) {
         	String fileExtension = FilenameUtils.getExtension(iniRead.getName());
@@ -128,9 +131,9 @@ public class INIfileChoosER {
 	 */
 	public static boolean loadDefaultsFromOtherInstallation(boolean importCopy) {
 		
-		GenericFileChooserDialog chooserDialogHelper = new GenericFileChooserDialog(MainGUI.currentConfiguration);
+		GenericFileChooserDialog chooserDialogHelper = new GenericFileChooserDialog(ctx.config());
     	chooserDialogHelper.defaultDirectory = GeneralConfig.USER_DESKTOP_FILE;
-    	File sourceFolder = chooserDialogHelper.directoRead(MainGUI.mainAPP.getMainFrame(), "Select other's installation root folder");
+    	File sourceFolder = chooserDialogHelper.directoRead(ctx.app().getMainFrame(), "Select other's installation root folder");
 		
     	boolean ok = false;
 		
@@ -182,7 +185,7 @@ public class INIfileChoosER {
 		} 
 		
 		if(!ok) {
-			MainGuiGeneralAppStarter.dialogHelper.warn("Import skipped, invalid selection: " + sourceFolder);
+			MainGuiGeneralAppStarter.dialogHelper.warn(I18n.fmt("msg.import_skipped_invalid", sourceFolder));
 		}
 
 		return ok;
@@ -204,9 +207,9 @@ public class INIfileChoosER {
 
 	public static boolean loadIniAsDefault(File iniRead) {
 		try {
-			MainGUI.currentConfiguration.setIniFile(new Wini(iniRead));
-			MainGUI.currentConfiguration.setIniReadFile(new Wini(iniRead));
-			MainGUI.currentConfiguration.readConfigIniFile();
+			ctx.config().setIniFile(new Wini(iniRead));
+			ctx.config().setIniReadFile(new Wini(iniRead));
+			ctx.config().readConfigIniFile();
 			MainGUI.updateGuiFromCurrConfig();
 		
 			logger.info(iniRead + " -> configuration loaded!");
@@ -219,8 +222,8 @@ public class INIfileChoosER {
         
 	public static boolean copyNloadIniAsDefault(INItializer iniFileToLoad) {
 		try {
-			FileUtils.copyFile(iniFileToLoad.getIniFile().getFile(), MainGUI.currentConfiguration.getIniFile().getFile());
-			MainGUI.currentConfiguration.readConfigIniFile();
+			FileUtils.copyFile(iniFileToLoad.getIniFile().getFile(), ctx.config().getIniFile().getFile());
+			ctx.config().readConfigIniFile();
 			MainGUI.updateGuiFromCurrConfig();
 			
 			logger.info(iniFileToLoad.getIniFile().getFile() + " -> configuration copied and loaded as default!");
@@ -234,12 +237,12 @@ public class INIfileChoosER {
 
 	public static boolean copyNloadIniAsDefault(File iniFileToLoad) {
 		try {
-			String defaultIniPath = MainGUI.currentConfiguration.getIniFile().getFile().getAbsolutePath();
+			String defaultIniPath = ctx.config().getIniFile().getFile().getAbsolutePath();
 			
-			FileUtils.copyFile(iniFileToLoad, MainGUI.currentConfiguration.getIniFile().getFile());
-			MainGUI.currentConfiguration.setIniFile(new Wini(new File(defaultIniPath)));
-			MainGUI.currentConfiguration.setIniReadFile(new Wini(new File(defaultIniPath)));
-			MainGUI.currentConfiguration.readConfigIniFile();
+			FileUtils.copyFile(iniFileToLoad, ctx.config().getIniFile().getFile());
+			ctx.config().setIniFile(new Wini(new File(defaultIniPath)));
+			ctx.config().setIniReadFile(new Wini(new File(defaultIniPath)));
+			ctx.config().readConfigIniFile();
 			MainGUI.updateGuiFromCurrConfig();
 		
 			logger.info(iniFileToLoad + " -> configuration copied and loaded as default!");
@@ -255,9 +258,9 @@ public class INIfileChoosER {
 	 * Export file INI updating label (use null for label if you don't want to use it)
 	 */
     public static void exportIniFile(INItializer fileINI, JLabel lblAvviso) {
-    	GenericFileChooserDialog chooserDialogHelper = new GenericFileChooserDialog(MainGUI.currentConfiguration);
-    	File selectedFile = chooserDialogHelper.fileWrite(MainGUI.mainAPP.getMainFrame(), "Config_Export.ini", new File("./INI_FILES"), new ExtensionFileFilter[] {new ExtensionFileFilter(new String[] {"ini"}, "Configuration file (.ini)")});
-		dialogHelper = new JOptionHelperExtended(MainGUI.mainAPP.getMainFrame());
+    	GenericFileChooserDialog chooserDialogHelper = new GenericFileChooserDialog(ctx.config());
+    	File selectedFile = chooserDialogHelper.fileWrite(ctx.app().getMainFrame(), "Config_Export.ini", new File("./INI_FILES"), new ExtensionFileFilter[] {new ExtensionFileFilter(new String[] {"ini"}, "Configuration file (.ini)")});
+		dialogHelper = new JOptionHelperExtended(ctx.app().getMainFrame());
         if (selectedFile != null) {
             try {
             	selectedFile = FileVarious.changeExtension(selectedFile, ".ini");
@@ -316,14 +319,14 @@ public class INIfileChoosER {
     }
 
 	public static void importIniFileOrDir() {
-		File selectedImportDir = MainGuiGeneralAppStarter.fileDialogHelper.fileAndDirRead(MainGUI.mainAPP.getMainFrame());
+		File selectedImportDir = MainGuiGeneralAppStarter.fileDialogHelper.fileAndDirRead(ctx.app().getMainFrame());
 		if (selectedImportDir!=null && selectedImportDir.isDirectory()) {
 			try {
 				FileWorker.copyDirectoryContents(selectedImportDir, new File(GeneralConfig.DEFAULT_INI_FOLDER), false, "ini");
-				MainGuiGeneralAppStarter.dialogHelper.info("Directory :" + selectedImportDir.getName() + " added in the configurations -> " + GeneralConfig.DEFAULT_INI_FOLDER, "Directory added to config pool :)");
+				MainGuiGeneralAppStarter.dialogHelper.info(I18n.fmt("msg.directory_added_to_configs", selectedImportDir.getName(), GeneralConfig.DEFAULT_INI_FOLDER), I18n.t("msg.directory_added_title"));
 				logger.debug("Directory :" + selectedImportDir.getName() + " added to the configurations -> " + GeneralConfig.DEFAULT_INI_FOLDER);
 			} catch (IOException e1) {
-				dialogHelper.error("Directory not imported in " + GeneralConfig.DEFAULT_INI_FOLDER,	". Some error occurred :(");
+				dialogHelper.error(I18n.fmt("msg.directory_not_imported", GeneralConfig.DEFAULT_INI_FOLDER),	I18n.t("common.an_error_occurred"));
 				logger.error("Directory not imported, some error occurred :( ");
 			} 
 		}else if(selectedImportDir!=null && selectedImportDir.isFile() && selectedImportDir.getName().toLowerCase().endsWith(".ini")) {
@@ -332,7 +335,7 @@ public class INIfileChoosER {
 				logger.debug("Directory :" + selectedImportDir.getName() + " added to the configurations -> " + GeneralConfig.DEFAULT_INI_FOLDER);
 			} catch (IOException e) {
 				logger.error("An error occurred during import :(");
-				dialogHelper.error("Ooooops... An Error occurred during Import!", "An Error Occurred");
+				dialogHelper.error(I18n.t("msg.import_error"), I18n.t("common.an_error_occurred"));
 			}
 		}
 	}

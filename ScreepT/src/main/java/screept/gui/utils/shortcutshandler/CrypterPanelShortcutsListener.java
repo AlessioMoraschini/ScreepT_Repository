@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.shortcutshandler;
 
+import maingUI.AppContext;
 import various.common.light.gui.ShortcutKeys;
 import java.awt.KeyEventDispatcher;
 import java.awt.event.KeyEvent;
@@ -49,7 +50,7 @@ public class CrypterPanelShortcutsListener implements KeyEventDispatcher{
 
 //////////////// LISTENER FOR KEY PRESSED EVENT - ONLY WHEN IS CORRECT TO CONTINUE FIRE EVENT WHILE PRESSISNG  //////////////////////////
 
-		if (e.getID() == KeyEvent.KEY_PRESSED && MainGUI.mainGuiUtils.isCrypterActive(true)) {
+		if (e.getID() == KeyEvent.KEY_PRESSED && AppContext.live().navigator().isCrypterActive(true)) {
 
 
 
@@ -57,7 +58,7 @@ public class CrypterPanelShortcutsListener implements KeyEventDispatcher{
 
 ////////////////LISTENER FOR KEY RELEASED EVENT - WHEN NEED TO TRIGGER ONLY ONE TIME EVEN WHILE KEEPING PRESSED  //////////////////////////
 
-		if (e.getID() == KeyEvent.KEY_RELEASED && MainGUI.mainGuiUtils.isCrypterActive(true)) {
+		if (e.getID() == KeyEvent.KEY_RELEASED && AppContext.live().navigator().isCrypterActive(true)) {
 
 			// HERE SHORTCUTS KEY WITH CTR|ALT|SHIFT
 			if (isShortcutKey(e)) {

@@ -17,6 +17,8 @@
  * and limitations under the License.
  */
 package gui.texteditor.commons.utils.dialog;
+
+import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Dialog;
 import java.awt.Dimension;
@@ -311,7 +313,7 @@ public class TextAreaDialogs {
 
 				String text = "";
 				if (result.wasFound()) {
-					text = "Text found at line " + TextAreaStringEditor.getCurrentCaretLine(dialogManager.getTargetTextArea());
+					text = I18n.fmt("msg.text_found_at_line", TextAreaStringEditor.getCurrentCaretLine(dialogManager.getTargetTextArea()));
 					if(context.getMarkAll()) {
 						text += " - Occurrences: " + result.getMarkedCount();
 					}
@@ -320,14 +322,14 @@ public class TextAreaDialogs {
 				
 				} else if (type==SearchEvent.Type.MARK_ALL) {
 					if (result.getMarkedCount()>0) {
-						text = "Occurrences found: " + result.getMarkedCount();
+						text = I18n.fmt("msg.occurrences_found", result.getMarkedCount());
 						esit = true;
 					}else {
 						esit = false;
 					}
 				
 				} else {
-					text = "Text not found";
+					text = I18n.t("msg.text_not_found");
 					esit = false;
 				}
 				

@@ -25,13 +25,10 @@ import java.io.IOException;
 
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
-import javax.swing.UIManager;
-import javax.swing.UnsupportedLookAndFeelException;
 
 import org.apache.log4j.Logger;
 
 import resources.GeneralConfig;
-import various.common.light.gui.GUIStyelSettings;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.ScreenMemory;
 

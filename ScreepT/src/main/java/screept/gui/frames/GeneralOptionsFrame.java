@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Dialog.ModalityType;
@@ -72,7 +73,7 @@ import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import resources.SoundsConfigurator;
 import screept.launcher.utils.IniFileManager;
-import various.common.light.gui.GUIStyelSettings;
+import various.common.light.gui.GUIStyleSettings;
 import various.common.light.gui.GuiUtils;
 import various.common.light.network.proxy.ProxySettingsGUI;
 import various.common.light.om.SecurityLevel;
@@ -163,7 +164,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		// SW window icon
 		GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_GEN_OPT, this);
 
-		GuiUtilsExtended.showOnSameScreen(this, MainGUI.mainFrameScreept);
+		GuiUtilsExtended.showOnSameScreen(this, AppContext.live().frame());
 		setResizable(true);
 		AlwaysOnTopManager.keepAboveApplication(this);
 
@@ -195,7 +196,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		SwingUtilities.invokeLater(new Runnable() {
 			@Override
 			public void run() {
-				GUIStyelSettings.applyNimbusSize(thisFrame, currentConfiguration.getGuiOpt().nimbusSize);
+				GUIStyleSettings.applyNimbusSize(thisFrame, currentConfiguration.getGuiOpt().nimbusSize);
 			}
 		});
 	}
@@ -545,8 +546,8 @@ public class GeneralOptionsFrame extends ParentFrame{
 		btnSaveConf.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				if (dialogHelper.yesOrNo("Are you sure you want to overwrite "+currentConfiguration.getIniFile().getFile().getPath()+"(ONLY GENERAL OPTIONS)?",
-		        		"overwrite configuration")) {
+				if (dialogHelper.yesOrNo(I18n.fmt("msg.overwrite_general_options_q", currentConfiguration.getIniFile().getFile().getPath()),
+		        		I18n.t("msg.overwrite_configuration"))) {
 
 					writeValues();
 
@@ -698,10 +699,7 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 				};
 			}
 		} catch (IOException e) {
-			String msg = "Exception happened while " +
-					(flagAutostartActive ? "adding " : "removing ") +
-					GeneralConfig.MAIN_APP_OS_DEPENDENT_LAUNCHER +
-					" to autostart!";
+			String msg = I18n.fmt(flagAutostartActive ? "msg.autostart_add_error" : "msg.autostart_remove_error", GeneralConfig.MAIN_APP_OS_DEPENDENT_LAUNCHER);
 			logger.error(msg, e);
 			dialogHelper.warn(msg, "Cannot " +
 					(flagAutostartActive? "add to" : "remove from") +
@@ -779,7 +777,7 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 	/** Fits all the options without scrolling, up to 90% of the main window monitor (maximize stays available) */
 	public Dimension getDefaultDimension() {
 		return OptionsPanel.fitWindowSize(this, getMinimumDimension(), MAX_SCREEN_PERCENT,
-				MainGUI.mainFrameScreept != null ? MainGUI.mainFrameScreept : this);
+				AppContext.live().frame() != null ? AppContext.live().frame() : this);
 	}
 
 	@Override

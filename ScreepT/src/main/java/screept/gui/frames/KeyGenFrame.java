@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import maingUI.AppContext;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -156,7 +157,7 @@ public class KeyGenFrame extends ParentFrame {
 		top.add(ToolStyle.link("Go to Key Image Vault", new Runnable() {
 			
 			public void run() {
-				MainGUI.mainAPP.windowCreator.newKeyDIctionaryFrame();
+				AppContext.live().app().windowCreator.newKeyDictionaryFrame();
 			}
 		}), "aligny top");
 		content.add(top, "growx");
@@ -444,8 +445,8 @@ public class KeyGenFrame extends ParentFrame {
 										textLog.setSelectionStart(textLog.getText().length());
 										File result = ImageWorkerScreepT.addKeyImgToDictionary(inputName, IMG, thisFrame);
 										out = result.getName() + I18n.t("keygen.added_to_dictionary");
-										if (MainGUI.mainAPP != null && MainGUI.mainAPP.getPanelCrypter() != null) {
-											MainGUI.mainAPP.getPanelCrypter().refreshKeyTree();
+										if (AppContext.live().app() != null && AppContext.live().app().getPanelCrypter() != null) {
+											AppContext.live().app().getPanelCrypter().refreshKeyTree();
 										}
 										textLog.append(out);
 										logger.debug(out);

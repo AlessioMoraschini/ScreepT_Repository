@@ -904,8 +904,9 @@ public class TabTextEditorObject {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 
-				textArea.setText(StringWorker.normalizeStringToEol(textArea.getText(), eolType));
-				eol = eolType; // the next saves use it
+				// the document keeps only \n: the chosen EOL is written by the next saves
+				textArea.setText(StringWorker.normalizeStringToLF(textArea.getText()));
+				eol = eolType;
 				if(saveToFile) {
 					shortcutsManager.saveAsShortcut(eolType);
 				}

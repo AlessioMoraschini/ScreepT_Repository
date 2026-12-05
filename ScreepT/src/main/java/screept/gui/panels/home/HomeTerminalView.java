@@ -41,6 +41,8 @@ import javax.swing.text.JTextComponent;
 import screept.gui.panels.home.HomeTerminalSession.Kind;
 import screept.gui.panels.home.HomeTerminalSession.Line;
 
+import various.common.light.i18n.I18n;
+
 /**
  * Console drawn over the animated home page. It shows the {@link HomeTerminalSession} and collects the keyboard while
  * the home page is visible. When the user types (or an answer arrives) the home image is dimmed with an animation, so
@@ -214,8 +216,9 @@ public final class HomeTerminalView {
 		g.drawString(HomeTerminalSession.PROMPT, margin, y);
 		int x = margin + fm.stringWidth(HomeTerminalSession.PROMPT);
 		g.setColor(SYSTEM);
-		g.drawString((blink ? "_ " : "  ") + "type a question, or \"help\"", x, y);
-		hintRect = new java.awt.Rectangle(margin, y - fm.getAscent(), x - margin + fm.stringWidth("_ type a question, or \"help\""), fm.getHeight());
+		String hint = I18n.t("home.hint");
+		g.drawString((blink ? "_ " : "  ") + hint, x, y);
+		hintRect = new java.awt.Rectangle(margin, y - fm.getAscent(), x - margin + fm.stringWidth("_ " + hint), fm.getHeight());
 	}
 
 	private void paintConsole(Graphics2D g, int width, int height, boolean blink) {
@@ -445,7 +448,14 @@ public final class HomeTerminalView {
 		}
 	}
 
+	/** When Ctrl+P was last pressed: see VK_L */
+	private long lastCtrlP;
+	private static final long CTRL_WORD_GAP_MS = 900;
+
 	private boolean handleControl(KeyEvent e, int code) {
+		if (code == KeyEvent.VK_P) {
+			lastCtrlP = e.getWhen();
+		}
 		switch (code) {
 			case KeyEvent.VK_V:
 				try {
@@ -460,6 +470,10 @@ public final class HomeTerminalView {
 				}
 				return false;
 			case KeyEvent.VK_L:
+				if (e.getWhen() - lastCtrlP < CTRL_WORD_GAP_MS) {
+					// Ctrl+P then L: the start of Ctrl+PLAY (the jingle easter egg), not a clear
+					return false;
+				}
 				touch();
 				session.clearScreen();
 				return consume(e);

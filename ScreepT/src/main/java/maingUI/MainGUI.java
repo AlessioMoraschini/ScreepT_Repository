@@ -26,8 +26,7 @@ import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.SystemColor;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
+import java.awt.Window;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseEvent;
@@ -38,15 +37,17 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import org.apache.log4j.Logger;
+import screept.general.utils.ToggleAction;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.imageio.ImageIO;
-import javax.swing.AbstractAction;
 import javax.swing.ImageIcon;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
@@ -55,17 +56,14 @@ import javax.swing.Timer;
 import org.apache.commons.io.FilenameUtils;
 import org.ini4j.Wini;
 
-import com.minhasKamal.ultimateCalculator.CalculatorMainApp;
 
 import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.dialogutils.NativeFileChooser;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
-import gui.commons.guistyle.GUIStyelSettingsExtended;
+import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.commons.guistyle.scale.UiScaleManager;
 import gui.commons.handlers.AlwaysOnTopManager;
 import gui.commons.handlers.EscapeToCloseHandler;
-import gui.commons.jmenu.CustomJmenuItem;
-import gui.texteditor.commons.logsearch.LogSearchFrame;
 import initializer.configs.arch.InitOwner;
 import initializer.configs.impl.INItializer;
 import os.commons.utils.SysUtils;
@@ -76,15 +74,11 @@ import screept.crypter.util.ScreeptUtils;
 import screept.general.utils.WindowCreator;
 import screept.gui.frames.GeneralOptionsFrame;
 import screept.gui.frames.GraphicPreferencesFrame;
-import screept.gui.frames.LanguageDialog;
 import screept.gui.panels.ConfigurationManagerPanel;
 import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.MatrixHomePanel;
 import screept.gui.panels.TextEditor;
-import screept.gui.panels.quicknotes.QuickNotesDrawer;
 import screept.gui.utils.MenuHoverOpener;
-import screept.gui.utils.filedialog.FilesAndDirectoriesManagerGUI;
-import screept.gui.utils.filedialog.INIfileChoosER;
 import screept.launcher.gui.utils.LauncherLoaderFrame;
 import various.common.light.files.FileVarious;
 import various.common.light.gui.ComponentResizer;
@@ -99,15 +93,47 @@ import various.common.light.sounds.StartupJingle;
  * <p>
  * Start: {@link #mainApplicationGeneral(INItializer)} (called by {@link MainGuiGeneralAppStarter}) builds the window, then
  * restores the last module, the look and feel and the update checks. The menu entries are built here and do their work in
- * {@link MenuActions}; the menu bar layout is in {@link MainGuiParent}. The configuration autosave is
+ * {@link MenuActions}; the menu bar is {@link MainMenuBar}. The configuration autosave is
  * {@link AutosaveService}.
  */
-public class MainGUI extends MainGuiParent {
+public class MainGUI {
+	// mainGUI logger
+	static Logger logger = Logger.getLogger(MainGUI.class);
+
+	public static Date now;
+	static public JFrame mainFrameScreept;
+	public static INItializer currentConfiguration;
+	public static List<ToggleAction> toggleTopRightActions = new ArrayList<>();
+	public static Image APPLICATION_MAIN_BCKG_IMAGE;
+	public static Image SCREEPT_BACKGROUND_DRAGNDROP_IMAGE;
+	public static Image SW_ICON;
+	public static String BASE_TITLE;
+	public static String currentJvmVersion = "";
+	volatile public static boolean mainAppRunning = false;
+	public static TextEditor textEditorPanel;
+	public static CrypterPanel crypterPanel;
+	public static ConfigurationManagerPanel configManagerPanel;
+	public static MainGuiUtils mainGuiUtils;
+	public static MainGuiManager mainGuiManager;
+
+	/** The menu bar (composition: MainGUI is not a menu bar) */
+	public final MainMenuBar menu = new MainMenuBar();
+
+	public JFrame getMainFrame() {
+		return mainFrameScreept;
+	}
+
 
 	/** Main application object */
 	public static MainGUI mainAPP;
 
 	public static JOptionHelperExtended dialogHelper;
+
+	/** The shared dialog helper (tests swap {@link #dialogHelper}); never null, parentless before the main frame exists */
+	public static JOptionHelperExtended dialogs() {
+		JOptionHelperExtended helper = dialogHelper;
+		return helper != null ? helper : new JOptionHelperExtended(null);
+	}
 
 	/** Files of the downloaded update (jar, manifest, folder), installed when ScreepT closes */
 	static File[] updatesDownloaded = new File[3];
@@ -137,7 +163,7 @@ public class MainGUI extends MainGuiParent {
 	private final MenuActions actions = new MenuActions(this);
 
 	/** Last folder used by "uppercase first letter of the names" */
-	private String lastDirUsed;
+	String lastDirUsed;
 
 	/** Windows full screen: the size to go back to */
 	private Dimension preFullScreenSize;
@@ -161,7 +187,7 @@ public class MainGUI extends MainGuiParent {
 		currentConfiguration = currentConf;
 		LauncherLoaderFrame loader = MainGuiGeneralAppStarter.loaderGraphics;
 		dialogHelper = new JOptionHelperExtended(loader);
-		MainGuiUtils.askNameAtStartIfNotDefined(loader);
+		StartupDialogs.askNameAtStartIfNotDefined(loader);
 		loader.toFront();
 
 		try {
@@ -171,7 +197,7 @@ public class MainGUI extends MainGuiParent {
 			loader.update("Initializing graphics... ", 18);
 			logger.info("Initializing main GUI-start");
 			MainGUI window = new MainGUI();
-			mainFrameScreept.setVisible(true);
+			// shown only when ready (showReady): no small or unstyled frame while loading
 			mainFrameScreept.setEnabled(true);
 			mainGuiUtils = new MainGuiUtils(window);
 			mainGuiManager = new MainGuiManager(mainGuiUtils);
@@ -187,14 +213,10 @@ public class MainGUI extends MainGuiParent {
 
 			SwingUtilities.invokeLater(() -> {
 				loader.update("Updating GUI style...", 75, 0);
-				GUIStyelSettingsExtended.updateThemeByName(currentConfiguration.getGuiOpt().getPreferredThemeName());
+				GUIStyleSettingsExtended.updateThemeByName(currentConfiguration.getGuiOpt().getPreferredThemeName());
 				applyPreferredStyle();
 				EscapeToCloseHandler.install(mainFrameScreept);
 				AlwaysOnTopManager.install(mainFrameScreept);
-				mainFrameScreept.toFront();
-				mainFrameScreept.requestFocus();
-				ScreenMemory.maximizeOnLastScreen(mainFrameScreept);
-				dialogHelper.setLastKnownLocation(mainFrameScreept.getLocation());
 			});
 
 			loader.update("Resetting last viewed panel: " + currentConfiguration.getGenOpt().getLastPanelOpened() + " ...", 80, 0);
@@ -202,15 +224,33 @@ public class MainGUI extends MainGuiParent {
 				restoreLastPanel();
 				loader.update("Restoring Gui Elements From configuration...", 99, 0);
 				updateGuiFromCurrConfig();
-				SwingUtilities.invokeLater(MainGuiUtils::startSignalListener);
-				// off the EDT: it waits before looking for updates
-				GuiUtilsExtended.launchThreadSafeSwing(() -> completeStart(window, loader));
+				SwingUtilities.invokeLater(SignalFileListener::startSignalListener);
+				// the loader closes once the frame has faded in; completeStart runs off the EDT (it waits before looking for updates)
+				showReady(loader, () -> completeStart(window, loader));
 			});
 
 		} catch (Exception e) {
 			logger.error("Exception happened!", e);
 		}
 		return mainAppRunning;
+	}
+
+	/** Shows the frame already styled, with its panel, maximized on the last used monitor, fading in over the loader */
+	private static void showReady(Window fadingOut, Runnable whenShown) {
+		ScreenMemory.centerOnLastScreen(mainFrameScreept);
+		mainFrameScreept.setExtendedState(JFrame.MAXIMIZED_BOTH);
+		// dark from the first instant (the native window is cleared with this colour before Swing paints)
+		mainFrameScreept.setBackground(mainFrameScreept.getContentPane().getBackground());
+		mainFrameScreept.validate();
+		// transparent until painted, then a short fade: no small white window growing (Windows open animation)
+		screept.general.utils.WindowTransitions.showFadingIn(mainFrameScreept, fadingOut, 320, whenShown);
+		if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("linux")) {
+			// X11 applies the state only to a shown window
+			ScreenMemory.maximizeOnLastScreen(mainFrameScreept);
+		}
+		mainFrameScreept.toFront();
+		mainFrameScreept.requestFocus();
+		dialogHelper.setLastKnownLocation(mainFrameScreept.getLocation());
 	}
 
 	/** The window remembers where it is (dialogs open there, next start opens there) and refits its panel when resized */
@@ -281,11 +321,11 @@ public class MainGUI extends MainGuiParent {
 	/** Last step of the start (off the EDT): closes the loader, welcomes a new user and looks for updates if asked to */
 	private static void completeStart(MainGUI window, LauncherLoaderFrame loader) {
 		loader.update("Welcome to ScreepT", 100, 0);
-		window.startTitleUpdater();
+		window.menu.startTitleUpdater();
 		GuiUtils.forceToFront(mainFrameScreept, mainFrameScreept);
 
 		if (currentConfiguration.getGenOpt().isFirstAccess()) {
-			MainGuiUtils.welcomeMethodFirstTime();
+			StartupDialogs.welcomeMethodFirstTime();
 		}
 		checkUpdatesAtStart();
 
@@ -303,10 +343,10 @@ public class MainGUI extends MainGuiParent {
 		try {
 			Thread.sleep(GeneralConfig.UPDATES_AUTOCHECK_DELAY);
 			if (softwareCheck) {
-				startAndWait(MainGuiUtils.lookForUpdates(true));
+				startAndWait(UpdateChecker.lookForUpdates(true));
 			}
 			if (pluginCheck && !MainGuiGeneralAppStarter.updatesManager.updatesReadyToInstall.get()) {
-				startAndWait(MainGuiUtils.lookForPluginUpdates(true));
+				startAndWait(UpdateChecker.lookForPluginUpdates(true));
 			}
 		} catch (Exception e) {
 			logger.warn("Cannot wait " + GeneralConfig.UPDATES_AUTOCHECK_DELAY + " ms to check for updates", e);
@@ -341,29 +381,23 @@ public class MainGUI extends MainGuiParent {
 
 	private void initialize() {
 		MainGuiGeneralAppStarter.loaderGraphics.update("Initializing screen properties...", 30);
-		menuSize = currentConfiguration.getGuiOpt().getMenuFontSize();
-		subMenuSize = menuSize - 2;
+		menu.menuSize = currentConfiguration.getGuiOpt().getMenuFontSize();
+		menu.subMenuSize = menu.menuSize - 2;
 
 		createFrame();
 		setBackgroundImage();
 
 		MainGuiGeneralAppStarter.loaderGraphics.update("Defining handlers...", 40);
-		createWindowEntries();
-		createConfigurationEntries();
-		createLogAndFolderEntries();
-		createFileSystemEntries();
-		createToolEntries();
-		createHelpAndUpdateEntries();
-		createModuleEntries();
+		menu.createEntries(this, actions);
 
 		MainGuiGeneralAppStarter.loaderGraphics.update("Adding ActionHandlers...", 50);
 		installFrameHandlers();
 
 		MainGuiGeneralAppStarter.loaderGraphics.update("Structuring menu...", 60);
-		structureMenuBar();
+		menu.structureMenuBar();
 		// menus (also the nested ones) open on hover, without a click
-		MenuHoverOpener.install(menuBar);
-		disableUnsupportedEntries();
+		MenuHoverOpener.install(menu.menuBar);
+		menu.disableUnsupportedEntries();
 
 		// the user guide is read in the background: it opens at once when asked
 		SwingUtilities.invokeLater(() -> windowCreator.newTutorialFrame(false));
@@ -381,7 +415,7 @@ public class MainGUI extends MainGuiParent {
 		ScreenMemory.centerOnLastScreen(mainFrameScreept, 1500, 850);
 		mainFrameScreept.setMinimumSize(MainGuiGeneralAppStarter.minimumSize);
 		mainFrameScreept.addMouseListener(new ComponentResizer());
-		mainFrameScreept.setJMenuBar(menuBar);
+		mainFrameScreept.setJMenuBar(menu.menuBar);
 		mainFrameScreept.setExtendedState(JFrame.MAXIMIZED_BOTH);
 		mainFrameScreept.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		dialogHelper = new JOptionHelperExtended(mainFrameScreept);
@@ -423,167 +457,13 @@ public class MainGUI extends MainGuiParent {
 		SwingUtilities.invokeLater(this::resizeMainFrameDefaults);
 	}
 
-	// ====================================================================== MENU ENTRIES
-
-	/** A menu entry; the text can be empty when the menu bar sets it later (icon-only entries) */
-	@SuppressWarnings("serial")
-	private static CustomJmenuItem item(String text, ActionListener action) {
-		return new CustomJmenuItem(new AbstractAction(text) {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				action.actionPerformed(e);
-			}
-		});
-	}
-
-	private static CustomJmenuItem item(String text, Runnable action) {
-		return item(text, e -> action.run());
-	}
-
-	/** Language, pin on top, top-right toggles of the current module, resources, restart, exit, Windows context menu */
-	private void createWindowEntries() {
-		mntmLanguage = item("", () -> LanguageDialog.open(getMainFrame(), currentConfiguration));
-		mntmPinApplicationOnTop = item("", () -> actions.togglePinOnTop(mntmPinApplicationOnTop));
-
-		// top-right toggles, from right to left: the current module sets what they do
-		for (int i = 0; i < 3; i++) {
-			toggleTopRightActions.add(() -> {
-			});
-			final int index = i;
-			mntmTopRightToggles.add(item("", () -> toggleTopRightActions.get(index).doOnClick()));
-		}
-
-		mntmOptimizeResourcesUsage = item("", () -> actions.optimizeResources(mntmOptimizeResourcesUsage));
-
-		AtomicBoolean restarting = new AtomicBoolean();
-		mntmRestart = item(I18n.t("app.restart"), MenuActions.once(restarting, () -> MainGuiManager.restartApplication(false)));
-		mntmRestartAsAdmin = item(I18n.t("app.restart_as_administrator"), MenuActions.once(restarting, () -> MainGuiManager.restartApplication(true)));
-		mntmExit = item(I18n.t("common.exit"), MenuActions.once(MainGuiManager::askForExit));
-
-		mntmAddToWindowsContextmenu = item(I18n.t("app.add_to_windows_context_menu_after"), actions::addToWindowsContextMenu);
-		mntmRemoveFromWindowsContextmenu = item(I18n.t("app.remove_from_windows_file_right_click"), actions::removeFromWindowsContextMenu);
-
-		mntmFullScreenMode = item(I18n.t("app.full_screen_mode"), actions::toggleFullScreen);
-		mntmImmersiveMode = item(I18n.t("app.switch_immersive_mode_on_off_press"), () -> mainGuiUtils.immersiveModeToggle());
-	}
-
-	/** Load, import, save, export, reload and reset of the configuration (ini files) and of the panels */
-	private void createConfigurationEntries() {
-		mntmloadPrjSub = item(I18n.t("app.load_custom_configuration"), MenuActions.once(() -> {
-			INIfileChoosER.readNLoadIniFile(currentConfiguration, GeneralConfig.DEFAULT_INI_FOLDER);
-			updateGuiFromCurrConfig();
-		}));
-		mntmImportFromOtherScreepTPrjSub = item(I18n.t("app.load_configuration_from_other_installation"),
-				MenuActions.once(() -> INIfileChoosER.loadDefaultsFromOtherInstallation(false)));
-		mntmSaveCurrent = item(I18n.t("app.save_current_configuration"),
-				MenuActions.once(() -> INIfileChoosER.saveCurrentConf(currentConfiguration, mainFrameScreept)));
-		mntmExportPrjSub = item(I18n.t("app.export_current_configuration"),
-				MenuActions.once(() -> INIfileChoosER.exportIniFile(currentConfiguration, (JLabel) null)));
-		mntmReloadPrjSub = item(I18n.t("app.reload_configuration"), MenuActions.once(actions::reloadDefaultConfiguration));
-		mntmSaveCurrentAs = item(I18n.t("app.save_current_configuration_as_default"), MenuActions.once(actions::saveCurrentAsDefault));
-		mntmloadSrcrYptDefaultConf = item(I18n.t("app.reset_original_configuration"), MenuActions.once(actions::resetOriginalConfiguration));
-
-		mntmResetAllPanels = item(I18n.t("app.reset_all_panels"), () -> actions.resetPanel(null, "all panels", "Reset all panels?"));
-		mntmResetTextEditor = item(I18n.t("app.reset_text_editor"), () -> actions.resetPanel(TextEditor.class, "File Editor", "Reset TextEditor?"));
-		mntmResetCrypterPanel = item(I18n.t("app.reset_creept"), () -> actions.resetPanel(CrypterPanel.class, "Crypter", "Reset Crypter?"));
-		mntmResetConfigManager = item(I18n.t("app.reset_configuration_manager"),
-				() -> actions.resetPanel(ConfigurationManagerPanel.class, "Configuration Manager", "Reset Conf. Manager?"));
-	}
-
-	private void createLogAndFolderEntries() {
-		mntmExportLog = item(I18n.t("app.export_event_log"), MenuActions.once(() -> mainGuiManager.exportLogs()));
-		mntmEraseLogs = item(I18n.t("app.erase_logs"), MenuActions.once(actions::eraseLogs));
-		mntmViewTempFolder = item(I18n.t("app.open_screept_temp_folder"),
-				() -> GuiUtilsExtended.openInFileSystem(GeneralConfig.F_USER_PERSONAL_DIR_SCREEPT_FOLDER_VERSION));
-		mntmOpenInstallationFolder = item(I18n.t("app.open_current_installation_folder"), actions::openInstallationFolder);
-	}
-
-	/** Bulk operations on folders */
-	private void createFileSystemEntries() {
-		mntmTouppercaseDirectory = item(I18n.t("app.uppercase_first_letter_files_directories"),
-				MenuActions.once(() -> lastDirUsed = FilesAndDirectoriesManagerGUI.renameFirstLetterDirNames(mainFrameScreept, lastDirUsed)));
-		mntmDeleteDirectoryContentByExtension = item(I18n.t("app.delete_directory_s_content_by_extension"),
-				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.deleteContentByExtension(mainFrameScreept, currentConfiguration)));
-		mntmDeleteDirectoryAllContentRecursive = item(I18n.t("app.delete_directory_s_content_all_except"),
-				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.deleteAllContent(mainFrameScreept, currentConfiguration)));
-		mntmEmptyDirectoryRecursive = item(I18n.t("app.empty_all_content_doesn_t_delete"),
-				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.deleteOnlyFilesInFolder(mainFrameScreept, currentConfiguration)));
-		mntmMakeDirsFromPath = item(I18n.t("app.create_directory_from_string_path"),
-				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.makeDirsFromPath(mainFrameScreept, currentConfiguration)));
-		mntmCopyDirStructure = item(I18n.t("app.copy_directory_structure_copy_folders_not"),
-				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.copyDirStructure(mainFrameScreept, currentConfiguration)));
-	}
-
-	/** Entries that open a tool in its own window */
-	private void createToolEntries() {
-		mntmCustomizeUIView = item(I18n.t("app.customize_graphics"), () -> windowCreator.newGraphicPreferencesFrame());
-		mntmGenOpt = item(I18n.t("app.general_options"), () -> windowCreator.newGeneralOptionsFrame());
-		// the launcher in "settings only" mode: its options (Java, memory, log level, hide at start...) without leaving ScreepT
-		mntmLauncherSettings = item(I18n.t("app.launcher_settings"), MainGuiManager::openLauncherSettings);
-		mntmThemeEditor = item(I18n.t("app.color_theme_editor"), () -> windowCreator.newSchemeManager());
-
-		mntmgenerateKeyImageSub = item(I18n.t("app.generate_key_image"), () -> windowCreator.newKeyGenFrame());
-		mntmgenerateKeyPswSub = item(I18n.t("app.generate_password"), () -> windowCreator.newGeneratePassordFrame(null));
-		mntmViewKeyDictionary = item(I18n.t("app.view_key_dictionary"), () -> windowCreator.newKeyDIctionaryFrame());
-		mntmTxtEditorImpExpCryptedWkspc = item(I18n.t("app.import_export_crypted_workspace"), () -> windowCreator.newImportExportCryptWorkspace());
-
-		mntmFileSearch = item(I18n.t("app.search_text_into_files"), () -> windowCreator.fileContentSearch());
-		mntmFileContentSearch = item(I18n.t("app.file_content_search"), () -> windowCreator.fileContentSearch());
-		mntmFileQuickSearch = item(I18n.t("app.file_name_quick_search"), () -> mainGuiUtils.openQuickSearchIntoWorkspace());
-		mntmLogSearch = item(I18n.t("common.logsearch"), () -> LogSearchFrame.open(getMainFrame(), null));
-
-		mntmnetInfo = item(I18n.t("common.network_info"), () -> windowCreator.newNetInfoFrame());
-		mntmhwInfo = item(I18n.t("app.system_info"), () -> windowCreator.newHwInfoFrame());
-		mntmHashChecker = item(I18n.t("app.file_hash_checker"), () -> windowCreator.newHashChecker());
-		mntmClipboardStandalone = item(I18n.t("app.clipboard_tool"), () -> windowCreator.newClipboardFrame());
-		mntmCalculator = item(I18n.t("app.calculator"), () -> CalculatorMainApp.getInstance(getMainFrame()));
-		mntmShellStandalone = item(I18n.t("app.system_console"), () -> windowCreator.newShellFrame(true));
-		mntmColorPicker = item(I18n.t("app.color_picker"), () -> windowCreator.newColorPickerFrame());
-		mntmImageViewer = item(I18n.t("common.image_studio"), actions::openImageStudio);
-		// right-side drawer: to-do list with autosave
-		mntmQuickNotes = item(I18n.t("app.quick_notes"), () -> QuickNotesDrawer.getInstance(getMainFrame()).toggle());
-	}
-
-	private void createHelpAndUpdateEntries() {
-		mntmAboutScreept = item(I18n.t("app.about_screept"), () -> windowCreator.newAboutSectionFrame());
-		mntmLicenseScreept = item(I18n.t("app.license_screept"), () -> windowCreator.newLicenseFrame(false, false));
-		mntmChangeLog = item(I18n.t("app.what_s_new_changelog"), () -> windowCreator.newChangeLogFrame());
-		mntmUserDocumentation = item(I18n.t("app.user_guide"), () -> windowCreator.newTutorialFrame(true));
-		mntmViewWebsite = item(I18n.t("app.visit_website"), () -> SysUtils.openUrlInBrowser("https://" + GeneralConfig.WEBSITE));
-
-		mntmLookForUpdates = item(I18n.t("app.check_for_software_updates"), () -> MainGuiUtils.lookForUpdates(false).start());
-		mntmUpdateAllPlugins = item(I18n.t("app.update_all_plugins"), () -> MainGuiUtils.lookForPluginUpdates(false).start());
-		mntmLookForPlugins = item(I18n.t("app.install_plugins"), actions::openPluginManager);
-	}
-
-	/** Entries that show a module inside the main window */
-	private void createModuleEntries() {
-		mntmCreepter = item(I18n.t("app.creepter_module_crypt_and_decrypt_files"), () -> mainGuiUtils.startCrypterPanel(false));
-		mntmInspectCurrentConfiguration = item(I18n.t("app.configuration_manager_module"), () -> mainGuiUtils.startConfigManagerPanel(false));
-		mntmTextEditor = item(I18n.t("app.text_editor_module"), () -> mainGuiUtils.startTextEditor(false));
-		mntmReturnToWelcome = item(I18n.t("app.return_to_welcome_page"), this::showHomePage);
-	}
-
-	/** Hardware info needs a JVM it supports and its tool installed */
-	private void disableUnsupportedEntries() {
-		if (!MainGuiUtils.checkJavaVersionMaxCompatibility()) {
-			mntmhwInfo.setEnabled(false);
-			mntmhwInfo.setToolTipText("This option is unsupported with current JVM version (" + currentJvmVersion
-					+ "). Run with version under Max JVM version supported to use this functionality (Max allowed: "
-					+ GeneralConfig.MAX_JVM_COMPLETE_COMPATIBILITY + ")");
-		} else if (!MainGuiGeneralAppStarter.hwInfoAvailable) {
-			mntmhwInfo.setEnabled(false);
-			mntmhwInfo.setToolTipText(I18n.t("app.hardware_info_tool_not_found_in"));
-		}
-	}
-
 	// ====================================================================== HOME PAGE AND WINDOW MODES
 
 	/** Back to the home page; it is also what the next start shows */
-	private void showHomePage() {
+	void showHomePage() {
 		isOnHomePage.set(true);
 		setBackgroundImage();
-		setTopRightTogglesEnabled(false);
+		menu.setTopRightTogglesEnabled(false);
 		currentConfiguration.getGenOpt().setLastPanelOpened(MainGUI.class);
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "lastPanelOpened", MainGUI.class.getCanonicalName());
 	}
@@ -599,7 +479,7 @@ public class MainGUI extends MainGuiParent {
 			mainFrameScreept.setLocationRelativeTo(mainFrameScreept);
 			mainFrameScreept.setVisible(true);
 			isFullScreen.set(true);
-			mntmFullScreenMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_LESS));
+			menu.mntmFullScreenMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_LESS));
 		} else {
 			if (preFullScreenSize == null) {
 				preFullScreenSize = GuiUtilsExtended.getScreenSize(mainFrameScreept);
@@ -610,8 +490,8 @@ public class MainGUI extends MainGuiParent {
 			mainFrameScreept.setSize(preFullScreenSize);
 			mainFrameScreept.setVisible(true);
 			isFullScreen.set(false);
-			menuBar.setVisible(true);
-			mntmFullScreenMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_EXPAND));
+			menu.menuBar.setVisible(true);
+			menu.mntmFullScreenMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_EXPAND));
 		}
 		resizeMainFrameDefaults();
 	}
@@ -635,7 +515,7 @@ public class MainGUI extends MainGuiParent {
 				logger.error("Cannot enter full screen", e);
 				device.setFullScreenWindow(null);
 				mainFrameScreept.setVisible(true);
-				menuBar.setVisible(true);
+				menu.menuBar.setVisible(true);
 				return;
 			}
 		} else if (!enable && fullScreenDevice != null) {
@@ -649,9 +529,9 @@ public class MainGUI extends MainGuiParent {
 		}
 		isFullScreen.set(enable);
 		if (!enable) {
-			menuBar.setVisible(true);
+			menu.menuBar.setVisible(true);
 		}
-		mntmFullScreenMode.setIcon(new ImageIcon(enable ? IconsPathConfigurator.ICON_LESS : IconsPathConfigurator.ICON_EXPAND));
+		menu.mntmFullScreenMode.setIcon(new ImageIcon(enable ? IconsPathConfigurator.ICON_LESS : IconsPathConfigurator.ICON_EXPAND));
 	}
 
 	/** Minimum size and layout of the module shown (text editor and crypter have their own) */
@@ -745,19 +625,19 @@ public class MainGUI extends MainGuiParent {
 			textEditorPanel.getCurrentTabEditor().applyStyleToTabs();
 		}
 		applyPreferredStyle();
-		GUIStyelSettingsExtended.applyNimbusSize(null, currentConfiguration.getGuiOpt().nimbusSize);
+		GUIStyleSettingsExtended.applyNimbusSize(null, currentConfiguration.getGuiOpt().nimbusSize);
 	}
 
 	/** Look and feel and UI scale chosen in the configuration */
 	private static void applyPreferredStyle() {
 		String style = currentConfiguration.getGuiOpt().getPreferredStyle();
 		int nimbusSize = currentConfiguration.getGuiOpt().nimbusSize;
-		if (!GUIStyelSettingsExtended.isNimbus(style)) {
-			GUIStyelSettingsExtended.setStyle(style, nimbusSize);
-		} else if (GUIStyelSettingsExtended.isDarkNimbus(currentConfiguration.getGuiOpt())) {
-			GUIStyelSettingsExtended.setDarkNimbus(nimbusSize);
+		if (!GUIStyleSettingsExtended.isNimbus(style)) {
+			GUIStyleSettingsExtended.setStyle(style, nimbusSize);
+		} else if (GUIStyleSettingsExtended.isDarkNimbus(currentConfiguration.getGuiOpt())) {
+			GUIStyleSettingsExtended.setDarkNimbus(nimbusSize);
 		} else {
-			GUIStyelSettingsExtended.setLightNimbus(nimbusSize);
+			GUIStyleSettingsExtended.setLightNimbus(nimbusSize);
 		}
 		UiScaleManager.apply(currentConfiguration.getGuiOpt());
 	}

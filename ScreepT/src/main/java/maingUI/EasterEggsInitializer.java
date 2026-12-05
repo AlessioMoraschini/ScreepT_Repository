@@ -12,6 +12,7 @@ import screept.gui.easteregg.CodeTypistFrame;
 import screept.gui.easteregg.FortuneOverlay;
 import screept.gui.easteregg.GlitchOverlay;
 import screept.gui.easteregg.ShortcutTriviaFrame;
+import screept.gui.easteregg.ShortcutWord;
 import screept.gui.panels.home.HomeTerminalSession;
 import various.common.light.easteregg.EasterEgg;
 import various.common.light.easteregg.EasterEggsManager;
@@ -19,11 +20,15 @@ import various.common.light.easteregg.PhraseEasterEgg;
 import various.common.light.easteregg.PhrasesCollection;
 import various.common.light.easteregg.cats.CatsParade;
 import various.common.light.easteregg.games.snake.Snake;
+import various.common.light.i18n.I18n;
+import various.common.light.sounds.StartupJingle;
 
 public class EasterEggsInitializer {
 
 	public EasterEggsManager manager;
 	public MainGuiUtils mainGuiUtils;
+	/** Ctrl+P L A Y (Cmd on Mac): the jingle egg */
+	private final ShortcutWord playWord = new ShortcutWord("PLAY", 900);
 
 	public EasterEggsInitializer(MainGuiUtils mainGuiUtils) {
 		manager = new EasterEggsManager();
@@ -101,6 +106,17 @@ public class EasterEggsInitializer {
 		session.registerAction("trivia", ShortcutTriviaFrame::open);
 		session.registerAction("fortune", this::launchFortune);
 		session.registerAction("glitch", this::launchGlitch);
+		session.registerAction("jingle", this::launchJingle);
+
+		// a word instead of a letter: P L A Y typed with Ctrl held (Cmd on Mac) in the home plays a new startup theme
+		EasterEgg jingle = new EasterEgg(
+				"jingleEgg01",
+				() -> {
+					HomeTerminalSession.get().announce(I18n.t("home.launch.jingle"));
+					launchJingle();
+				},
+				(e) -> playWord.completedBy(e) && mainGuiUtils.isOnHomePage(true)
+		);
 
 		// Add easter eggs to manager
 		manager.addEasterEgg(poetryRandomEgg);
@@ -114,6 +130,7 @@ public class EasterEggsInitializer {
 		manager.addEasterEgg(homeEgg("shortcutTriviaEgg01", KeyEvent.VK_T, ShortcutTriviaFrame::open));
 		manager.addEasterEgg(homeEgg("fortuneEgg01", KeyEvent.VK_F, this::launchFortune));
 		manager.addEasterEgg(homeEgg("glitchEgg01", KeyEvent.VK_G, this::launchGlitch));
+		manager.addEasterEgg(jingle);
 	}
 
 	/** Easter egg opened by typing the same letter three times in the home page (the letters are taken back from the terminal) */
@@ -130,6 +147,16 @@ public class EasterEggsInitializer {
 							mainGuiUtils.isOnHomePage(true);
 					}
 		);
+	}
+
+	/** A new theme of the start, composed now by the same engine (never the same twice), at the volume of the options */
+	private void launchJingle() {
+		float volume = AppContext.live().config().getGenOpt().getGeneralVolume();
+		if (volume <= 0f) {
+			HomeTerminalSession.get().announce(I18n.t("home.jingle_muted"));
+			return;
+		}
+		StartupJingle.play(volume);
 	}
 
 	private void launchFortune() {

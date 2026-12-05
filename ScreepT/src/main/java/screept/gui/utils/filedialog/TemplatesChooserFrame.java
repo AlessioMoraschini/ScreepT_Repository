@@ -197,7 +197,7 @@ public class TemplatesChooserFrame extends ParentFrame {
 				try {
 					selectedTemplate = (FileWorker.readFileAsString(selectedFile));
 				} catch (IOException e1) {
-					dialogHelper.error("An error occurred reading template from file "+selectedFile.getAbsolutePath(), "ERROR reading Template");
+					dialogHelper.error(I18n.fmt("msg.template_read_error", selectedFile.getAbsolutePath()), I18n.t("msg.template_read_error_title"));
 					logger.error("An error occurred reading template from file "+selectedFile.getAbsolutePath(), e1);
 				}
 				TextAreaStringEditor.replaceTextAreaSelectionOrInsert(outputTextArea, selectedTemplate, null);
@@ -228,12 +228,12 @@ public class TemplatesChooserFrame extends ParentFrame {
 								reloadTemplates();
 							} catch (IOException e1) {
 								logger.error("An error occurred copying template from file "+selected.getAbsolutePath(), e1);
-								dialogHelper.error("An error occurred copying "+selected.getAbsolutePath(), "An error occurred");
+								dialogHelper.error(I18n.fmt("msg.copy_error", selected.getAbsolutePath()), I18n.t("common.an_error_occurred"));
 							}
 							dialogHelper.info(I18n.t("app.file_added_to_templates"), "File added to templates!");
 						}
 					}else {
-						dialogHelper.warn("File not existing or not one of supported types ["+Arrays.toString(SupportedFileTextEditor.values())+"]", "File not existing or unsupported");
+						dialogHelper.warn(I18n.fmt("msg.file_missing_or_unsupported", Arrays.toString(SupportedFileTextEditor.values())), I18n.t("msg.file_missing_or_unsupported_title"));
 					}
 				}
 			}
@@ -267,7 +267,7 @@ public class TemplatesChooserFrame extends ParentFrame {
 								dialogHelper.info(I18n.t("app.template_added_to_collection"), "Template Added");
 								reloadTemplates();
 							} catch (IOException e1) {
-								dialogHelper.info("An error occurred writing template to file: " + templateFile.getAbsolutePath(), "An error occurred");
+								dialogHelper.info(I18n.fmt("msg.template_write_error", templateFile.getAbsolutePath()), I18n.t("common.an_error_occurred"));
 								logger.error("An error occurred writing template to file: " + templateFile.getAbsolutePath(), e1);
 							}
 						} 

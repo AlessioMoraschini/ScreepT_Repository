@@ -47,7 +47,7 @@ import org.fife.ui.rtextarea.SearchContext;
 import org.fife.ui.rtextarea.SearchEngine;
 
 import resources.GeneralConfig;
-import various.common.light.gui.GUIStyelSettings;
+import various.common.light.gui.GUIStyleSettings;
 import various.common.light.gui.GuiUtils;
 import various.common.light.utility.reflection.ReflectionUtils;
 import various.common.light.utility.string.StringWorker;
@@ -231,7 +231,7 @@ public class FindDialogFork extends AbstractFindReplaceDialog {
 			public void focusLost(FocusEvent e) {
 				SwingUtilities.invokeLater(() -> {
 					checkComboWithText();
-					GUIStyelSettings.applyNimbusSize(thisDialog, 2);
+					GUIStyleSettings.applyNimbusSize(thisDialog, 2);
 				});
 			}
 			
@@ -239,7 +239,7 @@ public class FindDialogFork extends AbstractFindReplaceDialog {
 			public void focusGained(FocusEvent e) {
 				SwingUtilities.invokeLater(() -> {
 					checkComboWithText();
-					GUIStyelSettings.applyNimbusSize(thisDialog, 2);
+					GUIStyleSettings.applyNimbusSize(thisDialog, 2);
 				});
 			}
 		});

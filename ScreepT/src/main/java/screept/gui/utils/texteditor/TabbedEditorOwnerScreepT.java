@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.texteditor;
 
+import maingUI.AppContext;
 import java.awt.event.MouseWheelListener;
 
 import javax.swing.JTextArea;
@@ -257,7 +258,7 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 
 	@Override
 	public void openColorPicker() {
-		MainGUI.mainAPP.getMntmColorPicker().doClick();
+		AppContext.live().app().menu.getMntmColorPicker().doClick();
 	}
 
 }

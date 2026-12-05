@@ -20,7 +20,6 @@ import gui.texteditor.commons.om.TabTextEditorObject;
 import maingUI.MainGUI;
 import maingUI.MainGuiGeneralAppStarter;
 import maingUI.MainGuiManager;
-import maingUI.MainGuiParent;
 import resources.GeneralConfig;
 import test.util.gui.AutoDialogCloser;
 import test.util.gui.UiSweep;
@@ -94,17 +93,17 @@ public final class AppStartProbe {
 		}
 		note("startMillis", System.currentTimeMillis() - t0);
 
-		if (!waitFor(() -> MainGuiParent.mainFrameScreept != null && MainGuiParent.mainFrameScreept.isShowing(), 60_000)) {
+		if (!waitFor(() -> MainGUI.mainFrameScreept != null && MainGUI.mainFrameScreept.isShowing(), 60_000)) {
 			note("error", "the main window never became visible");
 			System.exit(4);
 		}
-		final JFrame frame = MainGuiParent.mainFrameScreept;
+		final JFrame frame = MainGUI.mainFrameScreept;
 		note("step", "window-visible");
 		note("menuCount", onEdt(() -> frame.getJMenuBar() == null ? 0 : frame.getJMenuBar().getMenuCount()));
 		note("frameWidth", frame.getWidth());
-		note("mainAppRunning", MainGuiParent.mainAppRunning);
+		note("mainAppRunning", MainGUI.mainAppRunning);
 		note("appVersion", GeneralConfig.APP_VERSION);
-		note("configLoaded", MainGuiParent.currentConfiguration != null);
+		note("configLoaded", MainGUI.currentConfiguration != null);
 		note("updatesManager", MainGuiGeneralAppStarter.updatesManager != null);
 		note("pluginManager", MainGuiGeneralAppStarter.pluginManager != null);
 		note("signalFileWhileRunning", GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE.exists());
@@ -113,13 +112,13 @@ public final class AppStartProbe {
 
 		// text editor: the way a user gets there is the menu
 		onEdt(() -> {
-			MainGUI.mainAPP.getMntmTextEditor().doClick();
+			MainGUI.mainAPP.menu.getMntmTextEditor().doClick();
 			return null;
 		});
-		boolean editorUp = waitFor(() -> MainGuiParent.textEditorPanel != null && MainGuiParent.textEditorPanel.isShowing(), 30_000);
+		boolean editorUp = waitFor(() -> MainGUI.textEditorPanel != null && MainGUI.textEditorPanel.isShowing(), 30_000);
 		note("textEditorShowing", editorUp);
 		if (editorUp) {
-			final TabTextEditorObject tab = onEdt(() -> MainGuiParent.textEditorPanel.getCurrentTabEditor().addTab(null));
+			final TabTextEditorObject tab = onEdt(() -> MainGUI.textEditorPanel.getCurrentTabEditor().addTab(null));
 			note("newTabCreated", tab != null);
 			if (tab != null) {
 				onEdt(() -> {
@@ -127,7 +126,7 @@ public final class AppStartProbe {
 					return null;
 				});
 				note("typedText", onEdt(() -> tab.textArea.getText()).replace("\r", "").replace("\n", "|"));
-				note("tabCount", onEdt(() -> MainGuiParent.textEditorPanel.getCurrentTabEditor().mainTabList.getTabCount()));
+				note("tabCount", onEdt(() -> MainGUI.textEditorPanel.getCurrentTabEditor().mainTabList.getTabCount()));
 				// nothing unsaved when the application is closed: the exit routine would ask what to do with the text
 				onEdt(() -> {
 					tab.textArea.setText("");
@@ -138,10 +137,10 @@ public final class AppStartProbe {
 
 		// crypter panel
 		onEdt(() -> {
-			MainGUI.mainAPP.getMntmCrypter().doClick();
+			MainGUI.mainAPP.menu.getMntmCrypter().doClick();
 			return null;
 		});
-		note("crypterShowing", waitFor(() -> MainGuiParent.crypterPanel != null && MainGuiParent.crypterPanel.isShowing(), 30_000));
+		note("crypterShowing", waitFor(() -> MainGUI.crypterPanel != null && MainGUI.crypterPanel.isShowing(), 30_000));
 
 		// every entry of the menu bar, one after the other, like a user trying the whole application: what could hurt
 		// (exit, program start, network, registry) is blocked by the guard, windows are closed after each entry
@@ -208,15 +207,15 @@ public final class AppStartProbe {
 	private static void tourPanels(final JFrame frame) throws Exception {
 		final java.awt.Component[] panels = new java.awt.Component[4];
 		onEdt(() -> {
-			MainGUI.mainAPP.getMntmTextEditor().doClick();
-			panels[0] = MainGuiParent.textEditorPanel;
-			MainGUI.mainAPP.getMntmCrypter().doClick();
-			panels[1] = MainGuiParent.crypterPanel;
-			panels[2] = MainGuiParent.configManagerPanel;
+			MainGUI.mainAPP.menu.getMntmTextEditor().doClick();
+			panels[0] = MainGUI.textEditorPanel;
+			MainGUI.mainAPP.menu.getMntmCrypter().doClick();
+			panels[1] = MainGUI.crypterPanel;
+			panels[2] = MainGUI.configManagerPanel;
 			panels[3] = frame.getContentPane();
 			return null;
 		});
-		long[] millis = { 6_000, 4_000, 3_000, 6_000 };
+		long[] millis = { 3_000, 2_000, 2_000, 3_000 };
 		int touched = 0;
 		for (int i = 0; i < panels.length; i++) {
 			final java.awt.Component panel = panels[i];

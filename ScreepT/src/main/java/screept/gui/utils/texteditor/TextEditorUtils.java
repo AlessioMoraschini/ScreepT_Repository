@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.texteditor;
 
+import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Component;
@@ -50,7 +51,7 @@ import org.fife.ui.rtextarea.Gutter;
 import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.frame.panels.ShellReadWritePanel;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
-import gui.commons.guistyle.GUIStyelSettingsExtended;
+import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.commons.splitpanel.SplitPaneUtils;
 import gui.commons.treeutils.TreeUtils;
 import gui.commons.treeutils.om.FileNameCellRenderer;
@@ -113,11 +114,19 @@ public class TextEditorUtils {
 
 	private boolean[] headSubheadFooter;
 
+	private final AppContext ctx;
+
 	public TextEditorUtils(TextEditor currentTextEditor) {
+		this(currentTextEditor, AppContext.live());
+	}
+
+	/** With an explicit application context (tests can pass a fake) */
+	public TextEditorUtils(TextEditor currentTextEditor, AppContext ctx) {
 		this.currentTextEditor = currentTextEditor;
 		this.textAreaDialogs = new TextAreaDialogs(getDialogManager());
 		this.dialogHelper = new JOptionHelperExtended(currentTextEditor);
 		this.headSubheadFooter = getHeadSubheadFooterOld();
+		this.ctx = ctx;
 	}
 
 	private boolean[] getHeadSubheadFooterOld() {
@@ -356,7 +365,7 @@ public class TextEditorUtils {
 
 	public void openFileInScreept(File toOpenInScreept) {
 
-		CrypterPanel cipherPanel = MainGUI.mainAPP.getPanelCrypter();
+		CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
 
 		// current file not exists or null
 		if (toOpenInScreept == null || !toOpenInScreept.exists()) {
@@ -367,9 +376,8 @@ public class TextEditorUtils {
 
 			int openedFilesCrypter = cipherPanel.getPanelVDragNDropPane().getTreeNodes().length;
 			if (openedFilesCrypter != 0) {
-				String msg = "There are " + openedFilesCrypter
-						+ " loaded files in ScreepT: do you want to remove from loaded list?";
-				Integer choice = dialogHelper.yesNoOrCanc(msg, "Empty current loaded files?");
+				String msg = I18n.fmt("msg.remove_loaded_files_q", openedFilesCrypter);
+				Integer choice = dialogHelper.yesNoOrCanc(msg, I18n.t("msg.empty_loaded_files_title"));
 				if (choice == JOptionHelperExtended.OK) {
 					cipherPanel.getPanelVDragNDropPane().removeAll();
 				} else {
@@ -378,7 +386,7 @@ public class TextEditorUtils {
 			}
 		}
 
-		MainGUI.mainGuiUtils.startCrypterPanel(false);
+		ctx.navigator().startCrypterPanel(false);
 		SwingUtilities.invokeLater(new Runnable() {
 			@Override
 			public void run() {
@@ -386,7 +394,7 @@ public class TextEditorUtils {
 					CrypterPanel cipherPanel = null;
 					while (cipherPanel == null) {
 						Thread.sleep(250);
-						cipherPanel = MainGUI.mainAPP.getPanelCrypter();
+						cipherPanel = ctx.app().getPanelCrypter();
 					}
 					cipherPanel.addNewSourceFile(toOpenInScreept);
 				} catch (InterruptedException e) {
@@ -403,7 +411,7 @@ public class TextEditorUtils {
 
 			@Override
 			public void run() {
-				CrypterPanel cipherPanel = MainGUI.mainAPP.getPanelCrypter();
+				CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
 				if(cipherPanel != null) {
 					cipherPanel.setAfterCompleteRunnable(returnAction);
 				}
@@ -624,11 +632,11 @@ public class TextEditorUtils {
 
 	public boolean validateFile(File toValidate, boolean acceptDirectories) {
 		if (toValidate == null || !toValidate.exists()) {
-			String msg = "File does not exist";
+			String msg = I18n.t("msg.file_not_exists");
 			dialogHelper.error(msg, msg);
 			return false;
 		} else if(!acceptDirectories && toValidate.isDirectory()) {
-			String msg = "Directories are not supported for this operation";
+			String msg = I18n.t("msg.directories_unsupported");
 			dialogHelper.error(msg, "directories not supported");
 			return false;
 		}
@@ -793,7 +801,7 @@ public class TextEditorUtils {
 				if (!currentTextEditor.subHeaderPanel.btnToggleFileView.isSelected() && !currentTextEditor.currentConfiguration.getTextEditorOpt().treeLocked) {
 					currentTextEditor.splitPaneTreeAndVerticalSplit.setDividerLocation(0);
 				}
-				adaptToSizeResponsive(MainGUI.mainAPP.getMainFrame().getBounds());
+				adaptToSizeResponsive(ctx.app().getMainFrame().getBounds());
 
 				updateBottomDividerLocation();
 
@@ -843,7 +851,7 @@ public class TextEditorUtils {
 		SwingUtilities.invokeLater(() -> {
 			if(!isRightPaneVisible())
 				currentTextEditor.splitPaneTreetabsAndRightToggle.setDividerLocation(
-						MainGUI.mainAPP.getMainFrame().getWidth() -
+						ctx.app().getMainFrame().getWidth() -
 						currentTextEditor.splitPaneTreeAndVerticalSplit.getDividerLocation() -
 						(getTypeOfRightPanel().equals(PanelType.CLIPBOARD_PANEL)? 350 : 150)
 						);
@@ -936,8 +944,8 @@ public class TextEditorUtils {
 			@Override
 			public void run() {
 				CustomTabbedEditor currentTabEditor = currentTextEditor.getCurrentTabEditor();
-				GUIStyelSettingsExtended.applyNimbusSize(null, editor.currentConfiguration.getGuiOpt().nimbusSize);
-				GUIStyelSettingsExtended.updateAllWindowsLaf();
+				GUIStyleSettingsExtended.applyNimbusSize(null, editor.currentConfiguration.getGuiOpt().nimbusSize);
+				GUIStyleSettingsExtended.updateAllWindowsLaf();
 				resetDividerColor();
 				currentTabEditor.applyStyleToTabs();
 				try {
@@ -973,18 +981,18 @@ public class TextEditorUtils {
 
 		if (enableImmersive) {
 			this.headSubheadFooter = getHeadSubheadFooterOld();
-			setHeaderVisibileLevel1(false);
-			setHeaderVisibileLevel2(false);
-			setFooterVisibile(false);
+			setHeaderVisibleLevel1(false);
+			setHeaderVisibleLevel2(false);
+			setFooterVisible(false);
 
 		} else {
 
-			setHeaderVisibileLevel1(headSubheadFooter[0]);
-			setHeaderVisibileLevel2(headSubheadFooter[1]);
-			setFooterVisibile(headSubheadFooter[2]);
+			setHeaderVisibleLevel1(headSubheadFooter[0]);
+			setHeaderVisibleLevel2(headSubheadFooter[1]);
+			setFooterVisible(headSubheadFooter[2]);
 		}
 
-		mainApp.menuBar.setVisible(!enableImmersive);
+		mainApp.menu.menuBar.setVisible(!enableImmersive);
 		mainApp.isImmersiveModeOn.set(enableImmersive);
 
 		GuiUtilsExtended.scrollJScrollPane(currentTextEditor.mainScrollPane, true);
@@ -1013,7 +1021,7 @@ public class TextEditorUtils {
 	/**
 	 * Toggle visibility of text editor header panel,  inverting visible flag at each invocation
 	 */
-	public void setHeaderVisibileLevel1(boolean visibility) {
+	public void setHeaderVisibleLevel1(boolean visibility) {
 		ArrayList<Component> headerList = getTxtEditorHeaderLevel1();
 		for(Component element : headerList) {
 			// invert visible flag
@@ -1047,7 +1055,7 @@ public class TextEditorUtils {
 	/**
 	 * Toggle visibility of text editor panel just under header,  inverting visible flag at each invocation
 	 */
-	public void setHeaderVisibileLevel2(boolean visibility) {
+	public void setHeaderVisibleLevel2(boolean visibility) {
 		ArrayList<Component> headerList = getTxtEditorHeaderLevel2();
 		for(Component element : headerList)
 			element.setVisible(visibility);
@@ -1073,7 +1081,7 @@ public class TextEditorUtils {
 	/**
 	 * Toggle visibility of text editor footer panel,  inverting visible flag at each invocation
 	 */
-	public void setFooterVisibile(boolean visibility) {
+	public void setFooterVisible(boolean visibility) {
 		currentTextEditor.footerPanel.setVisible(visibility);
 		currentTextEditor.currentConfiguration.getTextEditorOpt().setFooterVisible(visibility);
 		GuiUtilsExtended.scrollJScrollPane(currentTextEditor.mainScrollPane, true);
@@ -1437,11 +1445,11 @@ public class TextEditorUtils {
 	}
 
 	public void setupTogglesOnMainMenu(boolean enabled) {
-		MainGUI.mainAPP.setTopRightTogglesEnabled(enabled);
+		ctx.app().menu.setTopRightTogglesEnabled(enabled);
 
-		MainGUI.mainAPP.setTopRightToggleTooltip(TextEditTooltips.tooltipToggleFooter, 0);
-		MainGUI.mainAPP.setTopRightToggleTooltip(TextEditTooltips.tooltipToggleSubHeader, 1);
-		MainGUI.mainAPP.setTopRightToggleTooltip(TextEditTooltips.tooltipToggleHeader, 2);
+		ctx.app().menu.setTopRightToggleTooltip(TextEditTooltips.tooltipToggleFooter, 0);
+		ctx.app().menu.setTopRightToggleTooltip(TextEditTooltips.tooltipToggleSubHeader, 1);
+		ctx.app().menu.setTopRightToggleTooltip(TextEditTooltips.tooltipToggleHeader, 2);
 
 		if (enabled) {
 			updateTogglesIconsFromConfig();
@@ -1462,15 +1470,15 @@ public class TextEditorUtils {
 		try {
 			TextEditorOption options = currentTextEditor.currentConfiguration.getTextEditorOpt();
 
-			MainGUI.mainAPP.setTopRightToggleIcon(options.footerVisible
+			ctx.app().menu.setTopRightToggleIcon(options.footerVisible
 					? IconsPathConfigurator.IMG_ICON_FOOTER_VISIBLE
 					: IconsPathConfigurator.IMG_ICON_FOOTER_INVISIBLE, 0);
 
-			MainGUI.mainAPP.setTopRightToggleIcon(options.subHeaderVisible
+			ctx.app().menu.setTopRightToggleIcon(options.subHeaderVisible
 					? IconsPathConfigurator.IMG_ICON_SUBHEAD_VISIBLE
 					: IconsPathConfigurator.IMG_ICON_SUBHEAD_INVISIBLE, 1);
 
-			MainGUI.mainAPP.setTopRightToggleIcon(options.headerVisible
+			ctx.app().menu.setTopRightToggleIcon(options.headerVisible
 					? IconsPathConfigurator.IMG_ICON_HEAD_VISIBLE
 					: IconsPathConfigurator.IMG_ICON_HEAD_INVISIBLE, 2);
 

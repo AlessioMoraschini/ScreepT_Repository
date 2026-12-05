@@ -4,7 +4,6 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 
-import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 
@@ -12,7 +11,6 @@ import test.util.configuration.RepeatTest;
 import test.util.configuration.RepeatedTestRule;
 import various.common.light.utility.bytes.ByteArrayShuffler;
 
-@Ignore
 public class EntroPieTest {
 
 	@Rule

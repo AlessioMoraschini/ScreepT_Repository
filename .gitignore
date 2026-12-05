@@ -6,4 +6,6 @@
 **/*.project
 **/*.prefs
 /target/*
-target/
+target/**/.classpath
+**/.project
+.surefire-*

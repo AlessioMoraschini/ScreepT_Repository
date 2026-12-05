@@ -59,7 +59,6 @@ import org.junit.rules.TemporaryFolder;
 import gui.commons.dialogutils.JOptionHelperExtended;
 import initializer.configs.impl.INItializer;
 import maingUI.MainGUI;
-import maingUI.MainGuiParent;
 import screept.crypter.impl.manager.CryptoMode;
 import screept.crypter.impl.manager.ScreeptManagerFileOrFolder;
 import screept.crypter.om.CrypterResultDTO;
@@ -247,7 +246,7 @@ public class CrypterPanelGuiTest {
 				u.setAccessible(true);
 				// MainGUI is the application window: its constructor builds the whole application, the panel only needs its frame
 				MainGUI app = (MainGUI) ((sun.misc.Unsafe) u.get(null)).allocateInstance(MainGUI.class);
-				MainGuiParent.mainFrameScreept = new JFrame("test (never shown)");
+				MainGUI.mainFrameScreept = new JFrame("test (never shown)");
 				MainGUI.mainAPP = app;
 				INItializer conf = new INItializer();
 				MainGUI.currentConfiguration = conf;
@@ -268,7 +267,7 @@ public class CrypterPanelGuiTest {
 			edt(new Callable<Void>() {
 				@Override
 				public Void call() {
-					MainGuiParent.mainFrameScreept.dispose();
+					MainGUI.mainFrameScreept.dispose();
 					return null;
 				}
 			});
@@ -289,7 +288,7 @@ public class CrypterPanelGuiTest {
 	@After
 	public void noWindowWasShown() {
 		if (panel != null) {
-			assertFalse("the test frame must stay hidden", MainGuiParent.mainFrameScreept.isVisible());
+			assertFalse("the test frame must stay hidden", MainGUI.mainFrameScreept.isVisible());
 		}
 	}
 

@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Component;
@@ -56,11 +57,10 @@ import org.apache.log4j.Logger;
 
 import com.jgoodies.looks.plastic.PlasticTheme;
 
-import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.frame.arch.ParentFrame;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.commons.handlers.AlwaysOnTopManager;
-import gui.commons.guistyle.GUIStyelSettingsExtended;
+import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.commons.guistyle.LookAndFeelInfoCustom;
 import gui.commons.guistyle.scale.UiScaleCustomDialog;
 import gui.commons.guistyle.scale.UiScaleManager;
@@ -222,7 +222,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 		singletonInstance = this;
 
-		currentEditor = MainGUI.textEditorPanel;
+		currentEditor = AppContext.live().textEditor();
 
 		logger.info(this.getClass().getName() + " Starting...");
 
@@ -233,7 +233,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		this.setMinimumSize(new Dimension(680, 460));
 
 		GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_GUI_OPT, this);
-		setLocationRelativeTo(MainGUI.mainFrameScreept);
+		setLocationRelativeTo(AppContext.live().frame());
 
 		updateBackup(currentConfiguration);
 
@@ -270,10 +270,10 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 	private void createControls() {
 
-		comboStyleLaF = new JComboBox<LookAndFeelInfoCustom>(GUIStyelSettingsExtended.getLookAndFeelList());
+		comboStyleLaF = new JComboBox<LookAndFeelInfoCustom>(GUIStyleSettingsExtended.getLookAndFeelList());
 		comboStyleLaF.setMaximumRowCount(10);
 
-		themes = GUIStyelSettingsExtended.getPlasticThemes();
+		themes = GUIStyleSettingsExtended.getPlasticThemes();
 		comboTheme = new JComboBox<PlasticTheme>(themes.toArray(new PlasticTheme[themes.size()]));
 		comboTheme.setRenderer(new ThemeCellRenderer());
 		comboTheme.setMaximumRowCount(10);
@@ -551,24 +551,24 @@ public class GraphicPreferencesFrame extends ParentFrame {
 					@Override
 					public void run() {
 						try {
-							PlasticTheme themeFound = GUIStyelSettingsExtended.getPlasticThemeByName(currentConfiguration.getGuiOpt().getPreferredThemeName(), themes);
+							PlasticTheme themeFound = GUIStyleSettingsExtended.getPlasticThemeByName(currentConfiguration.getGuiOpt().getPreferredThemeName(), themes);
 							if (themeFound != null) {
-								GUIStyelSettingsExtended.currentTheme = themeFound;
+								GUIStyleSettingsExtended.currentTheme = themeFound;
 							}
-							GUIStyelSettingsExtended.setStyle(currentConfiguration.getGuiOpt().getPreferredStyle(), currentConfiguration.getGuiOpt().nimbusSize);
+							GUIStyleSettingsExtended.setStyle(currentConfiguration.getGuiOpt().getPreferredStyle(), currentConfiguration.getGuiOpt().nimbusSize);
 						} catch (Exception e1) {
 
-							PlasticTheme themeFound = GUIStyelSettingsExtended.getPlasticThemeByName(BACKUP_PREFERRED_THEME_NAME, themes);
+							PlasticTheme themeFound = GUIStyleSettingsExtended.getPlasticThemeByName(BACKUP_PREFERRED_THEME_NAME, themes);
 							if (themeFound != null) {
-								GUIStyelSettingsExtended.currentTheme = themeFound;
+								GUIStyleSettingsExtended.currentTheme = themeFound;
 							}
-							GUIStyelSettingsExtended.setStyle(BACKUP_PREFERRED_STYLE, currentConfiguration.getGuiOpt().nimbusSize);
+							GUIStyleSettingsExtended.setStyle(BACKUP_PREFERRED_STYLE, currentConfiguration.getGuiOpt().nimbusSize);
 							currentConfiguration.getGuiOpt().setPreferredStyle(BACKUP_PREFERRED_STYLE);
 							currentConfiguration.getGuiOpt().setPreferredThemeName(BACKUP_PREFERRED_THEME_NAME);
 							dialogHelper.error(I18n.t("app.sorry_something_went_wrong"), e1.getClass().getName());
 							logger.error("Exception happened!", e1);
 						} finally {
-							GUIStyelSettingsExtended.updateAllWindowsLaf();
+							GUIStyleSettingsExtended.updateAllWindowsLaf();
 							if (currentEditor != null) {
 								currentEditor.initGuiFromConfig(true, true);
 							}
@@ -596,10 +596,10 @@ public class GraphicPreferencesFrame extends ParentFrame {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 				if (!chckbxDarklight.isSelected()) {
-					boolean res = !GUIStyelSettingsExtended.setLightNimbus(currentConfiguration.getGuiOpt().nimbusSize);
+					boolean res = !GUIStyleSettingsExtended.setLightNimbus(currentConfiguration.getGuiOpt().nimbusSize);
 					currentConfiguration.getGuiOpt().setDarkGuiNimbus(res);
 				} else {
-					boolean res = GUIStyelSettingsExtended.setDarkNimbus(currentConfiguration.getGuiOpt().nimbusSize);
+					boolean res = GUIStyleSettingsExtended.setDarkNimbus(currentConfiguration.getGuiOpt().nimbusSize);
 					currentConfiguration.getGuiOpt().setDarkGuiNimbus(res);
 				}
 				SwingUtilities.invokeLater(styleChangedRunnable());
@@ -816,7 +816,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 				try {
-					GUIStyelSettingsExtended.currentTheme = (PlasticTheme)comboTheme.getSelectedItem();
+					GUIStyleSettingsExtended.currentTheme = (PlasticTheme)comboTheme.getSelectedItem();
 				} catch (Exception e1) {
 					logger.warn("Canot update current selected theme", e1);
 				}
@@ -868,7 +868,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 
-				currentEditor = MainGUI.textEditorPanel;
+				currentEditor = AppContext.live().textEditor();
 
 				logger.debug("Starting reset of GUI_Preferences");
 
@@ -878,7 +878,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 				// reset gui (sliders changement will trigger jtextfield, see action listener)
 				updateGUI(true);
 
-//				GUIStyelSettings.updateAllWindowsLaf();
+//				GUIStyleSettings.updateAllWindowsLaf();
 
 				if (currentEditor != null) {
 					currentEditor.getCurrentTabEditor().applyStyleToTabs();
@@ -1025,7 +1025,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 			@Override
 			public void stateChanged(ChangeEvent e) {
 				currentConfiguration.getGuiOpt().setNimbusSize((int) spinnerNimbusSize.getValue());
-				GUIStyelSettingsExtended.applyNimbusSize(null, (int) spinnerNimbusSize.getValue());
+				GUIStyleSettingsExtended.applyNimbusSize(null, (int) spinnerNimbusSize.getValue());
 //				currentEditor.initGuiFromConfig(true, true);
 				SwingUtilities.invokeLater(new Runnable() {
 					@Override
@@ -1160,7 +1160,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 			}
 		}
 
-		GUIStyelSettingsExtended.applyNimbusSize(null, (int) spinnerNimbusSize.getValue());
+		GUIStyleSettingsExtended.applyNimbusSize(null, (int) spinnerNimbusSize.getValue());
 
 		antialiasingApply(currentConfiguration.getTextEditorOpt().antialiasedTxtArea);
 	}
@@ -1296,7 +1296,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		// use the same font as main gui but change font size
 		UIManager.put("MenuBar.font", new Font("Segoe UI", Font.BOLD, guiOpt.getMenuFontSize()));
 		UIManager.put("Menu.font", new Font("Segoe UI", Font.BOLD, guiOpt.getMenuFontSize()));
-//		GUIStyelSettings.updateAllWindowsLaf();
+//		GUIStyleSettings.updateAllWindowsLaf();
 
 	}
 
@@ -1356,20 +1356,20 @@ public class GraphicPreferencesFrame extends ParentFrame {
 					} catch (Exception e) {
 						logger.warn("Canot update current selected theme", e);
 					}
-					GUIStyelSettingsExtended.updateThemeByName(currentConfiguration.getGuiOpt().getPreferredThemeName());
-					GUIStyelSettingsExtended.setStyle(laf.getClassName(), currentConfiguration.getGuiOpt().nimbusSize);
-					GUIStyelSettingsExtended.applyNimbusSize(null, currentConfiguration.getGuiOpt().nimbusSize);
+					GUIStyleSettingsExtended.updateThemeByName(currentConfiguration.getGuiOpt().getPreferredThemeName());
+					GUIStyleSettingsExtended.setStyle(laf.getClassName(), currentConfiguration.getGuiOpt().nimbusSize);
+					GUIStyleSettingsExtended.applyNimbusSize(null, currentConfiguration.getGuiOpt().nimbusSize);
 
 				} catch (Exception e1) {
 
-					GUIStyelSettingsExtended.updateThemeByName(BACKUP_PREFERRED_THEME_NAME);
-					GUIStyelSettingsExtended.setStyle(BACKUP_PREFERRED_STYLE, currentConfiguration.getGuiOpt().nimbusSize);
+					GUIStyleSettingsExtended.updateThemeByName(BACKUP_PREFERRED_THEME_NAME);
+					GUIStyleSettingsExtended.setStyle(BACKUP_PREFERRED_STYLE, currentConfiguration.getGuiOpt().nimbusSize);
 					currentConfiguration.getGuiOpt().setPreferredStyle(BACKUP_PREFERRED_STYLE);
 					currentConfiguration.getGuiOpt().setPreferredThemeName(BACKUP_PREFERRED_THEME_NAME);
 					dialogHelper.error(I18n.t("app.sorry_something_went_wrong"), e1.getClass().getName());
 					logger.error("Exception happened!", e1);
 				} finally {
-					GUIStyelSettingsExtended.updateAllWindowsLaf();
+					GUIStyleSettingsExtended.updateAllWindowsLaf();
 					if (currentEditor != null) {
 						currentEditor.initGuiFromConfig(true, true);
 					}
@@ -1409,7 +1409,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	public Dimension getDefaultDimension() {
 
 		return OptionsPanel.fitWindowSize(this, getMinimumDimension(), MAX_SCREEN_PERCENT,
-				MainGUI.mainFrameScreept != null ? MainGUI.mainFrameScreept : this);
+				AppContext.live().frame() != null ? AppContext.live().frame() : this);
 	}
 
 	@Override

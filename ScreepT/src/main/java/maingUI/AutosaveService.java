@@ -54,7 +54,7 @@ final class AutosaveService {
 
 	/** Starts the autosave thread */
 	static void start() {
-		AutosaveService service = new AutosaveService(() -> MainGuiParent.currentConfiguration, () -> MainGuiParent.mainAppRunning);
+		AutosaveService service = new AutosaveService(() -> AppContext.live().config(), () -> MainGUI.mainAppRunning);
 		Thread thread = new Thread(service::loop, "autosave");
 		thread.setDaemon(true);
 		thread.start();

@@ -25,6 +25,7 @@ import os.commons.om.OSinfo;
 import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
 import screept.general.utils.AdminStarter;
+import screept.general.utils.EmergencyKillHook;
 import screept.general.utils.LauncherIniOptions;
 import screept.general.utils.ScreepTLoggerUtils;
 import screept.gui.frames.RestartLauncherDialog;
@@ -40,8 +41,8 @@ import various.common.light.utility.log.SafeLogger;
 
 public class MainGuiManager {
 
-	// MainGuiUtils logger
-	static SafeLogger logger = new SafeLogger(MainGuiUtils.class);
+	// MainGuiManager logger
+	static SafeLogger logger = new SafeLogger(MainGuiManager.class);
 
 	private static String nativeLauncherPath = new OSinfo().isWindows()
 			? ScreepTLauncher.BATCH_LAUNCHER_NAME
@@ -49,8 +50,16 @@ public class MainGuiManager {
 
 	MainGuiUtils mainGuiUtils;
 
+	private final AppContext ctx;
+
 	public MainGuiManager(MainGuiUtils mainGuiUtils) {
+		this(mainGuiUtils, AppContext.live());
+	}
+
+	/** With an explicit application context (tests can pass a fake) */
+	public MainGuiManager(MainGuiUtils mainGuiUtils, AppContext ctx) {
 		this.mainGuiUtils = mainGuiUtils;
+		this.ctx = ctx;
 	}
 
 	public static void restartApplication(boolean asAdmin) {
@@ -64,7 +73,7 @@ public class MainGuiManager {
 
 		if (launcherHidden != null && launcherHidden.booleanValue()) {
 			// "Hide launcher at start" is on: ask if the launcher must be shown on this restart
-			RestartLauncherDialog.Result answer = RestartLauncherDialog.ask(MainGUI.mainFrameScreept, asAdmin);
+			RestartLauncherDialog.Result answer = RestartLauncherDialog.ask(AppContext.live().frame(), asAdmin);
 			if (answer.choice == RestartLauncherDialog.Choice.CANCEL) {
 				return;
 			}
@@ -99,7 +108,7 @@ public class MainGuiManager {
 					return;
 				}
 
-				MainGuiUtils.logger.info("Restart requested: restarting application...");
+				logger.info("Restart requested: restarting application...");
 
 				closeApplication(999);
 
@@ -115,7 +124,7 @@ public class MainGuiManager {
 					SysUtils.launchBatchOrBash(nativeLauncherPath, false);
 				}
 
-				MainGuiUtils.logger.info("\n [RESTART REQUESTED - adminMode="+asAdmin+" - launcher="+viaLauncher+"] \n\n" + ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
+				logger.info("\n [RESTART REQUESTED - adminMode="+asAdmin+" - launcher="+viaLauncher+"] \n\n" + ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
 
 				System.exit(0);
 
@@ -125,7 +134,7 @@ public class MainGuiManager {
 				logger.error(errorMsg);
 			}
 		} catch (Exception e) {
-			MainGuiUtils.logger.error("Cannot restart application: an error occurred", e);
+			logger.error("Cannot restart application: an error occurred", e);
 		}
 	}
 
@@ -176,7 +185,7 @@ public class MainGuiManager {
 		if (choice) {
 
 			// show input dialog to select the file(gives null in case of no file selected)
-			File selected = MainGUI.fileLogWriteDialog(MainGUI.mainFrameScreept);
+			File selected = MainGUI.fileLogWriteDialog(ctx.frame());
 			if (selected != null) {
 				logger.info("\n\n##################################################\n\n" + new Date().toString()
 				 		+ "\n\nBuild N°: " + GeneralConfig.BUILD_INCREMENTAL_NUMBER + "\n\n"
@@ -232,10 +241,10 @@ public class MainGuiManager {
 	 */
 	public static void closeApplication(int exitCode) {
 
-		MainGuiUtils.logger.info("\n\n => Starting exit procedure...\n\n");
+		logger.info("\n\n => Starting exit procedure...\n\n");
 
-		INItializer currentConfiguration = MainGUI.currentConfiguration;
-		JFrame mainFrameScreept = MainGUI.mainAPP.getMainFrame();
+		INItializer currentConfiguration = AppContext.live().config();
+		JFrame mainFrameScreept = AppContext.live().app().getMainFrame();
 
 		// Remember general options
 		// Window position
@@ -251,7 +260,7 @@ public class MainGuiManager {
 		GeneralConfig.resourcesFilePathsMappings.saveCommentedProperty("DEFAULT_FILE_TREE_ANCESTOR_LEVEL", String.valueOf(GeneralConfig.DEFAULT_FILE_TREE_ANCESTOR_LEVEL));
 
 		// CHECK UNSAVED TEXT EDITOR FILES
-		if(!MainGuiUtils.askUnsavedTextFiles()) {
+		if(!UnsavedWorkGuard.askUnsavedTextFiles()) {
 			mainFrameScreept.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 			mainFrameScreept.setAlwaysOnTop(false);
 			return;
@@ -273,13 +282,13 @@ public class MainGuiManager {
 	    if(currentConfiguration.getFileOpt().isFlagAutosave()) {
 			try {
 				currentConfiguration.writeCurrentConfigIniFile();
-				MainGuiUtils.logger.info(" => AUTOSAVE ON: file saved before exiting ["
+				logger.info(" => AUTOSAVE ON: file saved before exiting ["
 						+ currentConfiguration.getIniFile().getFile().getAbsolutePath() + "]");
 			} catch (Exception e) {
-				MainGuiUtils.logger.error("Exception happened!", e);
+				logger.error("Exception happened!", e);
 			}
 		}else {
-			MainGuiUtils.logger.info("\n => Autosave OFF -> configuration saving skipped");
+			logger.info("\n => Autosave OFF -> configuration saving skipped");
 		}
 
 	  	// the interactive shell setting is saved on exit also when autosave is off
@@ -287,7 +296,7 @@ public class MainGuiManager {
 	  		currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "shellInteractive",
 	  				String.valueOf(currentConfiguration.getTextEditorOpt().isShellInteractive()));
 	  	} catch (Exception e) {
-	  		MainGuiUtils.logger.error("Cannot save the shell interactive setting", e);
+	  		logger.error("Cannot save the shell interactive setting", e);
 	  	}
 
 	  	// SAVE CURRENTLY OPENED FILES reference only (in text-editor)
@@ -297,7 +306,7 @@ public class MainGuiManager {
 
 		MainGUI.mainAppRunning = false;
 
-		MainGuiUtils.logger.info(ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
+		logger.info(ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
 
 
 		MainGuiGeneralAppStarter.deleteSignalFileForExternalJars();
@@ -307,22 +316,23 @@ public class MainGuiManager {
 
 		boolean hasPendingPlugins = hasPendingPluginsToDelete(true) || !PluginManager.pluginsFreshlyInstalled.isEmpty();
 
-		MainGuiUtils.logger.info("Exit procedure completed succesfully, now software will shut down");
+		logger.info("Exit procedure completed succesfully, now software will shut down");
 
 		if(hasPendingPlugins) {
-			MainGuiUtils.logger.info("Pending plugins to delete found, restarting from launcher...");
+			logger.info("Pending plugins to delete found, restarting from launcher...");
 			restartFromLauncher();
 		}
 
 		if (hasPendingPlugins || exitCode != 999) {
+			EmergencyKillHook.uninstall();
 			System.exit(exitCode);
 		}
 	}
 
 	public static void killApplication(int exitCode) {
-		MainGuiUtils.logger.warn("\n\n => Starting kill procedure...\n\n");
+		logger.warn("\n\n => Starting kill procedure...\n\n");
 
-		JFrame mainFrameScreept = MainGUI.mainAPP.getMainFrame();
+		JFrame mainFrameScreept = AppContext.live().app().getMainFrame();
 
 		if (mainFrameScreept != null) {
 			// if controls are passed then start real application closing routine
@@ -335,42 +345,42 @@ public class MainGuiManager {
 
 		MainGUI.mainAppRunning = false;
 
-		MainGuiUtils.logger.info(ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
+		logger.info(ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
 
 
 		MainGuiGeneralAppStarter.deleteSignalFileForExternalJars();
 
-		MainGuiUtils.logger.info("Kill procedure completed succesfully, now software will shut down");
+		logger.info("Kill procedure completed succesfully, now software will shut down");
 
 		System.exit(exitCode);
 	}
 
 	public static void runTempFilesErasers() {
 	 	// START ERASING TEMP DECRYPTED IF THERE ARE SOME
-	  	Thread tempEraser = new Thread(MainGuiUtils.tempFilesEraser());
+	  	Thread tempEraser = new Thread(TempFilesCleanup.tempFilesEraser());
 	  	tempEraser.start();
 
 	  	// START ERASING CREEPT TEMP DECRYPTED IF THERE ARE SOME
-	  	Thread tempCreeptEraser = new Thread(MainGuiUtils.tempDecryptedEraser());
+	  	Thread tempCreeptEraser = new Thread(TempFilesCleanup.tempDecryptedEraser());
 	  	tempCreeptEraser.start();
 
 		String msg = I18n.t("mgr.deleting_temp_files_and_folders");
 
 		try {
-			MainGuiUtils.logger.info(msg + "please wait!");
+			logger.info(msg + "please wait!");
 			tempEraser.join();
 			tempCreeptEraser.join();
-			MainGuiUtils.logger.info(msg + "COMPLETED :)");
+			logger.info(msg + "COMPLETED :)");
 
 		} catch (InterruptedException e) {
-			MainGuiUtils.logger.error("Some error occurred deleting temporary Decrypted files");
+			logger.error("Some error occurred deleting temporary Decrypted files");
 		}
 	}
 
 	static void backupOpenedFilesInConfig() {
 
-		TextEditor initTxtWriter = MainGUI.textEditorPanel;
-		INItializer currentConfiguration = MainGUI.currentConfiguration;
+		TextEditor initTxtWriter = AppContext.live().textEditor();
+		INItializer currentConfiguration = AppContext.live().config();
 
 		if (initTxtWriter != null) {
 			CustomTabbedEditor currentTabEditor = initTxtWriter.getCurrentTabEditor();
@@ -419,7 +429,7 @@ public class MainGuiManager {
 
 	public static boolean doIfTempDecryptedChanged(JFrame parent) {
 		logger.debug("Starting check on fileMonitor...");
-		CrypterPanel panelCrypter = MainGUI.crypterPanel;
+		CrypterPanel panelCrypter = AppContext.live().crypter();
 		boolean result = false;
 
 		try {
@@ -431,7 +441,7 @@ public class MainGuiManager {
 				if (changesTempDecrypted.changedFiles.size() != 0) {
 					if(MainGUI.dialogHelper.yesOrNo(I18n.t("mgr.there_are_files_changed_after_decrypt")+changesTempDecrypted.changedFiles)) {
 						result = false;
-						MainGUI.mntmCreepter.doClick();
+						MainMenuBar.mntmCreepter.doClick();
 						// add unsaved as source for crypterPanel
 						panelCrypter.panelVDragNDropPane.removeAll();
 						for(File unsaved : panelCrypter.fileMonitor.rootMonitorDir.listFiles()) {
@@ -460,9 +470,9 @@ public class MainGuiManager {
 			NetInfoFrame.singletonInstance.dispose();
 		}
 
-		if(MainGUI.textEditorPanel != null && MainGUI.textEditorPanel.subHeaderPanel != null) {
-			if(MainGUI.textEditorPanel.subHeaderPanel.propertiesFrame != null) {
-				MainGUI.textEditorPanel.subHeaderPanel.propertiesFrame.dispose();
+		if(AppContext.live().textEditor() != null && AppContext.live().textEditor().subHeaderPanel != null) {
+			if(AppContext.live().textEditor().subHeaderPanel.propertiesFrame != null) {
+				AppContext.live().textEditor().subHeaderPanel.propertiesFrame.dispose();
 			}
 		}
 
@@ -479,13 +489,13 @@ public class MainGuiManager {
 
 		Window activeWindow = javax.swing.FocusManager.getCurrentManager().getActiveWindow();
 
-		MainGUI.mainAPP.getMainFrame().setVisible(true);
-		MainGUI.dialogHelper.setParentComponent(MainGUI.mainAPP.getMainFrame());
+		AppContext.live().app().getMainFrame().setVisible(true);
+		MainGUI.dialogHelper.setParentComponent(AppContext.live().app().getMainFrame());
 		if (MainGUI.dialogHelper.showYNDialog(I18n.t("mgr.really_want_to_exit"), I18n.t("mgr.exit_program"), JOptionHelperExtended.YES_OR_NO)) {
-			MainGUI.mainAPP.getMainFrame().setAlwaysOnTop(true);
+			AppContext.live().app().getMainFrame().setAlwaysOnTop(true);
 			closeApplication(0);
 		}else {
-			MainGUI.mainAPP.getMainFrame().setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+			AppContext.live().app().getMainFrame().setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 			activeWindow.toFront();
 			activeWindow.requestFocus();
 		}
@@ -506,11 +516,11 @@ public class MainGuiManager {
 	public static void restartFromLauncher() {
 		try {
 			String command = "java -Dsun.java2d.ddscale=false -Dsun.java2d.noddraw=true -Dsun.java2d.uiScale=1 -Dfile.encoding=utf8 -Xmx256m -Xms128m -jar ScreepT_Launcher.jar";
-			MainGuiUtils.logger.info("Launching ScreepT Launcher jar application ...");
+			logger.info("Launching ScreepT Launcher jar application ...");
 			Runtime.getRuntime().exec(command);
-			MainGuiUtils.logger.info("ScreepT Launcher jar application launched!");
+			logger.info("ScreepT Launcher jar application launched!");
 		} catch (Exception e) {
-			MainGuiUtils.logger.error("Cannot start ScreepT Launcher jar application, an error occurred!", e);
+			logger.error("Cannot start ScreepT Launcher jar application, an error occurred!", e);
 		}
 	}
 
@@ -523,12 +533,12 @@ public class MainGuiManager {
 	public static void openLauncherSettings() {
 		try {
 			if (launcherSettingsProcess != null && launcherSettingsProcess.isAlive()) {
-				MainGuiUtils.logger.info("Launcher settings already open");
+				logger.info("Launcher settings already open");
 				return;
 			}
 			File launcherJar = new File("ScreepT_Launcher.jar");
 			if (!launcherJar.isFile()) {
-				javax.swing.JOptionPane.showMessageDialog(MainGUI.mainFrameScreept, "ScreepT_Launcher.jar was not found in the application folder.",
+				javax.swing.JOptionPane.showMessageDialog(AppContext.live().frame(), "ScreepT_Launcher.jar was not found in the application folder.",
 						I18n.t("app.launcher_settings"), javax.swing.JOptionPane.WARNING_MESSAGE);
 				return;
 			}
@@ -537,7 +547,7 @@ public class MainGuiManager {
 			if (!new File(java).isFile()) {
 				java = "java";
 			}
-			MainGuiUtils.logger.info("Opening the launcher in settings-only mode ...");
+			logger.info("Opening the launcher in settings-only mode ...");
 			// the output of the launcher goes to a file: nobody reads the pipes of the child, and when they fill up (the launcher
 			// writes a lot while it lists the Javas) the launcher freezes
 			File log = new File(System.getProperty("java.io.tmpdir"), "screept_launcher_settings.log");
@@ -548,28 +558,28 @@ public class MainGuiManager {
 			builder.redirectInput(ProcessBuilder.Redirect.from(new File(windows ? "NUL" : "/dev/null")));
 			launcherSettingsProcess = builder.start();
 		} catch (Exception e) {
-			MainGuiUtils.logger.error("Cannot open the launcher settings, an error occurred!", e);
+			logger.error("Cannot open the launcher settings, an error occurred!", e);
 		}
 	}
 
 	public static void checkUpdatesWaitingForInstall() {
 		try {
 			if (MainGuiGeneralAppStarter.updatesManager.updatesReadyToInstall.get()) {
-				MainGuiUtils.logger.info("Updates detected, starting updater jar application...");
+				logger.info("Updates detected, starting updater jar application...");
 				if(MainGUI.updatesDownloaded != null) {
 					String command = "java -jar " + MainGUI.updatesDownloaded[0].getName()
 						+ " " + MainGUI.updatesDownloaded[0].getName()
 						+ " " + MainGUI.updatesDownloaded[1].getParentFile().getName() + File.separator + MainGUI.updatesDownloaded[1].getName()
 						+ " " + MainGUI.updatesDownloaded[2].getName();
-					MainGuiUtils.logger.info("Launching java command to update with downloaded files: \n\n" + command + "\n\n");
+					logger.info("Launching java command to update with downloaded files: \n\n" + command + "\n\n");
 					Runtime.getRuntime().exec(command);
-					MainGuiUtils.logger.info("Updater jar application launched!");
+					logger.info("Updater jar application launched!");
 				}else {
-					MainGuiUtils.logger.error("MainGUI.updatesDownloaded is null!");
+					logger.error("MainGUI.updatesDownloaded is null!");
 				}
 			}
 		} catch (Exception e) {
-			MainGuiUtils.logger.error("Cannot start update procedure, an error occurred!", e);
+			logger.error("Cannot start update procedure, an error occurred!", e);
 		}
 	}
 

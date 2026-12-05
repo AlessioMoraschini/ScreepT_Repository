@@ -18,6 +18,18 @@
  */
 package maingUI;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.AbstractAction;
+import javax.swing.JLabel;
+import com.minhasKamal.ultimateCalculator.CalculatorMainApp;
+import gui.texteditor.commons.logsearch.LogSearchFrame;
+import os.commons.utils.SysUtils;
+import screept.gui.frames.LanguageDialog;
+import screept.gui.panels.ConfigurationManagerPanel;
+import screept.gui.panels.CrypterPanel;
+import screept.gui.panels.quicknotes.QuickNotesDrawer;
+import screept.gui.utils.filedialog.FilesAndDirectoriesManagerGUI;
+import screept.gui.utils.filedialog.INIfileChoosER;
 import various.common.light.i18n.I18n;
 import static java.awt.Event.ALT_MASK;
 import static various.common.light.gui.ShortcutKeys.MENU_MASK;
@@ -27,7 +39,6 @@ import java.awt.Component;
 import java.awt.ComponentOrientation;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Image;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -37,14 +48,12 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.Vector;
 
 import javax.swing.ImageIcon;
-import javax.swing.JFrame;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
@@ -68,9 +77,6 @@ import plugin.external.arch.IPlugin;
 import plugin.external.arch.IPluginParentExecutor.FunctionType;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
-import screept.general.utils.ToggleAction;
-import screept.gui.panels.ConfigurationManagerPanel;
-import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.TextEditor;
 import screept.plugins.ScreepTApplicationApi;
 import various.common.light.files.om.FileNamed;
@@ -78,22 +84,22 @@ import various.common.light.gui.GuiUtils;
 import various.common.light.gui.MenuSetter;
 import various.common.light.om.LimitedConcurrentList;
 
-public class MainGuiParent {
+/**
+ * Menu bar of the main window: menus, items, top-right toggles, recent files/workspaces lists.
+ * Owned by {@link MainGUI} (composition): MainGUI creates the items and wires the actions.
+ */
+public class MainMenuBar {
 
 	// mainGUI logger
-	static Logger logger = Logger.getLogger(MainGUI.class);
+	static Logger logger = Logger.getLogger(MainMenuBar.class);
 
 	// date used for log operations
-	public static Date now;
 
 	// the main frame for placing the content
-	static public JFrame mainFrameScreept;
 
 	// this file is the abstraction of the current settings used by various sub-programs and application of this main_GUI.
 	// if you need to get or set current configuration in volatile memory, then use pojo's mapped in this object, please.
-	public static INItializer currentConfiguration;
 
-	public static List<ToggleAction> toggleTopRightActions = new ArrayList<>();
 
 	//////////////////////GENERAL STATIC ELEMENTS /////////////////////////
 	////////////////////////////////////////////////////////////////////////
@@ -107,17 +113,11 @@ public class MainGuiParent {
 	// AUTHOR AND GENERAL INFORMATIONS
 
 	// STATIC MAIN IMAGES REFERENCES
-	public static Image APPLICATION_MAIN_BCKG_IMAGE;
-	public static Image SCREEPT_BACKGROUND_DRAGNDROP_IMAGE;
-	public static Image SW_ICON;
 
-	public static String BASE_TITLE;
 
 	// JVM VERSION INIT
-	public static String currentJvmVersion = "";
 
 	// RUNNING FLAG
-	volatile public static boolean mainAppRunning = false;
 
 	// MENU ITEMS
 	int menuSize;
@@ -214,15 +214,17 @@ public class MainGuiParent {
 	CustomJmenuItem mntmRemoveFromWindowsContextmenu;
 
 	// PANELS THAT OPEN IN THE MAIN FRAME
-	public static TextEditor textEditorPanel;
-	public static CrypterPanel crypterPanel;
-	public static ConfigurationManagerPanel configManagerPanel;
 
-	public static MainGuiUtils mainGuiUtils;
-	public static MainGuiManager mainGuiManager;
 
 	// PARENT CONSTRUCTOR
-	public MainGuiParent() {
+	private final AppContext ctx;
+
+	public MainMenuBar() {
+		this(AppContext.live());
+	}
+
+	/** With an explicit application context (tests can pass a fake) */
+	public MainMenuBar(AppContext ctx) {
 		// INIT MENU and MAIN-BAR SUMBMENUS
         menuBar = new JMenuBar();
 		menuBar.setOpaque(true);
@@ -250,6 +252,7 @@ public class MainGuiParent {
 			mnWindowsRegistry = new JMenu(I18n.t("app.windows_contextual_menu_management"));
 
 		// JMenuItems are initialized inside MainGUI Constructor, where they are linked to actions - See MainGUIParent for further details on items
+		this.ctx = ctx;
 	}
 
 	/******************  BEGIN UTILITY METHODS  *****************************/
@@ -265,26 +268,26 @@ public class MainGuiParent {
 
 				logger.info("## TITLE UPDATER started.");
 
-				while (mainAppRunning) {
+				while (MainGUI.mainAppRunning) {
 
-					BASE_TITLE = currentConfiguration.getGenOpt().getUserName() + " is using " + GeneralConfig.APPLICATION_NAME;
+					MainGUI.BASE_TITLE = ctx.config().getGenOpt().getUserName() + " is using " + GeneralConfig.APPLICATION_NAME;
 
-					if(mainGuiUtils.isTextEditorActive(false)) {
-						mainFrameScreept.setTitle(BASE_TITLE + " - File Editor");
+					if(ctx.navigator().isTextEditorActive(false)) {
+						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - File Editor");
 
-					} else if(mainGuiUtils.isCrypterActive(false)) {
-						mainFrameScreept.setTitle(BASE_TITLE + " - Crypter");
+					} else if(ctx.navigator().isCrypterActive(false)) {
+						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - Crypter");
 
-					} else if(mainGuiUtils.isConfManagerActive(false)) {
-						mainFrameScreept.setTitle(BASE_TITLE + " - Configuration Manager");
+					} else if(ctx.navigator().isConfManagerActive(false)) {
+						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - Configuration Manager");
 
 					} else {
-						mainFrameScreept.setTitle(BASE_TITLE);
+						ctx.frame().setTitle(MainGUI.BASE_TITLE);
 					}
 					try {
 						Thread.sleep(GeneralConfig.TITLE_REFRESH_TIME);
 					} catch (InterruptedException e) {
-						mainFrameScreept.setTitle(GeneralConfig.APPLICATION_NAME+" - A.M. development");
+						ctx.frame().setTitle(GeneralConfig.APPLICATION_NAME+" - A.M. development");
 					}
 				}
 			}
@@ -371,7 +374,7 @@ public class MainGuiParent {
 		menuBar.add(javaVersionLabel);
 		menuBar.add(resourceUsageLabel);
 		// pencil right next to the maximum memory of ScreepT (not of the PC): change it, saved in the launcher settings
-		resourceUsageLabel.setMemoryEditAction(() -> screept.gui.frames.MemorySettingsDialog.show(MainGUI.mainFrameScreept));
+		resourceUsageLabel.setMemoryEditAction(() -> screept.gui.frames.MemorySettingsDialog.show(ctx.frame()));
 
 		for(int i = mntmTopRightToggles.size() - 1; i >= 0; i--) {
 			menuBar.add(mntmTopRightToggles.get(i));
@@ -504,12 +507,12 @@ public class MainGuiParent {
 
 		addMenuIcons();
 
-		addMenuShorctutsTips();
+		addMenuShortcutsTips();
 
 		addExtraHandlers();
 
-		updateLastOpenedFiles(currentConfiguration.getTextEditorOpt().getLastOpenedFiles());
-		updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+		updateLastOpenedFiles(ctx.config().getTextEditorOpt().getLastOpenedFiles());
+		updateLastOpenedWorkspaces(ctx.config().getTextEditorOpt().lastSelectedWorkspaces);
 
 		menuBar.repaint();
 	}
@@ -748,7 +751,7 @@ public class MainGuiParent {
 	 *
 	 * The real ones resides in the class "MainGuiShortcutsListener": those are the shortcuts used in screept
 	 */
-	void addMenuShorctutsTips() {
+	void addMenuShortcutsTips() {
 
 		// file submenu
 		mntmInspectCurrentConfiguration.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_1, ALT_MASK | SHIFT_MASK));
@@ -825,7 +828,7 @@ public class MainGuiParent {
 				SwingUtilities.invokeLater(new Runnable() {
 					@Override
 					public void run() {
-						updateLastOpenedFiles(currentConfiguration.getTextEditorOpt().lastOpenedFiles);
+						updateLastOpenedFiles(ctx.config().getTextEditorOpt().lastOpenedFiles);
 					}
 				});
 			}
@@ -843,7 +846,7 @@ public class MainGuiParent {
 
 			@Override
 			public void mouseEntered(MouseEvent e) {
-				MenuSetter.setSubItemsEnabled(menuBrowserOpenerActions, mainGuiUtils.isTextEditorActive(false));
+				MenuSetter.setSubItemsEnabled(menuBrowserOpenerActions, ctx.navigator().isTextEditorActive(false));
 			}
 		});
 
@@ -854,7 +857,7 @@ public class MainGuiParent {
 				SwingUtilities.invokeLater(new Runnable() {
 					@Override
 					public void run() {
-						updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+						updateLastOpenedWorkspaces(ctx.config().getTextEditorOpt().lastSelectedWorkspaces);
 					}
 				});
 			}
@@ -903,22 +906,22 @@ public class MainGuiParent {
 					mnLastOpenedFile.add(newOccurrence);
 					addListenerToJMenuItemLastOpenedTxtEditor(newOccurrence);
 				}else {
-					currentConfiguration.getTextEditorOpt().lastOpenedFiles.removeAllOccurrencesByEquals(file);
+					ctx.config().getTextEditorOpt().lastOpenedFiles.removeAllOccurrencesByEquals(file);
 				}
 			}
 
-			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastOpenedFiles", lastOpenedLlist.toCharSeparatedString(","));
+			ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastOpenedFiles", lastOpenedLlist.toCharSeparatedString(","));
 
 		} catch (Exception e) {
 			logger.error("Error refreshing last opened files", e);
 		}
 	};
 
-	public void updateLastOpenedWorkspaces(LimitedConcurrentList<FileNamed> lastWorskspacesLlist) {
+	public void updateLastOpenedWorkspaces(LimitedConcurrentList<FileNamed> lastWorkspacesLlist) {
 
 		try {
 			@SuppressWarnings("unchecked")
-			Vector<FileNamed> valueCopy = (Vector<FileNamed>) lastWorskspacesLlist.getList().clone();
+			Vector<FileNamed> valueCopy = (Vector<FileNamed>) lastWorkspacesLlist.getList().clone();
 			Collections.reverse(valueCopy);
 			mnLastWorkspaces.removeAll();
 			for (FileNamed file : valueCopy) {
@@ -932,11 +935,11 @@ public class MainGuiParent {
 					mnLastWorkspaces.add(newOccurrence);
 					addListenerToJMenuItemLastWorkspaces(newOccurrence);
 				}else if(file.mFile != null){
-					currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces.removeAllOccurrencesByEquals(file);
+					ctx.config().getTextEditorOpt().lastSelectedWorkspaces.removeAllOccurrencesByEquals(file);
 				}
 			}
 
-			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSelectedWorkspaces", lastWorskspacesLlist.toCharSeparatedString(","));
+			ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSelectedWorkspaces", lastWorkspacesLlist.toCharSeparatedString(","));
 
 		} catch (Exception e) {
 			logger.error("Error refreshing last opened files", e);
@@ -987,7 +990,7 @@ public class MainGuiParent {
 				if(target != null && !target.getToolTipText().equals("")) {
 
 					// IF text editor not opened open it
-					if(textEditorPanel == null || !textEditorPanel.isVisible()) {
+					if(ctx.textEditor() == null || !ctx.textEditor().isVisible()) {
 						mntmTextEditor.doClick();
 					}
 
@@ -997,9 +1000,9 @@ public class MainGuiParent {
 						public void run() {
 							File toLoad = new File(target.getToolTipText());
 							if (toLoad.exists()) {
-								textEditorPanel.getCurrentTabEditor().loadFile(toLoad);
+								ctx.textEditor().getCurrentTabEditor().loadFile(toLoad);
 							} else {
-								textEditorPanel.dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));
+								ctx.textEditor().dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));
 								removeFromLastOpened(toLoad);
 							}
 						}
@@ -1017,7 +1020,7 @@ public class MainGuiParent {
 				if(target != null && !target.getToolTipText().equals("")) {
 
 					// IF text editor not opened open it
-					if(textEditorPanel == null || !textEditorPanel.isVisible()) {
+					if(ctx.textEditor() == null || !ctx.textEditor().isVisible()) {
 						mntmTextEditor.doClick();
 					}
 
@@ -1027,9 +1030,9 @@ public class MainGuiParent {
 						public void run() {
 							File toLoad = new File(target.getToolTipText());
 							if (toLoad.exists() && toLoad.isDirectory()) {
-								textEditorPanel.setWorkspace(toLoad);
+								ctx.textEditor().setWorkspace(toLoad);
 							} else {
-								textEditorPanel.dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));
+								ctx.textEditor().dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));
 								removeFromLastWorkspaces(toLoad);
 							}
 						}
@@ -1049,13 +1052,13 @@ public class MainGuiParent {
 			@Override
 			public void run() {
 				if (!folder.exists()){
-					textEditorPanel.dialogHelper.error(I18n.t("app.folder_does_not_exist_anymore"), "Folder does not exist");
+					ctx.textEditor().dialogHelper.error(I18n.t("app.folder_does_not_exist_anymore"), "Folder does not exist");
 
 				} else if (!folder.isDirectory()){
-					textEditorPanel.dialogHelper.error(I18n.t("app.selection_is_not_a_folder"), I18n.t("app.selection_is_not_a_folder"));
+					ctx.textEditor().dialogHelper.error(I18n.t("app.selection_is_not_a_folder"), I18n.t("app.selection_is_not_a_folder"));
 
 				} else {
-					textEditorPanel.setWorkspace(folder);
+					ctx.textEditor().setWorkspace(folder);
 				}
 			}
 		});
@@ -1137,22 +1140,22 @@ public class MainGuiParent {
 		UIManager.put("JMenuBar.font", new Font("Segoe UI", Font.BOLD, fontSize ));
 		UIManager.put("JMenu.font", new Font("Segoe UI", Font.BOLD, fontSize ));
 		UIManager.put("JMenuItem.font", new Font("Segoe UI", Font.BOLD, fontSize-2 ));
-	    SwingUtilities.updateComponentTreeUI(mainFrameScreept);
+	    SwingUtilities.updateComponentTreeUI(ctx.frame());
 	}
 
 	private void updateTxtEditorStringActions(JMenu stringActions) {
 		stringActions.removeAll();
 
 		TabTextEditorObject loadedTabObj = getSafeTextEditorCurrentTabObject();
-		boolean enabled = loadedTabObj != null && mainGuiUtils.isTextEditorActive(false);
+		boolean enabled = loadedTabObj != null && ctx.navigator().isTextEditorActive(false);
 
 		if(!enabled) {
 			JMenuItem uppercaseItem = new JMenuItem(GuiUtils.encapsulateInHtml("<b>TT</b> - Uppercase all/selected text"));
 			JMenuItem uppercaseFirstItem = new JMenuItem(GuiUtils.encapsulateInHtml("<b>Tt Tt</b> - Uppercase all/selected first word's letters"));
 			JMenuItem uppercasePostDotsItem = new JMenuItem(GuiUtils.encapsulateInHtml("<b>.Tt</b> - Uppercase all/selected after significant brokers"));
 			JMenuItem lowercasePostDotsItem = new JMenuItem(GuiUtils.encapsulateInHtml("<b>.tt</b> - Lowercase all/selected after significant brokers"));
-			JMenuItem replaceTabsWithSpaces = new JMenuItem("Replace every tab with " + currentConfiguration.getTextEditorOpt().tabSize + " spaces");
-			JMenuItem replaceSpacesWithTabs = new JMenuItem("Replace every " + currentConfiguration.getTextEditorOpt().tabSize + " spaces with a tab");
+			JMenuItem replaceTabsWithSpaces = new JMenuItem("Replace every tab with " + ctx.config().getTextEditorOpt().tabSize + " spaces");
+			JMenuItem replaceSpacesWithTabs = new JMenuItem("Replace every " + ctx.config().getTextEditorOpt().tabSize + " spaces with a tab");
 
 			stringActions.add(uppercaseItem);
 			stringActions.add(uppercaseFirstItem);
@@ -1171,8 +1174,8 @@ public class MainGuiParent {
 	}
 
 	private TabTextEditorObject getSafeTextEditorCurrentTabObject() {
-		if(textEditorPanel != null) {
-			return textEditorPanel.getCurrentTabEditor().loadedTabObj;
+		if(ctx.textEditor() != null) {
+			return ctx.textEditor().getCurrentTabEditor().loadedTabObj;
 		} else {
 			return null;
 		}
@@ -1182,9 +1185,6 @@ public class MainGuiParent {
 
 	// GETTERS //
 
-	public JFrame getMainFrame() {
-		return mainFrameScreept;
-	}
 
 	public JMenuItem getMntmInspectCurrentConfiguration() {
 		return mntmInspectCurrentConfiguration;
@@ -1271,7 +1271,7 @@ public class MainGuiParent {
 	}
 
 	public static void setMntmFileSearch(CustomJmenuItem mntmFileSearch) {
-		MainGuiParent.mntmFileSearch = mntmFileSearch;
+		MainMenuBar.mntmFileSearch = mntmFileSearch;
 	}
 
 	public CustomJmenuItem getMntmTxtEditorImpExpCryptedWkspc() {
@@ -1409,5 +1409,176 @@ public class MainGuiParent {
 
 	public int getNumberOfToggles() {
 		return mntmTopRightToggles.size();
+	}
+
+	// ====================================================================== MENU ENTRIES
+
+	/** The application the entries act on, and its menu actions: set by {@link #createEntries} */
+	private MainGUI gui;
+	private MenuActions actions;
+
+	/** Creates every entry of the menu bar and links it to its action */
+	void createEntries(MainGUI gui, MenuActions actions) {
+		this.gui = gui;
+		this.actions = actions;
+		createWindowEntries();
+		createConfigurationEntries();
+		createLogAndFolderEntries();
+		createFileSystemEntries();
+		createToolEntries();
+		createHelpAndUpdateEntries();
+		createModuleEntries();
+	}
+
+	/** A menu entry; the text can be empty when the menu bar sets it later (icon-only entries) */
+	@SuppressWarnings("serial")
+	private static CustomJmenuItem item(String text, ActionListener action) {
+		return new CustomJmenuItem(new AbstractAction(text) {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				action.actionPerformed(e);
+			}
+		});
+	}
+
+	private static CustomJmenuItem item(String text, Runnable action) {
+		return item(text, e -> action.run());
+	}
+
+	/** Language, pin on top, top-right toggles of the current module, resources, restart, exit, Windows context menu */
+	private void createWindowEntries() {
+		mntmLanguage = item("", () -> LanguageDialog.open(gui.getMainFrame(), MainGUI.currentConfiguration));
+		mntmPinApplicationOnTop = item("", () -> actions.togglePinOnTop(mntmPinApplicationOnTop));
+
+		// top-right toggles, from right to left: the current module sets what they do
+		for (int i = 0; i < 3; i++) {
+			MainGUI.toggleTopRightActions.add(() -> {
+			});
+			final int index = i;
+			mntmTopRightToggles.add(item("", () -> MainGUI.toggleTopRightActions.get(index).doOnClick()));
+		}
+
+		mntmOptimizeResourcesUsage = item("", () -> actions.optimizeResources(mntmOptimizeResourcesUsage));
+
+		AtomicBoolean restarting = new AtomicBoolean();
+		mntmRestart = item(I18n.t("app.restart"), MenuActions.once(restarting, () -> MainGuiManager.restartApplication(false)));
+		mntmRestartAsAdmin = item(I18n.t("app.restart_as_administrator"), MenuActions.once(restarting, () -> MainGuiManager.restartApplication(true)));
+		mntmExit = item(I18n.t("common.exit"), MenuActions.once(MainGuiManager::askForExit));
+
+		mntmAddToWindowsContextmenu = item(I18n.t("app.add_to_windows_context_menu_after"), actions::addToWindowsContextMenu);
+		mntmRemoveFromWindowsContextmenu = item(I18n.t("app.remove_from_windows_file_right_click"), actions::removeFromWindowsContextMenu);
+
+		mntmFullScreenMode = item(I18n.t("app.full_screen_mode"), actions::toggleFullScreen);
+		mntmImmersiveMode = item(I18n.t("app.switch_immersive_mode_on_off_press"), () -> MainGUI.mainGuiUtils.immersiveModeToggle());
+	}
+
+	/** Load, import, save, export, reload and reset of the configuration (ini files) and of the panels */
+	private void createConfigurationEntries() {
+		mntmloadPrjSub = item(I18n.t("app.load_custom_configuration"), MenuActions.once(() -> {
+			INIfileChoosER.readNLoadIniFile(MainGUI.currentConfiguration, GeneralConfig.DEFAULT_INI_FOLDER);
+			MainGUI.updateGuiFromCurrConfig();
+		}));
+		mntmImportFromOtherScreepTPrjSub = item(I18n.t("app.load_configuration_from_other_installation"),
+				MenuActions.once(() -> INIfileChoosER.loadDefaultsFromOtherInstallation(false)));
+		mntmSaveCurrent = item(I18n.t("app.save_current_configuration"),
+				MenuActions.once(() -> INIfileChoosER.saveCurrentConf(MainGUI.currentConfiguration, MainGUI.mainFrameScreept)));
+		mntmExportPrjSub = item(I18n.t("app.export_current_configuration"),
+				MenuActions.once(() -> INIfileChoosER.exportIniFile(MainGUI.currentConfiguration, (JLabel) null)));
+		mntmReloadPrjSub = item(I18n.t("app.reload_configuration"), MenuActions.once(actions::reloadDefaultConfiguration));
+		mntmSaveCurrentAs = item(I18n.t("app.save_current_configuration_as_default"), MenuActions.once(actions::saveCurrentAsDefault));
+		mntmloadSrcrYptDefaultConf = item(I18n.t("app.reset_original_configuration"), MenuActions.once(actions::resetOriginalConfiguration));
+
+		mntmResetAllPanels = item(I18n.t("app.reset_all_panels"), () -> actions.resetPanel(null, "all panels", "Reset all panels?"));
+		mntmResetTextEditor = item(I18n.t("app.reset_text_editor"), () -> actions.resetPanel(TextEditor.class, "File Editor", "Reset TextEditor?"));
+		mntmResetCrypterPanel = item(I18n.t("app.reset_creept"), () -> actions.resetPanel(CrypterPanel.class, "Crypter", "Reset Crypter?"));
+		mntmResetConfigManager = item(I18n.t("app.reset_configuration_manager"),
+				() -> actions.resetPanel(ConfigurationManagerPanel.class, "Configuration Manager", "Reset Conf. Manager?"));
+	}
+
+	private void createLogAndFolderEntries() {
+		mntmExportLog = item(I18n.t("app.export_event_log"), MenuActions.once(() -> MainGUI.mainGuiManager.exportLogs()));
+		mntmEraseLogs = item(I18n.t("app.erase_logs"), MenuActions.once(actions::eraseLogs));
+		mntmViewTempFolder = item(I18n.t("app.open_screept_temp_folder"),
+				() -> GuiUtilsExtended.openInFileSystem(GeneralConfig.F_USER_PERSONAL_DIR_SCREEPT_FOLDER_VERSION));
+		mntmOpenInstallationFolder = item(I18n.t("app.open_current_installation_folder"), actions::openInstallationFolder);
+	}
+
+	/** Bulk operations on folders */
+	private void createFileSystemEntries() {
+		mntmTouppercaseDirectory = item(I18n.t("app.uppercase_first_letter_files_directories"),
+				MenuActions.once(() -> gui.lastDirUsed = FilesAndDirectoriesManagerGUI.renameFirstLetterDirNames(MainGUI.mainFrameScreept, gui.lastDirUsed)));
+		mntmDeleteDirectoryContentByExtension = item(I18n.t("app.delete_directory_s_content_by_extension"),
+				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.deleteContentByExtension(MainGUI.mainFrameScreept, MainGUI.currentConfiguration)));
+		mntmDeleteDirectoryAllContentRecursive = item(I18n.t("app.delete_directory_s_content_all_except"),
+				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.deleteAllContent(MainGUI.mainFrameScreept, MainGUI.currentConfiguration)));
+		mntmEmptyDirectoryRecursive = item(I18n.t("app.empty_all_content_doesn_t_delete"),
+				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.deleteOnlyFilesInFolder(MainGUI.mainFrameScreept, MainGUI.currentConfiguration)));
+		mntmMakeDirsFromPath = item(I18n.t("app.create_directory_from_string_path"),
+				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.makeDirsFromPath(MainGUI.mainFrameScreept, MainGUI.currentConfiguration)));
+		mntmCopyDirStructure = item(I18n.t("app.copy_directory_structure_copy_folders_not"),
+				MenuActions.once(() -> FilesAndDirectoriesManagerGUI.copyDirStructure(MainGUI.mainFrameScreept, MainGUI.currentConfiguration)));
+	}
+
+	/** Entries that open a tool in its own window */
+	private void createToolEntries() {
+		mntmCustomizeUIView = item(I18n.t("app.customize_graphics"), () -> gui.windowCreator.newGraphicPreferencesFrame());
+		mntmGenOpt = item(I18n.t("app.general_options"), () -> gui.windowCreator.newGeneralOptionsFrame());
+		// the launcher in "settings only" mode: its options (Java, memory, log level, hide at start...) without leaving ScreepT
+		mntmLauncherSettings = item(I18n.t("app.launcher_settings"), MainGuiManager::openLauncherSettings);
+		MainMenuBar.mntmThemeEditor = item(I18n.t("app.color_theme_editor"), () -> gui.windowCreator.newSchemeManager());
+
+		mntmgenerateKeyImageSub = item(I18n.t("app.generate_key_image"), () -> gui.windowCreator.newKeyGenFrame());
+		mntmgenerateKeyPswSub = item(I18n.t("app.generate_password"), () -> gui.windowCreator.newGeneratePasswordFrame(null));
+		mntmViewKeyDictionary = item(I18n.t("app.view_key_dictionary"), () -> gui.windowCreator.newKeyDictionaryFrame());
+		mntmTxtEditorImpExpCryptedWkspc = item(I18n.t("app.import_export_crypted_workspace"), () -> gui.windowCreator.newImportExportCryptWorkspace());
+
+		MainMenuBar.mntmFileSearch = item(I18n.t("app.search_text_into_files"), () -> gui.windowCreator.fileContentSearch());
+		mntmFileContentSearch = item(I18n.t("app.file_content_search"), () -> gui.windowCreator.fileContentSearch());
+		mntmFileQuickSearch = item(I18n.t("app.file_name_quick_search"), () -> MainGUI.mainGuiUtils.openQuickSearchIntoWorkspace());
+		mntmLogSearch = item(I18n.t("common.logsearch"), () -> LogSearchFrame.open(gui.getMainFrame(), null));
+
+		mntmnetInfo = item(I18n.t("common.network_info"), () -> gui.windowCreator.newNetInfoFrame());
+		mntmhwInfo = item(I18n.t("app.system_info"), () -> gui.windowCreator.newHwInfoFrame());
+		mntmHashChecker = item(I18n.t("app.file_hash_checker"), () -> gui.windowCreator.newHashChecker());
+		mntmClipboardStandalone = item(I18n.t("app.clipboard_tool"), () -> gui.windowCreator.newClipboardFrame());
+		mntmCalculator = item(I18n.t("app.calculator"), () -> CalculatorMainApp.getInstance(gui.getMainFrame()));
+		mntmShellStandalone = item(I18n.t("app.system_console"), () -> gui.windowCreator.newShellFrame(true));
+		mntmColorPicker = item(I18n.t("app.color_picker"), () -> gui.windowCreator.newColorPickerFrame());
+		mntmImageViewer = item(I18n.t("common.image_studio"), actions::openImageStudio);
+		// right-side drawer: to-do list with autosave
+		mntmQuickNotes = item(I18n.t("app.quick_notes"), () -> QuickNotesDrawer.getInstance(gui.getMainFrame()).toggle());
+	}
+
+	private void createHelpAndUpdateEntries() {
+		mntmAboutScreept = item(I18n.t("app.about_screept"), () -> gui.windowCreator.newAboutSectionFrame());
+		mntmLicenseScreept = item(I18n.t("app.license_screept"), () -> gui.windowCreator.newLicenseFrame(false, false));
+		mntmChangeLog = item(I18n.t("app.what_s_new_changelog"), () -> gui.windowCreator.newChangeLogFrame());
+		mntmUserDocumentation = item(I18n.t("app.user_guide"), () -> gui.windowCreator.newTutorialFrame(true));
+		mntmViewWebsite = item(I18n.t("app.visit_website"), () -> SysUtils.openUrlInBrowser("https://" + GeneralConfig.WEBSITE));
+
+		mntmLookForUpdates = item(I18n.t("app.check_for_software_updates"), () -> UpdateChecker.lookForUpdates(false).start());
+		mntmUpdateAllPlugins = item(I18n.t("app.update_all_plugins"), () -> UpdateChecker.lookForPluginUpdates(false).start());
+		mntmLookForPlugins = item(I18n.t("app.install_plugins"), actions::openPluginManager);
+	}
+
+	/** Entries that show a module inside the main window */
+	private void createModuleEntries() {
+		MainMenuBar.mntmCreepter = item(I18n.t("app.creepter_module_crypt_and_decrypt_files"), () -> MainGUI.mainGuiUtils.startCrypterPanel(false));
+		MainMenuBar.mntmInspectCurrentConfiguration = item(I18n.t("app.configuration_manager_module"), () -> MainGUI.mainGuiUtils.startConfigManagerPanel(false));
+		MainMenuBar.mntmTextEditor = item(I18n.t("app.text_editor_module"), () -> MainGUI.mainGuiUtils.startTextEditor(false));
+		mntmReturnToWelcome = item(I18n.t("app.return_to_welcome_page"), gui::showHomePage);
+	}
+
+	/** Hardware info needs a JVM it supports and its tool installed */
+	void disableUnsupportedEntries() {
+		if (!StartupDialogs.checkJavaVersionMaxCompatibility()) {
+			mntmhwInfo.setEnabled(false);
+			mntmhwInfo.setToolTipText("This option is unsupported with current JVM version (" + MainGUI.currentJvmVersion
+					+ "). Run with version under Max JVM version supported to use this functionality (Max allowed: "
+					+ GeneralConfig.MAX_JVM_COMPLETE_COMPATIBILITY + ")");
+		} else if (!MainGuiGeneralAppStarter.hwInfoAvailable) {
+			mntmhwInfo.setEnabled(false);
+			mntmhwInfo.setToolTipText(I18n.t("app.hardware_info_tool_not_found_in"));
+		}
 	}
 }

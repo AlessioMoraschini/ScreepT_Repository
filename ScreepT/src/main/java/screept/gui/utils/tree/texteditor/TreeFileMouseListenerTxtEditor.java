@@ -426,7 +426,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 	    workspaceItem.addActionListener((e) -> {
 	    	List<File> selected = getSelectedFiles();
 	    	if(!selected.isEmpty())
-	    		textEditor.mainApplication.setFolderAsWorkspace(selected.get(selected.size() - 1));
+	    		textEditor.mainApplication.menu.setFolderAsWorkspace(selected.get(selected.size() - 1));
 	    });
 
 
@@ -620,7 +620,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 			}
 
 			File targetParentDir = (selectedNode.mFile.isDirectory())? selectedNode.mFile : selectedNode.mFile.getParentFile();
-			if(!dialogHelper.yesOrNo("Are you sure to move current file into [" + targetParentDir.getAbsolutePath()+"] ?", I18n.t("app.move_current_file"))) {
+			if(!dialogHelper.yesOrNo(I18n.fmt("msg.move_file_into_q", targetParentDir.getAbsolutePath()), I18n.t("app.move_current_file"))) {
 				return;
 			}
 
@@ -660,7 +660,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 		{
 			if (currentTabEditor().loadedTabObj.loadedFile == null
 				|| !currentTabEditor().loadedTabObj.loadedFile.exists()) {
-				String msg = "File does not exist";
+				String msg = I18n.t("msg.file_not_exists");
 				dialogHelper.error(msg, msg);
 			}
 			return false;
@@ -710,7 +710,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 					File selectedFile = node.mFile;
 
 					if(selectedFile != null && selectedFile.isFile()) {
-						String newName = dialogHelper.askForStringNullable("Specify new name for " + selectedFile.getName(), I18n.t("app.specify_new_name"), selectedFile.getName());
+						String newName = dialogHelper.askForStringNullable(I18n.fmt("msg.specify_new_name_for", selectedFile.getName()), I18n.t("app.specify_new_name"), selectedFile.getName());
 						if(newName != null) {
 							textEditor.textEditorUtils.renameFile(selectedFile, newName, false);
 						} else {
@@ -737,7 +737,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 						return;
 					}
 
-					String newName = dialogHelper.askForStringNullable("Plese specify a name for the file to save in "+destination.getParent(), "Create New file in " + destination.getName());
+					String newName = dialogHelper.askForStringNullable(I18n.fmt("msg.name_for_new_file_in", destination.getParent()), I18n.fmt("msg.create_new_file_in", destination.getName()));
 					if(newName == null) {
 						return;
 					}
@@ -750,7 +750,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 
 						// create and load new item
 						if (!destination.createNewFile()) {
-							String msg = "File not created";
+							String msg = I18n.t("msg.file_not_created");
 							logger.warn(msg);
 							dialogHelper.warn(msg, msg);
 							return;
@@ -765,7 +765,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 					});
 
 				} catch (Exception e1) {
-					String msg = "Error creating new file";
+					String msg = I18n.t("msg.error_creating_file");
 					logger.error(msg, e1);
 					dialogHelper.error(msg, msg);
 				} finally {

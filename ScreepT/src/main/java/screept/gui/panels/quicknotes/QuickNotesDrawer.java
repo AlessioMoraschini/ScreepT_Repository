@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.quicknotes;
 
+import maingUI.AppContext;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -272,13 +273,13 @@ public final class QuickNotesDrawer extends JPanel {
 
 	private void loadRightGap() {
 		try {
-			String width = maingUI.MainGUI.currentConfiguration.readFromFile(initializer.configs.impl.INItializer.GEN_OPT, WIDTH_KEY);
+			String width = maingUI.AppContext.live().config().readFromFile(initializer.configs.impl.INItializer.GEN_OPT, WIDTH_KEY);
 			userWidth = width == null || width.trim().isEmpty() ? 0 : Math.max(0, Integer.parseInt(width.trim()));
 		} catch (Exception e) {
 			userWidth = 0;
 		}
 		try {
-			String stored = maingUI.MainGUI.currentConfiguration.readFromFile(initializer.configs.impl.INItializer.GEN_OPT, GAP_KEY);
+			String stored = maingUI.AppContext.live().config().readFromFile(initializer.configs.impl.INItializer.GEN_OPT, GAP_KEY);
 			rightGap = stored == null || stored.trim().isEmpty() ? 0 : Math.max(0, Integer.parseInt(stored.trim()));
 		} catch (Exception e) {
 			rightGap = 0;
@@ -288,7 +289,7 @@ public final class QuickNotesDrawer extends JPanel {
 	private void saveLayout() {
 		saveRightGap();
 		try {
-			maingUI.MainGUI.currentConfiguration.writeSingleValue(initializer.configs.impl.INItializer.GEN_OPT, WIDTH_KEY, String.valueOf(userWidth));
+			maingUI.AppContext.live().config().writeSingleValue(initializer.configs.impl.INItializer.GEN_OPT, WIDTH_KEY, String.valueOf(userWidth));
 		} catch (Exception e) {
 			// not saved: it opens at the previous width next time
 		}
@@ -296,7 +297,7 @@ public final class QuickNotesDrawer extends JPanel {
 
 	private void saveRightGap() {
 		try {
-			maingUI.MainGUI.currentConfiguration.writeSingleValue(initializer.configs.impl.INItializer.GEN_OPT, GAP_KEY, String.valueOf(rightGap));
+			maingUI.AppContext.live().config().writeSingleValue(initializer.configs.impl.INItializer.GEN_OPT, GAP_KEY, String.valueOf(rightGap));
 		} catch (Exception e) {
 			// not saved: the drawer simply opens at the previous distance next time
 		}

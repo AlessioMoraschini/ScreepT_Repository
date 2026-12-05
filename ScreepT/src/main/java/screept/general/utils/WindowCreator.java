@@ -18,6 +18,9 @@
  */
 package screept.general.utils;
 
+import various.common.light.i18n.I18n;
+
+import maingUI.AppContext;
 import java.awt.Color;
 import java.awt.Dialog;
 import java.io.File;
@@ -78,8 +81,16 @@ public class WindowCreator {
 
 	MainGUI mainApplication;
 
+	private final AppContext ctx;
+
 	public WindowCreator(MainGUI mainApplication) {
+		this(mainApplication, AppContext.live());
+	}
+
+	/** With an explicit application context (tests can pass a fake) */
+	public WindowCreator(MainGUI mainApplication, AppContext ctx) {
 		this.mainApplication = mainApplication;
+		this.ctx = ctx;
 	}
 
 	public SchemeManagerGui newSchemeManager() {
@@ -87,7 +98,7 @@ public class WindowCreator {
 				new File(
 					GeneralConfig.THEMES_FOLDER_CUSTOM),
 					new File(GeneralConfig.THEMES_FOLDER_DEFAULT),
-					MainGUI.currentConfiguration.getTextEditorOpt().font);
+					ctx.config().getTextEditorOpt().font);
 
 		schemeManager.updateIcons(
 				new ImageIcon(IconsPathConfigurator.ICON_PAINT_PALETTE),
@@ -97,13 +108,13 @@ public class WindowCreator {
 		);
 
 		schemeManager.setCloseAction(() -> {
-			if(MainGUI.textEditorPanel != null && MainGUI.textEditorPanel.subHeaderPanel != null) {
-				MainGUI.textEditorPanel.subHeaderPanel.initComboStyleScheme();
-				MainGUI.textEditorPanel.subHeaderPanel.comboStylesScheme
+			if(ctx.textEditor() != null && ctx.textEditor().subHeaderPanel != null) {
+				ctx.textEditor().subHeaderPanel.initComboStyleScheme();
+				ctx.textEditor().subHeaderPanel.comboStylesScheme
 					.setSelectedItem(ThemesWrapper.getFromListByPath(
 							schemeManager.getSelectedColorSchemeObj().schemeSource.getAbsolutePath(),
-							MainGUI.textEditorPanel.subHeaderPanel.themeList));
-				MainGUI.textEditorPanel.textEditorUtils.applySelectedTheme(true);
+							ctx.textEditor().subHeaderPanel.themeList));
+				ctx.textEditor().textEditorUtils.applySelectedTheme(true);
 			}
 		});
 
@@ -115,9 +126,9 @@ public class WindowCreator {
 
 	public HashCheckerFrame newHashChecker() {
 
-		File targetFile = (MainGUI.textEditorPanel != null) ? MainGUI.textEditorPanel.getCurrentTabEditor().loadedTabObj.loadedFile : null;
+		File targetFile = (ctx.textEditor() != null) ? ctx.textEditor().getCurrentTabEditor().loadedTabObj.loadedFile : null;
 		HashCheckerFrame hashCheckerFrame = HashCheckerFrame.getInstance(
-				targetFile, mainApplication.getMainFrame(), MainGUI.currentConfiguration.getTextEditorOpt());
+				targetFile, mainApplication.getMainFrame(), ctx.config().getTextEditorOpt());
 
 		commonGraphicInitAlwaysOnTop(hashCheckerFrame, "File Hash Checker - ", true);
 
@@ -127,7 +138,7 @@ public class WindowCreator {
 	/** The File Hash checker window on a given file (from the file tree) */
 	public HashCheckerFrame newHashChecker(File file) {
 		HashCheckerFrame hashCheckerFrame = HashCheckerFrame.getInstance(
-				file, mainApplication.getMainFrame(), MainGUI.currentConfiguration.getTextEditorOpt());
+				file, mainApplication.getMainFrame(), ctx.config().getTextEditorOpt());
 		if (file != null) {
 			hashCheckerFrame.loadFile(file, true);
 		}
@@ -138,7 +149,7 @@ public class WindowCreator {
 	public ClipboardFrame newClipboardFrame() {
 
 		ClipboardFrame clipboardFrame = ClipboardFrame.getInstance(
-				mainApplication.getMainFrame(), MainGUI.currentConfiguration.getTextEditorOpt());
+				mainApplication.getMainFrame(), ctx.config().getTextEditorOpt());
 		commonGraphicInitAlwaysOnTop(clipboardFrame, "Clipboard Frame - ", true);
 
 		return clipboardFrame;
@@ -160,18 +171,18 @@ public class WindowCreator {
 			return;
 
 		try {
-			MainGUI.currentConfiguration.getTextEditorOpt().getLastOpenedShellFrameFiles()
+			ctx.config().getTextEditorOpt().getLastOpenedShellFrameFiles()
 				.addLast(new FileNamed(toAdd.getCanonicalPath()));
-			MainGUI.currentConfiguration.writeSingleValue(
+			ctx.config().writeSingleValue(
 					INItializer.TEXT_EDITOR_OPT, "lastOpenedShellFiles",
-					MainGUI.currentConfiguration.getTextEditorOpt().getLastOpenedShellFrameFiles().toCharSeparatedString(";"));
+					ctx.config().getTextEditorOpt().getLastOpenedShellFrameFiles().toCharSeparatedString(";"));
 		} catch (IOException e) {
 			logger.error("Cannot update last shell file opened in configuration", e);
 		}
 	}
 
 	public ShellFrame newShellFrame(boolean dark) {
-		File lastValid = getLastValidFileFromList(MainGUI.currentConfiguration.getTextEditorOpt().getLastOpenedShellFrameFiles());
+		File lastValid = getLastValidFileFromList(ctx.config().getTextEditorOpt().getLastOpenedShellFrameFiles());
 
 		ShellFrame shellFrame = ShellFrame.getInstance(
 				getDarkTextArea(),
@@ -206,8 +217,8 @@ public class WindowCreator {
 
 	/** Interactive (terminal) mode of the shell panels: starts from the saved setting and keeps it updated in memory (written to the ini on exit) */
 	private void bindInteractiveMode(ShellReadWritePanel panel) {
-		panel.setInteractiveMode(MainGUI.currentConfiguration.getTextEditorOpt().isShellInteractive());
-		panel.setOnInteractiveChanged(interactive -> MainGUI.currentConfiguration.getTextEditorOpt().setShellInteractive(interactive));
+		panel.setInteractiveMode(ctx.config().getTextEditorOpt().isShellInteractive());
+		panel.setOnInteractiveChanged(interactive -> ctx.config().getTextEditorOpt().setShellInteractive(interactive));
 	}
 
 	public RSyntaxTextArea getDarkTextArea() {
@@ -221,7 +232,7 @@ public class WindowCreator {
 	}
 
 	public ShellReadWritePanel getShellPanel(boolean dark) {
-		File preloadFile = getLastValidFileFromList(MainGUI.currentConfiguration.getTextEditorOpt().getLastOpenedShellFrameFiles());
+		File preloadFile = getLastValidFileFromList(ctx.config().getTextEditorOpt().getLastOpenedShellFrameFiles());
 		ShellReadWritePanel panel = new ShellReadWritePanel(80000, mainApplication.getMainFrame(), getDarkTextArea());
 		panel.darker();
 		bindInteractiveMode(panel);
@@ -232,8 +243,8 @@ public class WindowCreator {
 			panel.loadAction(preloadFile).run();
 
 		panel.setSyncAction(() -> {
-			if(MainGUI.mainGuiUtils.isTextEditorActive(false))
-				MainGUI.textEditorPanel.textEditorUtils.updateBottomDividerLocation();
+			if(ctx.navigator().isTextEditorActive(false))
+				ctx.textEditor().textEditorUtils.updateBottomDividerLocation();
 		});
 
 		panel.setAfterLoadAction(() -> {
@@ -261,7 +272,7 @@ public class WindowCreator {
 		return colorPickerFrame;
 	}
 
-	public GeneratePasswordFrame newGeneratePassordFrame(Integer passordSizeNullable) {
+	public GeneratePasswordFrame newGeneratePasswordFrame(Integer passordSizeNullable) {
 
 		GeneratePasswordFrame panelPswKeyGen = GeneratePasswordFrame.getInstance(mainApplication.getMainFrame());
 
@@ -279,7 +290,7 @@ public class WindowCreator {
 	public ImportExportWorkspcCryptFrame newImportExportCryptWorkspace() {
 
 		ImportExportWorkspcCryptFrame panelImportExportTxtEditor = ImportExportWorkspcCryptFrame.getInstance(
-				MainGUI.currentConfiguration.getTextEditorOpt(), MainGUI.textEditorPanel);
+				ctx.config().getTextEditorOpt(), ctx.textEditor());
 
 		commonGraphicInit(panelImportExportTxtEditor, "Import/Export crypted Workspace - ", true);
 
@@ -291,16 +302,16 @@ public class WindowCreator {
 
 	public KeyGenFrame newKeyGenFrame() {
 
-		KeyGenFrame panelKeyGen = KeyGenFrame.getInstance(MainGUI.currentConfiguration);
+		KeyGenFrame panelKeyGen = KeyGenFrame.getInstance(ctx.config());
 
 		commonGraphicInit(panelKeyGen, "IMG Generator - ", true);
 
     	return panelKeyGen;
 	}
 
-	public KeyDictionaryFrame newKeyDIctionaryFrame() {
+	public KeyDictionaryFrame newKeyDictionaryFrame() {
 
-		KeyDictionaryFrame panelKeyDict = KeyDictionaryFrame.getInstance(MainGUI.currentConfiguration);
+		KeyDictionaryFrame panelKeyDict = KeyDictionaryFrame.getInstance(ctx.config());
 
 		commonGraphicInit(panelKeyDict, "Key Image Vault - ", true);
 
@@ -309,7 +320,7 @@ public class WindowCreator {
 
 	public GraphicPreferencesFrame newGraphicPreferencesFrame() {
 
-		GraphicPreferencesFrame panelGuiOptions = GraphicPreferencesFrame.getInstance(MainGUI.currentConfiguration);
+		GraphicPreferencesFrame panelGuiOptions = GraphicPreferencesFrame.getInstance(ctx.config());
 
 		commonGraphicInitAlwaysOnTop(panelGuiOptions, "Graphics preferences - ", true);
 
@@ -318,7 +329,7 @@ public class WindowCreator {
 
 	public GeneralOptionsFrame newGeneralOptionsFrame() {
 
-		GeneralOptionsFrame panelGeneralOptions = GeneralOptionsFrame.getInstance(MainGUI.currentConfiguration);
+		GeneralOptionsFrame panelGeneralOptions = GeneralOptionsFrame.getInstance(ctx.config());
 
 		commonGraphicInitAlwaysOnTop(panelGeneralOptions, "Generic Options - ", true);
 
@@ -334,7 +345,7 @@ public class WindowCreator {
 			@Override
 			public void run() {
 				UpdateProgressPanel prog = new UpdateProgressPanel(false);
-				prog.setLocationRelativeTo(MainGUI.mainFrameScreept);
+				prog.setLocationRelativeTo(ctx.frame());
 				prog.getPb().setIndeterminate(true);
 				prog.getLabel().setText("Loading Network informations...");
 				prog.getPb().setString("Loading...");
@@ -382,10 +393,10 @@ public class WindowCreator {
 			@Override
 			public void resultView(SearchResult searchResult, int viewLine) {
 
-				MainGUI.mainGuiUtils.openFilesInTextEditor(new File[] {searchResult.ownerFile}, ()->{
+				ctx.navigator().openFilesInTextEditor(new File[] {searchResult.ownerFile}, ()->{
 					SwingUtilities.invokeLater(()->{
 						try {
-							JTextArea textArea = MainGUI.textEditorPanel.getCurrentTabEditor().loadedTabObj.textArea;
+							JTextArea textArea = ctx.textEditor().getCurrentTabEditor().loadedTabObj.textArea;
 							GuiUtils.giveFocusToComponent(textArea);
 							int lineCaretOffset = textArea.getLineStartOffset(viewLine-1);
 							textArea.setSelectionStart(lineCaretOffset + searchResult.resultLines.get(viewLine).get(0).start);
@@ -400,7 +411,7 @@ public class WindowCreator {
 		});
 
 		searchDialog.setIconImage(new ImageIcon(IconsPathConfigurator.ICON_FILE_SEARCH).getImage());
-		searchDialog.setOptions(MainGUI.currentConfiguration.getFileOpt(), true);
+		searchDialog.setOptions(ctx.config().getFileOpt(), true);
 		searchDialog.setVisible(true);
 		commonGraphicInit(searchDialog, null);
 		return searchDialog;
@@ -412,7 +423,7 @@ public class WindowCreator {
 			@Override
 			public void run() {
 				UpdateProgressPanel prog = new UpdateProgressPanel(false);
-				prog.setLocationRelativeTo(MainGUI.mainFrameScreept);
+				prog.setLocationRelativeTo(ctx.frame());
 				prog.getPb().setIndeterminate(true);
 				prog.getLabel().setText("Loading System informations...");
 				prog.getPb().setString("Loading...");
@@ -424,13 +435,13 @@ public class WindowCreator {
 						public void run() {
 							// fits its content (scroll bars if the screen is not enough) and opens on the monitor of the application
 							panelHwInfo.setTitle("Hardware info - " + GeneralConfig.APPLICATION_NAME);
-							panelHwInfo.showOnAppScreen(MainGUI.mainFrameScreept);
+							panelHwInfo.showOnAppScreen(ctx.frame());
 						}
 					});
 				} catch (Throwable e) {
 					logger.error("Cannot open the hardware info window", e);
 					prog.forceClose();
-					new JOptionHelper(MainGUI.mainFrameScreept).error("Cannot read the hardware information of this PC: " + e);
+					new JOptionHelper(ctx.frame()).error(I18n.fmt("msg.cannot_read_hw_info", e));
 				} finally {
 					prog.forceClose();
 				}
@@ -468,7 +479,7 @@ public class WindowCreator {
 						visibleFlags);
 				choice = licenseViewer.userChoice;
 				if(choice.equals(UserLicenseChoice.REJECTED)) {
-					if (new JOptionHelper(null).yesOrNo("You cannot proceed without accepting the terms of use: do you want to stop?")) {
+					if (new JOptionHelper(null).yesOrNo(I18n.t("msg.terms_not_accepted_stop_q"))) {
 						if (exitOnDecline) {
 							MainGuiManager.closeApplication(1);
 						} else {

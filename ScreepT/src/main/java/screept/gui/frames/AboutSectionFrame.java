@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import maingUI.AppContext;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -285,7 +286,7 @@ public class AboutSectionFrame extends ParentFrame {
 
 	private static String userName() {
 		try {
-			String name = MainGUI.currentConfiguration.getGenOpt().getUserName();
+			String name = AppContext.live().config().getGenOpt().getUserName();
 			return name == null || name.isEmpty() ? "friend" : name;
 		} catch (RuntimeException e) {
 			return "friend";

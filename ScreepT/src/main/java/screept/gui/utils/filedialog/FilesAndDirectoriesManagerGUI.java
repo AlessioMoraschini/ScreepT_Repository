@@ -107,7 +107,7 @@ public class FilesAndDirectoriesManagerGUI {
 			if (res) {
 				dialog.info("Completed, Directories created!", "Directories created!");
 			} else {
-				dialog.error("Some error occurred creating folders :(", "Some Error occurred!");
+				dialog.error("Some error occurred creating folders :(", I18n.t("common.an_error_occurred"));
 			} 
 		}else {
 			noSelectionAdvice("Invalid Path");
@@ -129,7 +129,7 @@ public class FilesAndDirectoriesManagerGUI {
 			if (res) {
 				dialog.info("Completed, content deleted :)", "Completed, content deleted");
 			} else {
-				dialog.error("Some error occurred, some files could be still present :(", "Some Error occurred!");
+				dialog.error("Some error occurred, some files could be still present :(", I18n.t("common.an_error_occurred"));
 			} 
 		}else {
 			noSelectionAdvice(null);
@@ -151,7 +151,7 @@ public class FilesAndDirectoriesManagerGUI {
 			if (res) {
 				dialog.info("Completed, folders content deleted :)", "Completed, folders content deleted");
 			} else {
-				dialog.error("Some error occurred, some files should be still present :(", "Some Error occurred!");
+				dialog.error("Some error occurred, some files should be still present :(", I18n.t("common.an_error_occurred"));
 			} 
 		}else {
 			noSelectionAdvice(null);
@@ -187,7 +187,7 @@ public class FilesAndDirectoriesManagerGUI {
 			} else if(response.isNothingFound()){
 				dialog.warn("Nothing found!" + notFoundExtensions, "Nothing found!");
 			} else {
-				dialog.error("Some error occurred, some files could be still present :(" + notFoundExtensions, "Some Error occurred!");
+				dialog.error("Some error occurred, some files could be still present :(" + notFoundExtensions, I18n.t("common.an_error_occurred"));
 			}
 			
 		}else {
@@ -206,16 +206,16 @@ public class FilesAndDirectoriesManagerGUI {
 					res = FileWorker.copyDirStructure(selected, destination, true);
 				} catch (IOException e) {
 					logger.error(e);
-					MainGUI.dialogHelper.error("IO Error: you cannot put destination inside source, choose another destination",
-							"IO Error: cannot put destination inside source");
+					MainGUI.dialogHelper.error(I18n.t("msg.dest_inside_source"),
+							I18n.t("msg.dest_inside_source_title"));
 					return;
 				}
 				if (res) {
-					MainGUI.dialogHelper.info("Completed, folder directories content copied :)",
-							"Completed, folders directories content copied");
+					MainGUI.dialogHelper.info(I18n.t("msg.folders_copied"),
+							I18n.t("msg.folders_copied_title"));
 				} else {
-					MainGUI.dialogHelper.warn("Some error occurred, some folders could be missing in result!",
-							"Some Error occurred!");
+					MainGUI.dialogHelper.warn(I18n.t("msg.some_folders_missing"),
+							I18n.t("common.an_error_occurred"));
 				} 
 			}else {
 				noSelectionAdvice("Destination directory missing");

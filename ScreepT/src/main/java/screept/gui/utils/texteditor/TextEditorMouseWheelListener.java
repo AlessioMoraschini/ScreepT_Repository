@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.texteditor;
 
+import maingUI.AppContext;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
 
@@ -62,7 +63,7 @@ public class TextEditorMouseWheelListener implements MouseWheelListener{
 	}
 
 	private void handleWheel(MouseWheelEvent e) {
-		if(!MainGUI.mainGuiUtils.isTextEditorActive(true))
+		if(!AppContext.live().navigator().isTextEditorActive(true))
 			return;
 
 		int rotation = e.getWheelRotation();

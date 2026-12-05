@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.home;
 
+import maingUI.AppContext;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -26,7 +27,8 @@ import java.util.Set;
 import java.util.Locale;
 import java.util.Random;
 
-import maingUI.MainGUI;
+import various.common.light.i18n.I18n;
+
 import resources.GeneralConfig;
 import screept.gui.panels.home.HomeTerminalSession.Kind;
 
@@ -39,23 +41,11 @@ final class AssistantEngine {
 
 	private static final Random RANDOM = new Random();
 
-	private static final String[] FOUND_INTROS = {
-			"Found it.", "I know this one.", "Easy.", "Pulling it from the manual...", "Here you go.", "Glad you asked."
-	};
-	private static final String[] NOT_FOUND = {
-			"My circuits found nothing about that. I did not get it, sorry.",
-			"No match. The manual and I are both a bit embarrassed.",
-			"That went over my silicon head. Even Feo understands me better.",
-			"404: answer not found. Nano knocked it off the shelf, probably.",
-			"I tried hard, I really did, but I did not understand the request."
-	};
-	private static final String[] REACH_INTROS = {
-			"Here is the way.", "Easy, follow me.", "I know the shortcut.", "Take this route.", "Found it in the menus."
-	};
-	private static final String[] GREETINGS = {
-			"Hello, human. Ask me anything about ScreepT.", "Greetings. Keys are ready when you are.",
-			"Hi! I only know ScreepT, but I know it well."
-	};
+	/** One of the variants of a text: the translations keep them separated by | */
+	private static String pick(String id) {
+		String[] variants = I18n.t(id).split("\\|");
+		return variants[RANDOM.nextInt(variants.length)];
+	}
 
 	/** What the terminal shows for a question */
 	static final class Reply {
@@ -109,16 +99,15 @@ final class AssistantEngine {
 			return reply.add(Kind.OUTPUT, GeneralConfig.APPLICATION_NAME);
 		}
 		if (isAny(normalized, "about", "who are you", "chi sei", "cosa sei", "what are you")) {
-			return reply.add(Kind.TITLE, "ScreepT assistant")
-					.add(Kind.OUTPUT, "A tiny offline helper living in the home page. I read the guide and the changelog that ship with ScreepT, "
-							+ "so my answers are only as good as the docs. No cloud, no keys, no costs.")
-					.add(Kind.OUTPUT, "Made by A.M. Design and Development, just for the love of tools for techies.");
+			return reply.add(Kind.TITLE, I18n.t("home.about_title"))
+					.add(Kind.OUTPUT, I18n.t("home.about_1"))
+					.add(Kind.OUTPUT, I18n.t("home.about_2"));
 		}
 		if (isAny(normalized, "whoami", "chi sono")) {
-			return reply.add(Kind.OUTPUT, userName() + " - a person with excellent taste in software.");
+			return reply.add(Kind.OUTPUT, I18n.fmt("home.whoami", userName()));
 		}
 		if (isAny(first, "date", "time", "data", "ora")) {
-			return reply.add(Kind.OUTPUT, new SimpleDateFormat("EEEE dd MMMM yyyy, HH:mm:ss", Locale.getDefault()).format(new Date()));
+			return reply.add(Kind.OUTPUT, new SimpleDateFormat("EEEE dd MMMM yyyy, HH:mm:ss", Locale.forLanguageTag(I18n.getLanguage())).format(new Date()));
 		}
 		if (isAny(normalized, "topics", "ls", "dir", "argomenti", "indice", "index", "sections")) {
 			return topics(reply);
@@ -127,52 +116,55 @@ final class AssistantEngine {
 			return eggs(reply);
 		}
 		if (isAny(normalized, "snake", "serpente")) {
-			return launch(reply, session, "snake", "Hissing in...");
+			return launch(reply, session, "snake");
 		}
 		if (isAny(normalized, "puppynoid", "arkanoid", "breakout")) {
-			return launch(reply, session, "puppynoid", "Puppies incoming...");
+			return launch(reply, session, "puppynoid");
 		}
 		if (isAny(normalized, "cats", "cat", "gatti", "feo", "nano", "meow", "miao")) {
-			return launch(reply, session, "cats", "Feo and Nano are on their way.");
+			return launch(reply, session, "cats");
 		}
 		if (isAny(normalized, "poem", "poetry", "poesia", "poema")) {
-			return launch(reply, session, "poem", "Clearing my throat...");
+			return launch(reply, session, "poem");
 		}
-		if (isAny(normalized, "matrix", "replay", "pioggia", "rain")) {
-			return launch(reply, session, "matrix", "Follow the white rabbit.");
+		if (isAny(normalized, "matrix", "replay", "pioggia", "rain", "animazione")) {
+			return launch(reply, session, "matrix");
 		}
 		if (isAny(normalized, "bugs", "bug", "squash", "bug squasher", "insetti")) {
-			return launch(reply, session, "bugs", "Releasing the bugs. Bring a shoe.");
+			return launch(reply, session, "bugs");
 		}
 		if (isAny(normalized, "cipher", "caesar", "breaker", "cifrario", "cipher breaker")) {
-			return launch(reply, session, "cipher", "Loading something suspiciously encrypted...");
+			return launch(reply, session, "cipher");
 		}
 		if (isAny(normalized, "typing", "typist", "wpm", "type", "dattilografia")) {
-			return launch(reply, session, "typing", "Stretch your fingers.");
+			return launch(reply, session, "typing");
 		}
-		if (isAny(normalized, "trivia", "quiz", "shortcut trivia")) {
-			return launch(reply, session, "trivia", "Let us see if you read the manual.");
+		if (isAny(normalized, "trivia", "quiz", "shortcut trivia", "indovinelli")) {
+			return launch(reply, session, "trivia");
 		}
 		if (isAny(normalized, "fortune", "cookie", "quote", "citazione", "biscotto")) {
-			return launch(reply, session, "fortune", "Cracking a cookie open...");
+			return launch(reply, session, "fortune");
 		}
-		if (isAny(normalized, "glitch", "hack", "hacker", "breach")) {
-			return launch(reply, session, "glitch", "Do not panic.");
+		if (isAny(normalized, "glitch", "hack", "hacker", "breach", "impazzisci")) {
+			return launch(reply, session, "glitch");
+		}
+		if (isAny(normalized, "jingle", "play", "music", "tune", "musica", "suona", "sigla", "melodia", "canzone")) {
+			return launch(reply, session, "jingle");
 		}
 		if (first.equals("sudo")) {
-			return reply.add(Kind.ERROR, userName() + " is not in the sudoers file. This incident will be reported (to nobody).");
+			return reply.add(Kind.ERROR, I18n.fmt("home.sudo", userName()));
 		}
 		if (normalized.startsWith("rm ")) {
-			return reply.add(Kind.ERROR, "Nice try. I only read things, I never delete them.");
+			return reply.add(Kind.ERROR, I18n.t("home.rm"));
 		}
 		if (isAny(normalized, "exit", "quit", "logout", "esci", "bye")) {
-			return reply.add(Kind.OUTPUT, "There is no escape from this terminal... except Help > Exit.");
+			return reply.add(Kind.OUTPUT, I18n.t("home.exit"));
 		}
 		if (isAny(normalized, "hello", "hi", "hey", "ciao", "salve", "buongiorno", "buonasera")) {
-			return reply.add(Kind.OUTPUT, GREETINGS[RANDOM.nextInt(GREETINGS.length)]);
+			return reply.add(Kind.OUTPUT, pick("home.greetings"));
 		}
-		if (isAny(normalized, "thanks", "thank you", "grazie", "thx")) {
-			return reply.add(Kind.OUTPUT, "Anytime. I work for free and I never get tired.");
+		if (isAny(normalized, "thanks", "thank you", "grazie", "thx", "grazie mille")) {
+			return reply.add(Kind.OUTPUT, I18n.t("home.thanks"));
 		}
 
 		// "which shortcut saves a file": a shortcut question with the topic as filter
@@ -216,13 +208,13 @@ final class AssistantEngine {
 	////////// COMMANDS ////////////////
 
 	private static Reply help(Reply reply) {
-		reply.add(Kind.TITLE, "What can I do?");
-		reply.add(Kind.OUTPUT, "Ask in plain words, English or Italian: \"how do I encrypt a file\", \"come cambio il tema\".");
-		reply.add(Kind.OUTPUT, "  news          what changed in the latest version");
-		reply.add(Kind.OUTPUT, "  shortcuts     all the keyboard shortcuts (add a word to filter, e.g. \"shortcuts calculator\")");
-		reply.add(Kind.OUTPUT, "  topics        sections of the guide");
-		reply.add(Kind.OUTPUT, "  eggs          hunt for the hidden stuff");
-		reply.add(Kind.OUTPUT, "  clear         wipe the screen (Ctrl+L)   |   Up/Down: history   |   PgUp/PgDn: scroll");
+		reply.add(Kind.TITLE, I18n.t("home.help_title"));
+		reply.add(Kind.OUTPUT, I18n.t("home.help_intro"));
+		reply.add(Kind.OUTPUT, "  news          " + I18n.t("home.help_news"));
+		reply.add(Kind.OUTPUT, "  shortcuts     " + I18n.t("home.help_shortcuts"));
+		reply.add(Kind.OUTPUT, "  topics        " + I18n.t("home.help_topics"));
+		reply.add(Kind.OUTPUT, "  eggs          " + I18n.t("home.help_eggs"));
+		reply.add(Kind.OUTPUT, "  clear         " + I18n.t("home.help_clear"));
 		return reply;
 	}
 
@@ -230,9 +222,9 @@ final class AssistantEngine {
 		AssistantKnowledge knowledge = AssistantKnowledge.get();
 		String version = knowledge.latestVersion();
 		if (version.isEmpty()) {
-			return reply.add(Kind.ERROR, "I cannot find the changelog next to the application.");
+			return reply.add(Kind.ERROR, I18n.t("home.no_changelog"));
 		}
-		reply.add(Kind.TITLE, "Latest version: " + version);
+		reply.add(Kind.TITLE, I18n.fmt("home.latest_version", version));
 		if (!knowledge.latestHighlight().isEmpty()) {
 			reply.add(Kind.OUTPUT, knowledge.latestHighlight());
 		}
@@ -241,7 +233,7 @@ final class AssistantEngine {
 			reply.add(Kind.OUTPUT, "  - " + trim(changes.get(i), 230));
 		}
 		if (changes.size() > 8) {
-			reply.add(Kind.SOURCE, "... and " + (changes.size() - 8) + " more in Help > What's new");
+			reply.add(Kind.SOURCE, I18n.fmt("home.more_changes", changes.size() - 8));
 		}
 		return reply;
 	}
@@ -249,23 +241,22 @@ final class AssistantEngine {
 	private static Reply shortcuts(Reply reply, String filter) {
 		List<String> found = AssistantKnowledge.get().shortcuts(filter, 14);
 		if (found.isEmpty()) {
-			return reply.add(Kind.OUTPUT, filter.isEmpty() ? "The guide has no shortcuts list here."
-					: "No shortcut mentions \"" + filter + "\". Try a single word, like \"save\" or \"open\".");
+			return reply.add(Kind.OUTPUT, filter.isEmpty() ? I18n.t("home.no_shortcuts") : I18n.fmt("home.no_shortcut_for", filter));
 		}
-		reply.add(Kind.TITLE, filter.isEmpty() ? "Keyboard shortcuts" : "Shortcuts for \"" + filter + "\"");
+		reply.add(Kind.TITLE, filter.isEmpty() ? I18n.t("home.shortcuts_title") : I18n.fmt("home.shortcuts_for", filter));
 		for (String line : found) {
 			reply.add(Kind.OUTPUT, "  " + line);
 		}
-		reply.add(Kind.SOURCE, "Full list: Help > Documentation, section 3");
+		reply.add(Kind.SOURCE, I18n.t("home.shortcuts_full"));
 		return reply;
 	}
 
 	private static Reply topics(Reply reply) {
 		List<String> topics = AssistantKnowledge.get().topics();
 		if (topics.isEmpty()) {
-			return reply.add(Kind.ERROR, "I cannot find the guide next to the application.");
+			return reply.add(Kind.ERROR, I18n.t("home.no_guide"));
 		}
-		reply.add(Kind.TITLE, "Sections of the guide");
+		reply.add(Kind.TITLE, I18n.t("home.topics_title"));
 		StringBuilder row = new StringBuilder();
 		for (String topic : topics) {
 			if (row.length() + topic.length() > 70) {
@@ -277,23 +268,23 @@ final class AssistantEngine {
 		if (row.length() > 0) {
 			reply.add(Kind.OUTPUT, "  " + row);
 		}
-		reply.add(Kind.SOURCE, "Ask about any of them by name.");
+		reply.add(Kind.SOURCE, I18n.t("home.topics_hint"));
 		return reply;
 	}
 
 	private static Reply eggs(Reply reply) {
-		reply.add(Kind.TITLE, "Hidden stuff");
-		reply.add(Kind.OUTPUT, "I will not spoil everything, but you can summon these by name: snake, puppynoid, cats, poem, matrix,");
-		reply.add(Kind.OUTPUT, "bugs, cipher, typing, trivia, fortune, glitch.");
-		reply.add(Kind.OUTPUT, "On the home page they also hide behind a letter typed three times in a row. Find them yourself.");
+		reply.add(Kind.TITLE, I18n.t("home.eggs_title"));
+		reply.add(Kind.OUTPUT, I18n.fmt("home.eggs_names", "snake, puppynoid, cats, poem, matrix, bugs, cipher, typing, trivia, fortune, glitch, jingle"));
+		reply.add(Kind.OUTPUT, I18n.t("home.eggs_keys"));
 		return reply;
 	}
 
-	private static Reply launch(Reply reply, HomeTerminalSession session, String action, String line) {
+	/** Starts a registered easter egg with its line ("home.launch." + action) */
+	private static Reply launch(Reply reply, HomeTerminalSession session, String action) {
 		if (!session.hasAction(action)) {
-			return reply.add(Kind.ERROR, "That one is not available right now.");
+			return reply.add(Kind.ERROR, I18n.t("home.unavailable"));
 		}
-		reply.add(Kind.OUTPUT, line);
+		reply.add(Kind.OUTPUT, I18n.t("home.launch." + action));
 		reply.uiAction = () -> session.runAction(action);
 		return reply;
 	}
@@ -315,7 +306,7 @@ final class AssistantEngine {
 				// a hint about what it is, after the way to reach it
 				for (String line : answer.lines) {
 					if (line.length() >= 40) {
-						reply.add(Kind.SOURCE, "about it: " + trim(line, 170));
+						reply.add(Kind.SOURCE, I18n.fmt("home.about_it", trim(line, 170)));
 						break;
 					}
 				}
@@ -327,7 +318,7 @@ final class AssistantEngine {
 			return notUnderstood(reply, answer);
 		}
 
-		reply.add(Kind.SYSTEM, FOUND_INTROS[RANDOM.nextInt(FOUND_INTROS.length)]);
+		reply.add(Kind.SYSTEM, pick("home.found_intros"));
 		reply.add(Kind.TITLE, answer.title);
 		for (String line : answer.lines) {
 			reply.add(Kind.OUTPUT, "  - " + line);
@@ -335,12 +326,12 @@ final class AssistantEngine {
 		// the user named an item of the menus: say where it is
 		MenuIndex.Entry mentioned = namedByQuestion(menuMatches, question);
 		if (mentioned != null) {
-			reply.add(Kind.SOURCE, "open it: " + route(mentioned));
+			reply.add(Kind.SOURCE, I18n.fmt("home.open_it", route(mentioned)));
 		}
 		appendShortcuts(reply, question, mentioned != null && mentioned.shortcut != null);
-		StringBuilder source = new StringBuilder("source: ").append("changelog".equals(answer.source) ? "changelog" : "guide");
+		StringBuilder source = new StringBuilder(I18n.t("changelog".equals(answer.source) ? "home.source_changelog" : "home.source_guide"));
 		if (!answer.alsoSee.isEmpty()) {
-			source.append("  |  see also: ").append(String.join(", ", answer.alsoSee));
+			source.append("  |  ").append(I18n.fmt("home.see_also", String.join(", ", answer.alsoSee)));
 		}
 		reply.add(Kind.SOURCE, source.toString());
 		return reply;
@@ -360,7 +351,7 @@ final class AssistantEngine {
 			}
 			List<String> found = AssistantKnowledge.get().shortcuts(AssistantKnowledge.englishFor(word), 3);
 			if (!found.isEmpty()) {
-				reply.add(Kind.TITLE, "Shortcuts");
+				reply.add(Kind.TITLE, I18n.t("home.shortcuts_short"));
 				for (String line : found) {
 					reply.add(Kind.OUTPUT, "  - " + line);
 				}
@@ -407,7 +398,7 @@ final class AssistantEngine {
 	}
 
 	private static Reply howToReach(Reply reply, List<MenuIndex.Entry> matches) {
-		reply.add(Kind.SYSTEM, REACH_INTROS[RANDOM.nextInt(REACH_INTROS.length)]);
+		reply.add(Kind.SYSTEM, pick("home.reach_intros"));
 		int shown = 0;
 		for (MenuIndex.Entry entry : matches) {
 			if (shown >= 2) {
@@ -415,14 +406,13 @@ final class AssistantEngine {
 			}
 			reply.add(Kind.TITLE, entry.text);
 			if (entry.submenu) {
-				reply.add(Kind.OUTPUT, "  - Menu: " + ("Menu bar".equals(entry.path) ? entry.text : entry.path + " > " + entry.text)
-						+ " (click it in the menu bar of this window)");
+				reply.add(Kind.OUTPUT, "  - " + I18n.fmt("home.menu_line", "Menu bar".equals(entry.path) ? entry.text : entry.path + " > " + entry.text));
 			} else {
-				reply.add(Kind.OUTPUT, "  - With the mouse: menu bar > " + entry.path + " > " + entry.text);
+				reply.add(Kind.OUTPUT, "  - " + I18n.fmt("home.with_mouse", entry.path + " > " + entry.text));
 				if (entry.shortcut != null) {
-					reply.add(Kind.OUTPUT, "  - With the keyboard: " + entry.shortcut);
+					reply.add(Kind.OUTPUT, "  - " + I18n.fmt("home.with_keyboard", entry.shortcut));
 				} else {
-					reply.add(Kind.OUTPUT, "  - It has no shortcut: use the menu.");
+					reply.add(Kind.OUTPUT, "  - " + I18n.t("home.no_accelerator"));
 				}
 			}
 			shown++;
@@ -432,18 +422,18 @@ final class AssistantEngine {
 			for (int i = shown; i < matches.size(); i++) {
 				others.append(others.length() == 0 ? "" : ", ").append(matches.get(i).text);
 			}
-			reply.add(Kind.SOURCE, "also: " + others);
+			reply.add(Kind.SOURCE, I18n.fmt("home.also", others));
 		}
 		return reply;
 	}
 
 	/** Nothing found: a smile, the closest things found, and an invitation to ask differently */
 	private static Reply notUnderstood(Reply reply, AssistantKnowledge.Answer answer) {
-		reply.add(Kind.OUTPUT, NOT_FOUND[RANDOM.nextInt(NOT_FOUND.length)]);
+		reply.add(Kind.OUTPUT, pick("home.not_found"));
 		if (!answer.alsoSee.isEmpty()) {
-			reply.add(Kind.SOURCE, "Closest things I know: " + String.join(", ", answer.alsoSee));
+			reply.add(Kind.SOURCE, I18n.fmt("home.closest", String.join(", ", answer.alsoSee)));
 		}
-		reply.add(Kind.SOURCE, "Try another prompt: a feature name (file editor, crypter, calculator...), \"shortcuts\", \"news\" or \"help\".");
+		reply.add(Kind.SOURCE, I18n.t("home.try_again"));
 		return reply;
 	}
 
@@ -464,10 +454,10 @@ final class AssistantEngine {
 
 	private static String userName() {
 		try {
-			String name = MainGUI.currentConfiguration.getGenOpt().getUserName();
-			return name == null || name.isEmpty() ? "user" : name;
+			String name = AppContext.live().config().getGenOpt().getUserName();
+			return name == null || name.isEmpty() ? I18n.t("home.default_user") : name;
 		} catch (RuntimeException e) {
-			return "user";
+			return I18n.t("home.default_user");
 		}
 	}
 }

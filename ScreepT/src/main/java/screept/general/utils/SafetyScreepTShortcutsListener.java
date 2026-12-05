@@ -18,6 +18,7 @@
  */
 package screept.general.utils;
 
+import maingUI.AppContext;
 import various.common.light.gui.ShortcutKeys;
 import java.awt.KeyEventDispatcher;
 import java.awt.event.KeyEvent;
@@ -57,9 +58,9 @@ public class SafetyScreepTShortcutsListener extends KeyListenerParent implements
 			if (isShortcutKey(e) || e.getKeyCode() == KeyEvent.VK_ESCAPE) {
 				
 				/*
-				 *  Safe app shutdown -> alt + f4 X 3 times (must be in a row and with max interval between)
+				 *  Safe app shutdown -> alt + f4 X 3 times (must be in a row and with max interval between); skipped when EmergencyKillHook is active (it handles it off the EDT)
 				 */
-				if (e.getKeyCode() == KeyEvent.VK_F4 && repeatedClicksInLimitedTime(e, 4, false, true, false, MAX_INTERVAL_MS)) {
+				if (e.getKeyCode() == KeyEvent.VK_F4 && !EmergencyKillHook.isInstalled() && repeatedClicksInLimitedTime(e, 4, false, true, false, MAX_INTERVAL_MS)) {
 					if (askKill()) {
 
 						logger.info(this.getClass().getName() + " emergency kill procedure started.");
@@ -97,8 +98,8 @@ public class SafetyScreepTShortcutsListener extends KeyListenerParent implements
 	    return false;
 	}
 	
-	private boolean askKill() {
-		JOptionHelperExtended dialogHelper = MainGUI.mainAPP != null && MainGUI.dialogHelper != null ? MainGUI.dialogHelper : new JOptionHelperExtended(null);
+	static boolean askKill() {
+		JOptionHelperExtended dialogHelper = AppContext.live().app() != null && MainGUI.dialogHelper != null ? MainGUI.dialogHelper : new JOptionHelperExtended(null);
 		return dialogHelper.showYNDialogWarn(killAdvice, "Kill Application?", JOptionHelperExtended.YES_OR_NO);
 	}
 	

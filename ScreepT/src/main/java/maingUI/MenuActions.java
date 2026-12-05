@@ -66,8 +66,16 @@ final class MenuActions {
 	/** Open plugin manager window (one at a time) */
 	private PluginManagerGUI pluginManagerGUI;
 
+	private final AppContext ctx;
+
 	MenuActions(MainGUI gui) {
+		this(gui, AppContext.live());
+	}
+
+	/** With an explicit application context (tests can pass a fake) */
+	MenuActions(MainGUI gui, AppContext ctx) {
 		this.gui = gui;
+		this.ctx = ctx;
 	}
 
 	private static JOptionHelperExtended dialogs() {
@@ -75,11 +83,11 @@ final class MenuActions {
 	}
 
 	private static INItializer conf() {
-		return MainGUI.currentConfiguration;
+		return AppContext.live().config();
 	}
 
 	private static JFrame frame() {
-		return MainGUI.mainFrameScreept;
+		return AppContext.live().frame();
 	}
 
 	/**
@@ -124,7 +132,7 @@ final class MenuActions {
 			// not isUndecorated(): on Linux the window keeps its decorations
 			gui.setFullScreenEnabled(!gui.isFullScreen.get());
 
-			TextEditor editor = MainGUI.textEditorPanel;
+			TextEditor editor = ctx.textEditor();
 			if (editor != null && editor.textEditorUtils != null) {
 				// the text area adapts to the new size; the scroll pane needs a nudge to follow it
 				editor.initGuiFromConfig(false, true);
@@ -140,24 +148,24 @@ final class MenuActions {
 		entry.setEnabled(false);
 		SwingUtilities.invokeLater(() -> {
 			try {
-				Boolean cleanResult = MainGUI.mainGuiUtils.deReferenceUnusedPanels();
+				Boolean cleanResult = ctx.navigator().deReferenceUnusedPanels();
 				Thread.sleep(400);
-				String msg = "Cleaning skipped as requested.";
+				String msg = I18n.t("msg.cleaning_skipped");
 				if (cleanResult != null) {
 					System.gc();
 					System.runFinalization();
 					if (cleanResult) {
 						msg = "ScreepT's Resources usage optimized.";
 					} else {
-						msg = MainGUI.mainGuiUtils.isTextEditorKeptForWork() ? I18n.t("app.resources_text_editor_kept")
+						msg = ctx.navigator().isTextEditorKeptForWork() ? I18n.t("app.resources_text_editor_kept")
 								: "Resources usage was already optimized, but I've done my best to improve it ;)";
 					}
 				}
 				dialogs().info(msg);
 			} catch (Exception e) {
-				String errorMessage = "Cannot optimize ScreepT's resources usage, something has gone wrong!";
+				String errorMessage = I18n.t("msg.cannot_optimize_resources");
 				LOGGER.error(errorMessage, e);
-				dialogs().warn(errorMessage, "Cannot clean resources");
+				dialogs().warn(errorMessage, I18n.t("msg.cannot_clean_resources"));
 			} finally {
 				entry.setEnabled(true);
 			}
@@ -167,7 +175,7 @@ final class MenuActions {
 	/** Asks before resetting a panel; null resets all of them */
 	void resetPanel(Class<?> panel, String panelName, String title) {
 		if (dialogs().yesOrNo(String.format(RESET_QUESTION, panelName), title)) {
-			MainGUI.mainGuiUtils.resetPanel(panel, frame());
+			ctx.navigator().resetPanel(panel, frame());
 		}
 	}
 
@@ -213,14 +221,14 @@ final class MenuActions {
 
 	/** Back to the default ini, as it is on disk now (unsaved changes are lost) */
 	void reloadDefaultConfiguration() {
-		if (!dialogs().yesOrNo("Really want to load default config(unsaved changes will be lost)? ", "Warning - Reload INI default config?")) {
+		if (!dialogs().yesOrNo(I18n.t("msg.reload_default_config_q"), I18n.t("msg.reload_default_config_title"))) {
 			return; // cancelled by user
 		}
 		try {
 			bindTo(new File(GeneralConfig.DEFAULT_INI));
 		} catch (IOException e) {
 			LOGGER.error("Cannot open the default configuration", e);
-			dialogs().error("Error opening: " + GeneralConfig.DEFAULT_INI + " -> maybe it does not exist?", "An error occurred");
+			dialogs().error(I18n.fmt("msg.error_opening_maybe_missing", GeneralConfig.DEFAULT_INI), I18n.t("common.an_error_occurred"));
 			return;
 		}
 		reloadAndTell();
@@ -235,17 +243,17 @@ final class MenuActions {
 			bindTo(new File(GeneralConfig.DEFAULT_INI));
 		} catch (IOException e) {
 			LOGGER.error("Cannot open the default configuration", e);
-			dialogs().error("Error opening: " + GeneralConfig.DEFAULT_INI + " -> maybe it does not exist?", "An error occurred");
+			dialogs().error(I18n.fmt("msg.error_opening_maybe_missing", GeneralConfig.DEFAULT_INI), I18n.t("common.an_error_occurred"));
 			return;
 		}
 		conf().writeCurrentConfigIniFile();
-		dialogs().info("File " + conf().getIniFile().getFile().getAbsolutePath() + " saved!", "File saved");
+		dialogs().info(I18n.fmt("msg.file_saved", conf().getIniFile().getFile().getAbsolutePath()), I18n.t("msg.file_saved_title"));
 	}
 
 	/** The default ini is replaced by the one ScreepT was shipped with */
 	void resetOriginalConfiguration() {
-		if (!dialogs().yesOrNo("Really want to Reset standard ScreepT configuration? Unsaved changes will be lost! ",
-				"Warning - Reset INI standard config?")) {
+		if (!dialogs().yesOrNo(I18n.t("msg.reset_standard_config_q"),
+				I18n.t("cfg.warning_reset_ini_standard_config"))) {
 			return; // cancelled by user
 		}
 		try {
@@ -253,10 +261,10 @@ final class MenuActions {
 			bindTo(new File(GeneralConfig.DEFAULT_INI));
 		} catch (IOException e) {
 			LOGGER.error("Cannot reset the standard configuration", e);
-			dialogs().error("Error resetting standard configuration: it does not exist or IO error occurred, retry later!", (String) null);
+			dialogs().error(I18n.t("msg.error_resetting_config"), (String) null);
 			return;
 		}
-		MainGuiUtils.welcomeMethodFirstTime();
+		StartupDialogs.welcomeMethodFirstTime();
 		reloadAndTell();
 	}
 
@@ -268,7 +276,7 @@ final class MenuActions {
 	private static void reloadAndTell() {
 		conf().readConfigIniFile();
 		MainGUI.updateGuiFromCurrConfig();
-		dialogs().info("File '" + conf().getIniFile().getFile().getName() + "' loaded!", "File loaded");
+		dialogs().info(I18n.fmt("msg.file_loaded", conf().getIniFile().getFile().getName()), I18n.t("msg.file_loaded_title"));
 	}
 
 	// ------------------------------------------------------------------ logs and folders
@@ -321,8 +329,8 @@ final class MenuActions {
 				}
 				pluginManagerGUI.setVisible(true);
 			} catch (Throwable e) {
-				String errorMsg = "Cannot load Plugin Manager: " + (e instanceof TimeoutException ? "server is unreachable!" : "an error occurred :(");
-				dialogs().error(errorMsg, "An error occurred");
+				String errorMsg = (e instanceof TimeoutException ? I18n.t("msg.plugin_manager_unreachable") : I18n.t("msg.plugin_manager_error"));
+				dialogs().error(errorMsg, I18n.t("common.an_error_occurred"));
 				LOGGER.error(errorMsg, e);
 			}
 		}, "plugin-manager").start();
@@ -330,7 +338,7 @@ final class MenuActions {
 
 	private static void askRestartForPendingPlugins() {
 		boolean pending = MainGuiManager.hasPendingPluginsToDelete(true) || !PluginManager.pluginsFreshlyInstalled.isEmpty();
-		if (pending && dialogs().yesOrNo("A restart is required to apply changes, restart now?")) {
+		if (pending && dialogs().yesOrNo(I18n.t("msg.restart_required_q"))) {
 			MainGuiManager.restartApplication(false);
 		}
 	}

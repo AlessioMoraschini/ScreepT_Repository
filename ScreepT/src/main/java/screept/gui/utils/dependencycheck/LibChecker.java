@@ -18,13 +18,13 @@
  */
 package screept.gui.utils.dependencycheck;
 
+import maingUI.StartupDialogs;
 import java.io.File;
 
 import org.apache.log4j.Logger;
 
 import com.sun.jna.Native;
 
-import maingUI.MainGuiUtils;
 import multimedia.conversion.Text2Speech;
 import oshi.SystemInfo;
 import resources.GeneralConfig;
@@ -69,7 +69,7 @@ public class LibChecker {
 		boolean libFound = false;
 		boolean oshiFound = false;
 		
-		if(!MainGuiUtils.checkJavaVersionMaxCompatibility()) {
+		if(!StartupDialogs.checkJavaVersionMaxCompatibility()) {
 			return false;
 		}
 		
