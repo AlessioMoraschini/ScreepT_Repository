@@ -138,11 +138,6 @@ public final class GuiTestSupport {
 		}
 
 		@Override
-		public Boolean showYNMessageCommonOld(Object msg, String title, int msgType, boolean allowNull, boolean warningType, boolean cancEnabled) {
-			return showYNMessageCommon(msg, title, msgType, allowNull, warningType, cancEnabled);
-		}
-
-		@Override
 		public String showYNMessageCommon(Object msg, String title, int msgType, boolean warningType, String[] optionsAvailable, int initialOptionIndex) {
 			throw new AssertionError("unexpected multi-option question: " + title);
 		}

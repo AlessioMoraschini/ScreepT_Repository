@@ -117,7 +117,7 @@ public class ConfigurationManagerPanelGuiTest {
 	}
 
 	private static String withoutWindowPosition(String dump) {
-		return dump.replaceAll("LAST POS [XY]: [^\r\n]*", "");
+		return dump.replaceAll("lastKnownPosition[XY] = [^\r\n]*", "");
 	}
 
 	private static String text() throws Exception {
