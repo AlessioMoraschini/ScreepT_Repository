@@ -4,9 +4,9 @@
 
 **A smart crypter... and much more.** A free, portable desktop toolbox for people who live in text files: editor, crypter, huge-log viewer, quick notes, calculator, plugins, and an offline assistant that knows its own manual.
 
-[![Download](https://img.shields.io/badge/Download-ScreepT%200.9.67-ff7a1a?style=for-the-badge)](https://www.am-design-development.com/ScreepT/Release/ScreepT_Download.html)
+[![Download](https://img.shields.io/badge/Download-ScreepT-ff7a1a?style=for-the-badge)](https://www.am-design-development.com/ScreepT/Release/ScreepT_Download.html)
 
-![Version](https://img.shields.io/badge/version-0.9.67-blue) ![Java](https://img.shields.io/badge/Java-8%20to%2021-orange) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Offline](https://img.shields.io/badge/works-100%25%20offline-brightgreen)
+![Version](https://img.shields.io/github/v/tag/AlessioMoraschini/ScreepT_Repository?label=version&sort=semver) ![Java](https://img.shields.io/badge/Java-8%20to%2021-orange) ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey) ![Offline](https://img.shields.io/badge/works-100%25%20offline-brightgreen)
 
 <img src="https://www.am-design-development.com/Static/IMAGES/articoli/0.9.67/screept-home-assistant.gif" alt="ScreepT home assistant answering questions about the application" width="760">
 
@@ -48,12 +48,17 @@ A dark look and feel with a dark title bar, interface size presets (Mini to XXL)
 ## What's inside
 
 - **File editor**: slim tabs you can pin (Ctrl+click) and drag, a file tree with a live name filter, syntax highlighting for many languages, rectangular selection (Alt+drag), search/replace, text transformations, spell checker, auto-completion, minimap, tail -f mode and automatic temp saves.
+- **Changes at a glance**: marks next to the line numbers show what changed since the last save (modified, new, removed lines); *Compare with saved file* opens the two versions side by side; `Ctrl+Shift+F` formats JSON, XML, HTML, SQL, Java, JavaScript, C-like languages and more.
+- **Search in files**: fast content search with filters, also from the command line (see below).
 - **Crypter**: encrypt/decrypt text and files, optionally combined with a *key image* (steganographic second factor).
 - **LogSearch**: read-only viewer and searcher for huge files.
 - **Quick notes**: auto-saving to-do drawer in Markdown.
-- **Utilities**: file hasher, color picker, calculator (keyboard friendly), clipboard history, code comparator, Markdown viewer, media converters, network info.
+- **Image Studio**: viewer and editor with 54 filters, batch conversion, Photoshop/Lightroom presets, PSD reading and a metadata cleaner that does not re-encode the image.
+- **Terminal** (Windows): an interactive terminal inside the app, with search.
+- **Utilities**: file hasher, password generator, color picker, calculator (keyboard friendly), clipboard history, code comparator, Markdown viewer, media converters, network info.
 - **Home assistant**: offline terminal that answers questions about ScreepT from its own guide and changelog.
 - **Plugins** and an **in-app updater**.
+- **Safety net**: `Alt+F4` three times closes ScreepT even when it hangs, after deleting the decrypted temporary files.
 - Easter eggs, because why not.
 
 ## Get it
@@ -135,17 +140,14 @@ set JAVA_HOME=C:\Program Files\Java\jdk1.8.0_162
 set PATH=%JAVA_HOME%\bin;<maven-3.8.x>\bin;%PATH%
 set MAVEN_OPTS=-Dfile.encoding=UTF-8
 
-mvn clean install -f pomWithPlugins.xml -DskipTests -Dproject.build.sourceEncoding=UTF-8
+mvn clean install -Dskip=true -Dproject.build.sourceEncoding=UTF-8
 ```
 
+- This also runs the whole test suite (about 5 minutes, see [Testing a change](#testing-a-change)); add `-DskipTests` for a quick build.
 - Add `-o` to work offline when dependencies are already in `~/.m2`.
 - Add `-P defaultAndEmbeddedPlugins` to also build the embedded plugins.
 - Outside Eclipse the two encoding flags are needed, because the poms use a custom `sourceEncoding` property.
-- The changelog generation step (`generate_ChangeLogLauncher.bat`) fails from the command line. If the build stops there, finish it from `ScreepT_Repository/ScreepT`:
-
-  ```bat
-  mvn install -o -Dskip=true -DskipTests -Dproject.build.sourceEncoding=UTF-8
-  ```
+- `-Dskip=true` skips the changelog generation step (`generate_ChangeLogLauncher.bat`), which only works in the maintainer's environment.
 - Some plugins are not version-pinned (antrun, the license plugin): avoid building online unless needed.
 
 Output goes to `ScreepT_Build`:
@@ -184,7 +186,9 @@ The starters in `ScreepT/ROOT_DIR_APP_FILES` (`ScreepT.exe`, `ScreepT_64.exe`, `
 
 - **Configuration**: `INItializer` reads the `.ini` (`getGuiOpt()`, `getFileOpt()`, `getTextEditorOpt()`). Personal settings are in `ScreepT/Resources_ScreepT/CONFIG.ini` and are not committed; defaults for new installs are in `ScreepT/ROOT_VANILLA_FILES_EXPORT`.
 - **Editor themes**: XML files in `ScreepT/Resources_ScreepT/themes/default` are shipped with every build and update; users' own go in `themes/custom`.
-- **Look and feel**: LAF list in `GUIStyelSettingsExtended`; the dark theme is `gui.commons.guistyle.laf.ScreepTDarkLaf` (FlatLaf, palette in `ScreepTDarkLaf.properties`).
+- **Main window**: `maingUI.MainGUI` builds the window, `MainMenuBar` the menu, `MenuActions` what the entries do; the shared state (frame, configuration, editor, dialogs) is reached through `maingUI.AppContext`, so a class can be tested with a fake context. Start-up helpers have their own classes (`UpdateChecker`, `StartupDialogs`, `SignalFileListener`, `TempFilesCleanup`, `UnsavedWorkGuard`).
+- **Texts**: every text shown to the user is an id in the language packs (`VariousCommonsLight/src/main/java/i18n/<lang>.properties`, English is the master), read with `I18n.t(id)`: a new text needs its id in all the packs (a test checks that every id used exists).
+- **Look and feel**: LAF list in `GUIStyleSettingsExtended`; the dark theme is `gui.commons.guistyle.laf.ScreepTDarkLaf` (FlatLaf, palette in `ScreepTDarkLaf.properties`).
 - **File dialogs**: always `NativeFileChooser` (via `GenericFileChooserDialog`), never `JFileChooser`.
 - **Release notes**: write `ScreepT/CHANGELOG.md` by hand for every version (`## <ver> - <date>`, `> highlight`, `### New|Improved|Fixed`, `- item`).
 - **Documentation is data**: the home assistant (`screept.gui.panels.home`) indexes `ScreepT/ROOT_DIR_APP_FILES/Readme/ReadMe.html` (one section per heading, one line per list item) and `CHANGELOG.md`. Every user-facing change must update both, with a short "how to use it" line in the guide: that is all the assistant knows.
@@ -199,7 +203,9 @@ The starters in `ScreepT/ROOT_DIR_APP_FILES` (`ScreepT.exe`, `ScreepT_64.exe`, `
 
 ### Testing a change
 
-There is no complete automated test suite yet. Build, start the app from `ScreepT_Build`, and try the feature by hand, including with the Dark theme and a light LAF. If you add logic that is easy to test in isolation, a unit test is welcome.
+About 1,600 JUnit 4 tests run with the normal build (`mvn clean install` without `-DskipTests`, about 5 minutes). Some open real windows, so they need a desktop session: don't use the PC while they run. The tiers for quick and scheduled runs (`run_tests.cmd quick | medium | full`) are described in [ScreepT-public/TESTING.md](https://github.com/AlessioMoraschini/ScreepT-public/blob/master/TESTING.md). A release is made only when the whole suite is green.
+
+Then start the app from `ScreepT_Build` and try the feature by hand, with the Dark theme and a light LAF. New logic should come with a test; for classes that use the main window, pass a fake `AppContext`.
 
 ## Contributing and pull requests
 

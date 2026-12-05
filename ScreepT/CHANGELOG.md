@@ -6,6 +6,27 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.103 - 2026-12-05
+> Alt+F4 three times closes ScreepT even when it hangs, the main window appears only when it is ready, and the line change marks are exact on Windows files
+
+### New
+- Emergency close: [Alt + F4] three times in a row closes ScreepT even when it does not respond anymore (also on the "Not responding" window of Windows): the decrypted temporary files are deleted first. When ScreepT responds, the usual close question is shown.
+- A hidden way to hear a brand new startup theme on the home page (see the easter egg list).
+
+### Improved
+- Start: the main window appears maximized only when it is ready, with a short fade-in, instead of a small or white window during the loading.
+- Line change marks: after a save the marks of the saved changes stay visible, faded, until the next edit.
+- Over 140 messages of the dialogs (Image Studio, Quick Notes, plugin manager, file trees, file monitor, configuration and more) are now translated in every language.
+- Main window, menu and start split into smaller parts with their own tests: same features, fewer hidden dependencies.
+
+### Fixed
+- File editor: on files with Windows line ends, a space typed at the end of a line marked the next line as new and could add an empty line when saving.
+- Line change marks: a change between two equal lines was shown as a new line, one line off.
+- File search: in the file name only * and ? are wildcards now; dots, brackets and other symbols are matched as they are.
+- "Replace spaces with tabs" no longer adds a line at the end of the text.
+- Color picker: the HSB field slightly shifted the color (rounded values, and a decimal comma with some languages).
+- The right part of the window title gathered extra spaces and failed with short titles.
+
 ## 0.9.102 - 2026-12-05
 > The file editor shows what changed since the last save next to the line numbers, compares the text with the saved file in JMeld and formats code in every common language with one key
 
