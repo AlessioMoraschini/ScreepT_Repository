@@ -1,0 +1,196 @@
+/**
+ *
+ * =========================================================================================
+ *  Copyright (C) 2019-2020
+ *
+ *  AM-Design-Development - (Alessio Moraschini)
+ * =========================================================================================
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the
+ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+package gui.texteditor.commons.diff;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Line diff (Myers O(ND)) between the saved text and the text in the editor, given as marks on the current lines:
+ * added, modified, and lines removed between two current lines.
+ */
+public final class LineDiff {
+
+	public static final byte NONE = 0;
+	public static final byte ADDED = 1;
+	public static final byte MODIFIED = 2;
+
+	/** Above this number of edits the changed block is marked as modified as a whole (bounded time and memory) */
+	static final int MAX_EDITS = 1000;
+
+	/** Marks for the lines of the current text */
+	public static final class Result {
+		/** One per current line: {@link #NONE}, {@link #ADDED} or {@link #MODIFIED} */
+		public final byte[] marks;
+		/** Index i true: saved lines were removed just before current line i (i == marks.length: after the last line) */
+		public final boolean[] removedBefore;
+
+		Result(byte[] marks, boolean[] removedBefore) {
+			this.marks = marks;
+			this.removedBefore = removedBefore;
+		}
+
+		public boolean isClean() {
+			for (byte mark : marks) {
+				if (mark != NONE) {
+					return false;
+				}
+			}
+			for (boolean removed : removedBefore) {
+				if (removed) {
+					return false;
+				}
+			}
+			return true;
+		}
+	}
+
+	private LineDiff() {
+	}
+
+	/** Splits a text in lines the way the text area does: \r\n, \r and \n end a line, a final break leaves an empty last line */
+	public static String[] lines(String text) {
+		String normalized = text.indexOf('\r') < 0 ? text : text.replace("\r\n", "\n").replace('\r', '\n');
+		return normalized.split("\n", -1);
+	}
+
+	public static Result diff(String[] saved, String[] current) {
+		Map<String, Integer> ids = new HashMap<>();
+		int[] a = toIds(saved, ids);
+		int[] b = toIds(current, ids);
+		int n = a.length;
+		int m = b.length;
+		boolean[] deleted = new boolean[n];
+		boolean[] inserted = new boolean[m];
+
+		int start = 0;
+		while (start < n && start < m && a[start] == b[start]) {
+			start++;
+		}
+		int endA = n;
+		int endB = m;
+		while (endA > start && endB > start && a[endA - 1] == b[endB - 1]) {
+			endA--;
+			endB--;
+		}
+		if (!myers(a, start, endA, b, start, endB, deleted, inserted)) {
+			Arrays.fill(deleted, start, endA, true);
+			Arrays.fill(inserted, start, endB, true);
+		}
+		return toResult(deleted, inserted);
+	}
+
+	private static int[] toIds(String[] lines, Map<String, Integer> ids) {
+		int[] result = new int[lines.length];
+		for (int i = 0; i < lines.length; i++) {
+			Integer id = ids.get(lines[i]);
+			if (id == null) {
+				id = ids.size();
+				ids.put(lines[i], id);
+			}
+			result[i] = id;
+		}
+		return result;
+	}
+
+	/** Shortest edit script of a[aLo..aHi) into b[bLo..bHi); false if it needs more than {@link #MAX_EDITS} edits */
+	private static boolean myers(int[] a, int aLo, int aHi, int[] b, int bLo, int bHi, boolean[] deleted, boolean[] inserted) {
+		int n = aHi - aLo;
+		int m = bHi - bLo;
+		int max = Math.min(n + m, MAX_EDITS);
+		int offset = max + 1;
+		int[] v = new int[2 * max + 3];
+		int[][] trace = new int[max + 1][];
+		int found = -1;
+		for (int d = 0; d <= max && found < 0; d++) {
+			for (int k = -d; k <= d; k += 2) {
+				int x = (k == -d || (k != d && v[offset + k - 1] < v[offset + k + 1])) ? v[offset + k + 1] : v[offset + k - 1] + 1;
+				int y = x - k;
+				while (x < n && y < m && a[aLo + x] == b[bLo + y]) {
+					x++;
+					y++;
+				}
+				v[offset + k] = x;
+				if (x >= n && y >= m) {
+					found = d;
+				}
+			}
+			trace[d] = Arrays.copyOfRange(v, offset - d, offset + d + 1);
+		}
+		if (found < 0) {
+			return false;
+		}
+
+		// walk back from the end: each step of d is one deleted or one inserted line
+		int x = n;
+		int y = m;
+		for (int d = found; d > 0; d--) {
+			int[] prev = trace[d - 1]; // index = k + (d - 1)
+			int k = x - y;
+			int prevK = (k == -d || (k != d && prev[k - 1 + d - 1] < prev[k + 1 + d - 1])) ? k + 1 : k - 1;
+			int prevX = prev[prevK + d - 1];
+			int prevY = prevX - prevK;
+			if (prevK == k + 1) {
+				inserted[bLo + prevY] = true;
+			} else {
+				deleted[aLo + prevX] = true;
+			}
+			x = prevX;
+			y = prevY;
+		}
+		return true;
+	}
+
+	/** Deleted lines between two matches are contiguous: they are counted at the current line where their block starts */
+	private static Result toResult(boolean[] deleted, boolean[] inserted) {
+		int n = deleted.length;
+		int m = inserted.length;
+		boolean[] deletedAt = new boolean[m + 1];
+		int i = 0;
+		int j = 0;
+		while (i < n || j < m) {
+			if (i < n && deleted[i]) {
+				deletedAt[j] = true;
+				i++;
+			} else if (j < m && inserted[j]) {
+				j++;
+			} else {
+				i++;
+				j++;
+			}
+		}
+
+		byte[] marks = new byte[m];
+		boolean[] removedBefore = new boolean[m + 1];
+		j = 0;
+		while (j <= m) {
+			if (j < m && inserted[j]) {
+				byte mark = deletedAt[j] ? MODIFIED : ADDED;
+				while (j < m && inserted[j]) {
+					marks[j++] = mark;
+				}
+			} else {
+				removedBefore[j] = deletedAt[j];
+				j++;
+			}
+		}
+		return new Result(marks, removedBefore);
+	}
+}

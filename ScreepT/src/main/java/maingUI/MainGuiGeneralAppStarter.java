@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 
 import javax.swing.ImageIcon;
@@ -45,6 +46,10 @@ import gui.commons.dialogutils.GenericFileChooserDialog;
 import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.commons.handlers.AWTExceptionHandler;
+import gui.commons.imagestudio.ImageStudioTabImplementor;
+import gui.commons.tabs.HtmlViewerTab;
+import gui.commons.tabs.TabImplementors;
+import gui.texteditor.commons.logsearch.LogSearchFrame;
 import initializer.configs.impl.INItializer;
 import plugin.api.AbstractPluginApplicationApi;
 import plugin.api.AbstractPluginApplicationApi.PluginType;
@@ -53,7 +58,6 @@ import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import resources.ImagesPathConfigurator;
 import resources.SoundsConfigurator;
-import resources.SoundsManagerExtended;
 import screept.general.utils.DarkThemeMigration;
 import screept.general.utils.EditorThemeInstaller;
 import screept.general.utils.SafetyScreepTShortcutsListener;
@@ -63,6 +67,7 @@ import screept.gui.utils.dependencycheck.LibChecker;
 import screept.launcher.gui.utils.LauncherLoaderFrame;
 import screept.launcher.utils.IniFileManager;
 import screept.plugins.ScreepTApplicationApi;
+import screept.plugins.panel.PluginPanelBridge;
 import updater.UpdatesManager;
 import updater.module.gui.PluginManagerGUI;
 import updater.module.plugins.PluginManager;
@@ -70,15 +75,26 @@ import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.LightLicenseViewer;
-import various.common.light.gui.WindowIcons;
 import various.common.light.gui.LightLicenseViewer.UserLicenseChoice;
+import various.common.light.gui.ScreenMemory;
+import various.common.light.gui.WindowIcons;
+import various.common.light.gui.WindowMargin;
 import various.common.light.gui.dialogs.msg.JOptionHelper;
+import various.common.light.i18n.I18n;
 import various.common.light.network.proxy.ProxySettingsGUI;
 import various.common.light.runtime.ParametricExceptionThread;
 import various.common.light.utility.log.SafeLogger;
 import various.common.light.utility.properties.PropertiesManager;
 import various.common.light.utility.time.Benchmarker;
 
+/**
+ * Entry point of ScreepT (started by the launcher).
+ * <p>
+ * {@link #main(String[])} runs the start in phases, with the loader window showing the progress: terms of use, general
+ * configuration and user configuration (in parallel with the plugin check and the formatter set up), logger, updates and
+ * plugin managers, error handler, then the main window ({@link MainGUI#mainApplicationGeneral(INItializer)}) and the last
+ * touches (tooltips, easter eggs, release notes). Any error during the start is shown and the user chooses whether to close.
+ */
 public class MainGuiGeneralAppStarter {
 
 	public static final String MAIN_SIGNAL_PROPERTY = "MAIN_APP_IS_ACTIVE";
@@ -93,23 +109,21 @@ public class MainGuiGeneralAppStarter {
 
 	public static Level LOG_LEVEL_AT_START;
 
-	// mainGUI logger
-	static File preInitializationLogFile = new File("./pre_initialization.log");
 	static SafeLogger logger = new SafeLogger(MainGuiGeneralAppStarter.class);
 
-	// LOADER
+	/** Window showing the progress of the start */
 	public static LauncherLoaderFrame loaderGraphics;
 	public static final Dimension screenSize = GuiUtilsExtended.getScreenSize();
-	public static final Dimension minimumSize = new Dimension(880,500);
-	public static final Dimension minimumSizeTextEditor = new Dimension(1100,600);
-	public static final Dimension minimumSizeCrypter = new Dimension(1230,750);
+	public static final Dimension minimumSize = new Dimension(880, 500);
+	public static final Dimension minimumSizeTextEditor = new Dimension(1100, 600);
+	public static final Dimension minimumSizeCrypter = new Dimension(1230, 750);
 
-	// Main configuration reference for all sub-modules
+	/** Configuration of ScreepT, shared by all modules */
 	private static INItializer currentConfiguration;
-	// and another one for launcher modding from main app
+	/** Configuration of the launcher (log level) */
 	protected static IniFileManager iniFileManager;
 
-	public static String[] ARGS;
+	/** Files passed on the command line: they open in the text editor */
 	public static File[] argumentsFiles;
 
 	public static AWTExceptionHandler mainTrheadAwtErrorHandler;
@@ -120,7 +134,7 @@ public class MainGuiGeneralAppStarter {
 	public static UpdatesManager updatesManager;
 	public static PluginManager pluginManager;
 
-	// LIbs availability
+	/** Built-in plugins found at start */
 	public static boolean tesseractAvailable;
 	public static boolean voiceSpeakerAvailable;
 	public static boolean jnetPcapAvailable;
@@ -128,87 +142,63 @@ public class MainGuiGeneralAppStarter {
 
 	public static EasterEggsInitializer easterEggInitializer;
 
-	public static Thread getLibcheckerThread() {
-		return new Thread(()-> {
+	private static long startTime;
 
-			try {
-				// Check hard coded plugins presence
-				tesseractAvailable = LibChecker.checkTesseract();
-				voiceSpeakerAvailable = LibChecker.checkVoiceSpeaker();
-				jnetPcapAvailable = LibChecker.checkJnetPcap();
-				hwInfoAvailable = LibChecker.checkHardwareInfoDependencies();
+	public static void main(String[] args) {
+		System.setProperty("sun.java2d.dpiaware", "true");
+		startTime = System.currentTimeMillis();
+		logger.setLoggerAvailable(false);
+		installWindowIcons();
 
-				updateInstalledPlugins();
-			} catch (Exception e) {
-				logger.warn("Cannot check avalaibility of plugins :(");
-			}
-		});
-	}
+		logger.info("Starting MainGuiGeneralAppStarter.main(" + Arrays.deepToString(args) + ")");
+		step("Main function entered");
 
-	public static Thread getConfigInitializerThread() {
-		return new Thread(()-> {
-			// INITIALIZE .INI CONFIGURATION (ScreepT + Launcher) FROM CONFIG DEFAULT FILES
-			try {
-				loaderGraphics.update("Initializing user configuration", 1);
+		step("Start terms of use check");
+		checkTermsOfUseStatus();
 
-				currentConfiguration = new INItializer(new Wini(new File(GeneralConfig.DEFAULT_INI)));
-				currentConfiguration.readConfigIniFile();
-				// language of the interface (packs embedded in the application)
-				various.common.light.i18n.I18n.setLanguage(currentConfiguration.getGenOpt().getLanguage());
-				// every window opens 10% bigger than its content: texts of other languages are longer (see WindowMargin)
-				various.common.light.gui.WindowMargin.install();
-				// every window, plugins included, opens on the monitor of the main window
-				various.common.light.gui.ScreenMemory.keepWindowsOnMainScreen(() -> MainGUI.mainFrameScreept);
-				// the first update to a version with the dark theme as default moves the user to it, once (see DarkThemeMigration)
-				DarkThemeMigration.applyOnce(currentConfiguration);
-				// the ScreepT Dark editor theme must exist for everyone (see EditorThemeInstaller)
-				EditorThemeInstaller.ensureInstalled();
-				// first start after the update: the editor too gets the ScreepT Dark theme, once
-				DarkThemeMigration.applyEditorThemeOnce(currentConfiguration);
-				// integrated viewers for the editor tabs, and the extension associations chosen by the user
-				gui.commons.tabs.TabImplementors.register(new gui.commons.imagestudio.ImageStudioTabImplementor());
-				gui.commons.tabs.TabImplementors.register(new gui.texteditor.commons.logsearch.LogSearchFrame.Implementor());
-				gui.commons.tabs.TabImplementors.register(new gui.commons.tabs.HtmlViewerTab.Implementor());
-				// plugins with panel mode (Markdown viewer, PDF viewer...) join the viewers at runtime, when the registry asks for them
-				screept.plugins.panel.PluginPanelBridge.install(currentConfiguration);
-				gui.commons.tabs.TabImplementors.loadOverrides(currentConfiguration.getTextEditorOpt().viewerAssociations);
-				System.setProperty("file.encoding", currentConfiguration.getGenOpt().getCharset());
+		step("Loader graphics initialization");
+		loaderGraphics = new LauncherLoaderFrame("Loading Launcher...", ImagesPathConfigurator.LAUNCHER_BACK_IMAGE_PATH, null);
+		loaderGraphics.setIconImage(new ImageIcon(ImagesPathConfigurator.MAIN_APP_ICON).getImage());
+		loaderGraphics.indeterminate(true, "Loading configuration");
 
-			} catch (IOException e) {
-				logger.error("Exception happened during loading of file [ "+ GeneralConfig.RESOURCES_DIR  + "CONFIG.ini]!", e);
-				throw new RuntimeException(e);
-			}
-		});
-	}
+		try {
+			Thread libChecker = new Thread(MainGuiGeneralAppStarter::checkBuiltInPlugins);
+			Thread configInitializer = new Thread(MainGuiGeneralAppStarter::loadUserConfiguration);
+			Thread formatterInitializer = new Thread(GuiUtilsExtended::init);
 
-	public static Thread getJsCodeFormatterInitializerThread() {
-		return new Thread(()-> {
-			// INITIALIZE .INI CONFIGURATION (ScreepT + Launcher) FROM CONFIG DEFAULT FILES
-			try {
-				GuiUtilsExtended.init();
+			initGeneralConfiguration(libChecker, configInitializer, formatterInitializer);
+			loaderGraphics.indeterminate(false);
+			printElapsed("dialogHelper and GeneralConfig initialization finished");
 
-			} catch (Exception e) {
-				logger.error("Exception happened during loading of file [ "+ GeneralConfig.RESOURCES_DIR  + "CONFIG.ini]!", e);
-				throw new RuntimeException(e);
-			}
-		});
-	}
+			initLogger();
+			startUpdatesAndPluginManagers();
+			awaitIfAsync(configInitializer, "configuration loading");
 
-	public static void startAsyncDynaThreads(Thread... threads) {
-		String syncAsyncMode = GeneralConfig.ASYNC_MODULES_LOAD ? "asyncronous" : "syncronous";
+			step("Starting Main AWT Exception handler");
+			loaderGraphics.update("Starting Exception handler...", 8);
+			installErrorHandler();
 
-		for(Thread t : threads) {
-			SCREEPT_BENCHMARKER.registerEvent("Starting " + syncAsyncMode + " module...");
-			t.start();
-			if(!GeneralConfig.ASYNC_MODULES_LOAD)
-				try {
-					t.join();
-				} catch (InterruptedException e) {
-					logger.error("Interrupted thread!", e);
-				}
+			step("Writing signal file for other instances");
+			writeSignalFileForExternalJars();
+			argumentsFiles = FileVarious.getFileArrayFromStrings(args);
+			SoundsConfigurator.DEFAULT_EFFECTS_VOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
+			fileDialogHelper = new GenericFileChooserDialog(currentConfiguration);
+			printElapsed("Initial configuration completed");
+
+			loaderGraphics.update("Initializing main application...", 15);
+			step("Starting key listener");
+			startSafeKeyBoardThreadListener();
+			awaitIfAsync(libChecker, "plugin checker");
+
+			launchMainWindow(formatterInitializer);
+			completeStart();
+
+		} catch (Throwable e) {
+			reportStartFailure(e);
 		}
 	}
 
+	// ====================================================================== PHASES OF THE START
 
 	/** Every window gets an icon: its own when set, else the one registered here for its class, else the icon of ScreepT */
 	private static void installWindowIcons() {
@@ -224,440 +214,384 @@ public class MainGuiGeneralAppStarter {
 		WindowIcons.register("JFontChooserExtended", () -> IconsPathConfigurator.ICON_TEXT_COLOR);
 	}
 
-	public static void main(String[] args) {
-		System.setProperty("sun.java2d.dpiaware", "true");
-		long startTime = System.currentTimeMillis();
-		logger.setLoggerAvailable(false);
-		installWindowIcons();
+	/** Shows the terms of use until they are accepted (or the user gives up and ScreepT exits) */
+	public static void checkTermsOfUseStatus() {
+		if (GeneralConfig.LICENSE_ACCEPTED) {
+			return;
+		}
+		UserLicenseChoice choice;
+		do {
+			LightLicenseViewer licenseViewer = new LightLicenseViewer(GeneralConfig.LICENSE_FILE,
+					"You must accept the terms of use before you start using ScreepT", "Terms of use acceptance", new boolean[] { true, false, false });
+			choice = licenseViewer.userChoice;
+			if (choice.equals(UserLicenseChoice.REJECTED)) {
+				if (new JOptionHelper(null).yesOrNo("You cannot use ScreepT without accepting License, wanna exit launch procedure?")) {
+					System.exit(0);
+				}
+			} else {
+				GeneralConfig.licenseProperties.saveCommentedProperty("LICENSE_ACCEPTED", String.valueOf(true));
+			}
+		} while (choice.equals(UserLicenseChoice.REJECTED));
+	}
 
-		logger.info("Starting MainGuiGeneralAppStarter.main(" + Arrays.deepToString(args) + ")");
-		SCREEPT_BENCHMARKER.registerEvent("Main function entered");
-
-		SCREEPT_BENCHMARKER.registerEvent("Start terms of use check");
-		checkTermsOfUseStatus();
-
-		SCREEPT_BENCHMARKER.registerEvent("Loader graphics initialization");
-		loaderGraphics = new LauncherLoaderFrame("Loading Launcher...", ImagesPathConfigurator.LAUNCHER_BACK_IMAGE_PATH, null);
-		loaderGraphics.setIconImage(new ImageIcon(ImagesPathConfigurator.MAIN_APP_ICON).getImage());
-		loaderGraphics.indeterminate(true, "Loading configuration");
-
+	/** Internal properties, then the given modules (in parallel when GeneralConfig.ASYNC_MODULES_LOAD), dialogs and proxy */
+	private static void initGeneralConfiguration(Thread... modules) throws Exception {
 		try {
-			Thread libCheckerThread = getLibcheckerThread();
-			Thread configInitializerThread = getConfigInitializerThread();
-			Thread jsCodeFormatterInitializerThread = getJsCodeFormatterInitializerThread();
+			printElapsed("Main Properties initialization started...");
+			step("General config initialization started");
+			GeneralConfig.initLazyGeneralConfig();
+			step("General config initialization finished");
+			printElapsed("Main Properties initialized!");
 
-			try {
+			startModules(modules);
 
-				// Load Internal configuration and dialog helper
-				printElapsed("Main Properties initialization started...", startTime);
-				SCREEPT_BENCHMARKER.registerEvent("General config initialization started");
+			step("Dialog helpers initialization started");
+			dialogHelper = new JOptionHelperExtended(null);
+			JOptionHelperExtended.init();
+			AWTExceptionHandler.init();
+			step("Static helpers vars initialization completed");
 
-				// Load main properties file
-				GeneralConfig.initLazyGeneralConfig();
-
-				SCREEPT_BENCHMARKER.registerEvent("General config initialization finished");
-				printElapsed("Main Properties initialized!", startTime);
-
-				startAsyncDynaThreads(libCheckerThread, configInitializerThread, jsCodeFormatterInitializerThread);
-
-				SCREEPT_BENCHMARKER.registerEvent("Dialog helpers initialization started");
-				dialogHelper = new JOptionHelperExtended(null);
-				SCREEPT_BENCHMARKER.registerEvent("JOption helper initialization completed");
-				fileDialogHelper = new GenericFileChooserDialog(currentConfiguration);
-				SCREEPT_BENCHMARKER.registerEvent("File chooser initialization completed");
-
-				SCREEPT_BENCHMARKER.registerEvent("Static helpers vars initialization started");
-				JOptionHelperExtended.init();
-				AWTExceptionHandler.init();
-				SCREEPT_BENCHMARKER.registerEvent("Static helpers vars initialization completed");
-
-				try {
-					UIManager.put("Button.defaultButtonFollowsFocus", Boolean.TRUE);
-				} catch (Exception e) {
-					e.printStackTrace();
-				}
-
-				try {
-					// Preload network configuration
-					SCREEPT_BENCHMARKER.registerEvent("network config loading started");
-					loaderGraphics.update("Preloading Network configuration", 1);
-					new ProxySettingsGUI(ModalityType.TOOLKIT_MODAL, true, GeneralConfig.DEF_PROXY_CONFIG_STRING);
-					SCREEPT_BENCHMARKER.registerEvent("network config loading finished");
-					logger.info("Network configuration applied");
-				} catch (Exception e) {
-					logger.info("An error occurred while preloading application's network settings");
-				}
-
-			} catch (Exception e) {
-				SoundsManagerExtended.playSound(SoundsConfigurator.ERROR, null);
-				dialogHelper.errorScroll("Cannot load internal configuration File: " + AWTExceptionHandler.ERROR_FILE_REASONS + "resourcesFilePathsMappings.properties", "Cannot load configuration", e);
-				throw e;
-			}
-
-			loaderGraphics.indeterminate(false);
-			printElapsed("dialogHelper and GeneralConfig initialization finished", startTime);
-
-			try {
-
-				// READ LOGLEVEL FROM LAUNCHER .INI CONFIGURATION
-				iniFileManager = new IniFileManager(GeneralConfig.DEFAULT_LAUNCHER_INI_PATH);
-				iniFileManager.initFromINIFile();
-				LOG_LEVEL_AT_START = iniFileManager.logLevel;
-				logger.info("Chosen log level: " + LOG_LEVEL_AT_START);
-
-				if(LOG_LEVEL_AT_START != null && LOG_LEVEL_AT_START.equals(Level.OFF)) {
-					logger.warn("Logger disabled by user choice: nothing will be logged in this session.");
-				}
-
-				// APPLY LOG LEVEL TO LOG4J properties file
-				PropertiesManager loggerProps = new PropertiesManager(GeneralConfig.LOG_PROPERTIES_PATH);
-				loggerProps.saveCommentedProperty("log4j.rootLogger", LOG_LEVEL_AT_START + ", FILE, console");
-
-				// Initialize logger properties
-				SCREEPT_BENCHMARKER.registerEvent("Loading logger properties");
-				PropertyConfigurator.configure(GeneralConfig.LOG_PROPERTIES_PATH);
-				logger.setLoggerAvailable(true);
-
-				logger.info(ScreepTLoggerUtils.getStartString(GeneralConfig.APPLICATION_NAME, true));
-
-				// Apply log level
-				LogManager.getRootLogger().setLevel(LOG_LEVEL_AT_START);
-
-				printElapsed("Log properties loaded", startTime);
-
-			} catch (Exception e) {
-				logger.error("There was a critical error when trying to load Logger! Application cannot start.");
-				SoundsManagerExtended.playSound(SoundsConfigurator.ERROR, null);
-				dialogHelper.errorScroll("Critical error: Cannot load internal logging properties File: " + AWTExceptionHandler.ERROR_FILE_REASONS
-						+GeneralConfig.LOG_PROPERTIES_PATH, "Cannot load configuration", e);
-				throw e;
-			}
-
-			try {
-				// Load updates manager module
-				SCREEPT_BENCHMARKER.registerEvent("Loading updates manager");
-				loaderGraphics.update("Starting updates manager...", 5);
-				updatesManager = new UpdatesManager(new URL(GeneralConfig.WEB_UPDATES_MANIFEST_URL), GeneralConfig.APP_VERSION);
-				updater.module.plugins.PluginManager.currentAppVersion = GeneralConfig.APP_VERSION;
-				updatesManager.emptyUpdatesDir();
-				logger.info("Updates manager started!");
-			} catch (Exception e) {
-				logger.error("Cannot initialize Updates Manager :(", e);
-			}
-
-			try {
-				// Load plugin manager module
-				SCREEPT_BENCHMARKER.registerEvent("Starting plugin manager");
-				loaderGraphics.update("Starting plugin manager...", 6);
-				pluginManager = new PluginManager();
-				logger.info("Plugin manager started!");
-			} catch (Exception e) {
-				logger.error("Cannot initialize Plugin Manager :(", e);
-			}
-
-			if(GeneralConfig.ASYNC_MODULES_LOAD) {
-				SCREEPT_BENCHMARKER.registerEvent("Waiting async configuration loading...");
-				configInitializerThread.join();
-			}
-
-			SCREEPT_BENCHMARKER.registerEvent("Starting Main AWT Exception handler");
-			loaderGraphics.update("Starting Exception handler...", 8);
-
-			// CATCH ALL EXCEPTION UNCATCHED DURING SW EXECUTION AND ANALYZE IF THEY ARE Errors or Exceptions
-			mainTrheadAwtErrorHandler = new AWTExceptionHandler(new ParametricExceptionThread(new Runnable() {
-				@Override
-				public void run() {
-					try {
-						// FOrce exit, because AWT already does a check and ask to user, this will be launched when user will choose to kill application
-						doStuffBeforeErrorClose(true, new Throwable("\n\n  ----  MAIN APPLICATION ERROR DETECTED!   ----\n\n"));
-					} catch (Exception e) {
-					}
-				}
-			}), MainGUI.getCurrentConfInterface());
-
-			printElapsed("AWT error handler loaded", startTime);
-
-			SCREEPT_BENCHMARKER.registerEvent("Writing signal file for other instances");
-			writeSignalFileForExternalJars();
-			argumentsFiles = FileVarious.getFileArrayFromStrings(args);
-
-			SoundsConfigurator.DEFAULT_EFFECTS_VOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
-			fileDialogHelper = new GenericFileChooserDialog(currentConfiguration);
-
-			printElapsed("Initial configuration completed", startTime);
-			loaderGraphics.update("Initializing main application...", 15);
-
-			SCREEPT_BENCHMARKER.registerEvent("Starting key listener");
-			startSafeKeyBoardThreadListener();
-
-			if(GeneralConfig.ASYNC_MODULES_LOAD) {
-				SCREEPT_BENCHMARKER.registerEvent("Waiting async plugin checker...");
-				libCheckerThread.join();
-			}
-
-			/*************************
-			 * LAUNCH MAIN APPLICATION
-			 *************************/
-			SCREEPT_BENCHMARKER.registerEvent("Configurations loaded: Starting main Application");
-			boolean mainAppRunning = MainGUI.mainApplicationGeneral(currentConfiguration);
-			SCREEPT_BENCHMARKER.registerEvent("Application started");
-			GuiUtils.forceToFront(MainGUI.mainAPP.getMainFrame());
-			/** MainApp: LAUNCHED :)**/
-
-			externalPluginAppProvider = AbstractPluginApplicationApi.registerProvider(new ScreepTApplicationApi());
-
-			if(GeneralConfig.ASYNC_MODULES_LOAD) {
-				SCREEPT_BENCHMARKER.registerEvent("Waiting async jsCodeFormatterInitializerThread...");
-				jsCodeFormatterInitializerThread.join();
-			}
-
-			if(!mainAppRunning) {
-				throw new Exception("Something has gone wrong during application start-up, please check the logs");
-			}
-
-			try {
-				// SETUP TOOLTIPS PROPERTIES
-				SwingUtilities.invokeLater(() -> {
-					Font tooltipFontFromProps = (GeneralConfig.TOOLTIP_FONT == null)? new Font("Segoe UI", Font.PLAIN, 14) : GeneralConfig.TOOLTIP_FONT;
-					GuiUtils.setupTooltips(GeneralConfig.TOOLTIP_DELAY, GeneralConfig.TOOLTIP_TIMEOUT, GeneralConfig.TOOLTIP_RESHOW_DELAY, tooltipFontFromProps);
-				});
-			} catch (Exception e) {
-				SoundsManagerExtended.playSound(SoundsConfigurator.ERROR, null);
-				dialogHelper.errorScroll("Cannot setup Tooltips general graphics, an error occurred", "Cannot load Tooltips props", e);
-			}
-
-			easterEggInitializer = new EasterEggsInitializer(MainGUI.mainGuiUtils);
-
-			PluginManagerGUI.dialogHelper = dialogHelper;
-
-			SCREEPT_BENCHMARKER.registerEvent("Application launched correctly!");
-			SCREEPT_BENCHMARKER.finalize();
-			printElapsed("Launch completed", startTime);
-
-			logger.debug("\n\n(ASYNC_MODULES_LOAD: " + GeneralConfig.ASYNC_MODULES_LOAD + ")\n\n############################\nSCREEPT_BENCHMARKER Analysys:\n\n" + SCREEPT_BENCHMARKER.getSortedReportString()
-			+ "\n\n############################\n\n");
-
-			GuiUtils.giveFocusToComponent(MainGUI.mainFrameScreept);
-
-			// once per version: show the notes of the running release, after the home animation started
-			// (not on the very first start, where the welcome question is the only thing to see, and never over another dialog)
-			final int[] whatsNewRetries = {0};
-			Timer whatsNewTimer = new Timer(1500, null);
-			whatsNewTimer.addActionListener(e -> {
-				if (MainGUI.currentConfiguration.getGenOpt().isFirstAccess()) {
-					WhatsNewDialog.markSeen(GeneralConfig.APP_VERSION);
-					whatsNewTimer.stop();
-				} else if (WhatsNewDialog.otherModalDialogShowing() && ++whatsNewRetries[0] < 30) {
-					whatsNewTimer.setInitialDelay(2000);
-					whatsNewTimer.restart();
-				} else {
-					whatsNewTimer.stop();
-					WhatsNewDialog.showIfNewVersion(MainGUI.mainFrameScreept, GeneralConfig.RELEASE_NOTES_FILE, GeneralConfig.APP_VERSION,
-							() -> MainGUI.mainAPP.windowCreator.newChangeLogFrame());
-				}
-			});
-			whatsNewTimer.setRepeats(false);
-			whatsNewTimer.start();
-			// CATCH ALL ERRORS DURING INITIALIZATION, ADVICE USER AND ASK TO EXIT
-		} catch (Throwable e) {
-			SCREEPT_BENCHMARKER.registerEvent("Error launching application");
-			SCREEPT_BENCHMARKER.finalize();
-			logger.debug("\n\n(ASYNC_MODULES_LOAD: " + GeneralConfig.ASYNC_MODULES_LOAD + ")\n\n############################\nSCREEPT_BENCHMARKER Analysys:\n\n" + SCREEPT_BENCHMARKER.getSortedReportString()
-			+ "\n\n############################\n\n");
-
-			printElapsed("Launch finished with errors" + Arrays.deepToString(e.getStackTrace()), startTime);
-			loaderGraphics.setProgBarColor(Color.RED);
-			try { Thread.sleep(200); } catch (InterruptedException e1) {}
-			loaderGraphics.update("An error occurred during load :(", 100);
-			doStuffBeforeErrorClose(false, e);
+			UIManager.put("Button.defaultButtonFollowsFocus", Boolean.TRUE);
+			preloadNetworkConfiguration();
+		} catch (Exception e) {
+			dialogHelper.errorScroll("Cannot load internal configuration File: " + AWTExceptionHandler.ERROR_FILE_REASONS
+					+ "resourcesFilePathsMappings.properties", "Cannot load configuration", e);
+			throw e;
 		}
 	}
 
-	/**
-	 * Main error handler method - this will be launched when user has chosen to continue closing with forceClose = true
-	 *
-	 * This method is still present cause it can be used everytime you need to check an error in the application and choose what to do
-	 *
-	 * @param forceCloseWithoutAsk
-	 * @param t
-	 */
-	private static void doStuffBeforeErrorClose(boolean forceCloseWithoutAsk, Throwable t) {
+	/** Starts the modules: one after the other, or all together when GeneralConfig.ASYNC_MODULES_LOAD (see {@link #awaitIfAsync}) */
+	private static void startModules(Thread... modules) {
+		String mode = GeneralConfig.ASYNC_MODULES_LOAD ? "asyncronous" : "syncronous";
+		for (Thread module : modules) {
+			step("Starting " + mode + " module...");
+			module.start();
+			if (!GeneralConfig.ASYNC_MODULES_LOAD) {
+				try {
+					module.join();
+				} catch (InterruptedException e) {
+					logger.error("Interrupted thread!", e);
+				}
+			}
+		}
+	}
 
-		Object userChoice;
+	/** Waits for a module started in parallel (already finished when the modules run one after the other) */
+	private static void awaitIfAsync(Thread module, String what) throws InterruptedException {
+		if (GeneralConfig.ASYNC_MODULES_LOAD) {
+			step("Waiting async " + what + "...");
+			module.join();
+		}
+	}
+
+	private static void preloadNetworkConfiguration() {
 		try {
-			if (forceCloseWithoutAsk || ParametricExceptionThread.isCriticalError(t)) {
+			step("network config loading started");
+			loaderGraphics.update("Preloading Network configuration", 1);
+			new ProxySettingsGUI(ModalityType.TOOLKIT_MODAL, true, GeneralConfig.DEF_PROXY_CONFIG_STRING);
+			step("network config loading finished");
+			logger.info("Network configuration applied");
+		} catch (Exception e) {
+			logger.info("An error occurred while preloading application's network settings");
+		}
+	}
 
+	/** Module: built-in plugins available, and the list of installed plugins updated */
+	private static void checkBuiltInPlugins() {
+		try {
+			tesseractAvailable = LibChecker.checkTesseract();
+			voiceSpeakerAvailable = LibChecker.checkVoiceSpeaker();
+			jnetPcapAvailable = LibChecker.checkJnetPcap();
+			hwInfoAvailable = LibChecker.checkHardwareInfoDependencies();
+			updateInstalledPlugins();
+		} catch (Exception e) {
+			logger.warn("Cannot check avalaibility of plugins :(");
+		}
+	}
+
+	/** Module: user configuration (CONFIG.ini) and what depends on it: language, window placement, themes, tab viewers */
+	private static void loadUserConfiguration() {
+		try {
+			loaderGraphics.update("Initializing user configuration", 1);
+			currentConfiguration = new INItializer(new Wini(new File(GeneralConfig.DEFAULT_INI)));
+			currentConfiguration.readConfigIniFile();
+		} catch (IOException e) {
+			logger.error("Exception happened during loading of file [ " + GeneralConfig.RESOURCES_DIR + "CONFIG.ini]!", e);
+			throw new RuntimeException(e);
+		}
+		// language of the interface (packs embedded in the application)
+		I18n.setLanguage(currentConfiguration.getGenOpt().getLanguage());
+		// every window opens 10% bigger than its content: texts of other languages are longer
+		WindowMargin.install();
+		// every window, plugins included, opens on the monitor of the main window
+		ScreenMemory.keepWindowsOnMainScreen(() -> MainGUI.mainFrameScreept);
+		// the first update to a version with the dark theme as default moves the user to it, once
+		DarkThemeMigration.applyOnce(currentConfiguration);
+		// the ScreepT Dark editor theme must exist for everyone; the first start after the update gives it to the editor, once
+		EditorThemeInstaller.ensureInstalled();
+		DarkThemeMigration.applyEditorThemeOnce(currentConfiguration);
+		registerTabViewers();
+		System.setProperty("file.encoding", currentConfiguration.getGenOpt().getCharset());
+	}
+
+	/** Integrated viewers for the editor tabs, and the extension associations chosen by the user */
+	private static void registerTabViewers() {
+		TabImplementors.register(new ImageStudioTabImplementor());
+		TabImplementors.register(new LogSearchFrame.Implementor());
+		TabImplementors.register(new HtmlViewerTab.Implementor());
+		// plugins with panel mode (Markdown viewer, PDF viewer...) join the viewers at runtime, when the registry asks for them
+		PluginPanelBridge.install(currentConfiguration);
+		TabImplementors.loadOverrides(currentConfiguration.getTextEditorOpt().viewerAssociations);
+	}
+
+	/** Log level chosen in the launcher, written in the log4j properties and applied */
+	private static void initLogger() throws Exception {
+		try {
+			iniFileManager = new IniFileManager(GeneralConfig.DEFAULT_LAUNCHER_INI_PATH);
+			iniFileManager.initFromINIFile();
+			LOG_LEVEL_AT_START = iniFileManager.logLevel;
+			logger.info("Chosen log level: " + LOG_LEVEL_AT_START);
+			if (Level.OFF.equals(LOG_LEVEL_AT_START)) {
+				logger.warn("Logger disabled by user choice: nothing will be logged in this session.");
+			}
+
+			PropertiesManager loggerProps = new PropertiesManager(GeneralConfig.LOG_PROPERTIES_PATH);
+			loggerProps.saveCommentedProperty("log4j.rootLogger", LOG_LEVEL_AT_START + ", FILE, console");
+			step("Loading logger properties");
+			PropertyConfigurator.configure(GeneralConfig.LOG_PROPERTIES_PATH);
+			logger.setLoggerAvailable(true);
+			logger.info(ScreepTLoggerUtils.getStartString(GeneralConfig.APPLICATION_NAME, true));
+			LogManager.getRootLogger().setLevel(LOG_LEVEL_AT_START);
+			printElapsed("Log properties loaded");
+		} catch (Exception e) {
+			logger.error("There was a critical error when trying to load Logger! Application cannot start.");
+			dialogHelper.errorScroll("Critical error: Cannot load internal logging properties File: " + AWTExceptionHandler.ERROR_FILE_REASONS
+					+ GeneralConfig.LOG_PROPERTIES_PATH, "Cannot load configuration", e);
+			throw e;
+		}
+	}
+
+	/** Updates and plugin managers: ScreepT starts also without them */
+	private static void startUpdatesAndPluginManagers() {
+		try {
+			step("Loading updates manager");
+			loaderGraphics.update("Starting updates manager...", 5);
+			updatesManager = new UpdatesManager(new URL(GeneralConfig.WEB_UPDATES_MANIFEST_URL), GeneralConfig.APP_VERSION);
+			PluginManager.currentAppVersion = GeneralConfig.APP_VERSION;
+			updatesManager.emptyUpdatesDir();
+			logger.info("Updates manager started!");
+		} catch (Exception e) {
+			logger.error("Cannot initialize Updates Manager :(", e);
+		}
+
+		try {
+			step("Starting plugin manager");
+			loaderGraphics.update("Starting plugin manager...", 6);
+			pluginManager = new PluginManager();
+			logger.info("Plugin manager started!");
+		} catch (Exception e) {
+			logger.error("Cannot initialize Plugin Manager :(", e);
+		}
+	}
+
+	/** Errors not caught anywhere: AWT asks the user first, this runs when the user chooses to close */
+	private static void installErrorHandler() {
+		mainTrheadAwtErrorHandler = new AWTExceptionHandler(new ParametricExceptionThread(() -> {
+			try {
+				handleError(true, new Throwable("\n\n  ----  MAIN APPLICATION ERROR DETECTED!   ----\n\n"));
+			} catch (Exception e) {
+				// closing anyway
+			}
+		}), MainGUI.getCurrentConfInterface());
+		printElapsed("AWT error handler loaded");
+	}
+
+	private static void launchMainWindow(Thread formatterInitializer) throws Exception {
+		step("Configurations loaded: Starting main Application");
+		boolean mainAppRunning = MainGUI.mainApplicationGeneral(currentConfiguration);
+		step("Application started");
+		GuiUtils.forceToFront(MainGUI.mainAPP.getMainFrame());
+
+		externalPluginAppProvider = AbstractPluginApplicationApi.registerProvider(new ScreepTApplicationApi());
+		awaitIfAsync(formatterInitializer, "jsCodeFormatterInitializerThread");
+
+		if (!mainAppRunning) {
+			throw new Exception("Something has gone wrong during application start-up, please check the logs");
+		}
+	}
+
+	/** Tooltips, easter eggs, focus and release notes, once the main window is up */
+	private static void completeStart() {
+		SwingUtilities.invokeLater(() -> {
+			Font tooltipFont = (GeneralConfig.TOOLTIP_FONT == null) ? new Font("Segoe UI", Font.PLAIN, 14) : GeneralConfig.TOOLTIP_FONT;
+			GuiUtils.setupTooltips(GeneralConfig.TOOLTIP_DELAY, GeneralConfig.TOOLTIP_TIMEOUT, GeneralConfig.TOOLTIP_RESHOW_DELAY, tooltipFont);
+		});
+		easterEggInitializer = new EasterEggsInitializer(MainGUI.mainGuiUtils);
+		PluginManagerGUI.dialogHelper = dialogHelper;
+
+		step("Application launched correctly!");
+		logBenchmark();
+		printElapsed("Launch completed");
+
+		GuiUtils.giveFocusToComponent(MainGUI.mainFrameScreept);
+		scheduleReleaseNotes();
+	}
+
+	/**
+	 * Once per version, the notes of the running release, after the home animation started: not on the very first start
+	 * (the welcome question is the only thing to see) and never over another dialog (it waits up to a minute for it).
+	 */
+	private static void scheduleReleaseNotes() {
+		final int[] retries = { 0 };
+		Timer timer = new Timer(1500, null);
+		timer.addActionListener(e -> {
+			if (MainGUI.currentConfiguration.getGenOpt().isFirstAccess()) {
+				WhatsNewDialog.markSeen(GeneralConfig.APP_VERSION);
+				timer.stop();
+			} else if (WhatsNewDialog.otherModalDialogShowing() && ++retries[0] < 30) {
+				timer.setInitialDelay(2000);
+				timer.restart();
+			} else {
+				timer.stop();
+				WhatsNewDialog.showIfNewVersion(MainGUI.mainFrameScreept, GeneralConfig.RELEASE_NOTES_FILE, GeneralConfig.APP_VERSION,
+						() -> MainGUI.mainAPP.windowCreator.newChangeLogFrame());
+			}
+		});
+		timer.setRepeats(false);
+		timer.start();
+	}
+
+	/** The start failed: red loader, then the user is told and chooses whether to close */
+	private static void reportStartFailure(Throwable e) {
+		step("Error launching application");
+		logBenchmark();
+		printElapsed("Launch finished with errors" + Arrays.deepToString(e.getStackTrace()));
+		loaderGraphics.setProgBarColor(Color.RED);
+		try {
+			Thread.sleep(200);
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+		}
+		loaderGraphics.update("An error occurred during load :(", 100);
+		handleError(false, e);
+	}
+
+	// ====================================================================== ERRORS
+
+	/**
+	 * Tells the user about an error and closes ScreepT (trying to save the work) if needed: always when forced, after asking
+	 * for critical errors, after asking for the others only if the user wants to see them (general options).
+	 */
+	private static void handleError(boolean forceClose, Throwable t) {
+		try {
+			if (forceClose || ParametricExceptionThread.isCriticalError(t)) {
 				logger.error(AWTExceptionHandler.CRITICAL_ERROR_MSG, t);
-				SoundsManagerExtended.playSound(SoundsConfigurator.ERROR, null);
-
-				if (!forceCloseWithoutAsk) {
-					userChoice = dialogHelper.errorScroll(AWTExceptionHandler.CRITICAL_ERROR_MSG + AWTExceptionHandler.DIALOG_USER_ERR_INFO + t.getClass().getCanonicalName(), "Critical Error", t, AWTExceptionHandler.options, JOptionHelperExtended.YES_OR_NO);
-					// IF not kill then return back
-					if (!AWTExceptionHandler.options[0].equals(userChoice)) {
-						// CASE CONTINUE
-						return;
+				if (!forceClose) {
+					Object choice = dialogHelper.errorScroll(AWTExceptionHandler.CRITICAL_ERROR_MSG + AWTExceptionHandler.DIALOG_USER_ERR_INFO
+							+ t.getClass().getCanonicalName(), "Critical Error", t, AWTExceptionHandler.options, JOptionHelperExtended.YES_OR_NO);
+					if (!AWTExceptionHandler.options[0].equals(choice)) {
+						return; // the user goes on
 					}
 				}
-
 				try {
 					logger.info(ScreepTLoggerUtils.getGeneralErrorExitMsg(GeneralConfig.APPLICATION_NAME, true));
 				} catch (Exception e) {
 					System.out.println("Cannot write to LOGS, maybe there is an error in LOG_properties file (or it does not exist).");
 				}
-
-				try {
-					MainGuiManager.closeApplication(1);
-				} catch (Exception e) {
-					System.exit(1);
-				}
+				closeWithError();
 
 			} else {
-				// Case EXCEPTION
-
 				logger.error("An Exception occurred: ", t);
-
+				Object choice = AWTExceptionHandler.options[1]; // continue
 				if (currentConfiguration.getGenOpt().isExceptionAdvicesEnabled()) {
-					SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_PLING, null);
-					userChoice = new JOptionHelperExtended(null).warnScroll(
-							"An Exception occurred, but I'still here ;) \n\n"
-									+ "(if you don't want to see this message you can disable it going to preferences->general options and deselecting the related checkbox)\n\n => PRESS \"Kill Application\" IF YOU WANT TO CLOSE, TRYING TO SAVE CURRENT WORK\n\n =>"
-									+ AWTExceptionHandler.DIALOG_USER_ERR_INFO + t.getClass().getCanonicalName(),
-									"An Exception Occurred", t, AWTExceptionHandler.options, JOptionHelperExtended.YES_OR_NO);
-				}else {
-					// Default Continue
-					userChoice = AWTExceptionHandler.options[1];
+					choice = new JOptionHelperExtended(null).warnScroll("An Exception occurred, but I'still here ;) \n\n"
+							+ "(if you don't want to see this message you can disable it going to preferences->general options and deselecting the related checkbox)\n\n => PRESS \"Kill Application\" IF YOU WANT TO CLOSE, TRYING TO SAVE CURRENT WORK\n\n =>"
+							+ AWTExceptionHandler.DIALOG_USER_ERR_INFO + t.getClass().getCanonicalName(),
+							"An Exception Occurred", t, AWTExceptionHandler.options, JOptionHelperExtended.YES_OR_NO);
 				}
-				if (AWTExceptionHandler.options[0].equals(userChoice)) {
-					// CASE KILL APPLICATION
-					try {
-						MainGuiManager.closeApplication(1);
-					} catch (Exception e) {
-						System.exit(1);
-					}
+				if (AWTExceptionHandler.options[0].equals(choice)) {
+					closeWithError();
 				}
 			}
 		} catch (Throwable e) {
 			System.exit(1);
 		}
-
 	}
 
+	/** Closes trying to save the work; exits anyway if that fails */
+	private static void closeWithError() {
+		try {
+			MainGuiManager.closeApplication(1);
+		} catch (Exception e) {
+			System.exit(1);
+		}
+	}
+
+	// ====================================================================== UTILITIES
+
 	/**
-	 * This file will be used as flag to signal other threads to close when it exists no more
-	 * (each external Jar must provide thread must check for this in order to close correctly).
-	 * @throws IOException
+	 * Signal file: while it exists ScreepT is running. External jars (and their threads) close when it is gone.
 	 */
-	private static void writeSignalFileForExternalJars(){
+	private static void writeSignalFileForExternalJars() {
 		try {
 			GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE.createNewFile();
 			FileWorker.writeStringToFile(MAIN_SIGNAL_PROPERTY, GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE, true);
 		} catch (Exception e) {
-			logger.error("Error writing signal file ["+GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE.getAbsolutePath()+"]");
+			logger.error("Error writing signal file [" + GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE.getAbsolutePath() + "]");
 		}
 	}
 
-	/**
-	 * This method will delete general signal file to signal that main Application is closed
-	 */
+	/** Removes the signal file: ScreepT is closed */
 	public static void deleteSignalFileForExternalJars() {
 		FileUtils.deleteQuietly(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE);
 	}
 
-	private static long printElapsed(String msg, long startTime) {
-		long endTime = System.currentTimeMillis();
-		String totMsg = "\n\n [MAIN LOAD PROGRESS] => " + msg + " after " + (endTime - startTime) + " ms (Total time from first executed line)\n";
-		logger.info(totMsg);
-
-		return endTime;
-	}
-
 	/**
-	 * Check if plugins are available and update installed list
+	 * Writes the list of installed plugins: the built-in ones found at start, then the plugins loaded (test plugins and
+	 * built-in ones not available excluded).
 	 */
 	public static void updateInstalledPlugins() {
-		ArrayList<String> installedPlugins = new ArrayList<>();
-
-		ArrayList<String> toRemove = new ArrayList<>();
-		ArrayList<String> toAdd = new ArrayList<>();
-
-		if(MainGuiGeneralAppStarter.tesseractAvailable) {
-			toAdd.add("Tesseract.zip");
-		} else {
-			toRemove.add("Tesseract.zip");
-		}
-
-		if(MainGuiGeneralAppStarter.jnetPcapAvailable) {
-			toAdd.add("JnetPcap.zip");
-		} else {
-			toRemove.add("JnetPcap.zip");
-		}
-
-		if(MainGuiGeneralAppStarter.voiceSpeakerAvailable) {
-			toAdd.add("TextToSpeech.zip");
-		} else {
-			toRemove.add("TextToSpeech.zip");
-		}
-
-		if(MainGuiGeneralAppStarter.hwInfoAvailable) {
-			toAdd.add("HardwareInfo.zip");
-		} else {
-			toRemove.add("HardwareInfo.zip");
-		}
-
-		for(String rm : toRemove)
-			installedPlugins.remove(rm);
-
-		for(String add : toAdd)
-			installedPlugins.add(add);
+		List<String> installed = new ArrayList<>();
+		List<String> unavailable = new ArrayList<>();
+		addBuiltIn(tesseractAvailable, "Tesseract.zip", installed, unavailable);
+		addBuiltIn(jnetPcapAvailable, "JnetPcap.zip", installed, unavailable);
+		addBuiltIn(voiceSpeakerAvailable, "TextToSpeech.zip", installed, unavailable);
+		addBuiltIn(hwInfoAvailable, "HardwareInfo.zip", installed, unavailable);
 
 		Set<IPlugin> plugins = ScreepTApplicationApi.getAvailablePlugins(PluginType.ROOT, false, false);
-		if(plugins != null && !plugins.isEmpty()) {
-			for(IPlugin plugin : plugins) {
-				if(!plugin.isTestPlugin() && !toRemove.contains(plugin.getPluginZipName()))
-					installedPlugins.add(plugin.getPluginZipName());
-			}
-		}
-
-		PluginManager.installedPluginProperties.savePropertyChecked(
-				PluginManager.installedPluginPropsListKey, PropertiesManager.listToString(installedPlugins, PluginManager.installedPluginPropsListSeparator));
-	}
-
-	/**
-	 * This is the separated thread with key listening for emergency operations like quitting application in case of stuck
-	 */
-	public static void startSafeKeyBoardThreadListener() {
-		new Thread(new Runnable() {
-
-			@Override
-			public void run() {
-				KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(new SafetyScreepTShortcutsListener());
-			}
-		}).start();
-	}
-
-	public static void checkTermsOfUseStatus() {
-		// SHOW LICENSE IF MARKED AS UNACCEPTED
-		if(!GeneralConfig.LICENSE_ACCEPTED) {
-
-			LightLicenseViewer licenseViewer;
-			UserLicenseChoice choice;
-			do{
-				licenseViewer = new LightLicenseViewer(
-						GeneralConfig.LICENSE_FILE,
-						"You must accept the terms of use before you start using ScreepT",
-						"Terms of use acceptance",
-						new boolean[] {true, false, false}
-						);
-				choice = licenseViewer.userChoice;
-				if(choice.equals(UserLicenseChoice.REJECTED)) {
-					if (new JOptionHelper(null).yesOrNo("You cannot use ScreepT without accepting License, wanna exit launch procedure?")) {
-						System.exit(0);
-					}
-				}else {
-					GeneralConfig.licenseProperties.saveCommentedProperty("LICENSE_ACCEPTED", String.valueOf(true));
+		if (plugins != null) {
+			for (IPlugin plugin : plugins) {
+				if (!plugin.isTestPlugin() && !unavailable.contains(plugin.getPluginZipName())) {
+					installed.add(plugin.getPluginZipName());
 				}
-
-			} while(choice.equals(UserLicenseChoice.REJECTED));
+			}
 		}
+
+		PluginManager.installedPluginProperties.savePropertyChecked(PluginManager.installedPluginPropsListKey,
+				PropertiesManager.listToString(new ArrayList<>(installed), PluginManager.installedPluginPropsListSeparator));
+	}
+
+	private static void addBuiltIn(boolean available, String zipName, List<String> installed, List<String> unavailable) {
+		(available ? installed : unavailable).add(zipName);
+	}
+
+	/** Separate key listener for emergency operations, like quitting ScreepT when it is stuck */
+	public static void startSafeKeyBoardThreadListener() {
+		new Thread(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(new SafetyScreepTShortcutsListener())).start();
+	}
+
+	private static void step(String event) {
+		SCREEPT_BENCHMARKER.registerEvent(event);
+	}
+
+	private static void logBenchmark() {
+		SCREEPT_BENCHMARKER.finalize();
+		logger.debug("\n\n(ASYNC_MODULES_LOAD: " + GeneralConfig.ASYNC_MODULES_LOAD + ")\n\n############################\nSCREEPT_BENCHMARKER Analysys:\n\n"
+				+ SCREEPT_BENCHMARKER.getSortedReportString() + "\n\n############################\n\n");
+	}
+
+	private static void printElapsed(String msg) {
+		logger.info("\n\n [MAIN LOAD PROGRESS] => " + msg + " after " + (System.currentTimeMillis() - startTime)
+				+ " ms (Total time from first executed line)\n");
 	}
 }

@@ -31,7 +31,8 @@ public class STEGException extends Exception{
 	
 	@Override
 	public String getMessage() {
-		return "Error in the STEG coder object, please be sure password is not null and obj initialized before cript/decript!";
+		// the specific message when there is one, the generic hint otherwise
+		return super.getMessage() != null ? super.getMessage() : "Error in the STEG coder object, please be sure password is not null and obj initialized before cript/decript!";
 	}
 	
 }

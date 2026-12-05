@@ -106,6 +106,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 
 	private JCheckBox chckbxHideLauncherAt;
 	private JCheckBox chckbxExceptionAdvicesEnabled;
+	private JCheckBox chckbxStartupSound;
 	private JCheckBox chckbxAutomaticallyCheckFor;
 	private JCheckBox chckbxAutomaticallyCheckPlugins;
 	private JCheckBox chckbxAutostart;
@@ -133,6 +134,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 	private int BACKUP_AUTOSAVE_INTERVAL;
 	private boolean BACKUP_AUTOSAVE_FLAG;
 	private boolean BACKUP_EXCEPTION_ADVICES;
+	private boolean BACKUP_STARTUP_SOUND;
 	private boolean BACKUP_AUTOCHECK_UPDATES;
 	private boolean BACKUP_AUTOCHECK_PLUGIN_UPDATES;
 	private String BACKUP_CURRENT_USERNAME;
@@ -227,6 +229,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 
 		chckbxExceptionAdvicesEnabled = newCheckBox(I18n.t("app.exception_advices"),
 				I18n.t("app.enable_disable_error_dialog_in_case"));
+		chckbxStartupSound = newCheckBox(I18n.t("app.startup_sound"), I18n.t("app.startup_sound_tip"));
 
 		comboBoxDefEOL = new JComboBox<EOL>(EOL.values());
 		comboBoxDefEOL.setToolTipText(I18n.t("app.line_ending_used_for_new_files"));
@@ -309,7 +312,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 				.addRow(I18n.t("app.user_name"), textFieldUname)
 				.addRow(I18n.t("app.language"), comboLocale)
 				.addRow(I18n.t("app.volume"), sliderVolume, lblDynVolume)
-				.addCheckBoxes(chckbxExceptionAdvicesEnabled);
+				.addCheckBoxes(chckbxStartupSound, chckbxExceptionAdvicesEnabled);
 		optionsPanel.addSection(I18n.t("app.files"), I18n.t("app.line_endings_and_configuration_autosave"))
 				.addRow(I18n.t("app.default_eol"), comboBoxDefEOL)
 				.addCheckBoxes(chckbxKeepEol)
@@ -385,6 +388,8 @@ public class GeneralOptionsFrame extends ParentFrame{
 				refreshAutosaveControls();
 			}
 		});
+
+		chckbxStartupSound.addActionListener(e -> currentConfiguration.getGenOpt().setStartupSound(chckbxStartupSound.isSelected()));
 
 		// EXCFEPTION ADVICE ON/OFF HANDLER
 		chckbxExceptionAdvicesEnabled.addActionListener(new ActionListener() {
@@ -596,6 +601,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		BACKUP_KEEP_EOL = currentConfiguration.getTextEditorOpt().keepOriginalEol;
 		BACKUP_GENVOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
 		BACKUP_EXCEPTION_ADVICES = currentConfiguration.getGenOpt().isExceptionAdvicesEnabled();
+		BACKUP_STARTUP_SOUND = currentConfiguration.getGenOpt().isStartupSound();
 		BACKUP_LOCALE = currentConfiguration.getGenOpt().getLocale();
 		BACKUP_LANGUAGE = currentConfiguration.getGenOpt().getLanguage();
 		BACKUP_AUTOCHECK_UPDATES = currentConfiguration.getGenOpt().isAutomaticUpdateOn();
@@ -613,6 +619,7 @@ public class GeneralOptionsFrame extends ParentFrame{
     	SoundsConfigurator.DEFAULT_EFFECTS_VOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
     	chckbxAutosave.setSelected(currentConfiguration.getFileOpt().isFlagAutosave());
     	chckbxExceptionAdvicesEnabled.setSelected(currentConfiguration.getGenOpt().isExceptionAdvicesEnabled());
+    	chckbxStartupSound.setSelected(currentConfiguration.getGenOpt().isStartupSound());
     	chckbxAutomaticallyCheckFor.setSelected(currentConfiguration.getGenOpt().isAutomaticUpdateOn());
     	chckbxAutomaticallyCheckPlugins.setSelected(currentConfiguration.getGenOpt().isAutomaticPluginUpdateOn());
     	comboSecurityLevels.setSelectedItem(currentConfiguration.getAesOpt().getSecurityLevel());
@@ -659,6 +666,7 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 		currentConfiguration.getTextEditorOpt().keepOriginalEol = BACKUP_KEEP_EOL;
 		currentConfiguration.getGenOpt().setGeneralVolume(BACKUP_GENVOLUME);
 		currentConfiguration.getGenOpt().setExceptionAdvicesEnabled(BACKUP_EXCEPTION_ADVICES);
+		currentConfiguration.getGenOpt().setStartupSound(BACKUP_STARTUP_SOUND);
 		currentConfiguration.getGenOpt().setAutomaticUpdateOn(BACKUP_AUTOCHECK_UPDATES);
 		currentConfiguration.getGenOpt().setAutomaticPluginUpdateOn(BACKUP_AUTOCHECK_PLUGIN_UPDATES);
 		currentConfiguration.getGenOpt().setLocale(BACKUP_LOCALE);
@@ -716,6 +724,7 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 		BACKUP_KEEP_EOL = currentConfiguration.getTextEditorOpt().keepOriginalEol;
 		BACKUP_GENVOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
 		BACKUP_EXCEPTION_ADVICES = currentConfiguration.getGenOpt().isExceptionAdvicesEnabled();
+		BACKUP_STARTUP_SOUND = currentConfiguration.getGenOpt().isStartupSound();
 		BACKUP_AUTOCHECK_UPDATES = currentConfiguration.getGenOpt().isAutomaticUpdateOn();
 		BACKUP_AUTOCHECK_PLUGIN_UPDATES = currentConfiguration.getGenOpt().isAutomaticPluginUpdateOn();
 		BACKUP_LOCALE = currentConfiguration.getGenOpt().getLocale();
@@ -732,6 +741,7 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "userName", currentConfiguration.getGenOpt().getUserName());
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "generalVolume", currentConfiguration.getGenOpt().getGeneralVolume());
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "exceptionAdvicesEnabled", currentConfiguration.getGenOpt().isExceptionAdvicesEnabled());
+		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "startupSound", currentConfiguration.getGenOpt().isStartupSound());
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "automaticUpdateOn", currentConfiguration.getGenOpt().isAutomaticUpdateOn());
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "automaticPluginUpdateOn", currentConfiguration.getGenOpt().isAutomaticPluginUpdateOn());
 		currentConfiguration.writeSingleValue(INItializer.FILE_OPT, "flagAutosave", currentConfiguration.getFileOpt().isFlagAutosave());

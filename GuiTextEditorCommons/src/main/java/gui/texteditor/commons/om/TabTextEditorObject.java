@@ -78,6 +78,8 @@ import org.fife.ui.rtextarea.RTextScrollPane;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.commons.jmenu.BrowserOpenerMenu;
 import gui.texteditor.commons.TextEditTooltips;
+import gui.texteditor.commons.diff.DiffGutter;
+import gui.texteditor.commons.diff.DiskCompare;
 import gui.texteditor.commons.tabbededitor.IChangeMonManager;
 import gui.texteditor.commons.tabbededitor.ITabsManager;
 import gui.texteditor.commons.utils.RsyntaxUtils;
@@ -138,6 +140,8 @@ public class TabTextEditorObject {
 	/** Line ending found in the file, null for a new text or a file without line breaks */
 	public EOL eol;
 	public File tempFile;
+	/** Marks of the lines changed since the last save, in the line number column */
+	public DiffGutter diffGutter;
 	public RTextScrollPane currentScrollPane;
 	public ColumnTextArea textArea;
 	public CustomUndoManager undoManager;
@@ -204,6 +208,7 @@ public class TabTextEditorObject {
 		currentScrollPane.getGutter().setBackground(new Color(30,30,30));
 		currentScrollPane.getGutter().setForeground(Color.LIGHT_GRAY);
 		currentScrollPane.getGutter().setLineNumberFont(DEFAULT_FONT);
+		diffGutter = DiffGutter.install(this, currentScrollPane.getGutter());
 
 		currentScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
 		currentScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
@@ -224,7 +229,7 @@ public class TabTextEditorObject {
 				int currentLine = textArea.getCaretLineNumber();
 				if(Math.abs(lastLine.get() - currentLine) > GeneralConfig.HISTORY_MOUSECLICK_LINES_DIFF_TO_ADD) {
 					lastLine.set(currentLine);
-					selfReference.iTabsManager.addToHystory(selfReference);
+					selfReference.iTabsManager.addToHistory(selfReference);
 				}
 			}
 		});
@@ -607,6 +612,13 @@ public class TabTextEditorObject {
 					pluginsMenu.add(menu);
 			}
 		}
+		// COMPARE WITH THE SAVED FILE (JMeld of the Code Comparator plugin)
+		final JMenuItem compareWithDiskItem = new JMenuItem(I18n.t("editor.compare_with_saved"));
+		compareWithDiskItem.setIcon(new ImageIcon(IconsPathConfigurator.ICON_DIFFERENCES));
+		compareWithDiskItem.setToolTipText(I18n.t("editor.compare_with_saved_tip"));
+		compareWithDiskItem.addActionListener(e -> DiskCompare.compare(this));
+		textArea.getPopupMenu().add(compareWithDiskItem);
+
 		// EOL
 
 		JMenuItem showFileLineTerminators = new JMenuItem(I18n.t("editor.view_linefeeds_from_file"));
@@ -696,6 +708,8 @@ public class TabTextEditorObject {
 
 			@Override
 			public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
+				compareWithDiskItem.setVisible(DiskCompare.isAvailable());
+				compareWithDiskItem.setEnabled(DiskCompare.canCompare(TabTextEditorObject.this));
 				String selection = textArea.getSelectedText();
 				if(!StringWorker.isEmpty(selection)) {
 					copySyntaxHighlightItem.setEnabled(true);

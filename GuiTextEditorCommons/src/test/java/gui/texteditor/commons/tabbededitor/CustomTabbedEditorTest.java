@@ -47,6 +47,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import gui.commons.dialogutils.JOptionHelperExtended;
+import gui.texteditor.commons.diff.LineDiff;
 import gui.texteditor.commons.encrypted.EncryptedFileSupport;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import various.common.light.utility.string.StringWorker;
@@ -64,6 +65,10 @@ public class CustomTabbedEditorTest {
 	private CustomTabbedEditor editor;
 	private EncryptedFileSupport support;
 	private final List<String> warnings = new ArrayList<String>();
+	/** Indexes of the tabs the stand-in user keeps when asked to close them */
+	private final java.util.Set<Integer> keptOnClose = new java.util.HashSet<Integer>();
+	/** The owner lets the tab switch refresh the current tab (off: the selection changes, the current tab object does not) */
+	private volatile boolean refreshEnabled;
 
 	/** Every method answers with the default of its return type (false, 0, null): enough for an owner that does nothing */
 	@SuppressWarnings("unchecked")
@@ -152,7 +157,9 @@ public class CustomTabbedEditorTest {
 			case "getEncryptedFileSupport":
 				return support;
 			case "askBeforeRemove":
-				return true;
+				return !keptOnClose.contains(args[0]);
+			case "isEnabledRefresh":
+				return refreshEnabled;
 			case "getShortcutManager":
 				return stub(various.common.light.om.ICommonShortcuts.class, null);
 			case "getAdditionalConditionBeforeUpdateOnDocumentEvent":
@@ -527,6 +534,189 @@ public class CustomTabbedEditorTest {
 		assertEquals(before, editor.mainTabList.getTabCount());
 	}
 
+	// ------------------------------------------------------------------ closing, lookup, headers, history
+
+	private static void flushEdt() throws Exception {
+		SwingUtilities.invokeAndWait(() -> { });
+		SwingUtilities.invokeAndWait(() -> { });
+	}
+
+	private javax.swing.JLabel title(int index) {
+		return (javax.swing.JLabel) editor.getPanelFromTabHeader(index).getComponent(gui.commons.tabbedpaneutils.TabUtils.TAB_TITLE_ORDER);
+	}
+
+	private javax.swing.JLabel icon(int index) {
+		return (javax.swing.JLabel) editor.getPanelFromTabHeader(index).getComponent(gui.commons.tabbedpaneutils.TabUtils.TAB_ICON_ORDER);
+	}
+
+	private void assertInSync() {
+		assertEquals("tab list and tabbed pane in sync", editor.mainTabList.getTabCount(), editor.loadedList.getSize());
+		for (int i = 0; i < editor.mainTabList.getTabCount(); i++) {
+			assertTrue(editor.mainTabList.getComponentAt(i) == editor.loadedList.getList().get(i).currentScrollPane);
+		}
+	}
+
+	@Test
+	public void closeAllStopsAtAKeptTabAndWorksAgainAfterwards() throws Exception {
+		open(write("a.txt", "a"));
+		open(write("b.txt", "b"));
+		open(write("c.txt", "c"));
+		keptOnClose.add(2); // b
+		SwingUtilities.invokeAndWait(() -> editor.removeAllTabs(true));
+		flushEdt();
+		assertEquals("c closed, b kept: the rest stays", 3, editor.mainTabList.getTabCount());
+		assertInSync();
+
+		keptOnClose.clear();
+		SwingUtilities.invokeAndWait(() -> editor.removeAllTabs(true));
+		flushEdt();
+		assertEquals("a refusal is not remembered by the next close all", 1, editor.mainTabList.getTabCount());
+		assertNull("the last tab stays, empty", editor.loadedList.getList().get(0).loadedFile);
+		assertEquals(CustomTabbedEditor.DEFAULT_NEW_FILE_NAME, title(0).getText());
+	}
+
+	@Test
+	public void closingATabSelectsTheNextOneOrThePreviousWhenItWasLast() throws Exception {
+		File a = write("a.txt", "a"), b = write("b.txt", "b"), c = write("c.txt", "c");
+		open(a);
+		open(b);
+		open(c);
+		SwingUtilities.invokeAndWait(() -> assertTrue(editor.removeTab(1)));
+		assertEquals(1, editor.mainTabList.getSelectedIndex());
+		assertEquals(b, editor.loadedList.getList().get(1).loadedFile);
+		SwingUtilities.invokeAndWait(() -> assertTrue(editor.removeTab(2)));
+		assertEquals("the last one closed: the previous is selected", 1, editor.mainTabList.getSelectedIndex());
+		assertInSync();
+		SwingUtilities.invokeAndWait(() -> assertFalse("wrong index", editor.removeTab(7)));
+		keptOnClose.add(1);
+		SwingUtilities.invokeAndWait(() -> assertFalse("kept by the user", editor.removeTab(1)));
+		assertEquals(2, editor.mainTabList.getTabCount());
+		flushEdt();
+	}
+
+	@Test
+	public void aFileAlreadyOpenIsOnlySelectedAlsoThroughAnotherPath() throws Exception {
+		File a = write("a.txt", "a");
+		open(a);
+		open(write("b.txt", "b"));
+		int count = editor.mainTabList.getTabCount();
+		open(new File(a.getParentFile(), "../" + a.getParentFile().getName() + "/a.txt"));
+		flushEdt();
+		assertEquals(count, editor.mainTabList.getTabCount());
+		assertEquals(1, editor.mainTabList.getSelectedIndex());
+	}
+
+	@Test
+	public void lookupByFileSkipsTheTabsWithoutAFile() throws Exception {
+		File a = write("a.txt", "a");
+		TabTextEditorObject tab = open(a);
+		assertNull(editor.loadedList.getList().get(0).loadedFile);
+		assertTrue(editor.getTabObjByFile(a) == tab);
+		assertNull("no file: no tab, not the empty one", editor.getAlreadyLoaded(null));
+		assertNull(editor.getAlreadyLoaded(new File(a.getParentFile(), "missing.txt")));
+	}
+
+	@Test
+	public void fileIconsReachTheFirstTabToo() throws Exception {
+		javax.swing.ImageIcon mark = new javax.swing.ImageIcon(new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB));
+		SwingUtilities.invokeAndWait(() -> {
+			assertTrue(editor.forceIconToTab(mark, 0));
+			assertFalse(editor.forceIconToTab(mark, -1));
+			assertFalse(editor.forceIconToTab(mark, 5));
+		});
+		assertTrue(icon(0).getIcon() == mark);
+	}
+
+	@Test
+	public void tailModeMarksOnlyItsOwnTab() throws Exception {
+		open(write("a.txt", "a"));
+		TabTextEditorObject tailed = open(write("b.txt", "b"));
+		tailed.getTailMode().set(true);
+		SwingUtilities.invokeAndWait(() -> editor.updateAllTabHeaders());
+		flushEdt();
+		String eye = resources.IconsPathConfigurator.ICON_EYE;
+		assertEquals(eye, ((javax.swing.ImageIcon) icon(2).getIcon()).getDescription());
+		javax.swing.Icon other = icon(1).getIcon();
+		assertFalse("the eye of the tailed tab is not copied on the others",
+				other instanceof javax.swing.ImageIcon && eye.equals(((javax.swing.ImageIcon) other).getDescription()));
+	}
+
+	@Test
+	public void unsavedMarkComesAndGoesOnTheTitleAndTheFileName() throws Exception {
+		JTextField target = (JTextField) editor.tabEditorManager.getNewFileStringTarget();
+		SwingUtilities.invokeAndWait(() -> {
+			editor.loadedTabObj.unsaved = true;
+			editor.updateSavedLabelNTab(null);
+		});
+		assertEquals("(*)" + CustomTabbedEditor.DEFAULT_NEW_FILE_NAME, title(0).getText());
+		assertEquals(title(0).getText(), target.getText());
+		SwingUtilities.invokeAndWait(() -> {
+			editor.loadedTabObj.unsaved = false;
+			editor.updateSavedLabelNTab(null);
+		});
+		assertEquals(CustomTabbedEditor.DEFAULT_NEW_FILE_NAME, title(0).getText());
+
+		File a = write("a.txt", "a");
+		TabTextEditorObject tab = open(a);
+		SwingUtilities.invokeAndWait(() -> {
+			tab.unsaved = true;
+			editor.updateSavedLabelNTab(null);
+		});
+		assertEquals("(*)a.txt", title(1).getText());
+		assertEquals("(*)a.txt", target.getText());
+		assertEquals(a.getCanonicalPath(), target.getToolTipText());
+		SwingUtilities.invokeAndWait(() -> {
+			tab.unsaved = false;
+			editor.updateSavedLabelNTab(null);
+		});
+		assertEquals("a.txt", title(1).getText());
+		assertEquals("a.txt", target.getText());
+	}
+
+	@Test
+	public void historyGoesBackAndForthBetweenTheTabs() throws Exception {
+		refreshEnabled = true;
+		File a = write("a.txt", "a");
+		open(a);
+		open(write("b.txt", "b"));
+		flushEdt();
+		SwingUtilities.invokeAndWait(() -> editor.goToPreviousInHistory());
+		flushEdt();
+		assertEquals(a, editor.loadedTabObj.loadedFile);
+		SwingUtilities.invokeAndWait(() -> editor.goToPreviousInHistory());
+		flushEdt();
+		assertEquals(0, editor.mainTabList.getSelectedIndex());
+		SwingUtilities.invokeAndWait(() -> editor.goToNextInHistory());
+		flushEdt();
+		assertEquals(a, editor.loadedTabObj.loadedFile);
+	}
+
+	@Test
+	public void historyReopensAClosedFile() throws Exception {
+		refreshEnabled = true;
+		File a = write("a.txt", "abcdef");
+		TabTextEditorObject tab = open(a);
+		SwingUtilities.invokeAndWait(() -> tab.textArea.setCaretPosition(3));
+		SwingUtilities.invokeAndWait(() -> editor.addToHistory(tab));
+		SwingUtilities.invokeAndWait(() -> editor.removeTab(1));
+		flushEdt();
+		assertEquals(1, editor.mainTabList.getTabCount());
+		// the switch to the remaining tab moves its node to the end: look for the node of the closed file
+		int node = -1;
+		for (int i = 0; i < editor.navigationHistory.getList().size(); i++) {
+			gui.texteditor.commons.om.HistoryNode n = editor.navigationHistory.getList().get(i);
+			if (a.equals(n.getLoadedFile()) && n.getCaretPosition() == 3) {
+				node = i;
+			}
+		}
+		assertTrue(node >= 0);
+		final int closedNode = node;
+		SwingUtilities.invokeAndWait(() -> editor.goToNodeInHistory(closedNode));
+		flushEdt();
+		assertEquals(a, editor.loadedTabObj.loadedFile);
+		assertEquals(3, editor.loadedTabObj.textArea.getCaretPosition());
+	}
+
 	private void setUp2() throws Exception {
 		final JTextField target = new JTextField();
 		final EncryptedFileSupport s = support;
@@ -547,4 +737,57 @@ public class CustomTabbedEditorTest {
 			editor.addTab(null);
 		});
 	}
+
+	// ------------------------------------------------------------------ changes since the save, in the line number column
+
+	@Test
+	public void gutterMarksTheLinesChangedSinceTheSave() throws Exception {
+		File f = write("diff.txt", "one\ntwo\nthree\nfour\nfive");
+		TabTextEditorObject tab = open(f);
+		SwingUtilities.invokeAndWait(() -> tab.textArea.setText("one\nTWO\nthree\nfive\nsix"));
+
+		LineDiff.Result diff = awaitDiff(tab, true);
+		assertArrayEquals(new byte[] {LineDiff.NONE, LineDiff.MODIFIED, LineDiff.NONE, LineDiff.NONE, LineDiff.ADDED}, diff.marks);
+		assertTrue("'four' removed just before 'five'", diff.removedBefore[3]);
+		renderGutter(tab);
+
+		SwingUtilities.invokeAndWait(() -> tab.textArea.setText("one\ntwo\nthree\nfour\nfive"));
+		assertNull("same text as the saved one: no marks", awaitDiff(tab, false));
+	}
+
+	/** Forces the comparison until it gives marks (or none, when not expected) */
+	private static LineDiff.Result awaitDiff(TabTextEditorObject tab, boolean expected) throws Exception {
+		for (int i = 0; i < 250; i++) {
+			SwingUtilities.invokeAndWait(tab.diffGutter::refresh);
+			Thread.sleep(20);
+			flushEdt();
+			LineDiff.Result diff = tab.diffGutter.getResult();
+			if ((diff != null) == expected) {
+				return diff;
+			}
+		}
+		throw new AssertionError("diff not computed in time");
+	}
+
+	/** With -DdiffGutter.png=path the line number column is drawn in a picture, to look at it */
+	private static void renderGutter(TabTextEditorObject tab) throws Exception {
+		String png = System.getProperty("diffGutter.png");
+		if (png == null) {
+			return;
+		}
+		java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(320, 140, java.awt.image.BufferedImage.TYPE_INT_RGB);
+		SwingUtilities.invokeAndWait(() -> {
+			// a window that is made displayable but never shown: the text area paints only with a native peer
+			javax.swing.JFrame frame = new javax.swing.JFrame();
+			frame.setContentPane(tab.currentScrollPane);
+			frame.getContentPane().setPreferredSize(new java.awt.Dimension(image.getWidth(), image.getHeight()));
+			frame.pack();
+			java.awt.Graphics2D g = image.createGraphics();
+			tab.currentScrollPane.printAll(g);
+			g.dispose();
+			frame.dispose();
+		});
+		javax.imageio.ImageIO.write(image, "png", new File(png));
+	}
+
 }

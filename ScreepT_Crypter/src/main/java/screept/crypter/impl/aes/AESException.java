@@ -31,7 +31,8 @@ public class AESException extends Exception{
 	
 	@Override
 	public String getMessage() {
-		return "Error in the AES coder object, please be sure password is not null!";
+		// the specific message when there is one, the generic hint otherwise
+		return super.getMessage() != null ? super.getMessage() : "Error in the AES coder object, please be sure password is not null!";
 	}
 	
 }

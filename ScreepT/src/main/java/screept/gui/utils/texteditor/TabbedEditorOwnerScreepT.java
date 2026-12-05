@@ -27,6 +27,7 @@ import org.apache.log4j.Logger;
 
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import gui.texteditor.commons.om.TabTextEditorObject;
+import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import gui.texteditor.commons.tabbededitor.ITabbedEditorOwner;
 import gui.texteditor.commons.utils.panels.MapTextAreaPanel;
 import gui.texteditor.commons.utils.panels.arch.PanelType;
@@ -43,6 +44,9 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 	public TextEditor textEditor;
 	public TextEditorUtils txtUtils;
 	
+	/** The editor (main or second panel) whose tabs this owner is asked about */
+	private CustomTabbedEditor editor;
+
 	public TabbedEditorOwnerScreepT(TextEditor textEditorReference) {
 		textEditor = textEditorReference;
 		txtUtils = textEditor.textEditorUtils;
@@ -115,6 +119,7 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 			textEditor.subHeaderPanel.applyTabKind(tab == null || !tab.isEmbeddedViewer() || tab.viewer.supportsTextTools());
 			textEditor.subHeaderPanel.applyHistoryAvailable(tab != null && tab.isEmbeddedViewer() && tab.viewer.supportsEditHistory());
 			textEditor.subHeaderPanel.applyFullscreenAvailable(tab != null && tab.supportsFullscreen());
+			textEditor.subHeaderPanel.applyCompareAvailable(tab);
 			if (textEditor.headerPanel != null) {
 				textEditor.headerPanel.refreshEncryptionState(tab);
 			}
@@ -183,7 +188,12 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 	 */
 	@Override
 	public boolean askBeforeRemove(int i) {
-		return textEditor.askSave(i);
+		return editor != null ? textEditor.askSave(editor, i) : textEditor.askSave(i);
+	}
+
+	@Override
+	public void attach(CustomTabbedEditor editor) {
+		this.editor = editor;
 	}
 
 	@Override

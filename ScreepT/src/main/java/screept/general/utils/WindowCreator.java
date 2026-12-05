@@ -55,8 +55,6 @@ import network.main.NetInfoFrame;
 import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
-import resources.SoundsConfigurator;
-import resources.SoundsManagerExtended;
 import screept.gui.frames.AboutSectionFrame;
 import screept.gui.frames.ChangeLogFrame;
 import screept.gui.frames.GeneralOptionsFrame;
@@ -421,7 +419,6 @@ public class WindowCreator {
 
 				try {
 					final HwInfoFrame panelHwInfo = HwInfoFrame.getInstance();
-					SoundsManagerExtended.playSound(SoundsConfigurator.CLICK_2, null);
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
@@ -501,7 +498,6 @@ public class WindowCreator {
 
 			if(!SysUtils.getOsInfoLazy().isLinux() && visible) {
 				tutorialFrame.reloadHtml();
-				SoundsManagerExtended.playSound(SoundsConfigurator.CLICK_2, null);
 				commonGraphicInit(tutorialFrame, "Documentation - ", true);
 				tutorialFrame.setResizable(true);
 			}
@@ -536,7 +532,6 @@ public class WindowCreator {
 	// COMMONS INITIALIZATION METHODS //
 	public void commonGraphicInit(final Dialog newFrame, String title) {
 
-		SoundsManagerExtended.playSound(SoundsConfigurator.CLICK_2, null);
 
 		if(title != null)
 			newFrame.setTitle(title + " " + GeneralConfig.APPLICATION_NAME);
@@ -552,7 +547,6 @@ public class WindowCreator {
 
 	public void commonGraphicInit(final ParentFrame newFrame, String title, boolean autoExtend) {
 
-		SoundsManagerExtended.playSound(SoundsConfigurator.CLICK_2, null);
 
 		newFrame.setMinimumSize(newFrame.getMinimumDimension());
 		newFrame.setPreferredSize(newFrame.getDefaultDimension());

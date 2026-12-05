@@ -49,8 +49,6 @@ import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.GenericOption;
 import initializer.configs.impl.om.TextEditorOption;
 import resources.GeneralConfig;
-import resources.SoundsConfigurator;
-import resources.SoundsManagerExtended;
 import screept.gui.panels.ConfigurationManagerPanel;
 import screept.gui.utils.CrypterBetaNotice;
 import screept.gui.panels.CrypterPanel;
@@ -209,7 +207,6 @@ public class MainGuiUtils {
 						list.append("<li><b>").append(plugin.getName().replaceFirst("\\.[^.]+$", "")).append("</b>: ")
 							.append(plugin.getInstalledVersion()).append(" &rarr; ").append(plugin.getLastVersion()).append("</li>");
 					}
-					SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_PLING, null);
 					String message = I18n.fmt("app.plugin_updates_found_message", updatable.size(), list);
 					boolean update;
 					if (silent) {
@@ -263,7 +260,6 @@ public class MainGuiUtils {
 						if (newVersion != null) {
 
 							// If found ask to user what to do
-							SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_PLING, null);
 							String updateMessage = I18n.fmt("app.update_found_message", newVersion);
 							String updateTitle = I18n.fmt("app.update_found_title", newVersion);
 							boolean downloadUpdates;
@@ -579,7 +575,6 @@ public class MainGuiUtils {
 		}
 
 		if (MainGUI.configManagerPanel == null || forceStart) {
-			SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_POOL_SHOT, null);
 			MainGUI.configManagerPanel = new ConfigurationManagerPanel(MainGUI.currentConfiguration, mainAppReference);
 		}
 
@@ -661,7 +656,6 @@ public class MainGuiUtils {
 							logger.warn("Can't finalize before to start text editor");
 						}
 					}
-					SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_POOL_SHOT, null);
 					MainGUI.crypterPanel = new CrypterPanel(MainGUI.currentConfiguration, mainAppReference);
 				}
 
@@ -722,7 +716,6 @@ public class MainGuiUtils {
 							logger.warn("Can't finalize before to start text editor");
 						}
 					}
-					SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_POOL_SHOT, null);
 					MainGUI.textEditorPanel = new TextEditor(mainAppReference, MainGUI.currentConfiguration, ()-> {return isTextEditorActive(true);});
 				}
 				SwingUtilities.invokeLater(new Runnable() {

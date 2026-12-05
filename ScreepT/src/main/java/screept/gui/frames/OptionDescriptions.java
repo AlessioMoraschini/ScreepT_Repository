@@ -129,7 +129,8 @@ public final class OptionDescriptions {
 		Map<String, String> m = new HashMap<String, String>();
 		m.put("User name", "The name ScreepT uses to customize messages, dialogs and advices. It is also the name the home assistant calls you by.");
 		m.put("Language", "Language of the application. Not implemented yet: for now ScreepT speaks English.");
-		m.put("Volume", "Volume of the application sounds (clicks, alerts). Move the slider to hear the difference; the number beside it is the current value.");
+		m.put("Volume", "Volume of the startup theme, the only sound of ScreepT. The number beside the slider is the current value.");
+		m.put("Startup sound", "Plays a 4 second theme when ScreepT starts. ScreepT makes no other sound.");
 		m.put("Exception advices", "Shows an advice window when an exception happens inside ScreepT, so you know that something went wrong.\n\nErrors are written to the log in any case.");
 		m.put("Default EOL", "Line ending used for new files: LF (Linux / macOS), CRLF (Windows) or CR.\n\nWith \"Keep original line endings\" on, existing files keep their own.");
 		m.put("Keep original line endings", "On: a file is saved with the line endings it already has (the most frequent ones, if mixed), and the default EOL is used only for new files. "

@@ -25,12 +25,8 @@ import java.awt.Font;
 import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
 import java.awt.SystemColor;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
+import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
-import java.awt.event.ComponentListener;
-import java.beans.PropertyChangeEvent;
-import java.beans.PropertyChangeListener;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -39,7 +35,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Vector;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
@@ -50,6 +46,7 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.ButtonGroup;
+import javax.swing.Icon;
 import javax.swing.JMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.JSeparator;
@@ -61,6 +58,7 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.ToolTipManager;
 import javax.swing.border.EmptyBorder;
 import javax.swing.text.BadLocationException;
@@ -80,6 +78,8 @@ import gui.commons.treeutils.FileNamedTreeTransferHandler;
 import gui.commons.treeutils.TreeUtils;
 import gui.commons.treeutils.om.FileTreeModel;
 import gui.texteditor.commons.TextEditTooltips;
+import gui.texteditor.commons.format.EditorFormatter;
+import gui.texteditor.commons.om.ColumnTextArea;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.om.themes.Themes;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
@@ -97,8 +97,6 @@ import net.miginfocom.swing.MigLayout;
 import plugin.api.AbstractPluginApplicationApi;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
-import resources.SoundsConfigurator;
-import resources.SoundsManagerExtended;
 import screept.gui.panels.subpanels.texteditor.TextEditorFooterPanel;
 import screept.gui.panels.subpanels.texteditor.TextEditorHeaderPanel;
 import screept.gui.panels.subpanels.texteditor.TextEditorSubHeadButtonsPanel;
@@ -350,94 +348,21 @@ public class TextEditor extends ModulePanel {
 		lblFiles.setForeground(Color.LIGHT_GRAY);
 		leftScrollPaneContainer.add(lblFiles, "cell 0 0 2 1,alignx left,aligny center");
 
-		btnResyncTree_nostyle = new JButton("");
-		btnResyncTree_nostyle.setBorder(new EmptyBorder(0, 0, 0, 0));
-		btnResyncTree_nostyle.setPreferredSize(TREE_BTN_SIZE);
-		btnResyncTree_nostyle.setMinimumSize(TREE_BTN_SIZE);
-		btnResyncTree_nostyle.setMaximumSize(TREE_BTN_SIZE);
-		btnResyncTree_nostyle.setBackground(Color.BLACK);
-		btnResyncTree_nostyle.setToolTipText(TextEditTooltips.tooltipResyncTree);
-		btnResyncTree_nostyle.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		btnResyncTree_nostyle.setIcon(new ImageIcon(IconsPathConfigurator.ICON_RELOAD2SMALL));
-		leftScrollPaneContainer.add(btnResyncTree_nostyle, "cell 2 0,alignx center");
+		btnResyncTree_nostyle = treeToolButton(IconsPathConfigurator.ICON_RELOAD2SMALL, TextEditTooltips.tooltipResyncTree, "cell 2 0,alignx center");
+		btnPackTree_nostyle = treeToolButton(IconsPathConfigurator.ICON_LESS_SMALL, TextEditTooltips.tooltipPackTree, "cell 3 0,alignx center");
+		btnDepthUp_nostyle = treeToolButton(IconsPathConfigurator.ICON_UP_SMALL, TextEditTooltips.tooltipDepthTreeUp, "cell 4 0,alignx center,aligny center");
+		btnDepthDown_nostyle = treeToolButton(IconsPathConfigurator.ICON_DOWN_SMALL, TextEditTooltips.tooltipDepthTreeDown, "cell 5 0,alignx center,aligny center");
 
-		btnPackTree_nostyle = new JButton("");
-		btnPackTree_nostyle.setBorder(new EmptyBorder(0, 0, 0, 0));
-		btnPackTree_nostyle.setPreferredSize(TREE_BTN_SIZE);
-		btnPackTree_nostyle.setMinimumSize(TREE_BTN_SIZE);
-		btnPackTree_nostyle.setMaximumSize(TREE_BTN_SIZE);
-		btnPackTree_nostyle.setBackground(Color.BLACK);
-		btnPackTree_nostyle.setToolTipText(TextEditTooltips.tooltipPackTree);
-		btnPackTree_nostyle.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		btnPackTree_nostyle.setIcon(new ImageIcon(IconsPathConfigurator.ICON_LESS_SMALL));
-		leftScrollPaneContainer.add(btnPackTree_nostyle, "cell 3 0,alignx center");
-
-		btnDepthUp_nostyle = new JButton("");
-		btnDepthUp_nostyle.setBorder(new EmptyBorder(0, 0, 0, 0));
-		btnDepthUp_nostyle.setPreferredSize(TREE_BTN_SIZE);
-		btnDepthUp_nostyle.setMinimumSize(TREE_BTN_SIZE);
-		btnDepthUp_nostyle.setMaximumSize(TREE_BTN_SIZE);
-		btnDepthUp_nostyle.setBackground(Color.BLACK);
-		btnDepthUp_nostyle.setToolTipText(TextEditTooltips.tooltipDepthTreeUp);
-		btnDepthUp_nostyle.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		btnDepthUp_nostyle.setIcon(new ImageIcon(IconsPathConfigurator.ICON_UP_SMALL));
-		leftScrollPaneContainer.add(btnDepthUp_nostyle, "cell 4 0,alignx center,aligny center");
-
-		btnDepthDown_nostyle = new JButton("");
-		btnDepthDown_nostyle.setBorder(new EmptyBorder(0, 0, 0, 0));
-		btnDepthDown_nostyle.setPreferredSize(TREE_BTN_SIZE);
-		btnDepthDown_nostyle.setMinimumSize(TREE_BTN_SIZE);
-		btnDepthDown_nostyle.setMaximumSize(TREE_BTN_SIZE);
-		btnDepthDown_nostyle.setBackground(Color.BLACK);
-		btnDepthDown_nostyle.setToolTipText(TextEditTooltips.tooltipDepthTreeDown);
-		btnDepthDown_nostyle.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		btnDepthDown_nostyle.setIcon(new ImageIcon(IconsPathConfigurator.ICON_DOWN_SMALL));
-		leftScrollPaneContainer.add(btnDepthDown_nostyle, "cell 5 0,alignx center,aligny center");
-
-		toggleButtonFileTreeNewWorkspace = new JButton("");
-		toggleButtonFileTreeNewWorkspace.setMaximumSize(new Dimension(20, 12));
-		GuiUtilsExtended.makeTransparentJButton(toggleButtonFileTreeNewWorkspace);
-		toggleButtonFileTreeNewWorkspace.setToolTipText(TextEditTooltips.tooltipWorkspaceNew);
-		toggleButtonFileTreeNewWorkspace.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		toggleButtonFileTreeNewWorkspace.setIcon(new ImageIcon(IconsPathConfigurator.ICON_JOB_SEARCH));
-		leftScrollPaneContainer.add(toggleButtonFileTreeNewWorkspace, "cell 6 0");
-
-		toggleButtonFileTreeWorkspace = new JButton("");
-		GuiUtilsExtended.makeTransparentJButton(toggleButtonFileTreeWorkspace);
-//		File workspace = new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath);
-//		toggleButtonFileTreeWorkspace.setEnabled(workspace != null && !workspace.getName().equals("") && workspace.exists());
-		toggleButtonFileTreeWorkspace.setMaximumSize(new Dimension(20, 12));
-		toggleButtonFileTreeWorkspace.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		toggleButtonFileTreeWorkspace.setToolTipText(TextEditTooltips.tooltipWorkspaceToggle);
-		toggleButtonFileTreeWorkspace.setIcon(new ImageIcon(IconsPathConfigurator.ICON_JOB_ON));
-		leftScrollPaneContainer.add(toggleButtonFileTreeWorkspace, "cell 7 0");
-
-		toggleButtonFileTreeLocked = new JButton("");
-		GuiUtilsExtended.makeTransparentJButton(toggleButtonFileTreeLocked);
-		toggleButtonFileTreeLocked.setMaximumSize(new Dimension(20, 12));
-		toggleButtonFileTreeLocked.setToolTipText(TextEditTooltips.tooltipFileViewLock);
-		toggleButtonFileTreeLocked.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		toggleButtonFileTreeLocked.setIcon(new ImageIcon(IconsPathConfigurator.ICON_UNPIN));
-		leftScrollPaneContainer.add(toggleButtonFileTreeLocked, "cell 9 0,alignx center,growy");
+		toggleButtonFileTreeNewWorkspace = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_JOB_SEARCH), TextEditTooltips.tooltipWorkspaceNew, 12, "cell 6 0");
+		toggleButtonFileTreeWorkspace = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_JOB_ON), TextEditTooltips.tooltipWorkspaceToggle, 12, "cell 7 0");
+		toggleButtonFileTreeLocked = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_UNPIN), TextEditTooltips.tooltipFileViewLock, 12, "cell 9 0,alignx center,growy");
 
 		// MINI TOOLBAR, extra columns 8 and 10: last workspaces (combo), filter bar on/off (pop-up)
-		btnTreeFilter = new JButton("");
-		GuiUtilsExtended.makeTransparentJButton(btnTreeFilter);
-		btnTreeFilter.setMaximumSize(new Dimension(20, 20)); // as tall as the 16 px icon plus its margin: at 12 the icon was cut at the top
-		btnTreeFilter.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		btnTreeFilter.setToolTipText(I18n.t("tree.filter_toggle_tip"));
-		btnTreeFilter.setIcon(new ImageIcon(IconsPathConfigurator.ICON_SEARCH));
+		// as tall as the 16 px icon plus its margin: at 12 the icon was cut at the top
+		btnTreeFilter = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_SEARCH), I18n.t("tree.filter_toggle_tip"), 20, "cell 10 0,alignx center,aligny center");
 		btnTreeFilter.addActionListener(e -> toggleTreeFilter());
-		leftScrollPaneContainer.add(btnTreeFilter, "cell 10 0,alignx center,aligny center");
-
-		btnRecentWorkspaces = new JButton("");
-		GuiUtilsExtended.makeTransparentJButton(btnRecentWorkspaces);
-		btnRecentWorkspaces.setMaximumSize(new Dimension(20, 20)); // as tall as the 16 px icon plus its margin: at 12 the icon was cut at the top
-		btnRecentWorkspaces.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		btnRecentWorkspaces.setToolTipText(I18n.t("tree.recent_workspaces_tip"));
-		btnRecentWorkspaces.setIcon(recentWorkspacesIcon());
+		btnRecentWorkspaces = treeFlatButton(recentWorkspacesIcon(), I18n.t("tree.recent_workspaces_tip"), 20, "cell 8 0,alignx center,aligny center");
 		btnRecentWorkspaces.addActionListener(e -> showRecentWorkspaces());
-		leftScrollPaneContainer.add(btnRecentWorkspaces, "cell 8 0,alignx center,aligny center");
 
 		separator_NO_HIDE = new JSeparator();
 		separator_NO_HIDE.setSize(new Dimension(50, 2));
@@ -532,49 +457,64 @@ public class TextEditor extends ModulePanel {
 
 		// REFRESH ICONS - Only if not preloaded (performance improvement in case of preload)
 		if (!GeneralConfig.PRELOAD_TXT_EDITOR_FLAG) {
-			SwingUtilities.invokeLater(new Runnable() {
-				@Override
-				public void run() {
-					CustomTabbedEditor tabEditor = getCurrentTabEditor();
-					Vector<TabTextEditorObject> tabListObjects = tabEditor.loadedList.getList();
-
-					tabEditor.loadedTabObj.textArea.setFont(currentConfiguration.getTextEditorOpt().getFont());
-					tabEditor.loadedTabObj.textArea.revalidate();
-					tabEditor.loadedTabObj.textArea.repaint();
-					int nTab = getCurrentTabEditor().mainTabList.getTabCount();
-					ImageIcon currIcon;
-					for (int i = 0; i < nTab; i++) {
-						try {
-							currIcon = IconsPathConfigurator.getIconByFile(tabListObjects.get(i).loadedFile);
-							tabEditor.forceIconToTab(currIcon, i);
-						} catch (Exception e) {
-							logger.warn("Error trying to set icon to tab number " + i);
-						}
-					}
-
-				}
-			});
+			SwingUtilities.invokeLater(this::refreshTabIcons);
 		}
 
-//		parentFrame.addFocusListener(getCurrentTabEditor().loadedTabObj.focusTxtAreaMonitor);
-
-		SwingUtilities.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				textEditorUtils.applySelectedTheme(false);
-				new Thread(() -> {
-					try {
-						Thread.sleep(1200);
-						GuiUtils.giveFocusToComponent(getCurrentTabEditor().loadedTabObj.textArea);
-					} catch (InterruptedException e) {
-						e.printStackTrace();
-					}
-					RXTextUtilities.centerLineFullInScrollPane(getCurrentTabEditor().loadedTabObj.textArea);
-				}).start();
-			}
+		SwingUtilities.invokeLater(() -> {
+			textEditorUtils.applySelectedTheme(false);
+			// the window may still be settling: the caret line is centered once it has its size
+			Timer focusLater = new Timer(1200, e -> {
+				GuiUtils.giveFocusToComponent(getCurrentTabEditor().loadedTabObj.textArea);
+				RXTextUtilities.centerLineFullInScrollPane(getCurrentTabEditor().loadedTabObj.textArea);
+			});
+			focusLater.setRepeats(false);
+			focusLater.start();
 		});
 
 		logger.debug("### TEXT WRITER module started");
+	}
+
+	/** Small square button of the tree toolbar (the "_nostyle" fields keep this look when the theme styles the buttons) */
+	private JButton treeToolButton(String icon, String tooltip, String cell) {
+		JButton button = new JButton("");
+		button.setBorder(new EmptyBorder(0, 0, 0, 0));
+		button.setPreferredSize(TREE_BTN_SIZE);
+		button.setMinimumSize(TREE_BTN_SIZE);
+		button.setMaximumSize(TREE_BTN_SIZE);
+		button.setBackground(Color.BLACK);
+		button.setToolTipText(tooltip);
+		button.setCursor(GuiUtilsExtended.CURSOR_HAND);
+		button.setIcon(new ImageIcon(icon));
+		leftScrollPaneContainer.add(button, cell);
+		return button;
+	}
+
+	/** Transparent icon button of the tree toolbar */
+	private JButton treeFlatButton(Icon icon, String tooltip, int maxHeight, String cell) {
+		JButton button = new JButton("");
+		GuiUtilsExtended.makeTransparentJButton(button);
+		button.setMaximumSize(new Dimension(20, maxHeight));
+		button.setToolTipText(tooltip);
+		button.setCursor(GuiUtilsExtended.CURSOR_HAND);
+		button.setIcon(icon);
+		leftScrollPaneContainer.add(button, cell);
+		return button;
+	}
+
+	/** Font of the tab in front and the icon of the file of every tab */
+	private void refreshTabIcons() {
+		CustomTabbedEditor tabEditor = getCurrentTabEditor();
+		tabEditor.loadedTabObj.textArea.setFont(currentConfiguration.getTextEditorOpt().getFont());
+		tabEditor.loadedTabObj.textArea.revalidate();
+		tabEditor.loadedTabObj.textArea.repaint();
+		List<TabTextEditorObject> tabs = tabEditor.loadedList.getList();
+		for (int i = 0; i < tabs.size(); i++) {
+			try {
+				tabEditor.forceIconToTab(IconsPathConfigurator.getIconByFile(tabs.get(i).loadedFile), i);
+			} catch (Exception e) {
+				logger.warn("Error trying to set icon to tab number " + i);
+			}
+		}
 	}
 
 	private void initRightPane() {
@@ -598,159 +538,39 @@ public class TextEditor extends ModulePanel {
 	private void addHandlers() {
 
 		// FILE TREE - LOCK/UNLOCK TREE SYNC
-		toggleButtonFileTreeLocked.addActionListener(new ActionListener() {
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				if (!currentConfiguration.getTextEditorOpt().treeLocked) {
-					toggleButtonFileTreeLocked.setIcon(new ImageIcon(IconsPathConfigurator.ICON_PIN_GREEN));
-					toggleButtonFileTreeLocked.setBackground(new Color(30,30,30));
-					currentConfiguration.getTextEditorOpt().setTreeLocked(true);
-					// SYNC config file
-					currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "isTreeLocked", false);
-				}else {
-					toggleButtonFileTreeLocked.setIcon(new ImageIcon(IconsPathConfigurator.ICON_UNPIN));
-					toggleButtonFileTreeLocked.setBackground(new Color(30,30,30));
-					currentConfiguration.getTextEditorOpt().setTreeLocked(false);
-					textEditorUtils.refreshTree(getCurrentTabEditor().loadedTabObj.loadedFile, true);
-					// SYNC config file
-					currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "isTreeLocked", false);
-				}
-
-				checkIfToEnableTreeNav();
-			}
-		});
+		toggleButtonFileTreeLocked.addActionListener(e -> setTreeLocked(!currentConfiguration.getTextEditorOpt().treeLocked));
 
 		// RESYNC TREE WITH CURRENT FILE
-		btnResyncTree_nostyle.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if (getCurrentTabEditor().loadedTabObj.loadedFile != null) {
-							textEditorUtils.refreshTree(getCurrentTabEditor().loadedTabObj.loadedFile, true);
-						}
-					}
-				});
+		btnResyncTree_nostyle.addActionListener(e -> SwingUtilities.invokeLater(() -> {
+			if (getCurrentTabEditor().loadedTabObj.loadedFile != null) {
+				refreshTreeOnCurrentFile();
 			}
-		});
+		}));
 
 		// COLLAPSE TREE
-		btnPackTree_nostyle.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						textEditorUtils.collapseTree();
-					}
-				});
-			}
-		});
+		btnPackTree_nostyle.addActionListener(e -> SwingUtilities.invokeLater(textEditorUtils::collapseTree));
 
-		// FILE TREE DEPTH -- (only if !workspace selected)
-		btnDepthDown_nostyle.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						int tempUpdated = GeneralConfig.DEFAULT_FILE_TREE_ANCESTOR_LEVEL - 1;
-						if(tempUpdated >= 1) {
-							GeneralConfig.DEFAULT_FILE_TREE_ANCESTOR_LEVEL = tempUpdated;
-							textEditorUtils.refreshTree(getCurrentTabEditor().loadedTabObj.loadedFile, true);
-						}
-					}
-				});
-			}
-		});
-
-		// FILE TREE DEPTH ++ (only if !workspace selected)
-		btnDepthUp_nostyle.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						int tempUpdated = GeneralConfig.DEFAULT_FILE_TREE_ANCESTOR_LEVEL + 1;
-						FileNamed currentRoot = (FileNamed)leftFileTree.getModel().getRoot();
-						if (FileVarious.doesAncestorNlevelsExist(currentRoot.mFile, tempUpdated)) {
-							try {
-								GeneralConfig.DEFAULT_FILE_TREE_ANCESTOR_LEVEL = tempUpdated;
-								textEditorUtils.refreshTree(getCurrentTabEditor().loadedTabObj.loadedFile, true);
-							} catch (Exception e2) {
-								SoundsManagerExtended.playSound(SoundsConfigurator.ERROR, null);
-								dialogHelper.warn(I18n.t("app.error_trying_to_set_upper_ancestor"), null);
-								logger.error("Error trying to set upper ancestor in file tree :(", e2);
-							}
-						}
-					}
-				});
-			}
-		});
+		// FILE TREE DEPTH -- / ++ (only if !workspace selected)
+		btnDepthDown_nostyle.addActionListener(e -> SwingUtilities.invokeLater(() -> changeTreeDepth(-1)));
+		btnDepthUp_nostyle.addActionListener(e -> SwingUtilities.invokeLater(() -> changeTreeDepth(1)));
 
 		// FILE TREE - WORKSPACE ON/OFF
-		toggleButtonFileTreeWorkspace.addActionListener(new ActionListener() {
+		toggleButtonFileTreeWorkspace.addActionListener(e -> toggleWorkspaceView());
 
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				// pre disable file tree lock
-				boolean toggleTreeLockToReset = false;
-				if(currentConfiguration.getTextEditorOpt().treeLocked) {
-					toggleButtonFileTreeLocked.doClick();
-					toggleTreeLockToReset = true;
-				}
-
-				// INVERT CURRENT TEXT EDITOR VALUES ON CLICK - AND ICONS ACCORING TO
-				if (!currentConfiguration.getTextEditorOpt().workspaceViewSelected) {
-					toggleButtonFileTreeWorkspace.setIcon(new ImageIcon(IconsPathConfigurator.ICON_JOB_ON));
-					currentConfiguration.getTextEditorOpt().setWorkspaceViewSelected(true);
-					// SYNC config file
-					currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "workspaceViewSelected", true);
-					textEditorUtils.refreshTreeFromWorkspace(new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath));
-
-				}else {
-					toggleButtonFileTreeWorkspace.setIcon(new ImageIcon(IconsPathConfigurator.ICON_JOB_OFF));
-					currentConfiguration.getTextEditorOpt().setWorkspaceViewSelected(false);
-					// SYNC config file
-					currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "workspaceViewSelected", false);
-					textEditorUtils.refreshTree(getCurrentTabEditor().loadedTabObj.loadedFile, true);
-				}
-
-				if(toggleTreeLockToReset) {
-					toggleButtonFileTreeLocked.doClick();
-				}
-
-				checkIfToEnableTreeNav();
-			}
-		});
-
-		// FILE TREE - WORKSPACE ON/OFF
-		toggleButtonFileTreeNewWorkspace.addActionListener(new ActionListener() {
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-
-				File directory = MainGuiGeneralAppStarter.fileDialogHelper.directoRead(mainApplication.getMainFrame(), "Choose a workspace folder to load");
-				setWorkspace(directory);
-			}
+		// FILE TREE - NEW WORKSPACE
+		toggleButtonFileTreeNewWorkspace.addActionListener(e -> {
+			File directory = MainGuiGeneralAppStarter.fileDialogHelper.directoRead(mainApplication.getMainFrame(), "Choose a workspace folder to load");
+			setWorkspace(directory);
 		});
 
 		// left divisor resize
-		splitPaneTreeAndVerticalSplit.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, new PropertyChangeListener() {
-			@Override
-			public void propertyChange(PropertyChangeEvent evt) {
-				SwingUtilities.invokeLater(() -> {
-					if (subHeaderPanel.btnToggleFileView.isSelected() && (currentConfiguration.getTextEditorOpt().workspaceViewSelected || (getCurrentTabEditor().loadedTabObj.loadedFile != null && getCurrentTabEditor().loadedTabObj.loadedFile.exists()))) {
-						splitPaneTreeAndVerticalSplit.getLeftComponent().setVisible(true);
-						int oldVal = currentConfiguration.getTextEditorOpt().getDividerFileTreePosX();
-						int newVal = splitPaneTreeAndVerticalSplit.getDividerLocation();
-						currentConfiguration.getTextEditorOpt().setDividerFileTreePosX(newVal);
-					}
-				});
+		splitPaneTreeAndVerticalSplit.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, evt -> SwingUtilities.invokeLater(() -> {
+			File current = getCurrentTabEditor().loadedTabObj.loadedFile;
+			if (subHeaderPanel.btnToggleFileView.isSelected() && (currentConfiguration.getTextEditorOpt().workspaceViewSelected || (current != null && current.exists()))) {
+				splitPaneTreeAndVerticalSplit.getLeftComponent().setVisible(true);
+				currentConfiguration.getTextEditorOpt().setDividerFileTreePosX(splitPaneTreeAndVerticalSplit.getDividerLocation());
 			}
-		});
+		}));
 
 		// right pane: it keeps its width when the window or the tree change size (resize weight), and opens at the default one.
 		// The first layout may come after the request to open it: the width is applied as soon as the pane has a size
@@ -765,20 +585,11 @@ public class TextEditor extends ModulePanel {
 			}
 		});
 
-		splitPaneVerticalAllAndBottomToggle.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, new PropertyChangeListener() {
-			@Override
-			public void propertyChange(PropertyChangeEvent evt) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						textEditorUtils.resizeShellInnerDivider();
-					}
-				});
-			}
-		});
+		splitPaneVerticalAllAndBottomToggle.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY,
+				evt -> SwingUtilities.invokeLater(textEditorUtils::resizeShellInnerDivider));
 
 		// resizeListener tabListContainer
-		parentFrame.addComponentListener(new ComponentListener() {
+		parentFrame.addComponentListener(new ComponentAdapter() {
 			@Override
 			public void componentShown(ComponentEvent e) {
 				textEditorUtils.resizeFrameToDefault(mainApplication);
@@ -793,25 +604,69 @@ public class TextEditor extends ModulePanel {
 			public void componentMoved(ComponentEvent e) {
 				textEditorUtils.resizeFrameToDefault(mainApplication);
 			}
-
-			@Override
-			public void componentHidden(ComponentEvent e) {
-			}
 		});
 	}
 
-	public ArrayList<String> getLoadedFiles(){
+	private void refreshTreeOnCurrentFile() {
+		textEditorUtils.refreshTree(getCurrentTabEditor().loadedTabObj.loadedFile, true);
+	}
+
+	/** Lock (the tree stops following the tab in front) or unlock (it follows again, from the current file); remembered */
+	public void setTreeLocked(boolean locked) {
+		toggleButtonFileTreeLocked.setIcon(new ImageIcon(locked ? IconsPathConfigurator.ICON_PIN_GREEN : IconsPathConfigurator.ICON_UNPIN));
+		toggleButtonFileTreeLocked.setBackground(new Color(30, 30, 30));
+		currentConfiguration.getTextEditorOpt().setTreeLocked(locked);
+		currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "isTreeLocked", locked);
+		if (!locked) {
+			refreshTreeOnCurrentFile();
+		}
+		checkIfToEnableTreeNav();
+	}
+
+	/** One ancestor level more (+1) or less (-1) shown above the current file; at least 1, never above the root of the disk */
+	private void changeTreeDepth(int step) {
+		int level = GeneralConfig.DEFAULT_FILE_TREE_ANCESTOR_LEVEL + step;
+		if (level < 1) {
+			return;
+		}
+		if (step > 0 && !FileVarious.doesAncestorNlevelsExist(((FileNamed) leftFileTree.getModel().getRoot()).mFile, level)) {
+			return;
+		}
+		try {
+			GeneralConfig.DEFAULT_FILE_TREE_ANCESTOR_LEVEL = level;
+			refreshTreeOnCurrentFile();
+		} catch (Exception e) {
+			dialogHelper.warn(I18n.t("app.error_trying_to_set_upper_ancestor"), null);
+			logger.error("Error trying to set upper ancestor in file tree :(", e);
+		}
+	}
+
+	/** The tree shows the workspace folder, or the folders around the current file; the lock is set again after the switch */
+	private void toggleWorkspaceView() {
+		boolean wasLocked = currentConfiguration.getTextEditorOpt().treeLocked;
+		if (wasLocked) {
+			setTreeLocked(false);
+		}
+		boolean workspace = !currentConfiguration.getTextEditorOpt().workspaceViewSelected;
+		toggleButtonFileTreeWorkspace.setIcon(new ImageIcon(workspace ? IconsPathConfigurator.ICON_JOB_ON : IconsPathConfigurator.ICON_JOB_OFF));
+		currentConfiguration.getTextEditorOpt().setWorkspaceViewSelected(workspace);
+		currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "workspaceViewSelected", workspace);
+		if (workspace) {
+			textEditorUtils.refreshTreeFromWorkspace(new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath));
+		} else {
+			refreshTreeOnCurrentFile();
+		}
+		if (wasLocked) {
+			setTreeLocked(true);
+		}
+		checkIfToEnableTreeNav();
+	}
+
+	public ArrayList<String> getLoadedFiles() {
 		ArrayList<String> keys = new ArrayList<>();
-
-		for(TabTextEditorObject obj : getCurrentTabEditor().loadedList.getList()) {
-			String key = null;
-			try {
-				key = obj.loadedFile.getAbsolutePath();
-			} catch(Exception e) {
-			}
-
-			if(!StringWorker.isEmpty(key)) {
-				keys.add(key);
+		for (TabTextEditorObject obj : getCurrentTabEditor().loadedList.getList()) {
+			if (obj.loadedFile != null) {
+				keys.add(obj.loadedFile.getAbsolutePath());
 			}
 		}
 		return keys;
@@ -966,7 +821,6 @@ public class TextEditor extends ModulePanel {
 
 			} catch (IOException e1) {
 				currentConfiguration.getTextEditorOpt().defaultWorkspacePath = directory.getAbsolutePath();
-				SoundsManagerExtended.playSound(SoundsConfigurator.ERROR, null);
 				logger.warn("Loaded new workspace [Error parsing canonical path, using asolute]: "+directory.getAbsolutePath(), e1);
 			}
 
@@ -984,37 +838,66 @@ public class TextEditor extends ModulePanel {
 		return false;
 	}
 
-	/**
-	 * If no or OK continue, if cancel turn back
-	 * @param index
-	 * @return
-	 */
+	/** {@link #askSave(CustomTabbedEditor, int)} for a tab of the active panel */
 	public boolean askSave(int index) {
-		int askSave = JOptionHelperExtended.CANC;
-		TabTextEditorObject selected = getCurrentTabEditor().loadedList.getList().get(index);
+		return askSave(getCurrentTabEditor(), index);
+	}
+
+	/**
+	 * Before a tab is closed: true to go on (nothing to save, saved, or changes discarded), false to keep it (cancel, or the save
+	 * did not happen). The tab may not be the one in front (close all, second panel): it comes in front before it is saved.
+	 */
+	public boolean askSave(CustomTabbedEditor editor, int index) {
+		TabTextEditorObject tab = editor.loadedList.getList().get(index);
 
 		// integrated viewer: it asks by itself about its own unsaved work
-		if (selected.isEmbeddedViewer()) {
-			return selected.viewer.confirmClose(getCurrentTabEditor().mainTabList);
+		if (tab.isEmbeddedViewer()) {
+			return tab.viewer.confirmClose(editor.mainTabList);
 		}
-
-		if (selected.unsaved) {
-			askSave = dialogHelper.yesNoOrCanc(I18n.t("app.do_you_want_to_save_current"),	"Save current file?");
+		if (!tab.unsaved) {
+			return true;
+		}
+		int answer = dialogHelper.yesNoOrCanc(I18n.t("app.do_you_want_to_save_current"), "Save current file?");
+		if (answer == JOptionHelperExtended.NO) {
+			return true;
+		}
+		if (answer != JOptionHelperExtended.OK) {
+			return false;
+		}
+		bringToFront(editor, tab);
+		if (tab.loadedFile != null) {
+			subHeaderPanel.btnSaveTextFile.doClick();
 		} else {
-			return true;
+			subHeaderPanel.btnSaveTextFileAs.doClick();
 		}
-		if (askSave == JOptionHelperExtended.OK) {
+		return !tab.unsaved;
+	}
 
-			if (getCurrentTabEditor().loadedTabObj.loadedFile != null) {
-				subHeaderPanel.btnSaveTextFile.doClick();
-			} else {
-				subHeaderPanel.btnSaveTextFileAs.doClick();
-			}
-			return !getCurrentTabEditor().loadedTabObj.unsaved;
-		} else if (askSave == JOptionHelperExtended.NO) {
-			return true;
+	/** The save buttons work on the tab in front of the active panel */
+	private void bringToFront(CustomTabbedEditor editor, TabTextEditorObject tab) {
+		int panel = tabbedEditorsList.indexOf(editor);
+		if (panel >= 0) {
+			currentTabbedEditorSelected = panel;
 		}
-		return false;
+		int index = editor.indexOfTab(tab);
+		if (index >= 0 && editor.mainTabList.getSelectedIndex() != index) {
+			editor.mainTabList.setSelectedIndex(index);
+		}
+		// the tab switch sets it, but not while the refresh is off (start-up)
+		editor.loadedTabObj = tab;
+	}
+
+	/** Format (toolbar button, Ctrl+Shift+F): indentation and spaces of the selected lines, or of the whole text */
+	public void formatCurrentText() {
+		final TabTextEditorObject tab = getCurrentTabEditor().loadedTabObj;
+		if (tab == null || tab.isEmbeddedViewer() || !tab.textArea.isEditable()) {
+			return;
+		}
+		SwingUtilities.invokeLater(() -> {
+			if (EditorFormatter.format(tab.textArea, CURRENT_EXT_OUT, currentConfiguration.getTextEditorOpt().tabSize)) {
+				textEditorUtils.refreshMessageAndTabTooltip("[Formatted]");
+			}
+		});
 	}
 
 	public void initGuiFromConfig(boolean refreshGuiStyle, boolean refreshTheme) {
@@ -1278,10 +1161,11 @@ public class TextEditor extends ModulePanel {
 		}
 	}
 
+	/** A file given on the command line opens only if it exists and is not too big (size first: counting lines reads it all) */
 	private boolean validateFile(File toLoadFile) {
-		boolean exceedsLines = FileWorker.checkIfHasMoreThanNLines(toLoadFile, GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES);
-		boolean exceedsLength = toLoadFile.length() / 1024 > GeneralConfig.MAX_FILE_SIZE_TXT_EDITOR_KB;
-		return toLoadFile != null && toLoadFile.exists() && !exceedsLength && !exceedsLines;
+		return toLoadFile != null && toLoadFile.exists()
+				&& toLoadFile.length() / 1024 <= GeneralConfig.MAX_FILE_SIZE_TXT_EDITOR_KB
+				&& !FileWorker.checkIfHasMoreThanNLines(toLoadFile, GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES);
 	}
 
 	/** The file of the last session that is shown first: the selected one if it is still open, else the last one that exists */
@@ -1495,59 +1379,74 @@ public class TextEditor extends ModulePanel {
 		}, async, false, false);
 	}
 
+	/** Set while an update of the footer waits for the EDT: a busy window gets one update at a time, not a queue */
+	private final AtomicBoolean footerUpdatePending = new AtomicBoolean();
+
+	/** Refreshes the footer while the application runs: the file is read here, the labels change on the EDT */
 	public void startRefreshFooterThread() {
-		new Thread(new Runnable() {
-			@Override
-			public void run() {
-				while (MainGUI.mainAppRunning) {
-					TabTextEditorObject loadedTabObj = getCurrentTabEditor().loadedTabObj;
-
-					if (currentConfiguration.getTextEditorOpt().footerVisible && loadedTabObj != null && loadedTabObj.textArea != null) {
-
-						int selectionLength = loadedTabObj.textArea.getSelectionEnd() - loadedTabObj.textArea.getSelectionStart();
-						int charTotNum = loadedTabObj.textArea.getText().length();
-						int textLines = loadedTabObj.textArea.getLineCount();
-						int column = loadedTabObj.textArea.getCaretOffsetFromLineStart();
-
-						try {
-							int line = loadedTabObj.textArea.getLineOfOffset(loadedTabObj.textArea.getCaretPosition());
-							footerPanel.dynLblCurrLine.setText(String.valueOf(line+1));
-						} catch (BadLocationException e1) {
-							logger.error("Error refreshing current line in footer", e1);
-						}
-
-						footerPanel.dynLblEol.setText(getCurrentTabEditor().eolFor(loadedTabObj).name());
-						footerPanel.dynLblCurrPos.setText(String.valueOf(loadedTabObj.textArea.getCaretPosition()));
-						footerPanel.dynLblSelLength.setText(String.valueOf(selectionLength));
-						footerPanel.dynLblTotChars.setText(String.valueOf(charTotNum));
-						footerPanel.dynLblTotLines.setText(String.valueOf(textLines));
-						footerPanel.dynLblFileSize.setText(loadedTabObj.loadedFile != null && loadedTabObj.loadedFile.isFile() ? TextEditorFooterPanel.humanReadableSize(loadedTabObj.loadedFile.length()) : "");
-						footerPanel.dynLblColumn.setText(String.valueOf(column));
-						footerPanel.dynLabelCharset.setText(loadedTabObj.encoding != null ? loadedTabObj.encoding : System.getProperty("file.encoding"));
-
-						File currFile = loadedTabObj.loadedFile;
-						if (loadedTabObj.loadedFile != null) {
-							String oldCurrFile = footerPanel.lblCurrentFile.getText();
-							boolean updateA = !oldCurrFile.equals(currFile.getAbsolutePath());
-							boolean updateB = !oldCurrFile.equals(currFile.getName());
-							if (footerPanel.rdbtnShowCompletePath.isSelected() && updateA) {
-								try {
-									footerPanel.lblCurrentFile.setText(loadedTabObj.loadedFile.getCanonicalPath());
-								} catch (IOException e) {
-									logger.error(e);								}
-							} else if (!footerPanel.rdbtnShowCompletePath.isSelected() && updateB) {
-								footerPanel.lblCurrentFile.setText(loadedTabObj.loadedFile.getName());
-							}
-						}
-					}
-
-					try {
-						Thread.sleep(GeneralConfig.TEXT_EDITOR_FOOTER_REFRESH_PERIOD_MS);
-					} catch (InterruptedException e) {
-					}
+		Thread refresher = new Thread(() -> {
+			while (MainGUI.mainAppRunning) {
+				refreshFooter();
+				try {
+					Thread.sleep(Math.max(50, GeneralConfig.TEXT_EDITOR_FOOTER_REFRESH_PERIOD_MS));
+				} catch (InterruptedException e) {
+					return;
 				}
 			}
-		}).start();
+		}, "TextEditorFooter");
+		refresher.setDaemon(true);
+		refresher.start();
+	}
+
+	/** Reads size and path of the file of the tab in front (a slow disk never blocks the window), then updates the footer on the EDT */
+	void refreshFooter() {
+		final TabTextEditorObject tab = getCurrentTabEditor().loadedTabObj;
+		if (!currentConfiguration.getTextEditorOpt().footerVisible || tab == null || tab.textArea == null || footerUpdatePending.get()) {
+			return;
+		}
+		final File file = tab.loadedFile;
+		final String size = file != null && file.isFile() ? TextEditorFooterPanel.humanReadableSize(file.length()) : "";
+		final String fullPath = file != null ? canonicalPath(file) : null;
+		footerUpdatePending.set(true);
+		SwingUtilities.invokeLater(() -> {
+			try {
+				showFooter(tab, size, fullPath);
+			} finally {
+				footerUpdatePending.set(false);
+			}
+		});
+	}
+
+	private void showFooter(TabTextEditorObject tab, String size, String fullPath) {
+		ColumnTextArea area = tab.textArea;
+		int caret = area.getCaretPosition();
+		try {
+			footerPanel.dynLblCurrLine.setText(String.valueOf(area.getLineOfOffset(caret) + 1));
+		} catch (BadLocationException e) {
+			logger.error("Error refreshing current line in footer", e);
+		}
+		footerPanel.dynLblEol.setText(getCurrentTabEditor().eolFor(tab).name());
+		footerPanel.dynLblCurrPos.setText(String.valueOf(caret));
+		footerPanel.dynLblSelLength.setText(String.valueOf(area.getSelectionEnd() - area.getSelectionStart()));
+		footerPanel.dynLblTotChars.setText(String.valueOf(area.getDocument().getLength()));
+		footerPanel.dynLblTotLines.setText(String.valueOf(area.getLineCount()));
+		footerPanel.dynLblFileSize.setText(size);
+		footerPanel.dynLblColumn.setText(String.valueOf(area.getCaretOffsetFromLineStart()));
+		footerPanel.dynLabelCharset.setText(tab.encoding != null ? tab.encoding : System.getProperty("file.encoding"));
+		if (tab.loadedFile != null) {
+			String shown = footerPanel.rdbtnShowCompletePath.isSelected() ? fullPath : tab.loadedFile.getName();
+			if (shown != null && !shown.equals(footerPanel.lblCurrentFile.getText())) {
+				footerPanel.lblCurrentFile.setText(shown);
+			}
+		}
+	}
+
+	private static String canonicalPath(File file) {
+		try {
+			return file.getCanonicalPath();
+		} catch (IOException e) {
+			return file.getAbsolutePath();
+		}
 	}
 
 	@Override

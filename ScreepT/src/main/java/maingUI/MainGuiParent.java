@@ -98,8 +98,6 @@ public class MainGuiParent {
 	//////////////////////GENERAL STATIC ELEMENTS /////////////////////////
 	////////////////////////////////////////////////////////////////////////
 
-	static final long AUTOSAVE_MANAGER_PERIOD = 10000; // autosave manager constant check refresh period in millisecond
-	static Thread autosaveModule; // AUTOSAVE MODULE - only if specified in fileOptions
 
 	// INITIALIZE FONTS BY TYPE
 	Font menuBarFont;

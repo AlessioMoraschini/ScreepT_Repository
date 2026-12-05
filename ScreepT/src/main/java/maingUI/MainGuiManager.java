@@ -24,8 +24,6 @@ import network.main.NetInfoFrame;
 import os.commons.om.OSinfo;
 import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
-import resources.SoundsConfigurator;
-import resources.SoundsManagerExtended;
 import screept.general.utils.AdminStarter;
 import screept.general.utils.LauncherIniOptions;
 import screept.general.utils.ScreepTLoggerUtils;
@@ -301,7 +299,6 @@ public class MainGuiManager {
 
 		MainGuiUtils.logger.info(ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
 
-		SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_PLING, null);
 
 		MainGuiGeneralAppStarter.deleteSignalFileForExternalJars();
 
@@ -340,7 +337,6 @@ public class MainGuiManager {
 
 		MainGuiUtils.logger.info(ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
 
-		SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_PLING, null);
 
 		MainGuiGeneralAppStarter.deleteSignalFileForExternalJars();
 

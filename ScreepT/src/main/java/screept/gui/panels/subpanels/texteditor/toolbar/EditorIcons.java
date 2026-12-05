@@ -95,6 +95,7 @@ public final class EditorIcons implements Icon {
 		TRASH("p:M4 7H20", "p:M9 7V4H15V7", "p:M6 7L7 20H17L18 7", "p:M10 11V16", "p:M14 11V16"),
 		SORT("p:M3.5 6H10", "p:M3.5 11H14", "p:M3.5 16H18", "p:M20.5 5V18", "p:M18 15.5L20.5 18L23 15.5"),
 		DEDUPE("p:M4 6H20", "p:M4 12H12", "p:M4 18H12", "p:M15 15L21 21", "p:M21 15L15 21"),
+		COMPARE("r:3,4,7.5,16,1.5", "r:13.5,4,7.5,16,1.5", "p:M5.5 8.5H8", "p:M5.5 12H8", "p:M16 8.5H18.5", "p:M16 12H18.5", "p:M16 15.5H18.5"),
 		TRIM("p:M4 7H15", "p:M4 12H15", "p:M4 17H15", "p:M19.5 4V20"),
 		CASE("t:Aa,12,16.5,13"),
 		ESCAPE("t:\\n,12,16,13"),

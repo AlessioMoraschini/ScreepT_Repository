@@ -75,8 +75,6 @@ import initializer.configs.impl.om.TextEditorOption;
 import maingUI.MainGUI;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
-import resources.SoundsConfigurator;
-import resources.SoundsManagerExtended;
 import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.TextEditor;
 import screept.gui.panels.subpanels.texteditor.TextEditorFooterPanel;
@@ -1094,7 +1092,6 @@ public class TextEditorUtils {
 	}
 
 	public void errorAdvice(String msg) {
-		SoundsManagerExtended.playSound(SoundsConfigurator.ERROR, null);
 		currentTextEditor.footerPanel.dynLblSearchEsit.setForeground(GeneralConfig.ADVICE_FOOTER_KO_COLOR);
 		currentTextEditor.footerPanel.dynLblSearchEsit.setText(msg);
 		timeoutLblAdvice(GeneralConfig.ADVICE_FOOTER_TIMEOUT);
@@ -1183,7 +1180,6 @@ public class TextEditorUtils {
 			headerList.add(currentTextEditor.headerPanel);
 
 		} catch (IllegalArgumentException | IllegalAccessException e) {
-			SoundsManagerExtended.playSound(SoundsConfigurator.ERROR, null);
 			logger.error("Exception during retrieve of elements", e);
 		}
 

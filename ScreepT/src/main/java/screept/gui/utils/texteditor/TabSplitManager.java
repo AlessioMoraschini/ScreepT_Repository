@@ -351,7 +351,7 @@ public class TabSplitManager {
 			// what is not on disk (or was read with a chosen encoding) travels with the tab
 			copy.textArea.setText(text);
 			copy.unsaved = tab.unsaved || (!fileOnDisk && !text.isEmpty());
-			destination.updateSavedLabelNTab(destination.geIndexOfTabObj(copy));
+			destination.updateSavedLabelNTab(destination.indexOfTab(copy));
 		}
 		try {
 			copy.textArea.setCaretPosition(Math.min(caret, copy.textArea.getDocument().getLength()));

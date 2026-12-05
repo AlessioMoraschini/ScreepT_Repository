@@ -25,8 +25,6 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.WindowEvent;
@@ -59,8 +57,6 @@ import javax.swing.JSpinner;
 import javax.swing.JToggleButton;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
-import javax.swing.event.ChangeEvent;
-import javax.swing.event.ChangeListener;
 
 import org.apache.log4j.Logger;
 import org.fife.rsta.ui.GoToDialog;
@@ -77,6 +73,7 @@ import gui.commons.textarea.om.TextLineNumber;
 import gui.texteditor.commons.TextEditTooltips;
 import gui.texteditor.commons.dialogs.FindDialogFork;
 import gui.texteditor.commons.dialogs.ReplaceDialogFork;
+import gui.texteditor.commons.diff.DiskCompare;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.om.themes.Themes;
@@ -105,7 +102,6 @@ import screept.gui.panels.subpanels.texteditor.toolbar.ToolbarStyle;
 import screept.gui.utils.filedialog.TemplatesChooserFrame;
 import screept.gui.utils.texteditor.TextEditorUtils;
 import various.common.light.files.FileVarious;
-import various.common.light.files.FileWorker;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.RXTextUtilities;
 import various.common.light.gui.dialogs.font.JFontChooserExtended;
@@ -158,6 +154,8 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	public JButton btnSaveTextFile;
 	public JButton btnCloseAllTabs;
 	public JButton btnReloadFromDisk;
+	/** Compare of the tab with its saved file in JMeld: shown only with the Code Comparator plugin */
+	public JButton btnCompareWithSaved;
 	public JButton btnSpeak;
 	public JButton btnOpenInScreepT;
 
@@ -311,7 +309,10 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		btnFullscreen = new ToolbarComponents.Button(EditorIcons.Kind.FULLSCREEN, I18n.t("toolbar.fullscreen_tip"));
 		btnFullscreen.setEnabled(false);
 		btnFullscreen.addActionListener(e -> toggleViewerFullscreen());
-		addGroup(strip, btnViewInExplorer, btnViewInCmd, btnCopyPath, btnPropertiesPanel, btnTailMode, btnFullscreen);
+		btnCompareWithSaved = new ToolbarComponents.Button(EditorIcons.Kind.COMPARE, I18n.t("editor.compare_with_saved_tip"));
+		btnCompareWithSaved.setVisible(DiskCompare.isAvailable());
+		btnCompareWithSaved.addActionListener(e -> compareWithSaved());
+		addGroup(strip, btnViewInExplorer, btnViewInCmd, btnCopyPath, btnPropertiesPanel, btnTailMode, btnFullscreen, btnCompareWithSaved);
 
 		// TOOLS and VIEW menus
 		ToolbarComponents.MenuButton toolsMenu = new ToolbarComponents.MenuButton(EditorIcons.Kind.TOOLS, I18n.t("toolbar.tools"), I18n.t("toolbar.tools_tip"), this::buildToolsMenu);
@@ -582,188 +583,143 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		});
 
 		// TAB SIZE SELECTOR
-		tabSizeSpinner.addChangeListener(new ChangeListener() {
-
-			@Override
-			public void stateChanged(ChangeEvent e) {
-				parent.getCurrentTabEditor().loadedTabObj.textArea.setTabSize((int)tabSizeSpinner.getValue());
-				currentConfiguration.getTextEditorOpt().setTabSize((int)tabSizeSpinner.getValue());
-			}
+		tabSizeSpinner.addChangeListener(e -> {
+			parent.getCurrentTabEditor().loadedTabObj.textArea.setTabSize((int)tabSizeSpinner.getValue());
+			currentConfiguration.getTextEditorOpt().setTabSize((int)tabSizeSpinner.getValue());
 		});
 
 		// PROPERTIES - CURRENT FILE
-		btnPropertiesPanel.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
+		btnPropertiesPanel.addActionListener(event -> {
 
-				TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
+			TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 
-				if (propertiesFrame == null) {
-					loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
-					SwingUtilities.invokeLater(new Runnable() {
-						@Override
-						public void run() {
-							try {
-								if (loadedTabObj != null && loadedTabObj.loadedFile != null
-										&& loadedTabObj.loadedFile.exists()) {
-									propertiesFrame = new FilePropertiesFrame(loadedTabObj.loadedFile, true);
-									propertiesFrame.setLocationRelativeTo(parent);
-									propertiesFrame.setAlwaysOnTop(true);
-									propertiesFrame.setTitle(loadedTabObj.loadedFile.getName());
-									propertiesFrame.setVisible(true);
-								}
-							} catch (Exception e) {
-								logger.error(e);
-							}
-							loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
+			if (propertiesFrame == null) {
+				loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
+				SwingUtilities.invokeLater(() -> {
+					try {
+						if (loadedTabObj != null && loadedTabObj.loadedFile != null
+								&& loadedTabObj.loadedFile.exists()) {
+							propertiesFrame = new FilePropertiesFrame(loadedTabObj.loadedFile, true);
+							propertiesFrame.setLocationRelativeTo(parent);
+							propertiesFrame.setAlwaysOnTop(true);
+							propertiesFrame.setTitle(loadedTabObj.loadedFile.getName());
+							propertiesFrame.setVisible(true);
 						}
-					});
-				} else {
-					if (!propertiesFrame.isActive()) {
-						if (loadedTabObj.loadedFile != null && loadedTabObj.loadedFile.exists()) {
-							propertiesFrame.refreshValues(loadedTabObj.loadedFile);
-						}
-						propertiesFrame.toFront();
-						propertiesFrame.setVisible(true);
-					} else {
-						propertiesFrame.dispose();
-						propertiesFrame = null;
+					} catch (Exception e) {
+						logger.error(e);
 					}
+					loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
+				});
+			} else {
+				if (!propertiesFrame.isActive()) {
+					if (loadedTabObj.loadedFile != null && loadedTabObj.loadedFile.exists()) {
+						propertiesFrame.refreshValues(loadedTabObj.loadedFile);
+					}
+					propertiesFrame.toFront();
+					propertiesFrame.setVisible(true);
+				} else {
+					propertiesFrame.dispose();
+					propertiesFrame = null;
 				}
 			}
 		});
 
 		// FILE VIEW
-		btnToggleFileView.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				if (btnToggleFileView.isSelected()) {
-					btnToggleFileView.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
-					currentConfiguration.getTextEditorOpt().fileTreeActive = true;
-				} else {
-					btnToggleFileView.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR);
-					currentConfiguration.getTextEditorOpt().fileTreeActive = false;
-				}
-				parent.fileTreeShowOrHide(currentConfiguration.getTextEditorOpt());
-				textEditorUtils.refreshTree(parent.getCurrentTabEditor().loadedTabObj.loadedFile, false);
-
+		btnToggleFileView.addActionListener(e -> {
+			if (btnToggleFileView.isSelected()) {
+				btnToggleFileView.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
+				currentConfiguration.getTextEditorOpt().fileTreeActive = true;
+			} else {
+				btnToggleFileView.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR);
+				currentConfiguration.getTextEditorOpt().fileTreeActive = false;
 			}
+			parent.fileTreeShowOrHide(currentConfiguration.getTextEditorOpt());
+			textEditorUtils.refreshTree(parent.getCurrentTabEditor().loadedTabObj.loadedFile, false);
+
 		});
 
 		// COPY TO CLIPBOARD KEEPING STYLE
-		btnThemeEditor.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				MainGUI.mainAPP.windowCreator.newSchemeManager();
-			}
+		btnThemeEditor.addActionListener(e -> MainGUI.mainAPP.windowCreator.newSchemeManager());
+
+		// MAP VIEW
+		toggleBtnMap.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				if (!currentConfiguration.getTextEditorOpt().mapViewActive) {
+					toggleBtnMap.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
+					currentConfiguration.getTextEditorOpt().mapViewActive = true;
+					textEditorUtils.setRightPanelContent(PanelType.MAP_TXTAREA);
+
+				} else {
+					toggleBtnMap.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR.darker());
+					currentConfiguration.getTextEditorOpt().mapViewActive = false;
+				}
+				currentConfiguration.getTextEditorOpt().clipboardViewActive = false;
+				parent.rightPaneShowOrHide(true);
+
+				if(currentConfiguration.getTextEditorOpt().mapViewActive)
+					textEditorUtils.checkRightVisibleIfEnabled();
+			});
 		});
 
 		// MAP VIEW
-		toggleBtnMap.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if (!currentConfiguration.getTextEditorOpt().mapViewActive) {
-							toggleBtnMap.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
-							currentConfiguration.getTextEditorOpt().mapViewActive = true;
-							textEditorUtils.setRightPanelContent(PanelType.MAP_TXTAREA);
+		toggleBtnConsole.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				if(!toggleBtnConsole.isSelected())
+					textEditorUtils.saveBottomDividerLocation();
 
-						} else {
-							toggleBtnMap.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR.darker());
-							currentConfiguration.getTextEditorOpt().mapViewActive = false;
-						}
-						currentConfiguration.getTextEditorOpt().clipboardViewActive = false;
-						parent.rightPaneShowOrHide(true);
-
-						if(currentConfiguration.getTextEditorOpt().mapViewActive)
-							textEditorUtils.checkRightVisibleIfEnabled();
-					}
-				});
-			}
-		});
-
-		// MAP VIEW
-		toggleBtnConsole.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if(!toggleBtnConsole.isSelected())
-							textEditorUtils.saveBottomDividerLocation();
-
-						textEditorUtils.setBottomDividerActive(toggleBtnConsole.isSelected(), true);
-					}
-				});
-			}
+				textEditorUtils.setBottomDividerActive(toggleBtnConsole.isSelected(), true);
+			});
 		});
 
 		// SPELLCHECKER ON/OFF
-		toggleButtonSpellCheck.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
+		toggleButtonSpellCheck.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 
-						if (toggleButtonSpellCheck.isSelected()) {
-							loadedTabObj.updateSpellCheckerParser(currentConfiguration.getTextEditorOpt().prefDictspellChecker, true);
-							currentConfiguration.getTextEditorOpt().spellChecker = true;
-							currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "spellChecker", true);
-							toggleButtonSpellCheck.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
-							showSpellCheckerLanguageMenu();
+				if (toggleButtonSpellCheck.isSelected()) {
+					loadedTabObj.updateSpellCheckerParser(currentConfiguration.getTextEditorOpt().prefDictspellChecker, true);
+					currentConfiguration.getTextEditorOpt().spellChecker = true;
+					currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "spellChecker", true);
+					toggleButtonSpellCheck.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
+					showSpellCheckerLanguageMenu();
 
-						} else {
-							loadedTabObj.disableSpellChecker();
-							currentConfiguration.getTextEditorOpt().spellChecker = false;
-							currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "spellChecker", false);
-							toggleButtonSpellCheck.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR);
-						}
-					}
-				});
-			}
+				} else {
+					loadedTabObj.disableSpellChecker();
+					currentConfiguration.getTextEditorOpt().spellChecker = false;
+					currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "spellChecker", false);
+					toggleButtonSpellCheck.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR);
+				}
+			});
 		});
 
 		// CLIPBOARD VIEW
-		toggleBtnClipboard.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if (!currentConfiguration.getTextEditorOpt().clipboardViewActive) {
-							toggleBtnClipboard.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
-							currentConfiguration.getTextEditorOpt().clipboardViewActive = true;
-							textEditorUtils.setRightPanelContent(PanelType.CLIPBOARD_PANEL);
-						} else {
-							toggleBtnClipboard.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR.darker());
-							currentConfiguration.getTextEditorOpt().clipboardViewActive = false;
-						}
+		toggleBtnClipboard.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				if (!currentConfiguration.getTextEditorOpt().clipboardViewActive) {
+					toggleBtnClipboard.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
+					currentConfiguration.getTextEditorOpt().clipboardViewActive = true;
+					textEditorUtils.setRightPanelContent(PanelType.CLIPBOARD_PANEL);
+				} else {
+					toggleBtnClipboard.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR.darker());
+					currentConfiguration.getTextEditorOpt().clipboardViewActive = false;
+				}
 
-						currentConfiguration.getTextEditorOpt().mapViewActive = false;
-						parent.rightPaneShowOrHide(true);
-						if(currentConfiguration.getTextEditorOpt().clipboardViewActive)
-							textEditorUtils.checkRightVisibleIfEnabled();
-					}
-				});
-			}
+				currentConfiguration.getTextEditorOpt().mapViewActive = false;
+				parent.rightPaneShowOrHide(true);
+				if(currentConfiguration.getTextEditorOpt().clipboardViewActive)
+					textEditorUtils.checkRightVisibleIfEnabled();
+			});
 		});
 
 		// OPEN IN SCREEPT CRYPTER
-		btnOpenInScreepT.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
+		btnOpenInScreepT.addActionListener(e -> {
 
-				if (parent.getCurrentTabEditor().loadedTabObj.loadedFile != null && parent.getCurrentTabEditor().loadedTabObj.loadedFile.exists()) {
-					parent.textEditorUtils.openCurrentFileInScreept();
-				} else {
-					dialogHelper.error(I18n.t("app.cannot_open_current_file_in_screept"), "Cannot open in screept");
-				}
-
+			if (parent.getCurrentTabEditor().loadedTabObj.loadedFile != null && parent.getCurrentTabEditor().loadedTabObj.loadedFile.exists()) {
+				parent.textEditorUtils.openCurrentFileInScreept();
+			} else {
+				dialogHelper.error(I18n.t("app.cannot_open_current_file_in_screept"), "Cannot open in screept");
 			}
+
 		});
 
 		btnViewInCmd.addActionListener((e)->{
@@ -777,114 +733,76 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 			GuiUtilsExtended.openInFileSystem(loadedFileParent);
 		});
 
-		Runnable escapeLastaUpdater = new Runnable() {
-			@Override
-			public void run() {
-				currentConfiguration.getTextEditorOpt().setLastEscapeLanguage(escapeReplacerPanel.getCurrentComboLang());
-			}
-		};
+		Runnable escapeLastaUpdater = () -> currentConfiguration.getTextEditorOpt().setLastEscapeLanguage(escapeReplacerPanel.getCurrentComboLang());
 
 		// OPEN TEMPLATES PANEL
-		btnReplaceEscapesSeq.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if (!EscapeReplacerFrame.active) {
+		btnReplaceEscapesSeq.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				if (!EscapeReplacerFrame.active) {
 
-							escapeReplacerPanel = new EscapeReplacerFrame
-							(
-								mainApplication.getMainFrame(),
-								parent.getCurrentTabEditor().loadedTabObj.textArea,
-								btnReplaceEscapesSeq, escapeLastaUpdater
-							);
+					escapeReplacerPanel = new EscapeReplacerFrame
+					(
+						mainApplication.getMainFrame(),
+						parent.getCurrentTabEditor().loadedTabObj.textArea,
+						btnReplaceEscapesSeq, escapeLastaUpdater
+					);
 
-							GuiUtilsExtended.centerComponent(escapeReplacerPanel, escapeReplacerPanel.getDefaultDimension());
-							escapeReplacerPanel.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-							escapeReplacerPanel.initComboLang(currentConfiguration.getTextEditorOpt().getLastEscapeLanguage());
-							escapeReplacerPanel.setAlwaysOnTop(true);
-							escapeReplacerPanel.setVisible(true);
-							escapeReplacerPanel.setTitle("Escape<->Special converter - " + GeneralConfig.APPLICATION_NAME);
-							btnReplaceEscapesSeq.setEnabled(false);
-						} else {
-							escapeReplacerPanel.dispatchEvent(new WindowEvent(escapeReplacerPanel, WindowEvent.WINDOW_CLOSING));
-						}
-						escapeReplacerPanel.setLocationRelativeTo(parent.mainPanel);
-					}
-				});
-			}
+					GuiUtilsExtended.centerComponent(escapeReplacerPanel, escapeReplacerPanel.getDefaultDimension());
+					escapeReplacerPanel.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+					escapeReplacerPanel.initComboLang(currentConfiguration.getTextEditorOpt().getLastEscapeLanguage());
+					escapeReplacerPanel.setAlwaysOnTop(true);
+					escapeReplacerPanel.setVisible(true);
+					escapeReplacerPanel.setTitle("Escape<->Special converter - " + GeneralConfig.APPLICATION_NAME);
+					btnReplaceEscapesSeq.setEnabled(false);
+				} else {
+					escapeReplacerPanel.dispatchEvent(new WindowEvent(escapeReplacerPanel, WindowEvent.WINDOW_CLOSING));
+				}
+				escapeReplacerPanel.setLocationRelativeTo(parent.mainPanel);
+			});
 		});
 
 		// CALCULATOR OPENER
-		btnCalculator.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if (calculatorFrame == null || !CalculatorMainApp.active) {
-							calculatorMainThread = new CalculatorMainApp(MainGUI.mainAPP.getMainFrame());
-						}
-					}
-				});
-			}
+		btnCalculator.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				if (calculatorFrame == null || !CalculatorMainApp.active) {
+					calculatorMainThread = new CalculatorMainApp(MainGUI.mainAPP.getMainFrame());
+				}
+			});
 		});
 
 		// COLOR SAMPLER
-		btnColorSampler.addActionListener(new ActionListener() {
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						mainApplication.windowCreator.newColorPickerFrame();
-					}
-				});
-			}
+		btnColorSampler.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> mainApplication.windowCreator.newColorPickerFrame());
 		});
 
 		// IMAGE PARSE INJECTOR
-		btnParseImageText.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if (imageParserBox == null || !ImageSelector2TextFrame.active) {
-							imageParserBox = new ImageSelector2TextFrame(parent.parentFrame, parent.getCurrentTabEditor().loadedTabObj.textArea,
-									GeneralConfig.APPLICATION_NAME + " - Image2Text");
-							imageParserBox.setVisible(true);
-						} else {
-							imageParserBox.dispatchEvent(new WindowEvent(imageParserBox, WindowEvent.WINDOW_CLOSING));
-						}
-						imageParserBox.setLocationRelativeTo(mainApplication.getMainFrame());
-						GuiUtilsExtended.extendFramesAndMoveToTop(mainApplication.getMainFrame(), imageParserBox, JFrame.MAXIMIZED_BOTH);
-					}
-				});
-			}
+		btnParseImageText.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				if (imageParserBox == null || !ImageSelector2TextFrame.active) {
+					imageParserBox = new ImageSelector2TextFrame(parent.parentFrame, parent.getCurrentTabEditor().loadedTabObj.textArea,
+							GeneralConfig.APPLICATION_NAME + " - Image2Text");
+					imageParserBox.setVisible(true);
+				} else {
+					imageParserBox.dispatchEvent(new WindowEvent(imageParserBox, WindowEvent.WINDOW_CLOSING));
+				}
+				imageParserBox.setLocationRelativeTo(mainApplication.getMainFrame());
+				GuiUtilsExtended.extendFramesAndMoveToTop(mainApplication.getMainFrame(), imageParserBox, JFrame.MAXIMIZED_BOTH);
+			});
 		});
 
 		// PDF PARSER INJECTOR
-		btnParsePdfText.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if (pdfParserBox == null || !PdfSelector2TextFrame.active) {
-							pdfParserBox = new PdfSelector2TextFrame(parent.parentFrame, parent.getCurrentTabEditor().loadedTabObj.textArea,
-									GeneralConfig.APPLICATION_NAME + " - Pdf2Text");
-							pdfParserBox.setVisible(true);
-						} else {
-							pdfParserBox.dispatchEvent(new WindowEvent(pdfParserBox, WindowEvent.WINDOW_CLOSING));
-						}
-						pdfParserBox.setLocationRelativeTo(mainApplication.getMainFrame());
-						GuiUtilsExtended.extendFramesAndMoveToTop(mainApplication.getMainFrame(), pdfParserBox, JFrame.MAXIMIZED_BOTH);
-					}
-				});
-			}
+		btnParsePdfText.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				if (pdfParserBox == null || !PdfSelector2TextFrame.active) {
+					pdfParserBox = new PdfSelector2TextFrame(parent.parentFrame, parent.getCurrentTabEditor().loadedTabObj.textArea,
+							GeneralConfig.APPLICATION_NAME + " - Pdf2Text");
+					pdfParserBox.setVisible(true);
+				} else {
+					pdfParserBox.dispatchEvent(new WindowEvent(pdfParserBox, WindowEvent.WINDOW_CLOSING));
+				}
+				pdfParserBox.setLocationRelativeTo(mainApplication.getMainFrame());
+				GuiUtilsExtended.extendFramesAndMoveToTop(mainApplication.getMainFrame(), pdfParserBox, JFrame.MAXIMIZED_BOTH);
+			});
 		});
 
 		// SEARCH INTO FILE
@@ -893,166 +811,142 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		});
 
 		// SEARCH TEXT
-		btnFindText.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
+		btnFindText.addActionListener(ev -> {
+			SwingUtilities.invokeLater(() -> {
+				textEditorUtils.addCurrentSelectionToLastSearched();
+				if (searchBox == null) {
+					searchBox = textEditorUtils.textAreaDialogs.getSearchDialog(parent.parentFrame,  null, textEditorUtils,"successAdvice", "errorAdvice");
+					GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_SEARCH, searchBox);
+					try {
+						textEditorUtils.textAreaDialogs.setComboItems(
+								searchBox, currentConfiguration.getTextEditorOpt().lastSearchTerms.getList(), true);
+					} catch (IllegalArgumentException | IllegalAccessException e) {
+						logger.error("Cannot update search dialog combobox");
+					}
+				} else {
+					searchBox.setVisible(true);
+					searchBox.toFront();
+					searchBox.requestFocus();
+				}
+
+				searchBox.addWindowListener(new java.awt.event.WindowAdapter() {
 					@Override
-					public void run() {
-						textEditorUtils.addCurrentSelectionToLastSearched();
-						if (searchBox == null) {
-							searchBox = textEditorUtils.textAreaDialogs.getSearchDialog(parent.parentFrame,  null, textEditorUtils,"successAdvice", "errorAdvice");
-							GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_SEARCH, searchBox);
-							try {
-								textEditorUtils.textAreaDialogs.setComboItems(
-										searchBox, currentConfiguration.getTextEditorOpt().lastSearchTerms.getList(), true);
-							} catch (IllegalArgumentException | IllegalAccessException e) {
-								logger.error("Cannot update search dialog combobox");
-							}
-						} else {
-							searchBox.setVisible(true);
-							searchBox.toFront();
-							searchBox.requestFocus();
-						}
+					public void windowClosing(java.awt.event.WindowEvent windowEvent) {
+						currentConfiguration.getTextEditorOpt().lastSearchTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.searchList.getList());
+						currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toCharSeparatedString(","));
 
-						searchBox.addWindowListener(new java.awt.event.WindowAdapter() {
-							@Override
-							public void windowClosing(java.awt.event.WindowEvent windowEvent) {
-								currentConfiguration.getTextEditorOpt().lastSearchTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.searchList.getList());
-								currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toCharSeparatedString(","));
-
-								searchBox.dispose();
-							}
-						});
-
-						searchBox.setLocationRelativeTo(mainApplication.getMainFrame());
+						searchBox.dispose();
 					}
 				});
-			}
+
+				searchBox.setLocationRelativeTo(mainApplication.getMainFrame());
+			});
 		});
 
 		// REPLACE TEXT
-		btnReplaceText.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
+		btnReplaceText.addActionListener(ev -> {
+			SwingUtilities.invokeLater(() -> {
+				textEditorUtils.addCurrentSelectionToLastSearched();
+
+				if (replaceDialog == null) {
+					replaceDialog = textEditorUtils.textAreaDialogs.getReplaceDialog(
+							parent.parentFrame, null, textEditorUtils,"successAdvice", "errorAdvice");
+					GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_REPLACE_TXT, replaceDialog);
+					try {
+						textEditorUtils.textAreaDialogs.setComboItems(
+								replaceDialog, currentConfiguration.getTextEditorOpt().lastReplaceTerms.getList(), false);
+						textEditorUtils.textAreaDialogs.setComboItems(
+								replaceDialog, currentConfiguration.getTextEditorOpt().lastSearchTerms.getList(), true);
+					} catch (IllegalArgumentException | IllegalAccessException e) {
+						logger.error("Cannot update replace dialog combobox");
+					}
+				} else {
+					replaceDialog.setVisible(true);
+					replaceDialog.toFront();
+					replaceDialog.requestFocus();
+				}
+
+				replaceDialog.addWindowListener(new java.awt.event.WindowAdapter() {
 					@Override
-					public void run() {
-						textEditorUtils.addCurrentSelectionToLastSearched();
+					public void windowClosing(java.awt.event.WindowEvent windowEvent) {
+						// Backup replaced
+						currentConfiguration.getTextEditorOpt().lastReplaceTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.replaceList.getList());
+						currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastReplaceTerms", currentConfiguration.getTextEditorOpt().lastReplaceTerms.toCharSeparatedString(","));
 
-						if (replaceDialog == null) {
-							replaceDialog = textEditorUtils.textAreaDialogs.getReplaceDialog(
-									parent.parentFrame, null, textEditorUtils,"successAdvice", "errorAdvice");
-							GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_REPLACE_TXT, replaceDialog);
-							try {
-								textEditorUtils.textAreaDialogs.setComboItems(
-										replaceDialog, currentConfiguration.getTextEditorOpt().lastReplaceTerms.getList(), false);
-								textEditorUtils.textAreaDialogs.setComboItems(
-										replaceDialog, currentConfiguration.getTextEditorOpt().lastSearchTerms.getList(), true);
-							} catch (IllegalArgumentException | IllegalAccessException e) {
-								logger.error("Cannot update replace dialog combobox");
-							}
-						} else {
-							replaceDialog.setVisible(true);
-							replaceDialog.toFront();
-							replaceDialog.requestFocus();
-						}
+						// Backup searched
+						currentConfiguration.getTextEditorOpt().lastSearchTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.searchList.getList());
+						currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toCharSeparatedString(","));
 
-						replaceDialog.addWindowListener(new java.awt.event.WindowAdapter() {
-							@Override
-							public void windowClosing(java.awt.event.WindowEvent windowEvent) {
-								// Backup replaced
-								currentConfiguration.getTextEditorOpt().lastReplaceTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.replaceList.getList());
-								currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastReplaceTerms", currentConfiguration.getTextEditorOpt().lastReplaceTerms.toCharSeparatedString(","));
-
-								// Backup searched
-								currentConfiguration.getTextEditorOpt().lastSearchTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.searchList.getList());
-								currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toCharSeparatedString(","));
-
-								replaceDialog.dispose();
-							}
-						});
-
-						replaceDialog.setLocationRelativeTo(mainApplication.getMainFrame());
+						replaceDialog.dispose();
 					}
 				});
-			}
+
+				replaceDialog.setLocationRelativeTo(mainApplication.getMainFrame());
+			});
 		});
 
 		// GOTO LINE
-		btnGoToLine.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						if (goToLineDialog == null) {
-							goToLineDialog = textEditorUtils.textAreaDialogs.getGoToLineDialog(parent.parentFrame);
-						} else {
-							goToLineDialog.dispatchEvent(new WindowEvent(mainApplication.getMainFrame(), WindowEvent.WINDOW_CLOSING));
-							goToLineDialog = textEditorUtils.textAreaDialogs.getGoToLineDialog(parent.parentFrame);
-						}
-						goToLineDialog.setLocationRelativeTo(mainApplication.getMainFrame());
-					}
-				});
-			}
+		btnGoToLine.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				if (goToLineDialog == null) {
+					goToLineDialog = textEditorUtils.textAreaDialogs.getGoToLineDialog(parent.parentFrame);
+				} else {
+					goToLineDialog.dispatchEvent(new WindowEvent(mainApplication.getMainFrame(), WindowEvent.WINDOW_CLOSING));
+					goToLineDialog = textEditorUtils.textAreaDialogs.getGoToLineDialog(parent.parentFrame);
+				}
+				goToLineDialog.setLocationRelativeTo(mainApplication.getMainFrame());
+			});
 		});
 
 		// CONVERT TO/FROM base 64
-		btnBase64Conversion.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
+		btnBase64Conversion.addActionListener(event -> {
 
-				EncodingUtils encoding64 = new EncodingUtils();
-				EncodingUtils.stringEncoding = currentConfiguration.getGenOpt().getCharset();
+			EncodingUtils encoding64 = new EncodingUtils();
+			EncodingUtils.stringEncoding = currentConfiguration.getGenOpt().getCharset();
 
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						RSyntaxTextArea textArea = parent.getCurrentTabEditor().loadedTabObj.textArea;
-						textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
+			SwingUtilities.invokeLater(() -> {
+				RSyntaxTextArea textArea = parent.getCurrentTabEditor().loadedTabObj.textArea;
+				textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
 
-						parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().beginInternalAtomicEdit();
+				parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().beginInternalAtomicEdit();
 
-						SelectionDtoFull dto = new SelectionDtoFull(textArea);
-						String currEncoding = SysUtils.getCurrentSystemEncoding();
-						try {
-							boolean controlDown = parent.shortcutsListener.isCtrlDown();
-							String converted = "";
+				SelectionDtoFull dto = new SelectionDtoFull(textArea);
+				String currEncoding = SysUtils.getCurrentSystemEncoding();
+				try {
+					boolean controlDown = parent.shortcutsListener.isCtrlDown();
+					String converted = "";
 
-							if (!controlDown) {
-								// Convert only selection an inject in the place of current selection
-								converted = encoding64.encodeBase64(dto.getSelectedOrAllText().getBytes(currEncoding));
-							} else {
-								converted = encoding64.decodeBase64(dto.getSelectedOrAllText());
-							}
-
-							if (dto.isSomethingSelected(false)) {
-								dto.replaceSelection(converted, false, false);
-
-							} else {
-								dto.replaceAllText(converted, false);
-							}
-
-						} catch (Exception e1) {
-							dialogHelper.error(I18n.t("app.something_has_gone_wrong"), "An Error Occurred");
-							logger.error("An error occurred tryin' to convert using base64 (SelectedText = " + dto.isSomethingSelected(false));
-						} finally {
-							try {
-								dto.applySelectionDTO(textArea);
-							} catch (Exception e) {
-								logger.error("Error with textarea selection reapply after base 64 conversion", e);
-							}
-
-							textEditorUtils.updateCurrentUnsavedFromFileRead();
-							textArea.setCursor(GuiUtilsExtended.CURSOR_DEFAULT);
-
-							parent.getCurrentTabEditor().revalidateFoldingPainted(textArea);
-							parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().endInternalAtomicEdit();
-						}
+					if (!controlDown) {
+						// Convert only selection an inject in the place of current selection
+						converted = encoding64.encodeBase64(dto.getSelectedOrAllText().getBytes(currEncoding));
+					} else {
+						converted = encoding64.decodeBase64(dto.getSelectedOrAllText());
 					}
-				});
-			}
+
+					if (dto.isSomethingSelected(false)) {
+						dto.replaceSelection(converted, false, false);
+
+					} else {
+						dto.replaceAllText(converted, false);
+					}
+
+				} catch (Exception e1) {
+					dialogHelper.error(I18n.t("app.something_has_gone_wrong"), "An Error Occurred");
+					logger.error("An error occurred tryin' to convert using base64 (SelectedText = " + dto.isSomethingSelected(false));
+				} finally {
+					try {
+						dto.applySelectionDTO(textArea);
+					} catch (Exception e) {
+						logger.error("Error with textarea selection reapply after base 64 conversion", e);
+					}
+
+					textEditorUtils.updateCurrentUnsavedFromFileRead();
+					textArea.setCursor(GuiUtilsExtended.CURSOR_DEFAULT);
+
+					parent.getCurrentTabEditor().revalidateFoldingPainted(textArea);
+					parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().endInternalAtomicEdit();
+				}
+			});
 		});
 
 		btnBase64Conversion.addMouseListener(new MouseListener() {
@@ -1082,34 +976,21 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		});
 
 		// VIEW/HIDE tab grids
-		chckbxShowTabGrid.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				if (chckbxShowTabGrid.isSelected()) {
-					currentConfiguration.getTextEditorOpt().setTabLineVisible(true);
-					parent.getCurrentTabEditor().loadedTabObj.textArea.setPaintTabLines(true);
-				} else {
-					currentConfiguration.getTextEditorOpt().setTabLineVisible(false);
-					parent.getCurrentTabEditor().loadedTabObj.textArea.setPaintTabLines(false);
-				}
+		chckbxShowTabGrid.addActionListener(e -> {
+			if (chckbxShowTabGrid.isSelected()) {
+				currentConfiguration.getTextEditorOpt().setTabLineVisible(true);
+				parent.getCurrentTabEditor().loadedTabObj.textArea.setPaintTabLines(true);
+			} else {
+				currentConfiguration.getTextEditorOpt().setTabLineVisible(false);
+				parent.getCurrentTabEditor().loadedTabObj.textArea.setPaintTabLines(false);
 			}
 		});
 
 		// PREV IN HISTORY
-		btnPrevHistory.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				parent.getCurrentTabEditor().goToPreviousInHistory();
-			}
-		});
+		btnPrevHistory.addActionListener(e -> parent.getCurrentTabEditor().goToPreviousInHistory());
 
 		// NEXT IN HISTORY
-		btnNextHistory.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				parent.getCurrentTabEditor().goToNextInHistory();
-			}
-		});
+		btnNextHistory.addActionListener(e -> parent.getCurrentTabEditor().goToNextInHistory());
 
 		// BACKGROUND TEXT COLOR
 //		btnBackgroundCol.addActionListener(new ActionListener() {
@@ -1158,231 +1039,178 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		SwingUtilities.invokeLater(() -> parent.getCurrentTabEditor().mainTabList.addChangeListener(e -> SwingUtilities.invokeLater(this::syncTailToggle)));
 
 		// FOREGROUND TEXT COLOR
-		btnImpExpCryptedWorkspace.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				MainGUI.mainAPP.windowCreator.newImportExportCryptWorkspace();
-			}
-		});
+		btnImpExpCryptedWorkspace.addActionListener(e -> MainGUI.mainAPP.windowCreator.newImportExportCryptWorkspace());
 
 		// FONT CHOOSER PANEL
-		btnFontChooser.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
+		btnFontChooser.addActionListener(e -> {
 
-				TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
+			TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 
-				btnFontChooser.setEnabled(false);
+			btnFontChooser.setEnabled(false);
 
-				Font chosenFont = currentConfiguration.getTextEditorOpt().getFont();
-				JFontChooserExtended fontChooser = new JFontChooserExtended();
-				fontChooser.setSelectedFont(chosenFont);
-				int choice = fontChooser.showDialog(MainGUI.mainAPP.getMainFrame());
+			Font chosenFont = currentConfiguration.getTextEditorOpt().getFont();
+			JFontChooserExtended fontChooser = new JFontChooserExtended();
+			fontChooser.setSelectedFont(chosenFont);
+			int choice = fontChooser.showDialog(MainGUI.mainAPP.getMainFrame());
 
-				if (choice == JFontChooserExtended.OK_OPTION) {
-					chosenFont = fontChooser.getSelectedFont();
-					currentConfiguration.getTextEditorOpt().setFont(chosenFont);
-					logger.info("Selected Font : " + chosenFont.toString());
-					RsyntaxUtils.setFont(loadedTabObj.textArea, loadedTabObj.textArea.getFont());
-					loadedTabObj.textArea.setFont(chosenFont);
-					parent.getCurrentTabEditor().applyFontToOtherTabs(chosenFont);
-					parent.applyFontToOtherPanels(chosenFont);
-					sliderFontSize.setValue(loadedTabObj.textArea.getFont().getSize());
-					lblSIZE.setText(String.valueOf(loadedTabObj.textArea.getFont().getSize()) + " Px");
-				}
-
-				btnFontChooser.setEnabled(true);
+			if (choice == JFontChooserExtended.OK_OPTION) {
+				chosenFont = fontChooser.getSelectedFont();
+				currentConfiguration.getTextEditorOpt().setFont(chosenFont);
+				logger.info("Selected Font : " + chosenFont.toString());
+				RsyntaxUtils.setFont(loadedTabObj.textArea, loadedTabObj.textArea.getFont());
+				loadedTabObj.textArea.setFont(chosenFont);
+				parent.getCurrentTabEditor().applyFontToOtherTabs(chosenFont);
+				parent.applyFontToOtherPanels(chosenFont);
+				sliderFontSize.setValue(loadedTabObj.textArea.getFont().getSize());
+				lblSIZE.setText(String.valueOf(loadedTabObj.textArea.getFont().getSize()) + " Px");
 			}
+
+			btnFontChooser.setEnabled(true);
 		});
 
 		// TEXT AREA FORMATTER
-		btntTextFormat.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				GuiUtilsExtended.formatTextLater(parent.getCurrentTabEditor().loadedTabObj.textArea, parent.CURRENT_EXT_OUT, currentConfiguration.getTextEditorOpt().tabSize);
-			}
-		});
+		btntTextFormat.addActionListener(e -> parent.formatCurrentText());
 
 		// SLIDER FONT CHANGED
-		sliderFontSize.addChangeListener(new ChangeListener() {
-			@Override
-			public void stateChanged(ChangeEvent e) {
+		sliderFontSize.addChangeListener(e -> {
 
-				final TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
+			final TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 
-				loadedTabObj.textArea.setHighlightCurrentLine(true);
+			loadedTabObj.textArea.setHighlightCurrentLine(true);
 
-				SwingUtilities.invokeLater(() -> {
+			SwingUtilities.invokeLater(() -> {
 
-					Font font = loadedTabObj.textArea.getFont();
-					font = new Font(font.getName(), font.getStyle(), sliderFontSize.getValue());
-					lblSIZE.setText(String.valueOf(loadedTabObj.textArea.getFont().getSize()) + " Px");
-					currentConfiguration.getTextEditorOpt().setFont(font);
-					loadedTabObj.textArea.setFont(font);
-					parent.getCurrentTabEditor().applyFontToOtherTabs(font);
-					parent.applyFontToOtherPanels(font);
+				Font font = loadedTabObj.textArea.getFont();
+				font = new Font(font.getName(), font.getStyle(), sliderFontSize.getValue());
+				lblSIZE.setText(String.valueOf(loadedTabObj.textArea.getFont().getSize()) + " Px");
+				currentConfiguration.getTextEditorOpt().setFont(font);
+				loadedTabObj.textArea.setFont(font);
+				parent.getCurrentTabEditor().applyFontToOtherTabs(font);
+				parent.applyFontToOtherPanels(font);
 
-					Font gutterFont = font.getSize() < 20 ? font.deriveFont(font.getSize()-2) : font.deriveFont(20F);
-					loadedTabObj.currentScrollPane.getGutter().setLineNumberFont(gutterFont);
+				Font gutterFont = font.getSize() < 20 ? font.deriveFont(font.getSize()-2) : font.deriveFont(20F);
+				loadedTabObj.currentScrollPane.getGutter().setLineNumberFont(gutterFont);
 
-					RXTextUtilities.centerLineFullInScrollPane(loadedTabObj.textArea);
+				RXTextUtilities.centerLineFullInScrollPane(loadedTabObj.textArea);
 
-					GuiUtils.launchThreadSafeSwing(new Runnable() {
-						@Override
-						public void run() {
-							loadedTabObj.textArea.revalidate();
-							loadedTabObj.textArea.setHighlightCurrentLine(true);
-							loadedTabObj.textArea.repaint(500);
-						}
-					});
+				GuiUtils.launchThreadSafeSwing(() -> {
+					loadedTabObj.textArea.revalidate();
+					loadedTabObj.textArea.setHighlightCurrentLine(true);
+					loadedTabObj.textArea.repaint(500);
 				});
-			}
+			});
 		});
 
 		// SPEAK TEXT
-		btnSpeak.addActionListener(new ActionListener() {
+		btnSpeak.addActionListener(e -> {
 
-			@Override
-			public void actionPerformed(ActionEvent e) {
+			new Thread(() -> {
+				TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 
-				new Thread(new Runnable() {
+				String selected = (loadedTabObj.textArea.getSelectedText() != null && loadedTabObj.textArea.getSelectedText().length() != 0)?
+						loadedTabObj.textArea.getSelectedText() : loadedTabObj.textArea.getText();
 
-					@Override
-					public void run() {
-						TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
-
-						String selected = (loadedTabObj.textArea.getSelectedText() != null && loadedTabObj.textArea.getSelectedText().length() != 0)?
-								loadedTabObj.textArea.getSelectedText() : loadedTabObj.textArea.getText();
-
-						if (objSpeaker != null && objSpeaker.getVoice() != null) {
-							objSpeaker.getVoice().deallocate();
-							btnSpeak.setBackground(new Color(176, 196, 222));
-						} else {
-							// else speak
-							objSpeaker = new Text2Speech();
-							btnSpeak.setBackground(Color.RED);
+				if (objSpeaker != null && objSpeaker.getVoice() != null) {
+					objSpeaker.getVoice().deallocate();
+					btnSpeak.setBackground(new Color(176, 196, 222));
+				} else {
+					// else speak
+					objSpeaker = new Text2Speech();
+					btnSpeak.setBackground(Color.RED);
 //							float volume = currentConfiguration.getGenOpt().getGeneralVolume();
-							float volume = 1.0F;
-							objSpeaker.dospeak(selected , "kevin16", (parent.headerPanel.sliderSpokenSpeed.getValue() / 100.0f), volume);
-							objSpeaker = null;
-							btnSpeak.setBackground(new Color(176, 196, 222));
-						}
-					}
-				}).start();
-			}
+					float volume = 1.0F;
+					objSpeaker.dospeak(selected , "kevin16", (parent.headerPanel.sliderSpokenSpeed.getValue() / 100.0f), volume);
+					objSpeaker = null;
+					btnSpeak.setBackground(new Color(176, 196, 222));
+				}
+			}).start();
 		});
 
 		// UNDO LAST OPERATION ON TEXT
-		btnUndo.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				if (parent.getCurrentTabEditor().loadedTabObj.isEmbeddedViewer()) {
-					parent.getCurrentTabEditor().loadedTabObj.viewer.undo();
-				} else if (parent.getCurrentTabEditor().loadedTabObj.textArea.canUndo()) {
-					parent.getCurrentTabEditor().loadedTabObj.textArea.undoLastAction();
-					textEditorUtils.updateCurrentUnsavedFromFileRead();
-				}
+		btnUndo.addActionListener(e -> {
+			if (parent.getCurrentTabEditor().loadedTabObj.isEmbeddedViewer()) {
+				parent.getCurrentTabEditor().loadedTabObj.viewer.undo();
+			} else if (parent.getCurrentTabEditor().loadedTabObj.textArea.canUndo()) {
+				parent.getCurrentTabEditor().loadedTabObj.textArea.undoLastAction();
+				textEditorUtils.updateCurrentUnsavedFromFileRead();
 			}
 		});
 
 		// REDO LAST OPERATION ON TEXT
-		btnRedo.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
+		btnRedo.addActionListener(e -> {
 
-				if (parent.getCurrentTabEditor().loadedTabObj.isEmbeddedViewer()) {
-					parent.getCurrentTabEditor().loadedTabObj.viewer.redo();
-				} else if (parent.getCurrentTabEditor().loadedTabObj.textArea.canRedo()) {
-					parent.getCurrentTabEditor().loadedTabObj.textArea.redoLastAction();
-					textEditorUtils.updateCurrentUnsavedFromFileRead();
-				}
-
+			if (parent.getCurrentTabEditor().loadedTabObj.isEmbeddedViewer()) {
+				parent.getCurrentTabEditor().loadedTabObj.viewer.redo();
+			} else if (parent.getCurrentTabEditor().loadedTabObj.textArea.canRedo()) {
+				parent.getCurrentTabEditor().loadedTabObj.textArea.redoLastAction();
+				textEditorUtils.updateCurrentUnsavedFromFileRead();
 			}
+
 		});
 
 		// CLEAR TEXT AREA
-		btnClear.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
+		btnClear.addActionListener(e -> {
 
-				if (dialogHelper.yesOrNo(I18n.t("app.clear_text"))) {
-					parent.getCurrentTabEditor().loadedTabObj.textArea.setText("");
-				}
+			if (dialogHelper.yesOrNo(I18n.t("app.clear_text"))) {
+				parent.getCurrentTabEditor().loadedTabObj.textArea.setText("");
 			}
 		});
 
 		// FILE FORMAT SELECTOR
-		comboFileFormat.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				applyFileFormatSyntaxFull();
-				currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(getCurrentFileType().toString());
-				currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync", currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync);
-				GuiUtils.giveFocusToComponent(comboFileFormat);
-				checkFormatterEnabled();
-			}
+		comboFileFormat.addActionListener(e -> {
+			applyFileFormatSyntaxFull();
+			currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(getCurrentFileType().toString());
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync", currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync);
+			GuiUtils.giveFocusToComponent(comboFileFormat);
+			checkFormatterEnabled();
 		});
 		checkFormatterEnabled();
 
 		//  LOCK/UNLOCK auto recognizer of file type and syntax
-		chckbxLockLanguage.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				textEditorUtils.findRightSyntaxFromComboNSelect(parent.getCurrentTabEditor().loadedTabObj.loadedFile, !chckbxLockLanguage.isSelected());
-				currentConfiguration.getTextEditorOpt().setDefaultAutoSyntaxSync(!chckbxLockLanguage.isSelected());
-				currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(getCurrentFileType().toString());
-				currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync", currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync);
-			}
+		chckbxLockLanguage.addActionListener(e -> {
+			textEditorUtils.findRightSyntaxFromComboNSelect(parent.getCurrentTabEditor().loadedTabObj.loadedFile, !chckbxLockLanguage.isSelected());
+			currentConfiguration.getTextEditorOpt().setDefaultAutoSyntaxSync(!chckbxLockLanguage.isSelected());
+			currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(getCurrentFileType().toString());
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync", currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync);
 		});
 
 		// style graphics
-		comboStylesScheme.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				textEditorUtils.applySelectedTheme(false);
-				GuiUtils.giveFocusToComponent(comboStylesScheme);
-			}
+		comboStylesScheme.addActionListener(e -> {
+			textEditorUtils.applySelectedTheme(false);
+			GuiUtils.giveFocusToComponent(comboStylesScheme);
 		});
 
 		// OPEN TEMPLATES PANEL
-		btnTemplates.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				if (!TemplatesChooserFrame.active) {
-					templatesPanel = new TemplatesChooserFrame(mainApplication.getMainFrame(), parent.getCurrentTabEditor().loadedTabObj.textArea, btnTemplates);
-					templatesPanel.setiSelector(new AbstractSelector<String>() {
+		btnTemplates.addActionListener(e -> {
+			if (!TemplatesChooserFrame.active) {
+				templatesPanel = new TemplatesChooserFrame(mainApplication.getMainFrame(), parent.getCurrentTabEditor().loadedTabObj.textArea, btnTemplates);
+				templatesPanel.setiSelector(new AbstractSelector<String>() {
 
-						@Override
-						public String getLastSelected() {
-							return currentConfiguration.getTextEditorOpt().lastSelectedTemplate;
-						}
+					@Override
+					public String getLastSelected() {
+						return currentConfiguration.getTextEditorOpt().lastSelectedTemplate;
+					}
 
-						@Override
-						public String setLastSelected(String last) {
-							currentConfiguration.getTextEditorOpt().setLastSelectedTemplate(last);
-							return last;
-						}
+					@Override
+					public String setLastSelected(String last) {
+						currentConfiguration.getTextEditorOpt().setLastSelectedTemplate(last);
+						return last;
+					}
 
-					}, true);
+				}, true);
 
-					templatesPanel.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-					templatesPanel.setAlwaysOnTop(true);
-					templatesPanel.setVisible(true);
-					templatesPanel.setTitle("Templates manager - " + GeneralConfig.APPLICATION_NAME);
-					btnTemplates.setEnabled(false);
-				}
-				templatesPanel.setLocationRelativeTo(parent.mainPanel);
-				GuiUtils.centerComponent(templatesPanel, templatesPanel.getDefaultDimension());
+				templatesPanel.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+				templatesPanel.setAlwaysOnTop(true);
+				templatesPanel.setVisible(true);
+				templatesPanel.setTitle("Templates manager - " + GeneralConfig.APPLICATION_NAME);
+				btnTemplates.setEnabled(false);
 			}
+			templatesPanel.setLocationRelativeTo(parent.mainPanel);
+			GuiUtils.centerComponent(templatesPanel, templatesPanel.getDefaultDimension());
 		});
 
 		// MARGIN TEXT AREA SELECTOR
-		slider_margin.addChangeListener(new ChangeListener() {
-			@Override
-			public void stateChanged(ChangeEvent e) {
-				textEditorUtils.updateMargin();
-			}
-		});
+		slider_margin.addChangeListener(e -> textEditorUtils.updateMargin());
 
 		btnRemoveWord.addActionListener((e)->{
 			TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
@@ -1429,75 +1257,39 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		});
 
 		// QUICK FILE SEARCH
-		btnQuickFileSearch.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				MainGUI.mainGuiUtils.openQuickSearchIntoWorkspace();
-			}
-		});
+		btnQuickFileSearch.addActionListener(e -> MainGUI.mainGuiUtils.openQuickSearchIntoWorkspace());
 
 		// SAVE TEXT FILE
-		btnSaveTextFile.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-
-				saveCurrentTabText();
-			}
-		});
+		btnSaveTextFile.addActionListener(e -> saveCurrentTabText());
 
 		// SAVE TEXT FILE AS
-		btnSaveTextFileAs.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				saveCurrentFileAs(null);
-			}
-		});
+		btnSaveTextFileAs.addActionListener(e -> saveCurrentFileAs(null));
 
 		// REMOVE ALL LOADED TABS
-		btnCloseAllTabs.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				startCloseAllTabsProcedure();
-			}
-		});
+		btnCloseAllTabs.addActionListener(e -> startCloseAllTabsProcedure());
 
 		// RELOAD INTO TEXT AREA FROM DISK
-		btnReloadFromDisk.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						parent.getCurrentTabEditor().reloadCurrentTabFromDisk();
-						textEditorUtils.refreshMessageAndTabTooltip("[File Reloaded]");
-						textEditorUtils.syncMiniTextAreaContent();
-					}
-				});
-			}
+		btnReloadFromDisk.addActionListener(e -> {
+			SwingUtilities.invokeLater(() -> {
+				parent.getCurrentTabEditor().reloadCurrentTabFromDisk();
+				textEditorUtils.refreshMessageAndTabTooltip("[File Reloaded]");
+				textEditorUtils.syncMiniTextAreaContent();
+			});
 		});
 
 		// LOAD TEXT FILE
-		btnLoadTextFile.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
+		btnLoadTextFile.addActionListener(e -> {
 
-				if (!parent.getCurrentTabEditor().alreadyLoading) {
+			if (!parent.getCurrentTabEditor().alreadyLoading) {
 
-					File source = MainGuiGeneralAppStarter.fileDialogHelper.fileRead(parent, SupportedFileTextEditor.getMultipleFileFilter());
+				File source = MainGuiGeneralAppStarter.fileDialogHelper.fileRead(parent, SupportedFileTextEditor.getMultipleFileFilter());
 
-					parent.getCurrentTabEditor().loadFile(source);
-				}
+				parent.getCurrentTabEditor().loadFile(source);
 			}
 		});
 
 		// ADD NEW TAB
-		btnNewTab.addActionListener(new ActionListener() {
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				parent.getCurrentTabEditor().addTab(null);
-			}
-		});
+		btnNewTab.addActionListener(e -> parent.getCurrentTabEditor().addTab(null));
 
 		enableDependenciesFunctions();
 	}
@@ -1551,14 +1343,10 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		}
 	}
 
+	/** The formatter works on every language: enabled on every text tab */
 	private void checkFormatterEnabled() {
-		if(GuiUtilsExtended.supportedTypesList.contains(getCurrentFileType().senzapunto.toLowerCase())) {
-			btntTextFormat.setEnabled(true);
-			btntTextFormat.setToolTipText(TextEditTooltips.tooltipFormatCode);
-		} else {
-			btntTextFormat.setEnabled(false);
-			btntTextFormat.setToolTipText(TextEditTooltips.tooltipFormatCodeDisabled);
-		}
+		btntTextFormat.setEnabled(true);
+		btntTextFormat.setToolTipText(TextEditTooltips.tooltipFormatCode);
 	}
 
 	public void saveCurrentFileAs(EOL lineSeparator) {
@@ -1574,7 +1362,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		if (!parent.getCurrentTabEditor().alreadySaving) {
 			// update signal value
 			parent.getCurrentTabEditor().alreadySaving = true;
-			boolean done = false;
 			String exportNamePreset = (loadedTabObj.loadedFile != null && !loadedTabObj.loadedFile.getName().equals(""))?
 					loadedTabObj.loadedFile.getName() : "NewFile" + getCurrentFileType().extension;
 			exportNamePreset = FileVarious.ensureValidExtension(exportNamePreset, getCurrentFileType().extension);
@@ -1592,15 +1379,12 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 
 					String outString = StringWorker.normalizeStringToEol(loadedTabObj.textArea.getText(), lineSeparator == null ? parent.getCurrentTabEditor().eolFor(loadedTabObj) : lineSeparator);
 
-					if (selectedFile.exists()) {
-						if (dialogHelper.yesOrNo(various.common.light.i18n.I18n.fmt("app.file_x_exists_overwrite_it", selectedFile.getName()), I18n.t("common.overwrite"))) {
-							done = parent.getCurrentTabEditor().writeTabToFile(loadedTabObj, outString, selectedFile);
-						}
-					} else {
+					boolean overwriteDeclined = selectedFile.exists()
+							&& !dialogHelper.yesOrNo(I18n.fmt("app.file_x_exists_overwrite_it", selectedFile.getName()), I18n.t("common.overwrite"));
+					if (overwriteDeclined) {
+						skipRefresh = true; // cancelled by user
+					} else if (parent.getCurrentTabEditor().writeTabToFile(loadedTabObj, outString, selectedFile)) {
 						// same writer of a normal save: encoding of the tab, encrypted again for an encrypted one
-						done = parent.getCurrentTabEditor().writeTabToFile(loadedTabObj, outString, selectedFile);
-					}
-					if (done) {
 						String msgOk = "File " + selectedFile.getName() + " succesfully saved!";
 						dialogHelper.info(msgOk, "File Saved!");
 
@@ -1664,9 +1448,9 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		parent.getCurrentTabEditor().updateSavedLabelNTab(null);
 
 		if (!currentConfiguration.getTextEditorOpt().clipboardSyncStyle) {
+			currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(((SupportedFileTextEditor) comboFileFormat.getSelectedItem()).toString());
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync",
 					currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync);
-			currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(((SupportedFileTextEditor) comboFileFormat.getSelectedItem()).toString());
 		}
 	}
 
@@ -1741,6 +1525,22 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	public void applyFullscreenAvailable(boolean available) {
 		if (btnFullscreen != null) {
 			btnFullscreen.setEnabled(available);
+		}
+	}
+
+	/** Compare button: shown when the Code Comparator plugin is installed, enabled on text tabs that are not encrypted */
+	public void applyCompareAvailable(TabTextEditorObject tab) {
+		if (btnCompareWithSaved != null) {
+			btnCompareWithSaved.setVisible(DiskCompare.isAvailable());
+			btnCompareWithSaved.setEnabled(tab != null && !tab.isEmbeddedViewer() && !tab.isEncrypted());
+		}
+	}
+
+	/** Opens JMeld with the saved file and the text of the current tab */
+	private void compareWithSaved() {
+		TabTextEditorObject tab = parent.getCurrentTabEditor().loadedTabObj;
+		if (!DiskCompare.compare(tab)) {
+			textEditorUtils.refreshMessageAndTabTooltip(I18n.t("editor.compare_with_saved_unavailable"));
 		}
 	}
 

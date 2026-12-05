@@ -23,20 +23,40 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Point;
-import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionAdapter;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Vector;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.awt.BorderLayout;
+import java.awt.Cursor;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.KeyEventDispatcher;
+import java.awt.KeyboardFocusManager;
+import java.awt.Rectangle;
+import java.awt.event.FocusAdapter;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.util.Collections;
+import javax.swing.Icon;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
+import javax.swing.JRootPane;
+import javax.swing.KeyStroke;
+import javax.swing.Timer;
+import javax.swing.UIManager;
+import gui.commons.tabs.ViewerIcons;
+import gui.commons.tabbedpaneutils.TabHeadPanel_Full;
+import various.common.light.gui.ShortcutKeys;
+import gui.texteditor.commons.encrypted.EncryptedFileSupport;
 
 import javax.imageio.ImageIO;
 import javax.swing.ImageIcon;
@@ -111,11 +131,7 @@ public class CustomTabbedEditor implements ITabsManager {
 	public volatile boolean isAddingTab = false;
 	public volatile boolean isRemovingTab = false;
 	public volatile boolean tabJustSwitched = false;
-	public volatile boolean breakRemoveLoop = false;
-	// In case of removal when there is only one tab, this avoid problems or null pointers by adding a tab, setting firstToRemove=true,
-			// and at the end removing first tab, ending with only an empty tab :)
-	public volatile boolean firstToRemove = false;
-	public int breakRemoveLoopIndex = 0;
+
 	private AtomicBoolean historyActionChanging = new AtomicBoolean(false);
 
 	/* While true (restore at start) showing a tab does not load its content: the caller loads the tab in front with loadLazyContent */
@@ -160,6 +176,7 @@ public class CustomTabbedEditor implements ITabsManager {
 		this.changeMonManager = new ChangeMonitorManager(this);
 
 		initMainTabList();
+		tabEditorManager.attach(this);
 	}
 
 /////////////////////////////////// CONSTRUCTOR ///////////////////////////////////
@@ -171,17 +188,17 @@ public class CustomTabbedEditor implements ITabsManager {
 			private static final long serialVersionUID = 1L;
 
 			@Override
-			public void paint(java.awt.Graphics g) {
+			public void paint(Graphics g) {
 				super.paint(g);
 				paintDropIndicator(g);
 			}
 		};
 		fileDrop = new FileDrop(mainTabList, (files)->{SwingUtilities.invokeLater(()->{this.loadFiles(files);});});
 		pinnedStrip = new PinnedTabStrip(this);
-		tabsHolder = new JPanel(new java.awt.BorderLayout());
+		tabsHolder = new JPanel(new BorderLayout());
 		tabsHolder.setOpaque(false);
-		tabsHolder.add(pinnedStrip, java.awt.BorderLayout.NORTH);
-		tabsHolder.add(mainTabList, java.awt.BorderLayout.CENTER);
+		tabsHolder.add(pinnedStrip, BorderLayout.NORTH);
+		tabsHolder.add(mainTabList, BorderLayout.CENTER);
 
 		mainTabList.addMouseWheelListener(new TabbedPaneMouseWheelListener());
 		mainTabList.setBorder(new EmptyBorder(0,0,0,0));
@@ -205,7 +222,7 @@ public class CustomTabbedEditor implements ITabsManager {
 						SwingUtilities.invokeLater(()->{
 
 							if (loadedTabObj != null && loadedTabObj.currentScrollPane != null && loadedTabObj.textArea != null) {
-								addToHystory(loadedTabObj);
+								addToHistory(loadedTabObj);
 								RXTextUtilities.centerLineFullInScrollPane(loadedTabObj.textArea);
 							}
 						});
@@ -264,71 +281,57 @@ public class CustomTabbedEditor implements ITabsManager {
 
 	public boolean forceIconToTab(String iconPath, Integer index) {
 		try {
-			JLabel tabHeadIcon = (JLabel) (getPanelFromTabHeader(index)).getComponent(TabUtils.TAB_ICON_ORDER);
-			tabHeadIcon.setIcon(new ImageIcon(iconPath));
+			tabIconLabel(index).setIcon(new ImageIcon(iconPath));
+			return true;
 		} catch (Exception e) {
 			logger.error("Cannot force icon to tab: " + iconPath, e);
 			return false;
 		}
-
-		return true;
 	}
 
 	public boolean setIconToTab(String iconPath, Integer index) {
 		try {
-			JLabel tabHeadIcon = (JLabel) (getPanelFromTabHeader(index)).getComponent(TabUtils.TAB_ICON_ORDER);
-			TabTextEditorObject indexTabObj = getTabObjByIndex(index);
+			JLabel tabHeadIcon = tabIconLabel(index);
+			TabTextEditorObject tab = getTabObjByIndex(index);
+			boolean unsavedMark = tab.unsaved || iconPath.equals(IconsPathConfigurator.ICON_DOC_UNSAVED);
 
 			// a viewer tab shows the icon of its viewer (the unsaved mark stays)
-			if (indexTabObj.viewerId != null && !indexTabObj.unsaved && !iconPath.equals(IconsPathConfigurator.ICON_DOC_UNSAVED)) {
-				javax.swing.Icon viewerIcon = gui.commons.tabs.ViewerIcons.forViewer(indexTabObj.viewerId);
-				if (viewerIcon != null) {
-					tabHeadIcon.setIcon(viewerIcon);
-					return true;
-				}
-			}
-
-			if (indexTabObj.loadedFile == null
-					|| indexTabObj.unsaved
-					|| iconPath.equals(IconsPathConfigurator.ICON_DOC_UNSAVED)) {
-
+			Icon viewerIcon = tab.viewerId != null && !unsavedMark ? ViewerIcons.forViewer(tab.viewerId) : null;
+			if (viewerIcon != null) {
+				tabHeadIcon.setIcon(viewerIcon);
+			} else if (tab.loadedFile == null || unsavedMark) {
 				tabHeadIcon.setIcon(new ImageIcon(iconPath));
-
 			} else {
-				MyFileView fileView = new MyFileView();
-				tabHeadIcon.setIcon(fileView.getIcon(indexTabObj.loadedFile));
+				tabHeadIcon.setIcon(new MyFileView().getIcon(tab.loadedFile));
 			}
-
 			return true;
-
 		} catch (Exception e) {
 			return false;
 		}
 	}
 
-	/**
-	 * Use this to change from external icon to an index
-	 * @param icon
-	 * @param index
-	 * @return
-	 */
+	/** Use this to change from external icon to an index (the tab of a viewer keeps the icon of its viewer) */
 	public boolean forceIconToTab(ImageIcon icon, int index) {
-
-		if(index >= mainTabList.getTabCount() || index <= 0) {
+		if (index < 0 || index >= mainTabList.getTabCount()) {
 			return false;
 		}
-
 		try {
-			JLabel tabHeadIcon = (JLabel) (getPanelFromTabHeader(index)).getComponent(TabUtils.TAB_ICON_ORDER);
 			TabTextEditorObject tab = getTabObjByIndex(index);
-			if (tab != null && tab.viewerId != null && gui.commons.tabs.ViewerIcons.forViewer(tab.viewerId) != null) {
-				return true; // the tab of a viewer keeps the icon of its viewer
+			if (tab == null || tab.viewerId == null || ViewerIcons.forViewer(tab.viewerId) == null) {
+				tabIconLabel(index).setIcon(icon);
 			}
-			tabHeadIcon.setIcon(icon);
 			return true;
 		} catch (Exception e) {
 			return false;
 		}
+	}
+
+	private JLabel tabIconLabel(int index) {
+		return (JLabel) getPanelFromTabHeader(index).getComponent(TabUtils.TAB_ICON_ORDER);
+	}
+
+	private JLabel tabTitleLabel(int index) {
+		return (JLabel) getPanelFromTabHeader(index).getComponent(TabUtils.TAB_TITLE_ORDER);
 	}
 
 	@Override
@@ -351,8 +354,9 @@ public class CustomTabbedEditor implements ITabsManager {
 	public boolean validateFileToOpen(File fileToOpen, boolean skipFileExtensionCheck) {
 
 		if (fileToOpen != null && fileToOpen.exists()) {
-			boolean exceedsLines = FileWorker.checkIfHasMoreThanNLines(fileToOpen, GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES);
+			// the size first: counting the lines of a huge file would read all of it before asking
 			boolean exceedsLength = fileToOpen.length() / 1024 > GeneralConfig.MAX_FILE_SIZE_TXT_EDITOR_KB;
+			boolean exceedsLines = !exceedsLength && FileWorker.checkIfHasMoreThanNLines(fileToOpen, GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES);
 			if (exceedsLines || exceedsLength) {
 				String msg = exceedsLines
 						? "This file has more than " + GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES + " lines, and can slow down or crash ScreepT."
@@ -389,7 +393,7 @@ public class CustomTabbedEditor implements ITabsManager {
 
 	private boolean standardSupportedFileLoad(File fileToOpen, boolean checkOnly) {
 		if (!SupportedFileTextEditor.isSupported(fileToOpen)) {
-			boolean userAcceptance = dialogHelper.yesOrNo(various.common.light.i18n.I18n.fmt("editor.this_type_of_file_is_not", fileToOpen.getName()));
+			boolean userAcceptance = dialogHelper.yesOrNo(I18n.fmt("editor.this_type_of_file_is_not", fileToOpen.getName()));
 			if (!checkOnly && userAcceptance) {
 				tabEditorManager.forceUnrecognizedFileType();
 			}
@@ -399,34 +403,11 @@ public class CustomTabbedEditor implements ITabsManager {
 		return true;
 	}
 
-	public TabTextEditorObject getTabObjectByFile(File file, boolean useTempFile) {
-
-		for(TabTextEditorObject obj : loadedList.getList()) {
-			if(useTempFile && FileVarious.checkIfSameFile(file, obj.tempFile)){
-				return obj;
-
-			} else if(FileVarious.checkIfSameFile(file, obj.loadedFile)) {
-				return obj;
-			}
-		}
-
-		return null;
-	}
-
+	/** Tab of the file, or the current tab if the file is not open */
 	public TabTextEditorObject getTabObjByFile(File match) {
-		TabTextEditorObject indexTabObj = this.loadedTabObj;
-
-		for (int i = 0; i < loadedList.getSize(); i++) {
-			try {
-				if(match.getCanonicalFile().equals(loadedList.getList().get(i).loadedFile.getAbsoluteFile())) {
-					return loadedList.getList().get(i);
-				}
-			} catch (IOException e) {}
-		}
-
-		return indexTabObj;
+		TabTextEditorObject tab = getAlreadyLoaded(match);
+		return tab != null ? tab : loadedTabObj;
 	}
-
 
 	public boolean isImageFileSupported(File toCheck) {
 		if (toCheck != null) {
@@ -467,62 +448,65 @@ public class CustomTabbedEditor implements ITabsManager {
 			return;
 		}
 
-		logger.debug("Started file loading into new tab: "+fileToLoad+"\n\n");
+		logger.debug("Started file loading into new tab: " + fileToLoad);
 		loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
-		SwingUtilities.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				newFileStringTarget = tabEditorManager.getNewFileStringTarget();
+		SwingUtilities.invokeLater(() -> openInNewTab(fileToLoad));
+	}
 
-				alreadyLoading = true;
-
-				// FIRST CHECK IF ALREADY LOADED
-				boolean fileAlreadyPresent = checkFilePresenceNSelect(fileToLoad) >= 0;
-				if (fileToLoad == null || !fileToLoad.exists() || fileAlreadyPresent) {
-					alreadyLoading = false;
-
-				// ELSE ADD NEW TAB AND LOAD FILE TEXT INTO
-				} else {
-
-					// add new tab with selected file
-					try {
-						addTab(fileToLoad);
-						currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(fileToLoad, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");
-						logger.debug(fileToLoad.getAbsolutePath()+" -> Loaded!");
-					} catch (Throwable e1) {
-						String msg = "Error occurred loading file into new tab: "+fileToLoad.getAbsolutePath()+"\n\n";
-						logger.error(msg, e1);
-						new JOptionHelperExtended(parent).error(msg, (String)null);
-					}
-
-					loadedTabObj.loadedFile = fileToLoad;
-					newFileStringTarget.setText(loadedTabObj.loadedFile.getName());
-					try {
-						newFileStringTarget.setToolTipText(loadedTabObj.loadedFile.getCanonicalPath());
-					} catch (IOException e) {
-						logger.error("An error occurred!", e);
-					}
-					tabEditorManager.doAfterFileLoad();
-					loadedTabObj.unsaved = false;
-					updateSavedLabelNTab(null);
-					currentConfiguration.getFileOpt().setLastSrcFolderPath(fileToLoad.getParentFile().getAbsolutePath());
-
-					alreadyLoading = false;
-					logger.debug("TextEditor.loadFile() completed - Exiting");
-				}
-
-				loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
+	/** Adds the tab of a validated file (a file already open, e.g. dropped twice, is only selected) */
+	private void openInNewTab(File file) {
+		newFileStringTarget = tabEditorManager.getNewFileStringTarget();
+		try {
+			TabTextEditorObject open = getAlreadyLoaded(file);
+			if (open != null) {
+				mainTabList.setSelectedComponent(open.currentScrollPane);
+				return;
 			}
-		});
+			if (!file.exists()) {
+				return;
+			}
+			alreadyLoading = true;
+			TabTextEditorObject tab;
+			try {
+				tab = addTab(file);
+			} catch (Throwable e) {
+				logger.error("Cannot add the tab of " + file, e);
+				tab = null;
+			}
+			if (tab == null) {
+				// never bind the file to the tab in front: a save would write its text over the file
+				dialogHelper.error("Error occurred loading file into new tab: " + file.getAbsolutePath(), (String) null);
+				return;
+			}
+			currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(file, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");
+			tab.loadedFile = file;
+			newFileStringTarget.setText(file.getName());
+			newFileStringTarget.setToolTipText(canonicalPath(file));
+			tabEditorManager.doAfterFileLoad();
+			tab.unsaved = false;
+			updateSavedLabelNTab(null);
+			currentConfiguration.getFileOpt().setLastSrcFolderPath(file.getParentFile().getAbsolutePath());
+			logger.debug(file.getAbsolutePath() + " -> Loaded!");
+		} finally {
+			alreadyLoading = false;
+			loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
+		}
+	}
+
+	private static String canonicalPath(File file) {
+		try {
+			return file.getCanonicalPath();
+		} catch (IOException e) {
+			return file.getAbsolutePath();
+		}
 	}
 
 	/** True if the file is encrypted and has been handled here (opened decrypted, cancelled or refused) */
 	private boolean openEncryptedFile(File file) {
-		gui.texteditor.commons.encrypted.EncryptedFileSupport support = tabEditorManager.getEncryptedFileSupport();
-		if (support == null || file == null || !file.isFile() || !support.isEncrypted(file)) {
+		if (!isEncryptedFile(file)) {
 			return false;
 		}
-		gui.texteditor.commons.encrypted.EncryptedFileSupport.Opened opened = support.open(file);
+		EncryptedFileSupport.Opened opened = tabEditorManager.getEncryptedFileSupport().open(file);
 		if (opened == null) {
 			return true; // cancelled or not editable as text: nothing is opened
 		}
@@ -546,6 +530,12 @@ public class CustomTabbedEditor implements ITabsManager {
 		return true;
 	}
 
+	/** The encrypted bytes are never loaded as text (a save would write them back mangled): such a file opens only decrypted */
+	private boolean isEncryptedFile(File file) {
+		EncryptedFileSupport support = tabEditorManager.getEncryptedFileSupport();
+		return support != null && file != null && file.isFile() && support.isEncrypted(file);
+	}
+
 	/**
 	 * Encoding a file is read with: the one it seems to have when the option is on (byte order mark, valid UTF-8, else the legacy one;
 	 * the fixed encoding when the file does not say), the fixed one of the preferences otherwise.
@@ -566,7 +556,7 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	@Override
-	public void fillEncodingMenu(javax.swing.JComponent menu, TabTextEditorObject tab) {
+	public void fillEncodingMenu(JComponent menu, TabTextEditorObject tab) {
 		EncodingActions.fill(this, menu, tab);
 	}
 
@@ -632,15 +622,12 @@ public class CustomTabbedEditor implements ITabsManager {
 	// ADD / REMOVE TAB
 	public DocumentListener getChangeListener() {
 		return new DocumentListener() {
-
 			@Override
 			public void removeUpdate(DocumentEvent e) {
-//				fileChangedTabPanelUpdate();
 			}
 
 			@Override
 			public void insertUpdate(DocumentEvent e) {
-//				fileChangedTabPanelUpdate();
 			}
 
 			@Override
@@ -680,41 +667,29 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	public FocusListener getFocusListener() {
-		return new FocusListener() {
-
+		return new FocusAdapter() {
 			@Override
 			public void focusLost(FocusEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						try {
-							loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
-						} catch (Exception e2) {
-						}
-					}
-				});
+				restoreTextCursorLater();
 			}
 
 			@Override
 			public void focusGained(FocusEvent e) {
-
 				if (!alreadyrefreshing) {
 					changeMonManager.checkChanges();
 				}
-
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						try {
-							loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
-						} catch (Exception e) {
-						}
-					}
-				});
+				restoreTextCursorLater();
 			}
 		};
 	}
 
+	private void restoreTextCursorLater() {
+		SwingUtilities.invokeLater(() -> {
+			if (loadedTabObj != null && loadedTabObj.textArea != null) {
+				loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
+			}
+		});
+	}
 
 	/** Opens the file with the integrated viewer of the given id; false if it is not available or fails */
 	public boolean openViewerById(String implementorId, File file) {
@@ -748,16 +723,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			String name = content.getTitle();
 			int newIndex = mainTabList.getTabCount();
 
-			final TabTextEditorObject newTabNode = new TabTextEditorObject(
-					this,
-					file,
-					"",
-					getChangeListener(),
-					currentConfiguration,
-					changeMonManager,
-					tabEditorManager.getShortcutManager());
-			installTextAreaListeners(newTabNode);
-			newTabNode.textArea.addMouseWheelListener(tabEditorManager.getMouseWheelTabbedAreaListener());
+			final TabTextEditorObject newTabNode = newTabObject(file);
 			bindViewer(newTabNode, content, implementor);
 
 			mainTabList.addTab(name, newTabNode.currentScrollPane);
@@ -766,7 +732,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			mainTabList.setTabComponentAt(newIndex, getCustomClosableTab(name, newIndex));
 			mainTabList.setSelectedIndex(newIndex);
 			newTabNode.unsaved = false;
-			addToHystory(loadedTabObj);
+			addToHistory(loadedTabObj);
 			updateSavedLabelNTab(newIndex);
 			content.onSelected();
 			return newTabNode;
@@ -782,9 +748,9 @@ public class CustomTabbedEditor implements ITabsManager {
 		tab.textArea.setEditable(false);
 		content.setChangeListener(() -> SwingUtilities.invokeLater(() -> {
 			followViewerFile(tab);
-			updateSavedLabelNTab(geIndexOfTabObj(tab));
+			updateSavedLabelNTab(indexOfTab(tab));
 		}));
-		content.setCloseHandler(() -> SwingUtilities.invokeLater(() -> removeTab(geIndexOfTabObj(tab))));
+		content.setCloseHandler(() -> SwingUtilities.invokeLater(() -> removeTab(indexOfTab(tab))));
 	}
 
 	/**
@@ -794,17 +760,13 @@ public class CustomTabbedEditor implements ITabsManager {
 	 * @param viewer the viewer the tab had (shown at the first display), or null for a text tab
 	 */
 	public TabTextEditorObject addLazyTab(final File file, final TabImplementor viewer) {
-		gui.texteditor.commons.encrypted.EncryptedFileSupport encryptedSupport = tabEditorManager.getEncryptedFileSupport();
-		if (file == null || (encryptedSupport != null && file.isFile() && encryptedSupport.isEncrypted(file))) {
+		if (file == null || isEncryptedFile(file)) {
 			return null;
 		}
 		try {
 			isAddingTab = true;
 			int newIndex = mainTabList.getTabCount();
-			final TabTextEditorObject tab = new TabTextEditorObject(this, file, "", getChangeListener(), currentConfiguration,
-					changeMonManager, tabEditorManager.getShortcutManager());
-			installTextAreaListeners(tab);
-			tab.textArea.addMouseWheelListener(tabEditorManager.getMouseWheelTabbedAreaListener());
+			final TabTextEditorObject tab = newTabObject(file);
 			if (viewer != null) {
 				tab.viewerId = viewer.getId(); // saved at exit even if the tab is never shown
 				tab.textArea.setEditable(false);
@@ -857,7 +819,7 @@ public class CustomTabbedEditor implements ITabsManager {
 				bindViewer(tab, viewer.open(file), viewer);
 				SwingUtilities.invokeLater(() -> {
 					if (tab.viewer != null) {
-						int index = geIndexOfTabObj(tab);
+						int index = indexOfTab(tab);
 						updateSavedLabelNTab(index);
 						setIconToTab(IconsPathConfigurator.ICON_DOC_SAVED, index);
 						tab.viewer.onSelected();
@@ -876,7 +838,7 @@ public class CustomTabbedEditor implements ITabsManager {
 		}
 		// the same check of the immediate load: too big a file asks what to do, and its tab goes away if it is not loaded here
 		if (!validateFileToOpen(file, true)) {
-			SwingUtilities.invokeLater(() -> removeTab(geIndexOfTabObj(tab)));
+			SwingUtilities.invokeLater(() -> removeTab(indexOfTab(tab)));
 			return;
 		}
 		readFileIntoTab(tab, file, true);
@@ -894,57 +856,44 @@ public class CustomTabbedEditor implements ITabsManager {
 		}
 	}
 
+	/** A tab object with the listeners every tab needs, not yet in the tabbed pane */
+	private TabTextEditorObject newTabObject(File file) {
+		TabTextEditorObject tab = new TabTextEditorObject(this, file, "", getChangeListener(), currentConfiguration,
+				changeMonManager, tabEditorManager.getShortcutManager());
+		installTextAreaListeners(tab);
+		tab.textArea.addMouseWheelListener(tabEditorManager.getMouseWheelTabbedAreaListener());
+		return tab;
+	}
+
 	/** Focus, mouse and notification listeners that every text tab needs (the text area of a viewer tab gets them too: it can become a text tab) */
 	private void installTextAreaListeners(final TabTextEditorObject newTabNode) {
 		newTabNode.textArea.addFocusListener(getFocusListener());
 		newTabNode.textArea.addMouseMotionListener(new MouseMotionAdapter() {
 			@Override
 			public void mouseMoved(MouseEvent e) {
-				if(!tabEditorManager.getShortcutManager().isAltDown())
+				if (!tabEditorManager.getShortcutManager().isAltDown()) {
 					newTabNode.textArea.setCursor(GuiUtils.CURSOR_TEXT);
+				}
 			}
 		});
-		newTabNode.textArea.addMouseListener(new MouseListener() {
-
+		newTabNode.textArea.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseReleased(MouseEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						tabEditorManager.doAdditionalStuffOnDocMouseReleased(newTabNode.textArea);
-					}
-				});
+				SwingUtilities.invokeLater(() -> tabEditorManager.doAdditionalStuffOnDocMouseReleased(newTabNode.textArea));
 			}
 
 			@Override
 			public void mousePressed(MouseEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						changeMonManager.checkChanges();
-						tabEditorManager.doAdditionalStuffOnDocMousePressed(newTabNode.textArea);
-					}
+				SwingUtilities.invokeLater(() -> {
+					changeMonManager.checkChanges();
+					tabEditorManager.doAdditionalStuffOnDocMousePressed(newTabNode.textArea);
 				});
-			}
-
-			@Override
-			public void mouseExited(MouseEvent e) {
-			}
-
-			@Override
-			public void mouseEntered(MouseEvent e) {
-			}
-
-			@Override
-			public void mouseClicked(MouseEvent e) {
 			}
 		});
 	}
 
 	public TabTextEditorObject addTab(File file) {
-		// the encrypted bytes are never loaded as text (a save would write them back mangled): they open only through loadFile, decrypted
-		gui.texteditor.commons.encrypted.EncryptedFileSupport encryptedSupport = tabEditorManager.getEncryptedFileSupport();
-		if (file != null && encryptedSupport != null && file.isFile() && encryptedSupport.isEncrypted(file)) {
+		if (isEncryptedFile(file)) {
 			logger.warn("Encrypted file not loaded as plain text: " + file);
 			return null;
 		}
@@ -955,17 +904,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			String name = (file != null) ? file.getName() : DEFAULT_NEW_FILE_NAME;
 			int newIndex = mainTabList.getTabCount();
 
-			TabTextEditorObject newTabNode = new TabTextEditorObject(
-					this,
-					file, // File reference
-					"", // Initial text
-					getChangeListener(), // Document listener
-					currentConfiguration, // configuration reference
-					changeMonManager, // file monitor reference
-					tabEditorManager.getShortcutManager() // shortcut listener implementation
-			);
-			installTextAreaListeners(newTabNode);
-
+			TabTextEditorObject newTabNode = newTabObject(file);
 			mainTabList.addTab(name, newTabNode.currentScrollPane);
 			loadedList.add(newTabNode);
 			loadedTabObj = newTabNode;
@@ -974,26 +913,25 @@ public class CustomTabbedEditor implements ITabsManager {
 			mainTabList.setTabComponentAt(newIndex, getCustomClosableTab(name, newIndex));
 			mainTabList.setSelectedIndex(newIndex);
 			loadedTabObj.textArea.discardAllEdits();
-
-			loadedTabObj.textArea.addMouseWheelListener(tabEditorManager.getMouseWheelTabbedAreaListener());
 			loadedTabObj.unsaved = false;
 			if (file != null && file.exists()) {
 				changeMonManager.updateCurrMonitor(file);
 			}
-			addToHystory(loadedTabObj);
+			addToHistory(loadedTabObj);
 
 			applyStyleToTabs();
 			loadedTabObj.textArea.setFont(currentConfiguration.getTextEditorOpt().font);
 
 			return newTabNode;
 		} catch (Exception e) {
-			logger.error("An error occurred!", e);
+			logger.error("Cannot add the tab of " + file, e);
+			return null;
 		} finally {
-			loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_DEFAULT);
+			if (loadedTabObj != null) {
+				loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_DEFAULT);
+			}
 			isAddingTab = false;
 		}
-
-		return null;
 	}
 
 	public void reloadCurrentTab(boolean askDialogOn) {
@@ -1053,37 +991,23 @@ public class CustomTabbedEditor implements ITabsManager {
 		});
 	}
 
+	/** Closes the tabs from the last one; stops at the first tab the user keeps (unsaved and not confirmed) */
 	public void removeAllTabs(final boolean askIfUnsaved) {
-
-//		SwingUtilities.invokeLater(new Runnable() {
-//			public void run() {
-				for (breakRemoveLoopIndex = mainTabList.getTabCount(); breakRemoveLoopIndex > 0 ; breakRemoveLoopIndex--) {
-					try {
-						if (!askIfUnsaved) {
-							loadedList.getList().get(breakRemoveLoopIndex-1).unsaved = false;
-							loadedTabObj.unsaved = false;
-						}
-						if (!removeTab(breakRemoveLoopIndex-1)) {
-							// If user has chosen to take a look to files or break loop
-							breakRemoveLoop = true;
-						}
-					} catch (Exception e) {
-						logger.warn("Attention: an error occurred when trying to close current tab (N°" + breakRemoveLoopIndex + ")");
-					}
-
-					if (breakRemoveLoop) {
-						break;
-					}
-				}
-//			}
-//		});
-
-		SwingUtilities.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				updateSavedLabelNTab(0);
+		if (!askIfUnsaved) {
+			for (TabTextEditorObject tab : loadedList.getList()) {
+				tab.unsaved = false;
 			}
-		});
+		}
+		for (int index = mainTabList.getTabCount() - 1; index >= 0; index--) {
+			try {
+				if (!removeTab(index)) {
+					break;
+				}
+			} catch (Exception e) {
+				logger.warn("Cannot close tab N°" + index, e);
+			}
+		}
+		SwingUtilities.invokeLater(() -> updateSavedLabelNTab(0));
 	}
 
 	/**
@@ -1093,7 +1017,7 @@ public class CustomTabbedEditor implements ITabsManager {
 	 * @param targetTabObject
 	 * @return
 	 */
-	public int geIndexOfTabObj(TabTextEditorObject targetTabObject) {
+	public int indexOfTab(TabTextEditorObject targetTabObject) {
 		try {
 			return mainTabList.indexOfComponent(targetTabObject.currentScrollPane);
 		} catch (Exception e) {
@@ -1104,92 +1028,76 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/**
-	 * Remove tab doing unsaved check
-	 * @param index
+	 * Removes a tab after the unsaved check of the owner. The last tab is never removed: it becomes an empty new tab.
+	 * @return false if the index is wrong or the user kept the tab
 	 */
 	public boolean removeTab(final int index) {
-		boolean askedRemoveResponse = true;
-		firstToRemove = false;
-
 		logger.info("Removing tab N° " + index);
 
-		if(index >= mainTabList.getTabCount() || index < 0) {
+		if (index >= mainTabList.getTabCount() || index < 0) {
 			logger.warn("Cannot remove tab: index is OUT OF BOUNDS ( > tabs number, or < 0) => index=" + index + " ; TabCount=" + mainTabList.getTabCount());
 			return false;
 		}
 
-		if (tabEditorManager.askBeforeRemove(index)) {
+		boolean removed = tabEditorManager.askBeforeRemove(index);
+		if (removed) {
 			isRemovingTab = true;
-
-			if (index > 0 && mainTabList.getTabCount() > 1) {
-
-				releaseViewerOf(loadedList.getList().get(index));
-				loadedList.getList().get(index).closeEncrypted();
-				loadedList.getList().get(index).deleteTempFile();
-				loadedList.getList().remove(index);
-				mainTabList.remove(index);
-				if (mainTabList.getTabCount() > index) {
-					mainTabList.setSelectedIndex(index);
+			try {
+				if (mainTabList.getTabCount() > 1) {
+					closeTabAndSelectNeighbour(index);
 				} else {
-					mainTabList.setSelectedIndex(index - 1);
-					updateSavedLabelNTab(index - 1);
+					clearLastTab();
 				}
-
-			} else if (index == 0 && mainTabList.getTabCount() > 1) {
-
-				if (!loadedList.getList().isEmpty()) {
-					releaseViewerOf(loadedList.getList().get(0));
-					loadedList.getList().get(0).closeEncrypted();
-					// the temp file to delete is the one of the removed tab, not of the one that becomes first
-					loadedList.getList().remove(0).deleteTempFile();
-				}
-				mainTabList.remove(0);
-				mainTabList.setSelectedIndex(0);
-
-			} else if (index == 0) {
-				try {
-
-					// IF LAST DO NOT REMOVE: EMPTY FIRST REFERENCES
-					if (!loadedList.getList().isEmpty()) {
-						TabTextEditorObject currentTab = loadedList.getList().get(0);
-						releaseViewerOf(currentTab);
-						currentTab.closeEncrypted();
-						currentTab.deleteTempFile();
-						currentTab.resetData();
-						if (currentTab.pinned) {
-							currentTab.pinned = false;
-							applyPinnedLook(currentTab);
-						}
-						getPanelFromTabHeader(0).setToolTipText(I18n.t("editor.unexisting_file"));
-
-						SwingUtilities.invokeLater(new Runnable() {
-							@Override
-							public void run() {
-								resetTabHeaderString(0);
-								tabEditorManager.onLastTabClosed(CustomTabbedEditor.this);
-							}
-						});
-					}
-
-				} catch (Exception e) {
-					e.printStackTrace();
-				}
+			} finally {
+				isRemovingTab = false;
 			}
-			isRemovingTab = false;
-		}else {
-			askedRemoveResponse = false;
 		}
 
-		SwingUtilities.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				tabRefreshAfterUpdate();
-			}
-		});
-
+		SwingUtilities.invokeLater(this::tabRefreshAfterUpdate);
 		logger.info("Removal phase ended for index " + index + ". Exiting remove phase");
+		return removed;
+	}
 
-		return askedRemoveResponse;
+	/** Disposes the tab and selects the one that takes its place (the previous one if it was the last) */
+	private void closeTabAndSelectNeighbour(int index) {
+		disposeTab(loadedList.getList().get(index));
+		loadedList.getList().remove(index);
+		mainTabList.remove(index);
+		int next = Math.min(index, mainTabList.getTabCount() - 1);
+		mainTabList.setSelectedIndex(next);
+		if (next < index) {
+			updateSavedLabelNTab(next);
+		}
+	}
+
+	/** The last tab stays, emptied: no file, no viewer, no secrets, not pinned */
+	private void clearLastTab() {
+		if (loadedList.getList().isEmpty()) {
+			return;
+		}
+		try {
+			TabTextEditorObject tab = loadedList.getList().get(0);
+			disposeTab(tab);
+			tab.resetData();
+			if (tab.pinned) {
+				tab.pinned = false;
+				applyPinnedLook(tab);
+			}
+			getPanelFromTabHeader(0).setToolTipText(I18n.t("editor.unexisting_file"));
+			SwingUtilities.invokeLater(() -> {
+				resetTabHeaderString(0);
+				tabEditorManager.onLastTabClosed(CustomTabbedEditor.this);
+			});
+		} catch (Exception e) {
+			logger.error("Cannot empty the last tab", e);
+		}
+	}
+
+	/** Releases what the tab holds outside the text: its viewer, the decrypted binding, the temp file */
+	private void disposeTab(TabTextEditorObject tab) {
+		releaseViewerOf(tab);
+		tab.closeEncrypted();
+		tab.deleteTempFile();
 	}
 
 	public void goToPreviousTab() {
@@ -1275,59 +1183,29 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	public JPanel getCustomClosableTab(String title, int index) {
-		String tooltip = "";
 		final JScrollPane i_component = loadedList.getList().get(index).currentScrollPane;
-
 		File tabFile = loadedList.getList().get(index).loadedFile;
-		if (tabFile != null && tabFile.exists()) {
-			tooltip = tabFile.getAbsolutePath();
-		} else {
-			tooltip = title;
-		}
+		String tooltip = tabFile != null && tabFile.exists() ? tabFile.getAbsolutePath() : title;
 
-		String icon = "";
-		if (DEFAULT_NEW_FILE_NAME.equals(title)) {
-			icon = IconsPathConfigurator.ICON_DOC_EMPTY;
-		} else {
-			icon = IconsPathConfigurator.ICON_DOC_SAVED;
-		}
+		String icon = DEFAULT_NEW_FILE_NAME.equals(title) ? IconsPathConfigurator.ICON_DOC_EMPTY : IconsPathConfigurator.ICON_DOC_SAVED;
 		JPanel customTab = TabUtils.getCustomClosableTab(title, tooltip, icon, getTabCloseListener(index), ()->{return getPanelFromTabHeader(mainTabList.getSelectedIndex());});
 		customTab.setMaximumSize(new Dimension(1500, GeneralConfig.TAB_HEAD_HEIGHT));
-//		customTab.setPreferredSize(new Dimension(200,GeneralConfig.TAB_HEAD_HEIGHT));
+
 		customTab.setMinimumSize(new Dimension(120, GeneralConfig.TAB_HEAD_HEIGHT-1));
 
-		customTab.addMouseListener(new MouseListener() {
-			@Override
-			public void mouseReleased(MouseEvent e) {
-			}
+		customTab.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mousePressed(MouseEvent e) {
-				if(isShiftClose(e)) {
+				if (isShiftClose(e)) {
 					return; // Shift+click closes the tab (see installPinAndReorder)
 				}
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						try {
-							mainTabList.setSelectedComponent(i_component);
-	//						changeMonManager.checkChanges(); -> fix : already checked in main tab list listener
-						} catch (Exception e2) {
-							logger.error("Tab with title "+ title + "was clicked but an error happened", e2);
-						}
+				SwingUtilities.invokeLater(() -> {
+					try {
+						mainTabList.setSelectedComponent(i_component);
+					} catch (Exception e2) {
+						logger.error("Tab with title " + title + " was clicked but an error happened", e2);
 					}
 				});
-			}
-
-			@Override
-			public void mouseExited(MouseEvent e) {
-			}
-
-			@Override
-			public void mouseEntered(MouseEvent e) {
-			}
-
-			@Override
-			public void mouseClicked(MouseEvent e) {
 			}
 		});
 
@@ -1381,7 +1259,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			Component content = mainTabList.getComponentAt(from);
 			Component header = mainTabList.getTabComponentAt(from);
 			String title = mainTabList.getTitleAt(from);
-			javax.swing.Icon icon = mainTabList.getIconAt(from);
+			Icon icon = mainTabList.getIconAt(from);
 			String tip = mainTabList.getToolTipTextAt(from);
 
 			loadedList.getList().remove(from);
@@ -1453,14 +1331,14 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/** Pins the tabs of the given files (at start, they are pinned only after all the tabs are loaded) */
-	public void restorePinnedTabs(java.util.List<String> pinnedPaths) {
+	public void restorePinnedTabs(List<String> pinnedPaths) {
 		if (pinnedPaths == null || pinnedPaths.isEmpty()) {
 			return;
 		}
 		// copy: pinning moves the tabs around
-		for (TabTextEditorObject tab : new java.util.ArrayList<TabTextEditorObject>(loadedList.getList())) {
+		for (TabTextEditorObject tab : new ArrayList<TabTextEditorObject>(loadedList.getList())) {
 			if (tab != null && tab.loadedFile != null && pinnedPaths.contains(tab.loadedFile.getAbsolutePath())) {
-				pinTab(geIndexOfTabObj(tab), false);
+				pinTab(indexOfTab(tab), false);
 			}
 		}
 	}
@@ -1468,7 +1346,7 @@ public class CustomTabbedEditor implements ITabsManager {
 	/** Writes in the configuration the files of the pinned tabs (tabs without a file cannot be restored) */
 	public void persistPinnedTabs() {
 		try {
-			java.util.ArrayList<String> pinnedPaths = new java.util.ArrayList<String>();
+			ArrayList<String> pinnedPaths = new ArrayList<String>();
 			for (CustomTabbedEditor editor : allEditors()) {
 				for (TabTextEditorObject tab : editor.loadedList.getList()) {
 					if (tab != null && tab.pinned && tab.loadedFile != null && tab.loadedFile.exists()) {
@@ -1487,17 +1365,17 @@ public class CustomTabbedEditor implements ITabsManager {
 	 * The other tabs get the new text size at once (not when they are selected: the text would resize in front of the user at the switch).
 	 * The gutter font follows the same rule used when a tab is styled from the configuration.
 	 */
-	public void applyFontToOtherTabs(java.awt.Font font) {
+	public void applyFontToOtherTabs(Font font) {
 		applyFontToTabs(font, false);
 	}
 
 	/** Same as {@link #applyFontToOtherTabs} but also the selected tab (for a panel that is not the one being edited) */
-	public void applyFontToAllTabs(java.awt.Font font) {
+	public void applyFontToAllTabs(Font font) {
 		applyFontToTabs(font, true);
 	}
 
-	private void applyFontToTabs(java.awt.Font font, boolean includeSelected) {
-		java.awt.Font gutterFont = font.getSize() < 20 ? font.deriveFont(font.getSize() - 2) : font.deriveFont(20F);
+	private void applyFontToTabs(Font font, boolean includeSelected) {
+		Font gutterFont = font.getSize() < 20 ? font.deriveFont(font.getSize() - 2) : font.deriveFont(20F);
 		for (TabTextEditorObject tab : loadedList.getList()) {
 			if (tab == null || (tab == loadedTabObj && !includeSelected) || tab.isEmbeddedViewer()) {
 				continue;
@@ -1512,24 +1390,24 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/** The editors whose tabs are saved together (with a second panel open, both panels) */
-	private java.util.List<CustomTabbedEditor> allEditors() {
-		java.util.List<CustomTabbedEditor> all = tabEditorManager.getAllEditors();
-		return all != null && !all.isEmpty() ? all : java.util.Collections.singletonList(this);
+	private List<CustomTabbedEditor> allEditors() {
+		List<CustomTabbedEditor> all = tabEditorManager.getAllEditors();
+		return all != null && !all.isEmpty() ? all : Collections.singletonList(this);
 	}
 
 	/** Screen bounds of the content of the selected tab (below the tab strip), null if not showing: where a dragged tab can be dropped */
-	public java.awt.Rectangle getContentScreenBounds() {
+	public Rectangle getContentScreenBounds() {
 		Component selected = mainTabList.getSelectedComponent();
 		if (selected == null || !selected.isShowing()) {
 			return null;
 		}
-		return new java.awt.Rectangle(selected.getLocationOnScreen(), selected.getSize());
+		return new Rectangle(selected.getLocationOnScreen(), selected.getSize());
 	}
 
 	/** Writes in the configuration "id|path" of the tabs hosting a viewer, so they come back as viewer tabs at the next start */
 	public void persistViewerTabs() {
 		try {
-			java.util.ArrayList<String> entries = new java.util.ArrayList<String>();
+			ArrayList<String> entries = new ArrayList<String>();
 			for (CustomTabbedEditor editor : allEditors()) {
 				for (TabTextEditorObject tab : editor.loadedList.getList()) {
 					if (tab != null && tab.viewerId != null && tab.loadedFile != null && tab.loadedFile.exists()) {
@@ -1600,7 +1478,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			if (!tab.isEmbeddedViewer()) {
 				tab.textArea.setEditable(true);
 				if (!validateFileToOpen(file, true)) {
-					SwingUtilities.invokeLater(() -> removeTab(geIndexOfTabObj(tab)));
+					SwingUtilities.invokeLater(() -> removeTab(indexOfTab(tab)));
 					return;
 				}
 				readFileIntoTab(tab, file, true);
@@ -1612,7 +1490,7 @@ public class CustomTabbedEditor implements ITabsManager {
 		} finally {
 			alreadyLoading = wasLoading;
 		}
-		int index = geIndexOfTabObj(tab);
+		int index = indexOfTab(tab);
 		updateSavedLabelNTab(index);
 		setIconToTab(IconsPathConfigurator.ICON_DOC_SAVED, index);
 		tabEditorManager.doAfterTabRefresh();
@@ -1624,38 +1502,38 @@ public class CustomTabbedEditor implements ITabsManager {
 	/** After "Save as" in a viewer its tab follows the new file */
 	private void followViewerFile(TabTextEditorObject tab) {
 		File file = tab.isEmbeddedViewer() ? tab.viewer.getFile() : null;
-		int index = geIndexOfTabObj(tab);
+		int index = indexOfTab(tab);
 		if (file == null || index < 0 || file.equals(tab.loadedFile)) {
 			return;
 		}
 		tab.loadedFile = file;
-		java.awt.Component title = getPanelFromTabHeader(index).getComponent(TabUtils.TAB_TITLE_ORDER);
-		((javax.swing.JComponent) title).setToolTipText(file.getAbsolutePath());
+		Component title = getPanelFromTabHeader(index).getComponent(TabUtils.TAB_TITLE_ORDER);
+		((JComponent) title).setToolTipText(file.getAbsolutePath());
 		tabEditorManager.onTabSelected(tab);
 	}
 
 	private void applyPinnedLook(final TabTextEditorObject tab) {
-		JPanel header = getPanelFromTabHeader(geIndexOfTabObj(tab));
-		if (header instanceof gui.commons.tabbedpaneutils.TabHeadPanel_Full) {
-			((gui.commons.tabbedpaneutils.TabHeadPanel_Full) header).setPinned(tab.pinned, () -> unpinTab(geIndexOfTabObj(tab)));
+		JPanel header = getPanelFromTabHeader(indexOfTab(tab));
+		if (header instanceof TabHeadPanel_Full) {
+			((TabHeadPanel_Full) header).setPinned(tab.pinned, () -> unpinTab(indexOfTab(tab)));
 		}
 		// a pinned tab has no width in the tabbed pane: it is shown in the strip above
 		mainTabList.revalidate();
 		pinnedStrip.refresh();
 	}
 
-	private javax.swing.JPopupMenu buildTabPopup(final JScrollPane component) {
+	private JPopupMenu buildTabPopup(final JScrollPane component) {
 		final int index = mainTabList.indexOfComponent(component);
-		javax.swing.JPopupMenu popup = new javax.swing.JPopupMenu();
-		javax.swing.JMenuItem pinItem = new javax.swing.JMenuItem(I18n.t(isPinned(index) ? "tabs.unpin" : "tabs.pin"));
+		JPopupMenu popup = new JPopupMenu();
+		JMenuItem pinItem = new JMenuItem(I18n.t(isPinned(index) ? "tabs.unpin" : "tabs.pin"));
 		pinItem.addActionListener(e -> togglePin(mainTabList.indexOfComponent(component)));
-		pinItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_J, java.awt.event.InputEvent.ALT_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+		pinItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_J, InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
 		popup.add(pinItem);
 		return popup;
 	}
 
 	private static boolean isShiftClose(MouseEvent e) {
-		return SwingUtilities.isLeftMouseButton(e) && e.isShiftDown() && !e.isPopupTrigger() && !various.common.light.gui.ShortcutKeys.isCtrlDown(e);
+		return SwingUtilities.isLeftMouseButton(e) && e.isShiftDown() && !e.isPopupTrigger() && !ShortcutKeys.isCtrlDown(e);
 	}
 
 	/** Right click (pin / unpin), Shift+click (close) and drag and drop (reorder) on the header of a tab */
@@ -1666,11 +1544,11 @@ public class CustomTabbedEditor implements ITabsManager {
 			/** The pointer is over the content area and the owner shows where the tab would land there (e.g. a second panel) */
 			private boolean ownerZone;
 			private boolean cancelled;
-			private java.awt.KeyEventDispatcher escapeKey;
+			private KeyEventDispatcher escapeKey;
 
 			private void stopEscapeListener() {
 				if (escapeKey != null) {
-					java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(escapeKey);
+					KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(escapeKey);
 					escapeKey = null;
 				}
 			}
@@ -1704,7 +1582,7 @@ public class CustomTabbedEditor implements ITabsManager {
 					return;
 				}
 				// Ctrl+click (Cmd+click on macOS) toggles the pin; it is not the start of a drag
-				if (SwingUtilities.isLeftMouseButton(e) && !e.isPopupTrigger() && various.common.light.gui.ShortcutKeys.isCtrlDown(e)) {
+				if (SwingUtilities.isLeftMouseButton(e) && !e.isPopupTrigger() && ShortcutKeys.isCtrlDown(e)) {
 					pressPoint = null;
 					dragging = false;
 					togglePin(mainTabList.indexOfComponent(component));
@@ -1728,12 +1606,12 @@ public class CustomTabbedEditor implements ITabsManager {
 					}
 					dragging = true;
 					dragFromIndex = mainTabList.indexOfComponent(component);
-					header.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.MOVE_CURSOR));
+					header.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
 					beginMoveCursor(header);
 					cancelled = false;
 					// Esc cancels the drag: nothing moves
 					escapeKey = ev -> {
-						if (ev.getID() == java.awt.event.KeyEvent.KEY_PRESSED && ev.getKeyCode() == java.awt.event.KeyEvent.VK_ESCAPE) {
+						if (ev.getID() == KeyEvent.KEY_PRESSED && ev.getKeyCode() == KeyEvent.VK_ESCAPE) {
 							cancelled = true;
 							endMoveCursor();
 							ownerZone = false;
@@ -1745,7 +1623,7 @@ public class CustomTabbedEditor implements ITabsManager {
 						}
 						return false;
 					};
-					java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(escapeKey);
+					KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(escapeKey);
 				}
 				if (cancelled) {
 					return;
@@ -1793,7 +1671,7 @@ public class CustomTabbedEditor implements ITabsManager {
 					dragging = false;
 					dragFromIndex = -1;
 					dragDropIndex = -1;
-					header.setCursor(java.awt.Cursor.getDefaultCursor());
+					header.setCursor(Cursor.getDefaultCursor());
 					mainTabList.repaint();
 					pinnedStrip.repaint();
 					if (!skipReorder && from >= 0 && to >= 0 && from != to) {
@@ -1808,20 +1686,20 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/** The glass pane shows the move cursor over the whole window while a tab is dragged (the cursor of the header would not follow the pointer) */
-	private java.awt.Component moveCursorGlass;
+	private Component moveCursorGlass;
 	private boolean moveCursorGlassWasVisible;
-	private java.awt.Cursor moveCursorGlassOldCursor;
+	private Cursor moveCursorGlassOldCursor;
 
 	private void beginMoveCursor(JComponent from) {
 		endMoveCursor();
-		javax.swing.JRootPane root = SwingUtilities.getRootPane(from);
+		JRootPane root = SwingUtilities.getRootPane(from);
 		if (root == null) {
 			return;
 		}
 		moveCursorGlass = root.getGlassPane();
 		moveCursorGlassWasVisible = moveCursorGlass.isVisible();
 		moveCursorGlassOldCursor = moveCursorGlass.getCursor();
-		moveCursorGlass.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.MOVE_CURSOR));
+		moveCursorGlass.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
 		moveCursorGlass.setVisible(true);
 	}
 
@@ -1843,7 +1721,7 @@ public class CustomTabbedEditor implements ITabsManager {
 		int best = -1;
 		double bestDistance = Double.MAX_VALUE;
 		for (int i = 0; i < mainTabList.getTabCount(); i++) {
-			java.awt.Rectangle r = mainTabList.getBoundsAt(i);
+			Rectangle r = mainTabList.getBoundsAt(i);
 			if (r == null) {
 				continue;
 			}
@@ -1865,18 +1743,18 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/** Vertical line where the dragged tab would be dropped */
-	private void paintDropIndicator(java.awt.Graphics g) {
+	private void paintDropIndicator(Graphics g) {
 		if (dragFromIndex < 0 || dragDropIndex < 0 || dragDropIndex == dragFromIndex || dragDropIndex >= mainTabList.getTabCount() || isPinned(dragFromIndex)) {
 			return;
 		}
-		java.awt.Rectangle r = mainTabList.getBoundsAt(dragDropIndex);
+		Rectangle r = mainTabList.getBoundsAt(dragDropIndex);
 		if (r == null) {
 			return;
 		}
 		int x = dragDropIndex > dragFromIndex ? r.x + r.width - 1 : r.x;
-		java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+		Graphics2D g2 = (Graphics2D) g.create();
 		try {
-			java.awt.Color accent = javax.swing.UIManager.getColor("Component.accentColor");
+			Color accent = UIManager.getColor("Component.accentColor");
 			g2.setColor(accent != null ? accent : new Color(61, 133, 224));
 			g2.fillRect(x - 1, r.y + 2, 3, Math.max(4, r.height - 4));
 		} finally {
@@ -1885,14 +1763,10 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	public ActionListener getTabCloseListener(int index) {
-		return new ActionListener() {
-			JScrollPane i_component = loadedList.getList().get(index).currentScrollPane;
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				mainTabList.setSelectedComponent(i_component);
-				removeTab(mainTabList.getSelectedIndex());
-			}
+		final JScrollPane component = loadedList.getList().get(index).currentScrollPane;
+		return e -> {
+			mainTabList.setSelectedComponent(component);
+			removeTab(mainTabList.getSelectedIndex());
 		};
 	}
 
@@ -1916,14 +1790,14 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/** Tab switch must be instant: heavy work (theme, options, folding, file check) is coalesced and runs when the user stops switching */
-	private javax.swing.Timer afterTabRefreshTimer;
+	private Timer afterTabRefreshTimer;
 	private static final int AFTER_TAB_REFRESH_DELAY_MS = 120;
 	/** A tab just created gets theme and options at once (no flash of the wrong theme): the deferred work must not repeat it */
 	private boolean ownerRefreshDone = false;
 
 	private void scheduleAfterTabRefresh() {
 		if (afterTabRefreshTimer == null) {
-			afterTabRefreshTimer = new javax.swing.Timer(AFTER_TAB_REFRESH_DELAY_MS, e -> runAfterTabRefresh());
+			afterTabRefreshTimer = new Timer(AFTER_TAB_REFRESH_DELAY_MS, e -> runAfterTabRefresh());
 			afterTabRefreshTimer.setRepeats(false);
 		}
 		afterTabRefreshTimer.restart();
@@ -1983,115 +1857,106 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	public void resetTabHeaderString(Integer sourceIndex) {
-		int indexChange = (sourceIndex == null) ? mainTabList.getSelectedIndex() : sourceIndex;
-//		TabTextEditorObj loadedTabObj = (sourceIndex == null) ? this.loadedTabObj : loadedList.getList().get(sourceIndex);
+		int index = (sourceIndex == null) ? mainTabList.getSelectedIndex() : sourceIndex;
 		try {
-			JLabel tabHeadLbl = (JLabel) (getPanelFromTabHeader(indexChange)).getComponent(TabUtils.TAB_TITLE_ORDER);
-			tabHeadLbl.setText(CustomTabbedEditor.DEFAULT_NEW_FILE_NAME);
-			setIconToTab(IconsPathConfigurator.ICON_DOC_EMPTY, indexChange);
-		} catch(Exception e) {
+			tabTitleLabel(index).setText(DEFAULT_NEW_FILE_NAME);
+			setIconToTab(IconsPathConfigurator.ICON_DOC_EMPTY, index);
+		} catch (Exception e) {
 			logger.warn("Cannot reset tabHeader, an error occurred!", e);
 		}
 	}
 
 	public void updateAllTabHeaders() {
-		for(int i = 0; i < loadedList.getSize(); i++) {
-			final int j = i;
-			SwingUtilities.invokeLater(() -> {
-				updateSavedLabelNTab(j);
-			});
+		for (int i = 0; i < loadedList.getSize(); i++) {
+			final int index = i;
+			SwingUtilities.invokeLater(() -> updateSavedLabelNTab(index));
 		}
 	}
+
+	/** Prefix of the title of a tab with changes not saved */
+	private static final String UNSAVED_MARK = "(*)";
 
 	/**
-	 * This method updates icons and text on current tab header, given an index. This is based on label unsaved, and stored icons in general config
-	 * specify NULL sourceIndex to use current selected tab, or a custom value > 0
-	 * to specify the index of tab to take unsaved value
+	 * Updates title and icon of a tab header, and the file name shown by the owner, from the saved state of the tab.
+	 * @param sourceIndex index of the tab, null for the selected one
 	 */
 	public void updateSavedLabelNTab(Integer sourceIndex) {
-		int indexChange = (sourceIndex == null) ? mainTabList.getSelectedIndex() : sourceIndex;
+		int index = (sourceIndex == null) ? mainTabList.getSelectedIndex() : sourceIndex;
 		newFileStringTarget = tabEditorManager.getNewFileStringTarget();
-		TabTextEditorObject indexTabObj = getTabObjByIndex(sourceIndex);
-
-		// integrated viewer: title of the viewer, marked when it has edits not saved
-		if (indexTabObj != null && indexTabObj.isEmbeddedViewer()) {
-			try {
-				JLabel viewerLabel = (JLabel) (getPanelFromTabHeader(indexChange)).getComponent(TabUtils.TAB_TITLE_ORDER);
-				viewerLabel.setText(StringWorker.fitToMaxLentgh(indexTabObj.viewer.getTitle(), TabUtils.MAX_TAB_LABELENGHT) + (indexTabObj.viewer.isModified() ? " *" : ""));
-				setIconToTab(IconsPathConfigurator.ICON_DOC_SAVED, indexChange); // the icon of the viewer
-				if (indexTabObj.loadedFile != null && newFileStringTarget != null && indexChange == mainTabList.getSelectedIndex()) {
-					newFileStringTarget.setText(indexTabObj.loadedFile.getName());
-					newFileStringTarget.setToolTipText(indexTabObj.loadedFile.getCanonicalPath());
-				}
-			} catch (Exception e) {
-				logger.warn("Cannot update the header of the viewer tab", e);
-			}
+		TabTextEditorObject tab = getTabObjByIndex(sourceIndex);
+		if (tab == null) {
 			return;
 		}
-
 		try {
-			// reference to tabHeader title
-			JLabel tabHeadLbl = (JLabel) (getPanelFromTabHeader(indexChange)).getComponent(TabUtils.TAB_TITLE_ORDER);
-			// IF ALREADY SAVED
-			if (indexChange >= 0 && !indexTabObj.unsaved) {
-				// IF FILE IS DEFINED
-				if (indexTabObj.loadedFile != null) {
-					newFileStringTarget.setText(indexTabObj.loadedFile.getName());
-					newFileStringTarget.setToolTipText(indexTabObj.loadedFile.getCanonicalPath());
-					tabHeadLbl.setText(StringWorker.fitToMaxLentgh(indexTabObj.loadedFile.getName(), TabUtils.MAX_TAB_LABELENGHT));
-				} else {
-					// IF FILE IS NOT DEFINED
-					if (tabHeadLbl.getText().startsWith("(*)")) {
-						tabHeadLbl.setText(StringWorker.fitToMaxLentgh(
-								tabHeadLbl.getText().substring(3, tabHeadLbl.getText().length()),
-								TabUtils.MAX_TAB_LABELENGHT));
-						if (newFileStringTarget.getText().startsWith("(*)")) {
-							newFileStringTarget.setText(I18n.t("editor.no_file"));
-						}
-					} else {
-						tabHeadLbl.setText(
-								StringWorker.fitToMaxLentgh(CustomTabbedEditor.DEFAULT_NEW_FILE_NAME, TabUtils.MAX_TAB_LABELENGHT));
-						newFileStringTarget.setText(I18n.t("editor.no_file"));
-					}
-				}
-				// UPDATE ICON
-				if(loadedTabObj.getTailMode().get()) {
-					forceIconToTab(IconsPathConfigurator.ICON_EYE, indexChange);
-
-				} else if (tabHeadLbl.getText().equals(CustomTabbedEditor.DEFAULT_NEW_FILE_NAME)
-						&& ("".equals(indexTabObj.textArea.getText()) || alreadyLoading)) {
-					setIconToTab(IconsPathConfigurator.ICON_DOC_EMPTY, indexChange);
-				} else {
-					setIconToTab(IconsPathConfigurator.ICON_DOC_SAVED, indexChange);
-				}
-				// ELSE IF NOT YET SAVED
-			} else if (indexChange >= 0 && indexTabObj.unsaved) {
-				// IF FILE IS DEFINED
-				if (indexTabObj.loadedFile != null) {
-					tabHeadLbl.setText(StringWorker.fitToMaxLentgh("(*)" + indexTabObj.loadedFile.getName(),
-							TabUtils.MAX_TAB_LABELENGHT));
-					newFileStringTarget.setText("(*)" + indexTabObj.loadedFile.getName());
-					newFileStringTarget.setToolTipText(indexTabObj.loadedFile.getCanonicalPath());
-				} else {
-					// IF FILE IS NOT DEFINED
-					newFileStringTarget.setText(tabHeadLbl.getText());
-					if (!tabHeadLbl.getText().startsWith("(*)")) {
-						tabHeadLbl.setText(
-								StringWorker.fitToMaxLentgh("(*)" + tabHeadLbl.getText(), TabUtils.MAX_TAB_LABELENGHT));
-					}
-					if (!newFileStringTarget.getText().startsWith("(*)")) {
-						newFileStringTarget.setText(tabHeadLbl.getText());
-					}
-				}
-				// UPDATE ICON
-				setIconToTab(IconsPathConfigurator.ICON_DOC_UNSAVED, indexChange);
+			if (tab.isEmbeddedViewer()) {
+				updateViewerHeader(tab, index);
+			} else if (index < 0) {
+				return;
+			} else if (tab.unsaved) {
+				updateUnsavedHeader(tab, index);
+			} else {
+				updateSavedHeader(tab, index);
 			}
-
 		} catch (Exception e) {
-			logger.error("Error refreshing informations abount unsaved obj", e);
+			logger.warn("Cannot update the header of tab " + index, e);
 		}
 	}
 
+	/** Integrated viewer: title of the viewer, marked when it has edits not saved */
+	private void updateViewerHeader(TabTextEditorObject tab, int index) {
+		tabTitleLabel(index).setText(fitTitle(tab.viewer.getTitle()) + (tab.viewer.isModified() ? " *" : ""));
+		setIconToTab(IconsPathConfigurator.ICON_DOC_SAVED, index); // the icon of the viewer
+		if (tab.loadedFile != null && newFileStringTarget != null && index == mainTabList.getSelectedIndex()) {
+			showFileName(tab.loadedFile.getName(), tab.loadedFile);
+		}
+	}
+
+	private void updateSavedHeader(TabTextEditorObject tab, int index) {
+		JLabel title = tabTitleLabel(index);
+		if (tab.loadedFile != null) {
+			showFileName(tab.loadedFile.getName(), tab.loadedFile);
+			title.setText(fitTitle(tab.loadedFile.getName()));
+		} else if (title.getText().startsWith(UNSAVED_MARK)) {
+			title.setText(fitTitle(title.getText().substring(UNSAVED_MARK.length())));
+			if (newFileStringTarget.getText().startsWith(UNSAVED_MARK)) {
+				newFileStringTarget.setText(I18n.t("editor.no_file"));
+			}
+		} else {
+			title.setText(fitTitle(DEFAULT_NEW_FILE_NAME));
+			newFileStringTarget.setText(I18n.t("editor.no_file"));
+		}
+
+		if (tab.getTailMode().get()) {
+			forceIconToTab(IconsPathConfigurator.ICON_EYE, index);
+		} else if (DEFAULT_NEW_FILE_NAME.equals(title.getText()) && (tab.textArea.getDocument().getLength() == 0 || alreadyLoading)) {
+			setIconToTab(IconsPathConfigurator.ICON_DOC_EMPTY, index);
+		} else {
+			setIconToTab(IconsPathConfigurator.ICON_DOC_SAVED, index);
+		}
+	}
+
+	private void updateUnsavedHeader(TabTextEditorObject tab, int index) {
+		JLabel title = tabTitleLabel(index);
+		if (tab.loadedFile != null) {
+			title.setText(fitTitle(UNSAVED_MARK + tab.loadedFile.getName()));
+			showFileName(UNSAVED_MARK + tab.loadedFile.getName(), tab.loadedFile);
+		} else {
+			if (!title.getText().startsWith(UNSAVED_MARK)) {
+				title.setText(fitTitle(UNSAVED_MARK + title.getText()));
+			}
+			newFileStringTarget.setText(title.getText());
+		}
+		setIconToTab(IconsPathConfigurator.ICON_DOC_UNSAVED, index);
+	}
+
+	private void showFileName(String name, File file) {
+		newFileStringTarget.setText(name);
+		newFileStringTarget.setToolTipText(canonicalPath(file));
+	}
+
+	private static String fitTitle(String title) {
+		return StringWorker.fitToMaxLentgh(title, TabUtils.MAX_TAB_LABELENGHT);
+	}
 
 	public List<File> getLoadedTempFiles(boolean skipUnexisting){
 		List<File> tempFiles = new ArrayList<>();
@@ -2119,39 +1984,30 @@ public class CustomTabbedEditor implements ITabsManager {
 		}
 	}
 
-	public int checkFilePresenceNSelect(File match) {
-		for (TabTextEditorObject iterator : loadedList.getList()) {
-			if (iterator.loadedFile != null && iterator.loadedFile.equals(match)) {
-				mainTabList.setSelectedComponent(iterator.currentScrollPane);
-				return 1;
-			}
-		}
-		return -1;
-	}
-
-	public boolean isAlreadyLoaded(File match) {
-		return getAlreadyLoaded(match) != null;
-	}
-
+	/** Tab of the file (same file also through another path), null if not open */
 	public TabTextEditorObject getAlreadyLoaded(File match) {
-		for (TabTextEditorObject iterator : loadedList.getList()) {
-			if (FileVarious.checkIfSameFile(iterator.loadedFile, match)) {
-				return iterator;
+		if (match == null) {
+			return null;
+		}
+		for (TabTextEditorObject tab : loadedList.getList()) {
+			if (tab.loadedFile != null && FileVarious.checkIfSameFile(tab.loadedFile, match)) {
+				return tab;
 			}
 		}
-
 		return null;
 	}
 
 	@Override
-	public void addToHystory(TabTextEditorObject loadedTabObj){
-
-		// if already last skip
+	public void addToHistory(TabTextEditorObject tab) {
 		if (!historyActionChanging.get()) {
-			HistoryNode newNode = new HistoryNode(loadedTabObj.currentScrollPane, loadedTabObj.loadedFile, loadedTabObj.textArea.getCaretPosition());
+			HistoryNode newNode = historyNodeOf(tab);
 			navigationHistory.removeAllOccurrencesByEquals(newNode);
 			navigationHistory.addLast(newNode);
 		}
+	}
+
+	private static HistoryNode historyNodeOf(TabTextEditorObject tab) {
+		return new HistoryNode(tab.currentScrollPane, tab.loadedFile, tab.textArea.getCaretPosition());
 	}
 
 	public boolean goToTabByFile(File loadedFile) {
@@ -2177,83 +2033,71 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	public void goToNextInHistory() {
+		stepInHistory(1);
+	}
+
+	public void goToPreviousInHistory() {
+		stepInHistory(-1);
+	}
+
+	/** Goes to the node of the history before (-1) or after (+1) the current tab, if any */
+	private void stepInHistory(int step) {
 		try {
 			historyActionChanging.set(true);
-			Vector<HistoryNode> history = navigationHistory.getList();
-			int currentHystoryIndex = navigationHistory.lastIndexOfByEquals(new HistoryNode(loadedTabObj.currentScrollPane, loadedTabObj.loadedFile, loadedTabObj.textArea.getCaretPosition()));
-			if (currentHystoryIndex < 0 || history.size() <= currentHystoryIndex + 1) {
-				return;
+			int current = navigationHistory.lastIndexOfByEquals(historyNodeOf(loadedTabObj));
+			if (current >= 0) {
+				goToNodeInHistory(current + step);
 			}
-
-			goToNodeInHistory(currentHystoryIndex + 1);
-
 		} catch (Exception e) {
-			logger.debug(e);
-			return;
+			logger.debug("Cannot move in the history", e);
 		} finally {
 			historyActionChanging.set(false);
 		}
 	}
 
 	public void goToNodeInHistory(int index) {
-		if(index >= navigationHistory.getList().size() || index < 0) return;
-
-		Vector<HistoryNode> history = navigationHistory.getList();
-		final HistoryNode nextNode = history.get(index);
-		RTextScrollPane nextComponent = nextNode.getScrollPane();
-
-		// search into tabbed panel
-		int i = findComponentIndex(nextComponent);
-		if(i < 0) {
-			logger.warn(".goToPreviousInHistory() -> Component not found in tabList");
-			loadFile(nextNode.getLoadedFile());
-			loadedTabObj.textArea.setCaretPosition(nextNode.getCaretPosition());
-			historyActionChanging.set(false);
+		if (index < 0 || index >= navigationHistory.getList().size()) {
 			return;
-		}else {
-			mainTabList.setSelectedIndex(i);
-			SwingUtilities.invokeLater(new Runnable() {
-				@Override
-				public void run() {
-					GuiUtils.giveFocusToComponent(loadedTabObj.textArea);
-					try {
-						loadedTabObj.textArea.setCaretPosition(nextNode.getCaretPosition());
-					} catch (Exception e) {
-						logger.warn("can't set caret position from history node", e);
-					}
-					RXTextUtilities.centerLineFullInScrollPane(loadedTabObj.textArea);
-				}
-			});
 		}
+		final HistoryNode node = navigationHistory.getList().get(index);
+		int tabIndex = findComponentIndex(node.getScrollPane());
+		if (tabIndex >= 0) {
+			mainTabList.setSelectedIndex(tabIndex);
+			SwingUtilities.invokeLater(() -> {
+				GuiUtils.giveFocusToComponent(loadedTabObj.textArea);
+				restoreCaret(node.getCaretPosition());
+				RXTextUtilities.centerLineFullInScrollPane(loadedTabObj.textArea);
+			});
+			return;
+		}
+		// the tab was closed: the file opens again (later, on the EDT) and the caret goes back where it was
+		final File file = node.getLoadedFile();
+		if (file == null) {
+			return;
+		}
+		logger.debug("History tab closed, opening " + file + " again");
+		loadFile(file);
+		SwingUtilities.invokeLater(() -> {
+			if (FileVarious.checkIfSameFile(loadedTabObj.loadedFile, file)) {
+				restoreCaret(node.getCaretPosition());
+			}
+		});
 	}
 
-	public void goToPreviousInHistory() {
-
+	private void restoreCaret(int position) {
 		try {
-			historyActionChanging.set(true);
-			Vector<HistoryNode> history = navigationHistory.getList();
-			int currentHystoryIndex = navigationHistory.lastIndexOfByEquals(new HistoryNode(loadedTabObj.currentScrollPane, loadedTabObj.loadedFile, loadedTabObj.textArea.getCaretPosition()));
-			if (history.size() == 0 || currentHystoryIndex - 1 < 0) {
-				historyActionChanging.set(false);
-				return;
-			}
-			goToNodeInHistory(currentHystoryIndex - 1);
-
+			loadedTabObj.textArea.setCaretPosition(Math.min(position, loadedTabObj.textArea.getDocument().getLength()));
 		} catch (Exception e) {
-			logger.debug(e);
-			return;
-		} finally {
-			historyActionChanging.set(false);
+			logger.warn("can't set caret position from history node", e);
 		}
 	}
 
 	private int findComponentIndex(Component component) {
-		for(int i = 0; i<mainTabList.getTabCount(); i++) {
-			if(mainTabList.getComponentAt(i).equals(component)) {
+		for (int i = 0; i < mainTabList.getTabCount(); i++) {
+			if (mainTabList.getComponentAt(i).equals(component)) {
 				return i;
-			};
+			}
 		}
-
 		return -1;
 	}
 

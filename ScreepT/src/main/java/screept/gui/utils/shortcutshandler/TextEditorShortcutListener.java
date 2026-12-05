@@ -739,10 +739,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * 	FORMAT SUPPORTED CODE -> CTRL+SHIFT+F
 				 */
 				else if (e.getKeyCode() == 70 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					GuiUtilsExtended.formatTextLater(currentTextEditor.getCurrentTabEditor().loadedTabObj.textArea,
-							currentTextEditor.CURRENT_EXT_OUT,
-							currentTextEditor.currentConfiguration.getTextEditorOpt().tabSize
-					);
+					currentTextEditor.formatCurrentText();
 				}
 
 				/*

@@ -333,7 +333,9 @@ public class TextEditorGuiTest {
 		open(f);
 		append(tab(), " local edit");
 		Files.write(f.toPath(), "changed outside\n".getBytes("UTF-8"));
-		fx.dialogs.answers.add(Boolean.TRUE); // "reload?"
+		// "reload?": the automatic change monitor may ask it too, before the button, depending on timing
+		fx.dialogs.answers.add(Boolean.TRUE);
+		fx.dialogs.answers.add(Boolean.TRUE);
 		edt(new Runnable() {
 			@Override
 			public void run() {
@@ -343,6 +345,7 @@ public class TextEditorGuiTest {
 		flushEdt();
 		assertEquals("changed outside\n", txt(tab()));
 		assertFalse(tab().unsaved);
+		fx.dialogs.answers.clear();
 		// declining keeps the local text
 		append(tab(), "!");
 		fx.dialogs.answers.add(Boolean.FALSE);
@@ -393,6 +396,73 @@ public class TextEditorGuiTest {
 		assertTrue(removeTab(index));
 		assertEquals(Arrays.asList("keep", "+ saved edit"), Arrays.asList(read(f).split("\r?\n")));
 		assertEquals("no leftover questions", 0, fx.dialogs.answers.size());
+	}
+
+	@Test
+	public void savingFromTheCloseQuestionSavesTheTabAskedAboutNotTheOneInFront() throws Exception {
+		File asked = newFile(tmp.getRoot(), "asked.txt", "old\n");
+		File front = newFile(tmp.getRoot(), "front.txt", "front\n");
+		open(asked);
+		append(tab(), "+ edit");
+		open(front);
+		assertEquals(indexOf(tabs(), front), tabs().mainTabList.getSelectedIndex());
+
+		fx.dialogs.answers.add(Boolean.TRUE); // save
+		assertTrue(removeTab(indexOf(tabs(), asked)));
+		assertEquals(Arrays.asList("old", "+ edit"), Arrays.asList(read(asked).split("\r?\n")));
+		assertEquals("the tab in front is untouched", "front\n", read(front));
+		assertEquals(-1, indexOf(tabs(), asked));
+		assertEquals("no leftover questions", 0, fx.dialogs.answers.size());
+	}
+
+	@Test
+	public void treeLockIsRememberedBothWays() throws Exception {
+		final boolean before = fx.conf.getTextEditorOpt().treeLocked;
+		try {
+			click(editor.toggleButtonFileTreeLocked);
+			assertEquals(!before, fx.conf.getTextEditorOpt().treeLocked);
+			assertEquals(String.valueOf(!before), new org.ini4j.Wini(fx.iniFile).get(initializer.configs.impl.INItializer.TEXT_EDITOR_OPT, "isTreeLocked"));
+			click(editor.toggleButtonFileTreeLocked);
+			assertEquals(before, fx.conf.getTextEditorOpt().treeLocked);
+			assertEquals(String.valueOf(before), new org.ini4j.Wini(fx.iniFile).get(initializer.configs.impl.INItializer.TEXT_EDITOR_OPT, "isTreeLocked"));
+		} finally {
+			edt(new Runnable() {
+				@Override
+				public void run() {
+					editor.setTreeLocked(before);
+				}
+			});
+		}
+	}
+
+	@Test
+	public void footerShowsWhereTheCaretIsInTheTabInFront() throws Exception {
+		final File f = newFile(tmp.getRoot(), "footer.txt", "ab\ncdef\n");
+		open(f);
+		final boolean visible = fx.conf.getTextEditorOpt().footerVisible;
+		fx.conf.getTextEditorOpt().footerVisible = true;
+		try {
+			edt(new Runnable() {
+				@Override
+				public void run() {
+					tab().textArea.select(4, 6);
+				}
+			});
+			editor.refreshFooter();
+			flushEdt();
+			screept.gui.panels.subpanels.texteditor.TextEditorFooterPanel footer = editor.footerPanel;
+			assertEquals("2", footer.dynLblCurrLine.getText());
+			assertEquals("6", footer.dynLblCurrPos.getText());
+			// the text area keeps the line ending of the platform: the offsets depend on it
+			int lineStart = tab().textArea.getLineStartOffset(1);
+			assertEquals(String.valueOf(6 - lineStart), footer.dynLblColumn.getText());
+			assertEquals("2", footer.dynLblSelLength.getText());
+			assertEquals(String.valueOf(tab().textArea.getDocument().getLength()), footer.dynLblTotChars.getText());
+			assertEquals("3", footer.dynLblTotLines.getText());
+			assertEquals(screept.gui.panels.subpanels.texteditor.TextEditorFooterPanel.humanReadableSize(f.length()), footer.dynLblFileSize.getText());
+		} finally {
+			fx.conf.getTextEditorOpt().footerVisible = visible;
+		}
 	}
 
 	@Test

@@ -95,6 +95,10 @@ public interface ITabbedEditorOwner {
 	 * @return true if user wants to remove, false in other case
 	 */
 	public boolean askBeforeRemove(int i);
+
+	/** The editor this owner serves (called by its constructor): {@link #askBeforeRemove} refers to its tabs */
+	default void attach(CustomTabbedEditor editor) {
+	}
 	
 	/**
 	 * @return the element to write the name on. If null it will be created

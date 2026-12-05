@@ -37,8 +37,6 @@ import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import resources.ImagesPathConfigurator;
-import resources.SoundsConfigurator;
-import resources.SoundsManagerExtended;
 import various.common.light.gui.GUIStyelSettings;
 import various.common.light.gui.GuiUtils;
 import various.common.light.network.proxy.ProxySettingsGUI;
@@ -200,7 +198,6 @@ public class LauncherMainPanel extends JFrame{
 
 		addHandlers();
 		
-		SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_POOL_SHOT, null);
 		logger.info(this.getClass().getName() + " Started");
 	}
 	
@@ -306,7 +303,6 @@ public class LauncherMainPanel extends JFrame{
 				if (!confirmHideChoice()) {
 					return;
 				}
-				SoundsManagerExtended.playSound(SoundsConfigurator.SOUND_POOL_SHOT, null);
 				try {
 					Thread.sleep(400);
 				} catch (InterruptedException e1) {
