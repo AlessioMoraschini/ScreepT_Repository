@@ -42,13 +42,18 @@ import java.lang.reflect.Method;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 import javax.swing.text.DefaultCaret;
 import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Highlighter;
 
 import org.junit.Assume;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TestRule;
+import org.junit.runner.Description;
+import org.junit.runners.model.Statement;
 
 import resources.GeneralConfig;
 import various.common.light.utility.string.StringWorker.EOL;
@@ -62,6 +67,37 @@ public class ColumnTextAreaTest {
 
 	private static final String EOLS = EOL.defaultEol.eol;
 	private static final String GRID = "abcd\nefgh\nijkl";
+
+	/**
+	 * Every test runs on the event thread, like the code under test in the application: a text component edited from another thread
+	 * gets its caret and selection corrected later by tasks queued on the event thread, which landed in the middle of a test when the
+	 * computer was busy (a drag ended with the whole line selected, or with nothing selected).
+	 */
+	@Rule
+	public final TestRule onTheEventThread = new TestRule() {
+		@Override
+		public Statement apply(final Statement base, Description description) {
+			return new Statement() {
+				@Override
+				public void evaluate() throws Throwable {
+					final Throwable[] failure = new Throwable[1];
+					SwingUtilities.invokeAndWait(new Runnable() {
+						@Override
+						public void run() {
+							try {
+								base.evaluate();
+							} catch (Throwable t) {
+								failure[0] = t;
+							}
+						}
+					});
+					if (failure[0] != null) {
+						throw failure[0];
+					}
+				}
+			};
+		}
+	};
 
 	@Before
 	public void needsDisplay() {

@@ -81,7 +81,7 @@ public final class HomeTerminalView {
 	}
 
 	private final JComponent panel;
-	private final HomeTerminalSession session = HomeTerminalSession.get();
+	private final HomeTerminalSession session;
 	private final Runnable sessionListener = this::onSessionChanged;
 	private final KeyEventDispatcher dispatcher = this::dispatch;
 
@@ -100,7 +100,12 @@ public final class HomeTerminalView {
 	private int rowsCols = -1;
 
 	public HomeTerminalView(JComponent panel) {
+		this(panel, HomeTerminalSession.get());
+	}
+
+	HomeTerminalView(JComponent panel, HomeTerminalSession session) {
 		this.panel = panel;
+		this.session = session;
 		Font consolas = new Font("Consolas", Font.PLAIN, FONT_SIZE);
 		font = "Consolas".equalsIgnoreCase(consolas.getFamily()) ? consolas : new Font(Font.MONOSPACED, Font.PLAIN, FONT_SIZE);
 		boldFont = font.deriveFont(Font.BOLD);

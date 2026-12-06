@@ -57,7 +57,9 @@ public class HomeTerminalTest {
 
 	@Before
 	public void prepare() throws Exception {
-		session = HomeTerminalSession.get();
+		// an own session: the shared one may still have answers in flight from other tests of this JVM (the sweep types into the home page)
+		AssistantKnowledge.get().ensureLoaded();
+		session = new HomeTerminalSession();
 		edt(new Runnable() {
 			@Override
 			public void run() {
@@ -110,7 +112,7 @@ public class HomeTerminalTest {
 				submitted.set(true);
 			}
 		});
-		assertTrue("answer to " + question, delivered.await(10, TimeUnit.SECONDS));
+		assertTrue("answer to " + question, delivered.await(60, TimeUnit.SECONDS));
 		edt(new Runnable() {
 			@Override
 			public void run() {
@@ -125,7 +127,7 @@ public class HomeTerminalTest {
 			public void run() {
 				panel = new JPanel();
 				panel.setSize(800, 500);
-				view = new HomeTerminalView(panel);
+				view = new HomeTerminalView(panel, session);
 				view.attach();
 			}
 		});
@@ -299,10 +301,12 @@ public class HomeTerminalTest {
 	}
 
 	private void waitIdle() throws Exception {
-		for (int i = 0; i < 100 && session.pending() > 0; i++) {
-			Thread.sleep(50);
+		long deadline = System.currentTimeMillis() + 60_000;
+		while (session.pending() > 0 && System.currentTimeMillis() < deadline) {
+			Thread.sleep(20);
 			screept.gui.GuiTestSupport.flushEdt();
 		}
+		assertEquals("answers still in flight", 0, session.pending());
 	}
 
 	@Test

@@ -6,6 +6,13 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.105 - 2026-12-06
+> Start at login now works on Linux and macOS
+
+### Fixed
+- Start at login on Linux and macOS: ScreepT now starts through its own ScreepT.sh with an entry of your user (autostart folder or LaunchAgent), no administrator rights needed; before it tried to write in /etc/init.d, which does nothing on a desktop
+- Zipping a folder (updater tools, release): an empty folder left the zip file locked on Windows, and the progress window could block the tool now and then
+
 ## 0.9.104 - 2026-12-06
 > Templates at your fingertips: Ctrl+T opens a searchable panel at the caret, Ctrl+Shift+T saves the selection as a template
 

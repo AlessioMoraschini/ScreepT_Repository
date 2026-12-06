@@ -35,7 +35,8 @@ import resources.GeneralConfig;
  * On Windows it is a real shortcut in the Startup folder of the <b>current user</b>: no administrator rights are
  * needed (the old code wrote a symbolic link in the folder of all users, which needs them) and it starts ScreepT.bat
  * through cmd.exe, because ScreepT.exe can be blocked on company PCs; the exe is used only when there is no bat.
- * On the other systems the previous behavior is kept.
+ * On Linux it is a freedesktop entry in ~/.config/autostart and on macOS a LaunchAgent in ~/Library/LaunchAgents, both of
+ * the current user, starting ScreepT.sh through sh (the old code linked it in /etc/init.d: root needed, ignored by the desktop).
  */
 public final class AutostartShortcut {
 
@@ -62,10 +63,73 @@ public final class AutostartShortcut {
 		return new File(SysUtils.WIN_AUTOSTART_PATH, shortcutName());
 	}
 
+	/** Autostart entry of the current user on Linux (.desktop) or macOS (LaunchAgent) */
+	static File unixEntry(boolean mac) {
+		String home = System.getProperty("user.home");
+		if (mac) {
+			return new File(home, "Library/LaunchAgents/com.am-design-development.screept.plist");
+		}
+		String config = System.getenv("XDG_CONFIG_HOME");
+		File base = config != null && config.startsWith("/") ? new File(config) : new File(home, ".config");
+		return new File(base, "autostart/screept.desktop");
+	}
+
+	/** Content of the Linux entry: the starter runs through sh, so it needs no execute permission */
+	static String desktopEntry(File starter) {
+		StringBuilder exec = new StringBuilder("\"");
+		for (char c : starter.getAbsolutePath().toCharArray()) {
+			if (c == '"' || c == '`' || c == '$' || c == '\\') {
+				exec.append('\\');
+			}
+			exec.append(c);
+			if (c == '%') {
+				exec.append('%');
+			}
+		}
+		exec.append('"');
+		return "[Desktop Entry]\n"
+				+ "Type=Application\n"
+				+ "Name=" + GeneralConfig.APPLICATION_SHORT_NAME + "\n"
+				+ "Exec=sh " + escapeBackslashes(exec.toString()) + "\n"
+				+ "Path=" + escapeBackslashes(starter.getAbsoluteFile().getParent()) + "\n"
+				+ "Terminal=false\n"
+				+ "X-GNOME-Autostart-enabled=true\n";
+	}
+
+	/** In a .desktop file a backslash is an escape */
+	private static String escapeBackslashes(String text) {
+		return text.replace("\\", "\\\\");
+	}
+
+	/** Content of the macOS LaunchAgent */
+	static String launchAgent(File starter) {
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+				+ "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+				+ "<plist version=\"1.0\">\n<dict>\n"
+				+ "\t<key>Label</key>\n\t<string>com.am-design-development.screept</string>\n"
+				+ "\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>/bin/sh</string>\n\t\t<string>" + xml(starter.getAbsolutePath()) + "</string>\n\t</array>\n"
+				+ "\t<key>WorkingDirectory</key>\n\t<string>" + xml(starter.getAbsoluteFile().getParent()) + "</string>\n"
+				+ "\t<key>RunAtLoad</key>\n\t<true/>\n</dict>\n</plist>\n";
+	}
+
+	private static String xml(String text) {
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+	}
+
+	private static String[] addUnix() throws IOException {
+		File starter = GeneralConfig.MAIN_APP_OS_DEPENDENT_LAUNCHER;
+		if (!starter.isFile()) {
+			return new String[] { "", starter.getName() + " not found in the installation folder." };
+		}
+		boolean mac = SysUtils.getOsInfoLazy().isMac();
+		FileUtils.write(unixEntry(mac), mac ? launchAgent(starter) : desktopEntry(starter), "UTF-8");
+		return new String[] { GeneralConfig.APPLICATION_SHORT_NAME + " will start at login (" + starter.getName() + ", for your user).", "" };
+	}
+
 	/** True if ScreepT starts at login (new shortcut of the user, or the old one for all users) */
 	public static boolean isPresent() {
 		if (!windows()) {
-			return SysUtils.isPresentInAutostart(GeneralConfig.MAIN_APP_OS_DEPENDENT_LAUNCHER);
+			return unixEntry(SysUtils.getOsInfoLazy().isMac()).exists();
 		}
 		return new File(userStartupFolder(), shortcutName()).exists() || oldAllUsersEntry().exists();
 	}
@@ -73,7 +137,7 @@ public final class AutostartShortcut {
 	/** @return element 0: success message; element 1: error message (empty if success) */
 	public static String[] add() throws IOException {
 		if (!windows()) {
-			return SysUtils.addToAutostart(GeneralConfig.MAIN_APP_OS_DEPENDENT_LAUNCHER);
+			return addUnix();
 		}
 		File starter = AdminStarter.chooseStarter();
 		if (starter == null) {
@@ -85,7 +149,8 @@ public final class AutostartShortcut {
 	/** @return true if ScreepT does not start at login anymore */
 	public static boolean remove() throws IOException {
 		if (!windows()) {
-			return SysUtils.removeFromAutostart(GeneralConfig.MAIN_APP_OS_DEPENDENT_LAUNCHER);
+			FileUtils.deleteQuietly(unixEntry(SysUtils.getOsInfoLazy().isMac()));
+			return !isPresent();
 		}
 		FileUtils.deleteQuietly(new File(userStartupFolder(), shortcutName()));
 		// entry of the old versions (all users): removing it needs administrator rights, failing is fine

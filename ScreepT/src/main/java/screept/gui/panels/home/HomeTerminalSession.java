@@ -97,7 +97,8 @@ public final class HomeTerminalSession {
 	private int version;
 	private boolean userInteracted;
 
-	private HomeTerminalSession() {
+	/** Package visible so that a test can use its own session, with nothing left in flight by the other tests of the same JVM */
+	HomeTerminalSession() {
 		// no core thread: the worker is created on demand and dies after 20 seconds of inactivity
 		executor = new ThreadPoolExecutor(0, 1, 20, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>(), runnable -> {
 			Thread thread = new Thread(runnable, "screept-assistant");
