@@ -17,6 +17,18 @@
 
 ### Improved
 - The old Templates manager window is replaced by the new panel.
+- Faster logging and lighter internals: unused code removed from the common libraries, interface translation split into smaller, fully tested parts.
+
+### Fixed
+- Esc handling of small popup windows: any key released closed them, now only Esc does.
+- The CRLF preview popup of the editor could close by itself while moving the mouse, and left listeners behind at every opening.
+- Duplicate line on the last line of a file produced "abcabc"; duplicating several selected lines upwards inserted them inside the selection.
+- Transparent icons turned black in some dialogs.
+- Dragging the update progress window ignored the second monitor.
+- File watchers: new files reported several times, deletions in the Key Image Vault folder ignored, crash when the watched folder is missing.
+- File name search stopped on unreadable folders; commented settings files lost newly added keys when saved.
+- Hardware info: GPU memory with decimals shown wrong; x86_64 systems detected as 32 bit.
+- Log file of the standalone updater written with the system charset instead of UTF-8; messages lost when the logger failed.
 
 ## 0.9.103 - 2026-12-05
 > Alt+F4 three times closes ScreepT even when it hangs, the main window appears only when it is ready, and the line change marks are exact on Windows files

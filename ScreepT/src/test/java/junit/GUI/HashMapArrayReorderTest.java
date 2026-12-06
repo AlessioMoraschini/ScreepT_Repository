@@ -17,7 +17,6 @@ import test.util.utils.Generator;
 import test.util.utils.TestUtils;
 import various.common.light.utility.manipulation.ConversionUtils;
 import various.common.light.utility.manipulation.EntrophyzerUtils;
-import various.common.light.utility.time.TimeMeter;
 
 public class HashMapArrayReorderTest {
 
@@ -28,12 +27,12 @@ public class HashMapArrayReorderTest {
 	private static final int KEY_LENGTH = 256; // length of key image pixels values to generate
 	
 	private boolean printOutput = false;
-	private TimeMeter timerManager;
+	private long start;
+	private long end;
 	
 	@Before
 	public void initTest(){
-		timerManager = new TimeMeter();
-		timerManager.updateStart();
+				start = System.nanoTime();
 	}
 	
 	
@@ -43,15 +42,15 @@ public class HashMapArrayReorderTest {
 		TestUtils.print("Test One");
 		TestUtils.printSeparator(100);
 		
-		timerManager.updateStart();
+		start = System.nanoTime();
 		
 		int[] arr = Generator.randomIntArray(10000);
 		
-		timerManager.updateEnd();
+		end = System.nanoTime();
 		TestUtils.print("\n"+Arrays.toString(arr));
 		
 		TestUtils.printSeparator(100);
-		TestUtils.print("\nElapsed: "+timerManager.getElapsed(true)+" ms");
+		TestUtils.print("\nElapsed: "+(end - start) / 1000000+" ms");
 	}
 	
 	@Test
@@ -69,15 +68,15 @@ public class HashMapArrayReorderTest {
 		// init array that represents source bytes to sort
 		byte[] bytesToCode = Generator.getRandomBytes(SRC_BYTES);
 		
-		timerManager.updateStart();
+		start = System.nanoTime();
 		byte[] codedBytes = EntrophyzerUtils.orderArrayByKey(bytesToCode, keyArray);
-		timerManager.updateEnd();
-		long codeTime = timerManager.getElapsed(true);
+		end = System.nanoTime();
+		long codeTime = (end - start) / 1000000;
 		
-		timerManager.updateStart();
+		start = System.nanoTime();
 		byte[] originalBytesFromCoded = EntrophyzerUtils.reorderBackArrayByKey(codedBytes, keyArray);
-		timerManager.updateEnd();
-		long decodeTime = timerManager.getElapsed(true);
+		end = System.nanoTime();
+		long decodeTime = (end - start) / 1000000;
 		
 		byte[] wrongKeyDecodedBytes = EntrophyzerUtils.reorderBackArrayByKey(codedBytes, wrongKey);
 		
