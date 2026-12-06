@@ -1,0 +1,345 @@
+/**
+ *
+ * =========================================================================================
+ *  Copyright (C) 2019-2026
+ *
+ *  AM-Design-Development - (Alessio Moraschini)
+ * =========================================================================================
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the
+ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+package maingUI;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import java.awt.Component;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import javax.swing.AbstractButton;
+import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import maingUI.MainGuiShortcutsListener.Binding;
+import screept.general.utils.WindowCreator;
+import various.common.light.gui.ShortcutKeys;
+
+/** The global shortcuts: table integrity, which menu entry each one clicks, and the dispatch rules (focus, release, Esc). */
+public class MainGuiShortcutsListenerTest {
+
+	static class StubNavigator extends MainGuiUtils {
+		boolean focused = true;
+		boolean textEditorActive = false;
+		int immersiveToggles;
+		int quickSearches;
+
+		StubNavigator(AppContext ctx) {
+			super(null, ctx);
+		}
+
+		@Override
+		public boolean isMainFrameFocused() {
+			return focused;
+		}
+
+		@Override
+		public boolean isTextEditorActive(boolean withFocus) {
+			return textEditorActive;
+		}
+
+		@Override
+		public <T> void immersiveModeToggle() {
+			immersiveToggles++;
+		}
+
+		@Override
+		public void openQuickSearchIntoWorkspace() {
+			quickSearches++;
+		}
+	}
+
+	static class StubHost implements MainGuiShortcutsListener.Host {
+		MainMenuBar menu;
+		boolean immersive;
+		boolean fullScreen;
+
+		public MainMenuBar menu() {
+			return menu;
+		}
+
+		public WindowCreator windows() {
+			return null;
+		}
+
+		public boolean immersiveModeOn() {
+			return immersive;
+		}
+
+		public boolean fullScreenOn() {
+			return fullScreen;
+		}
+	}
+
+	private final IdentityHashMap<AbstractButton, AtomicInteger> clicks = new IdentityHashMap<AbstractButton, AtomicInteger>();
+	private final Map<Field, Object> savedStatics = new HashMap<Field, Object>();
+	private JFrame frame;
+	private FakeAppContext ctx;
+	private StubNavigator navigator;
+	private StubHost host;
+	private MainGuiShortcutsListener listener;
+
+	@Before
+	public void setUp() throws Exception {
+		frame = new JFrame("test");
+		ctx = new FakeAppContext();
+		ctx.frame = frame;
+		navigator = new StubNavigator(ctx);
+		ctx.navigator = navigator;
+		host = new StubHost();
+		host.menu = new MainMenuBar(ctx);
+		equipEveryMenuEntry(host.menu);
+		listener = new MainGuiShortcutsListener(host, ctx);
+	}
+
+	@After
+	public void tearDown() throws Exception {
+		for (Map.Entry<Field, Object> saved : savedStatics.entrySet()) {
+			saved.getKey().set(null, saved.getValue());
+		}
+		frame.dispose();
+	}
+
+	/** The entries are built by the main window: here each button field gets a fresh instance that counts its clicks */
+	private void equipEveryMenuEntry(MainMenuBar menu) throws Exception {
+		for (Field f : MainMenuBar.class.getDeclaredFields()) {
+			if (Modifier.isFinal(f.getModifiers()) || !AbstractButton.class.isAssignableFrom(f.getType())
+					|| Modifier.isAbstract(f.getType().getModifiers())) {
+				continue;
+			}
+			AbstractButton button;
+			try {
+				button = (AbstractButton) f.getType().getDeclaredConstructor().newInstance();
+			} catch (NoSuchMethodException e) {
+				try {
+					// entries built from an action (CustomJmenuItem)
+					button = (AbstractButton) f.getType().getDeclaredConstructor(javax.swing.AbstractAction.class).newInstance((Object) null);
+				} catch (NoSuchMethodException e2) {
+					continue;
+				}
+			}
+			f.setAccessible(true);
+			if (Modifier.isStatic(f.getModifiers())) {
+				savedStatics.put(f, f.get(null));
+			}
+			final AtomicInteger counter = new AtomicInteger();
+			button.addActionListener(e -> counter.incrementAndGet());
+			clicks.put(button, counter);
+			f.set(Modifier.isStatic(f.getModifiers()) ? null : menu, button);
+		}
+	}
+
+	private static void flushEdt() throws Exception {
+		SwingUtilities.invokeAndWait(() -> { });
+	}
+
+	private KeyEvent key(int id, int code, boolean ctrl, boolean alt, boolean shift) {
+		int mods = (ctrl ? ShortcutKeys.MENU_DOWN_MASK : 0) | (alt ? InputEvent.ALT_DOWN_MASK : 0) | (shift ? InputEvent.SHIFT_DOWN_MASK : 0);
+		return new KeyEvent(frame, id, System.currentTimeMillis(), mods, code, KeyEvent.CHAR_UNDEFINED);
+	}
+
+	private KeyEvent released(Binding b) {
+		return key(KeyEvent.KEY_RELEASED, b.key, b.mods.ctrl, true, b.mods.shift);
+	}
+
+	private int totalClicks() {
+		int n = 0;
+		for (AtomicInteger c : clicks.values())
+			n += c.get();
+		return n;
+	}
+
+	// ------------------------------------------------------------------ the table
+
+	@Test
+	public void everyCombinationIsBoundOnlyOnce() {
+		Set<String> seen = new HashSet<String>();
+		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
+			assertTrue("duplicated " + b.mods + " + " + KeyEvent.getKeyText(b.key), seen.add(b.mods + "/" + b.key));
+		}
+		assertEquals(47, MainGuiShortcutsListener.BINDINGS.size());
+	}
+
+	@Test
+	public void eachEventFindsExactlyItsOwnBindingAndNoModifierVariant() {
+		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
+			assertSame(KeyEvent.getKeyText(b.key) + " " + b.mods, b, MainGuiShortcutsListener.find(released(b)));
+			// without Alt, with an extra Shift or without Shift where it is needed: nothing else matches this key by chance
+			assertNull("no Alt", MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, b.key, b.mods.ctrl, false, b.mods.shift)));
+			Binding other = MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, b.key, !b.mods.ctrl, true, b.mods.shift));
+			assertTrue(other == null || other != b);
+		}
+	}
+
+	@Test
+	public void keysThatAreNotShortcutsFindNothing() {
+		assertNull(MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_A, false, false, false)));
+		assertNull(MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_Z, true, true, true)));
+	}
+
+	@Test
+	public void knownShortcutsClickTheirEntry() throws Exception {
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, false, true, true));
+		assertEquals(1, clicks.get(host.menu.mntmFullScreenMode).get());
+		assertEquals(1, totalClicks());
+
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_S, false, true, true));
+		assertEquals(1, clicks.get(host.menu.getMntmCrypter()).get());
+		assertEquals(2, totalClicks());
+
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_L, true, true, false));
+		flushEdt();
+		assertEquals(1, clicks.get(host.menu.mntmLogSearch).get());
+		assertEquals(3, totalClicks());
+	}
+
+	@Test
+	public void everyMenuShortcutClicksItsOwnEntryOnceAndNothingElse() throws Exception {
+		int checked = 0;
+		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
+			if (b.item == null) {
+				continue;
+			}
+			AbstractButton target = b.item.apply(host.menu);
+			assertNotNull(KeyEvent.getKeyText(b.key) + " " + b.mods + ": entry missing", target);
+			int before = totalClicks();
+			int targetBefore = clicks.get(target).get();
+
+			listener.dispatchKeyEvent(released(b));
+			flushEdt();
+
+			assertEquals(KeyEvent.getKeyText(b.key) + " " + b.mods, targetBefore + 1, clicks.get(target).get());
+			assertEquals(KeyEvent.getKeyText(b.key) + " " + b.mods + ": only one entry", before + 1, totalClicks());
+			checked++;
+		}
+		assertEquals(43, checked);
+	}
+
+	@Test
+	public void entriesOfDifferentShortcutsAreDifferent() {
+		Set<AbstractButton> targets = java.util.Collections.newSetFromMap(new IdentityHashMap<AbstractButton, Boolean>());
+		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
+			if (b.item != null) {
+				assertTrue(KeyEvent.getKeyText(b.key) + " " + b.mods + " clicks an entry already bound", targets.add(b.item.apply(host.menu)));
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------ the other actions
+
+	@Test
+	public void immersiveAndQuickSearchShortcutsAskTheNavigator() throws Exception {
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_M, false, true, true));
+		flushEdt();
+		assertEquals(1, navigator.immersiveToggles);
+
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_R, true, true, false));
+		assertEquals(1, navigator.quickSearches);
+		assertEquals(0, totalClicks());
+	}
+
+	// ------------------------------------------------------------------ dispatch rules
+
+	@Test
+	public void shortcutsFireOnReleaseNotOnPress() {
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_PRESSED, KeyEvent.VK_ENTER, false, true, true));
+		assertEquals(0, totalClicks());
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, false, true, true));
+		assertEquals(1, totalClicks());
+	}
+
+	@Test
+	public void nothingFiresWhenTheMainFrameIsNotFocused() {
+		navigator.focused = false;
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, false, true, true));
+		assertEquals(0, totalClicks());
+	}
+
+	@Test
+	public void theEventIsNeverConsumed() {
+		assertFalse(listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, false, true, true)));
+		assertFalse(listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_A, false, false, false)));
+	}
+
+	@Test
+	public void escLeavesImmersiveModeThroughTheNavigatorOrTheEditor() {
+		host.immersive = true;
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_PRESSED, KeyEvent.VK_ESCAPE, false, false, false));
+		assertEquals(1, navigator.immersiveToggles);
+		assertEquals(0, clicks.get(host.menu.mntmFullScreenMode).get());
+	}
+
+	@Test
+	public void escLeavesFullScreenOnlyWhenImmersiveModeIsOff() {
+		host.fullScreen = true;
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_PRESSED, KeyEvent.VK_ESCAPE, false, false, false));
+		assertEquals(1, clicks.get(host.menu.mntmFullScreenMode).get());
+
+		host.immersive = true;
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_PRESSED, KeyEvent.VK_ESCAPE, false, false, false));
+		assertEquals("immersive wins: full screen entry not clicked again", 1, clicks.get(host.menu.mntmFullScreenMode).get());
+		assertEquals(1, navigator.immersiveToggles);
+	}
+
+	@Test
+	public void escDoesNothingWhenTheFrameIsNotFocusedOrNoModeIsOn() {
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_PRESSED, KeyEvent.VK_ESCAPE, false, false, false));
+		assertEquals(0, navigator.immersiveToggles + totalClicks());
+
+		host.immersive = true;
+		host.fullScreen = true;
+		navigator.focused = false;
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_PRESSED, KeyEvent.VK_ESCAPE, false, false, false));
+		assertEquals(0, navigator.immersiveToggles + totalClicks());
+	}
+
+	@Test
+	public void aFailureInsideEscIsLoggedNotThrown() {
+		host.immersive = true;
+		ctx.navigator = new StubNavigator(ctx) {
+			@Override
+			public <T> void immersiveModeToggle() {
+				throw new IllegalStateException("boom");
+			}
+		};
+		listener.dispatchKeyEvent(key(KeyEvent.KEY_PRESSED, KeyEvent.VK_ESCAPE, false, false, false));
+	}
+
+	@SuppressWarnings("unused")
+	private static void unused(Component c) {
+	}
+}

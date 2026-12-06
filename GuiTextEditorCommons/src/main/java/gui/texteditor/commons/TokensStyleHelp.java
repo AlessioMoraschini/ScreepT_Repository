@@ -65,7 +65,7 @@ public class TokensStyleHelp {
 							areaStyle.background = null;
 							
 						areaStyle.foreground = selector.elementOm.foreground;
-						areaStyle.font = areaStyle.font.deriveFont(selector.fontType.type);
+						areaStyle.font = (areaStyle.font != null ? areaStyle.font : textArea.getFont()).deriveFont(selector.fontType.type);
 						
 						textArea.setMargin(oldMargin);
 						textArea.revalidate();

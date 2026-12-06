@@ -17,6 +17,7 @@
 
 ### Improved
 - The old Templates manager window is replaced by the new panel.
+- The Italian guide is up to date with the English one.
 - Faster logging and lighter internals: unused code removed from the common libraries, interface translation split into smaller, fully tested parts.
 
 ### Fixed
@@ -29,6 +30,12 @@
 - File name search stopped on unreadable folders; commented settings files lost newly added keys when saved.
 - Hardware info: GPU memory with decimals shown wrong; x86_64 systems detected as 32 bit.
 - Log file of the standalone updater written with the system charset instead of UTF-8; messages lost when the logger failed.
+- Option help: moving from an option with an open card to another could leave the new card closed.
+- File properties: hash of some files was truncated, huge images overflowed the size, future dates showed "now".
+- Find dialog: the "Mark All" box did not show the real initial state.
+- Syntax colors: bold/italic chosen for a style without its own font were silently lost.
+- Column (rectangular) selection: replacing an ordinary selection removed the wrong text, and nothing selected raised an error.
+- Plugin manager: closing the window while a plugin was being installed closed it anyway (the question came after); the "Description" column was titled "DeScreepTion"; the table header could fail when the list was rebuilt on the same table.
 
 ## 0.9.103 - 2026-12-05
 > Alt+F4 three times closes ScreepT even when it hangs, the main window appears only when it is ready, and the line change marks are exact on Windows files

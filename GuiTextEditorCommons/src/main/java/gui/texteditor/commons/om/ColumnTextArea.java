@@ -49,7 +49,6 @@ import javax.swing.text.DefaultCaret;
 import javax.swing.text.Highlighter;
 import javax.swing.text.Highlighter.HighlightPainter;
 import javax.swing.text.JTextComponent;
-import javax.swing.text.Utilities;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.log4j.Logger;
@@ -57,11 +56,9 @@ import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import resources.GeneralConfig;
-import various.common.light.gui.GuiUtils;
 import various.common.light.gui.RXTextUtilities;
 import various.common.light.gui.dialogs.font.om.FontMetricsWrapper;
 import various.common.light.om.ICommonShortcuts;
-import various.common.light.om.SelectionDtoFull;
 import various.common.light.utility.string.StringWorker.EOL;
 
 @SuppressWarnings("restriction")
@@ -639,8 +636,9 @@ public class ColumnTextArea extends RSyntaxTextArea {
 		int cnt = selections.length;
 		if (cnt == 0 || cnt == 1) {
 			text = super.getSelectedText();
-			text = text != null ? text : null;
-			replaceRange("", getSelectionStart(), text.length());
+			text = text != null ? text : "";
+			if (!text.isEmpty())
+				replaceRange(replaceText, getSelectionStart(), getSelectionEnd());
 		} else {
 			for (int i = 0; i < cnt; i++) {
 

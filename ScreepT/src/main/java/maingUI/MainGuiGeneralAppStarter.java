@@ -207,7 +207,6 @@ public class MainGuiGeneralAppStarter {
 		WindowIcons.register("RestartLauncherDialog", () -> IconsPathConfigurator.ICON_RESTART);
 		WindowIcons.register("LanguageDialog", () -> IconsPathConfigurator.ICON_GEN_OPT);
 		WindowIcons.register("WhatsNewDialog", () -> IconsPathConfigurator.ICON_UPDATES);
-		WindowIcons.register("SearchFrame", () -> IconsPathConfigurator.ICON_SEARCH);
 		WindowIcons.register("TreeFilterRulesDialog", () -> IconsPathConfigurator.ICON_SEARCH);
 		WindowIcons.register("LogSearchFrame", () -> IconsPathConfigurator.ICON_FILE_SEARCH);
 		WindowIcons.register("SearchPerformanceDialog", () -> IconsPathConfigurator.ICON_FILE_SEARCH);

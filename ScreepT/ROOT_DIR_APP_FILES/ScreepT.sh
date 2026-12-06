@@ -42,7 +42,10 @@ find_java() {
 		h="$(/usr/libexec/java_home -v 1.8+ 2>/dev/null)" && [ -n "$h" ] && check_java "$h/bin/java" && return 0
 	fi
 	local p
-	p="$(command -v java 2>/dev/null)" && [ -n "$p" ] && check_java "$p" && return 0
+	p="$(command -v java 2>/dev/null)"
+	# macOS: /usr/bin/java is a stub that opens an "install Java" window when there is no JDK (java_home above found none)
+	[ "$(uname -s)" = "Darwin" ] && [ "$p" = "/usr/bin/java" ] && return 1
+	[ -n "$p" ] && check_java "$p" && return 0
 	return 1
 }
 
