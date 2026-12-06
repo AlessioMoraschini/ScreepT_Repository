@@ -6,6 +6,18 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.104 - 2026-12-06
+> Templates at your fingertips: Ctrl+T opens a searchable panel at the caret, Ctrl+Shift+T saves the selection as a template
+
+### New
+- Templates panel: [Ctrl + T], the Templates button or right click > Insert template opens a panel at the caret. Type to filter (name, initials or text), arrows to move, Enter or click to insert. A preview shows the template, the most recently used come first.
+- [Ctrl + Shift + T] or right click > Save selection as template: type a name, press Enter. Rename (F2), delete, edit in a tab, import a file and open the folder from the same panel, without dialogs.
+- Template variables: ${cursor} places the caret, ${selection} wraps the selected text, plus ${clipboard}, ${date}, ${time}, ${datetime}, ${file} and ${user}. Inserted lines keep the indentation of the line.
+- Shortcut words: type for example "html", press [Ctrl + T] and Enter replaces the word with the matching template.
+
+### Improved
+- The old Templates manager window is replaced by the new panel.
+
 ## 0.9.103 - 2026-12-05
 > Alt+F4 three times closes ScreepT even when it hangs, the main window appears only when it is ready, and the line change marks are exact on Windows files
 

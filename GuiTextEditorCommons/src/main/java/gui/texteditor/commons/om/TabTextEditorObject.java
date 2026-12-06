@@ -84,6 +84,9 @@ import gui.texteditor.commons.tabbededitor.IChangeMonManager;
 import gui.texteditor.commons.tabbededitor.ITabsManager;
 import gui.texteditor.commons.utils.RsyntaxUtils;
 import gui.texteditor.commons.utils.ViewportSpellingParser;
+import gui.commons.frameutils.frame.arch.ToolIcons;
+import gui.texteditor.commons.templates.TemplateLibrary;
+import gui.texteditor.commons.templates.TemplatePalette;
 import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.TextEditorOption;
 import os.commons.utils.SysUtils;
@@ -126,6 +129,8 @@ public class TabTextEditorObject {
 	public ICommonShortcuts shortcutsManager;
 	public IChangeMonManager checkChangesMonitor;
 
+	/** Templates folder, shared by every tab (texts cached) */
+	private static TemplateLibrary templates;
 	public ITabsManager iTabsManager;
 
 	// Normal Pojo fields
@@ -525,6 +530,22 @@ public class TabTextEditorObject {
 		textArea.repaint();
 	}
 
+	/** Templates palette at the caret: insert one, or (save = true) save the selection as a new template */
+	public void openTemplates(boolean save) {
+		if (templates == null) {
+			INItializer config = currentConfig; // not this tab: the static library must not keep a closed tab alive
+			templates = new TemplateLibrary(new File(GeneralConfig.TEMPLATES_FOLDER),
+					() -> config.getTextEditorOpt().lastSelectedTemplate,
+					recent -> config.getTextEditorOpt().setLastSelectedTemplate(recent));
+		}
+		String name = loadedFile != null ? loadedFile.getName() : "";
+		if (save) {
+			TemplatePalette.showSaveSelection(textArea, templates, file -> iTabsManager.loadFiles(new File[] {file}), name);
+		} else {
+			TemplatePalette.showInsert(textArea, templates, file -> iTabsManager.loadFiles(new File[] {file}), name);
+		}
+	}
+
 	public void enrichJPopUpMenu(ArrayList<Component> menuItemList) {
 
 		if (menuItemList != null) {
@@ -571,6 +592,33 @@ public class TabTextEditorObject {
 		});
 		textArea.getPopupMenu().add(new JSeparator());
 		textArea.getPopupMenu().add(copySyntaxHighlightItem);
+
+		// TEMPLATES
+		JMenuItem insertTemplateItem = new JMenuItem(I18n.t("tpl.menu_insert"));
+		insertTemplateItem.setIcon(ToolIcons.of(ToolIcons.Kind.SEARCH, 16));
+		insertTemplateItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_T, ShortcutKeys.MENU_MASK));
+		insertTemplateItem.addActionListener(e -> openTemplates(false));
+		textArea.getPopupMenu().add(insertTemplateItem);
+
+		JMenuItem saveTemplateItem = new JMenuItem(I18n.t("tpl.menu_save"));
+		saveTemplateItem.setIcon(ToolIcons.of(ToolIcons.Kind.ADD, 16));
+		saveTemplateItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_T, ShortcutKeys.MENU_MASK | SHIFT_MASK));
+		saveTemplateItem.addActionListener(e -> openTemplates(true));
+		textArea.getPopupMenu().add(saveTemplateItem);
+		textArea.getPopupMenu().addPopupMenuListener(new PopupMenuListener() {
+			@Override
+			public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
+				saveTemplateItem.setEnabled(textArea.getSelectionStart() != textArea.getSelectionEnd());
+			}
+
+			@Override
+			public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
+			}
+
+			@Override
+			public void popupMenuCanceled(PopupMenuEvent e) {
+			}
+		});
 
 		// OPEN IN WEB BROWSER
 		BrowserOpenerMenu browserOpener = new BrowserOpenerMenu("Open with browser", (Insets)null, (Font)null, () -> {

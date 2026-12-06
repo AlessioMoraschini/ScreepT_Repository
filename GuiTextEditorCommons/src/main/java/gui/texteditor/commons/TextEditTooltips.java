@@ -77,7 +77,7 @@ public class TextEditTooltips {
 	public static final String tooltipInlineTabs = "[Ctrl + Shift + I] If selected tabs will be o one line, else they will be always visible organized in rows";
 	public static final String tooltipShowTabGrid = "[Ctrl + G] Draws a vertical guide line at every tab stop in the indentation of each line (only for indentation made of tab characters, not spaces). Color: 'Tab lines' in the theme editor.";
 	public static final String tooltipTabSize = "This number will be used as number of spaces for each tab pressed.";
-	public static final String tooltipTemplatesPanel = "[Ctrl + T] Open templates manager";
+	public static final String tooltipTemplatesPanel = "[Ctrl + T] Templates: type to filter, Enter inserts  -  [Ctrl + Shift + T] save the selection as a template";
 	public static final String tooltipFileViewBtn = "[Alt + Q] Show/hide file explorer panel";
 	public static final String tooltipMapViewBtn = "[Alt + W] Show/hide document map panel";
 	public static final String tooltipClipboardViewBtn = "[Alt + A] Show/hide file document clipboard panel";

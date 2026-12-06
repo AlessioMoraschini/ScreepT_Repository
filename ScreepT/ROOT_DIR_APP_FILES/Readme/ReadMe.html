@@ -640,8 +640,11 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 
 						<li class="highLineHeigthList"><span class="highlightBolded">RECTANGULAR (COLUMN) SELECTION </span>- keep [Alt] pressed while dragging the mouse to select a rectangle, also beyond the end of shorter lines (like Notepad++). Typing writes on every selected line (shorter lines are padded with spaces), then a column of carets stays active to keep typing; [Backspace]/[Canc] work on every line, [Ctrl + X / C / V] cut, copy and paste the column (a multi-line text is pasted one line per row, a single line is repeated on every row). Every operation is undone with a single [Ctrl + Z]; [Esc], arrows or a click end the column mode.</li>
 
-						<li class="highLineHeigthList"><span class="highlightBolded">TEMPLATES INJECTION </span>- clicking on <strong>[Templates]</strong> button, a new dialog will open staying on top till close, and in which you can select an existing template, create one from your currently selected text, or even define your own template using current file.
-						<span class="highlightBoldedGrey">To use a template</span> just select it from the list and click on "Inject Template".</li>
+						<li class="highLineHeigthList"><span class="highlightBolded">TEMPLATES </span>- press <strong>[Ctrl + T]</strong> (or the <strong>[Templates]</strong> button, or right click &gt; <em>Insert template...</em>): a panel opens right at the caret, with the list of the templates on the left and a preview on the right. Type to filter (by name, by initials such as <code>hsm</code> for "html social medium", or by text), move with the arrows, press <strong>Enter</strong> or click to insert the template at the caret: the selected text is replaced, and the insertion is a single undo. The most recently used templates come first.
+						<span class="highlightBoldedGrey">Shortcut words:</span> type a word such as <code>html</code> and press [Ctrl + T]: the panel opens already filtered and Enter replaces the word with the template.
+						<span class="highlightBoldedGrey">Save a template:</span> select some text and press <strong>[Ctrl + Shift + T]</strong> (or right click &gt; <em>Save selection as template...</em>), type the name and press Enter. Without an extension the template is saved as .txt.
+						<span class="highlightBoldedGrey">In the panel:</span> [F2] renames, [Shift + Del] twice deletes (or [Del] with an empty search), [Ctrl + E] edits the template in a new tab, [Ctrl + O] imports a file, [Ctrl + S] saves the selection, [Esc] closes. The folder button opens the templates folder.
+						<span class="highlightBoldedGrey">Variables:</span> <code>${cursor}</code> is where the caret goes after the insertion, <code>${selection}</code> is the selected text (the template wraps it, e.g. <code>&lt;b&gt;${selection}&lt;/b&gt;</code>), then <code>${clipboard}</code>, <code>${date}</code>, <code>${time}</code>, <code>${datetime}</code>, <code>${file}</code> (name of the file) and <code>${user}</code>; <code>$${</code> writes a plain "${". The lines of the template take the indentation of the line where it is inserted.</li>
 
 						<li class="highLineHeigthList"><span class="highlightBolded">BASE 64 CONVERTER </span>- with this function you can encode selected text (or all text, if nothing is selected) using base64 encoding. If Ctrl key is pressed, text will be decoded using base64. Just click on the <b>64</b> button of the Text group of the file editor toolbar to trigger this function.
 
@@ -1068,7 +1071,8 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<hr>
 					<h4> Tools and file editor panels:</h4>
 					<li> <span class="SHCT_TEXT">OPEN SPECIAL/ESCAPES PANEL</span> - [Ctrl + E]</li>
-					<li> <span class="SHCT_TEXT">OPEN TEMPLATES PANEL</span> - [Ctrl + T]</li>
+					<li> <span class="SHCT_TEXT">TEMPLATES (insert at the caret)</span> - [Ctrl + T]</li>
+					<li> <span class="SHCT_TEXT">SAVE THE SELECTION AS A TEMPLATE</span> - [Ctrl + Shift + T]</li>
 					<li> <span class="SHCT_TEXT">OPEN CALCULATOR</span> - [Ctrl + Alt + C]</li>
 					<li> <span class="SHCT_TEXT">OPEN COLOR PICKER</span> - [Ctrl + Alt + Shift + P]</li>
 					<li> <span class="SHCT_TEXT">OPEN HASH CHECKER PANEL</span> - [ Alt + Shift + U]</li>

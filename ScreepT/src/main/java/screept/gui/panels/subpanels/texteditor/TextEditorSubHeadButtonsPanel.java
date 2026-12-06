@@ -100,14 +100,12 @@ import screept.gui.panels.subpanels.texteditor.toolbar.ScrollableToolbar;
 import screept.gui.panels.subpanels.texteditor.toolbar.TextTransforms;
 import screept.gui.panels.subpanels.texteditor.toolbar.ToolbarComponents;
 import screept.gui.panels.subpanels.texteditor.toolbar.ToolbarStyle;
-import screept.gui.utils.filedialog.TemplatesChooserFrame;
 import screept.gui.utils.texteditor.TextEditorUtils;
 import various.common.light.files.FileVarious;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.RXTextUtilities;
 import various.common.light.gui.dialogs.font.JFontChooserExtended;
 import various.common.light.gui.dialogs.msg.JOptionHelper;
-import various.common.light.gui.selection.AbstractSelector;
 import various.common.light.om.SelectionDtoFull;
 import various.common.light.utility.manipulation.EncodingUtils;
 import various.common.light.utility.string.StringWorker;
@@ -205,7 +203,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	public FindDialogFork searchBox;
 	public ReplaceDialogFork replaceDialog;
 	public GoToDialog goToLineDialog;
-	public TemplatesChooserFrame templatesPanel;
 	public EscapeReplacerFrame escapeReplacerPanel;
 	public ImageSelector2TextFrame imageParserBox;
 	public PdfSelector2TextFrame pdfParserBox;
@@ -1183,31 +1180,9 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 
 		// OPEN TEMPLATES PANEL
 		btnTemplates.addActionListener(e -> {
-			if (!TemplatesChooserFrame.active) {
-				templatesPanel = new TemplatesChooserFrame(mainApplication.getMainFrame(), parent.getCurrentTabEditor().loadedTabObj.textArea, btnTemplates);
-				templatesPanel.setiSelector(new AbstractSelector<String>() {
-
-					@Override
-					public String getLastSelected() {
-						return currentConfiguration.getTextEditorOpt().lastSelectedTemplate;
-					}
-
-					@Override
-					public String setLastSelected(String last) {
-						currentConfiguration.getTextEditorOpt().setLastSelectedTemplate(last);
-						return last;
-					}
-
-				}, true);
-
-				templatesPanel.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-				templatesPanel.setAlwaysOnTop(true);
-				templatesPanel.setVisible(true);
-				templatesPanel.setTitle("Templates manager - " + GeneralConfig.APPLICATION_NAME);
-				btnTemplates.setEnabled(false);
+			if (parent.getCurrentTabEditor() != null) {
+				parent.getCurrentTabEditor().loadedTabObj.openTemplates(false);
 			}
-			templatesPanel.setLocationRelativeTo(parent.mainPanel);
-			GuiUtils.centerComponent(templatesPanel, templatesPanel.getDefaultDimension());
 		});
 
 		// MARGIN TEXT AREA SELECTOR

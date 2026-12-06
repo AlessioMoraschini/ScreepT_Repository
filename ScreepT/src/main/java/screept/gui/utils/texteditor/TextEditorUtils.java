@@ -1409,10 +1409,6 @@ public class TextEditorUtils {
 			currentTextEditor.subHeaderPanel.escapeReplacerPanel.outputTextArea = getDialogManager().getTargetTextArea();
 		}
 
-		if (currentTextEditor.subHeaderPanel.templatesPanel != null) {
-			currentTextEditor.subHeaderPanel.templatesPanel.outputTextArea = getDialogManager().getTargetTextArea();
-		}
-
 		FindDialogFork searchBox = currentTextEditor.subHeaderPanel.searchBox;
 		ReplaceDialogFork replaceBox = currentTextEditor.subHeaderPanel.replaceDialog;
 		if (searchBox != null && replaceBox != null) {

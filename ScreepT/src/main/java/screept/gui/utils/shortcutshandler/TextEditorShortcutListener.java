@@ -385,10 +385,15 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 					}
 				}
 				/*
-				 * 	OPEN TEMPLATES PANEL -> CTRL+Shift+T
+				 * 	TEMPLATES PALETTE -> CTRL+T, SAVE SELECTION AS TEMPLATE -> CTRL+Shift+T
 				 */
-				else if (e.getKeyCode() == 84 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
+				else if (e.getKeyCode() == KeyEvent.VK_T && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
 					subHeaderPanel.btnTemplates.doClick();
+				}
+				else if (e.getKeyCode() == KeyEvent.VK_T && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
+					if (currentTextEditor.getCurrentTabEditor() != null) {
+						currentTextEditor.getCurrentTabEditor().loadedTabObj.openTemplates(true);
+					}
 				}
 
 				/*
