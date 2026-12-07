@@ -41,21 +41,21 @@ import javax.swing.Timer;
 import gui.commons.frameutils.frame.terminal.ShellLauncher;
 import gui.commons.frameutils.frame.terminal.TerminalPanel;
 import gui.texteditor.commons.logsearch.SearchMonitor;
+import various.common.light.cli.ScptSession;
 import various.common.light.i18n.I18n;
 import various.common.light.utility.log.SafeLogger;
 
 /**
  * Command line mode of Search in files, inside its window: the interactive shell of ScreepT (the same terminal of the shell
- * panel of the editor: cmd, PowerShell or Git Bash on Windows, the user's shell on Linux and macOS) where {@code screept-search}
+ * panel of the editor: cmd, PowerShell or Git Bash on Windows, the user's shell on Linux and macOS) where {@code scpt search}
  * is a command. Each search chosen in the window is typed there and run; the shell stays open for the next ones (Up arrow
- * to change one, {@code screept-search --help} for the options). Every search run in it goes to the speed monitor.
+ * to change one, {@code scpt search --help} for the options). Every search run in it goes to the speed monitor.
  */
 public class SearchTerminalPanel extends JPanel {
 	private static final long serialVersionUID = 1L;
 	private static final SafeLogger logger = new SafeLogger(SearchTerminalPanel.class);
 
 	private static final AtomicInteger COUNTER = new AtomicInteger();
-	private static File sessionDir;
 
 	private final TerminalPanel terminal = new TerminalPanel();
 	private final String[] shell = ShellLauncher.command();
@@ -74,19 +74,12 @@ public class SearchTerminalPanel extends JPanel {
 	public SearchTerminalPanel() throws IOException {
 		super(new BorderLayout(0, 4));
 		setBorder(BorderFactory.createEmptyBorder(6, 8, 8, 8));
-		File dir = sessionDir();
+		File dir = ScptSession.dir();
 		statsFile = new File(dir, "stats-" + COUNTER.incrementAndGet() + ".log");
 		statsFile.deleteOnExit();
 
 		Map<String, String> env = new HashMap<>();
-		String pathKey = "PATH";
-		for (String key : System.getenv().keySet()) {
-			if (key.equalsIgnoreCase("PATH"))
-				pathKey = key;
-		}
-		String path = System.getenv(pathKey);
-		File bin = new File(dir, isPosix(shell) ? "sh" : "win");
-		env.put(pathKey, bin.getAbsolutePath() + (path == null || path.isEmpty() ? "" : File.pathSeparator + path));
+		ScptSession.putPath(env, isPosix(shell));
 		env.put(SearchCli.ENV_STATS_FILE, statsFile.getAbsolutePath());
 		progressFile = new File(dir, "progress-" + COUNTER.incrementAndGet() + ".txt");
 		progressFile.deleteOnExit();
@@ -98,8 +91,8 @@ public class SearchTerminalPanel extends JPanel {
 		JLabel caption = new JLabel(I18n.t("fsearch.terminal_caption"));
 		caption.setToolTipText(I18n.t("fsearch.mode_tip"));
 		JButton help = new JButton(I18n.t("fsearch.terminal_help"));
-		help.setToolTipText("screept-search --help");
-		help.addActionListener(e -> type("screept-search --help"));
+		help.setToolTipText("scpt search --help");
+		help.addActionListener(e -> type("scpt search --help"));
 		// while a search runs: its progress and a Stop that works like Ctrl+C (the results found so far stay)
 		bar.setStringPainted(true);
 		bar.setVisible(false);
@@ -134,14 +127,14 @@ public class SearchTerminalPanel extends JPanel {
 	 */
 	public void run(List<String> cliArgs, List<File> sources) {
 		try {
-			File argsFile = new File(sessionDir(), "search-" + COUNTER.incrementAndGet() + ".args");
+			File argsFile = new File(ScptSession.dir(), "search-" + COUNTER.incrementAndGet() + ".args");
 			List<String> lines = new ArrayList<>();
 			lines.add("--banner");
 			lines.add("--stats");
 			lines.addAll(cliArgs);
 			Files.write(argsFile.toPath(), lines, StandardCharsets.UTF_8);
 			argsFile.deleteOnExit();
-			String command = "screept-search --args-file " + quoteForShell(argsFile.getAbsolutePath(), shell);
+			String command = "scpt search --args-file " + quoteForShell(argsFile.getAbsolutePath(), shell);
 
 			File first = sources == null || sources.isEmpty() ? null : sources.get(0);
 			if (first != null)
@@ -312,68 +305,5 @@ public class SearchTerminalPanel extends JPanel {
 		if (name.startsWith("powershell") || name.startsWith("pwsh"))
 			return "'" + path.replace("'", "''") + "'";
 		return "'" + path.replace("'", "'\\''") + "'";
-	}
-
-	/** Folder of this ScreepT session with the screept-search commands (win: .cmd for cmd and PowerShell, sh: for POSIX shells) */
-	static synchronized File sessionDir() throws IOException {
-		if (sessionDir != null && sessionDir.isDirectory())
-			return sessionDir;
-		String pid = java.lang.management.ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
-		File dir = new File(System.getProperty("java.io.tmpdir"), "ScreepT-search-" + pid);
-		File win = new File(dir, "win"), sh = new File(dir, "sh");
-		if (!win.isDirectory() && !win.mkdirs() || !sh.isDirectory() && !sh.mkdirs())
-			throw new IOException("Cannot create " + dir);
-		dir.deleteOnExit();
-		win.deleteOnExit();
-		sh.deleteOnExit();
-
-		String java = new File(System.getProperty("java.home"), "bin" + File.separator + (File.separatorChar == '\\' ? "java.exe" : "java")).getAbsolutePath();
-		String cp = absoluteClassPath();
-		String main = SearchCli.class.getName();
-
-		File cmd = new File(win, "screept-search.cmd");
-		String nl = "\r\n";
-		String cmdText = "@echo off" + nl
-				+ "setlocal" + nl
-				+ "set \"SS_OLDCP=\"" + nl
-				+ "for /f \"tokens=2 delims=:.\" %%c in ('chcp') do set \"SS_OLDCP=%%c\"" + nl
-				+ "chcp 65001 >nul" + nl
-				+ "\"" + java + "\" -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -cp \"" + cp + "\" " + main + " %*" + nl
-				+ "set \"SS_RC=%ERRORLEVEL%\"" + nl
-				+ "if defined SS_OLDCP chcp %SS_OLDCP% >nul" + nl
-				+ "exit /b %SS_RC%" + nl;
-		Files.write(cmd.toPath(), cmdText.getBytes(StandardCharsets.UTF_8));
-		cmd.deleteOnExit();
-
-		File script = new File(sh, "screept-search");
-		String shText = "#!/bin/sh\n"
-				+ "MSYS2_ARG_CONV_EXCL='*' exec '" + java.replace('\\', '/').replace("'", "'\\''") + "' -Dfile.encoding=UTF-8 -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -cp '"
-				+ cp.replace("'", "'\\''") + "' " + main + " \"$@\"\n";
-		Files.write(script.toPath(), shText.getBytes(StandardCharsets.UTF_8));
-		script.setExecutable(true, false);
-		script.deleteOnExit();
-
-		sessionDir = dir;
-		return dir;
-	}
-
-	/** The class path of this JVM with absolute entries: the search runs in its own process, from another folder */
-	static String absoluteClassPath() {
-		String base = System.getProperty("user.dir");
-		StringBuilder sb = new StringBuilder();
-		for (String entry : System.getProperty("java.class.path", "").split(File.pathSeparator)) {
-			if (entry.trim().isEmpty())
-				continue;
-			boolean wildcard = entry.endsWith("*");
-			String path = wildcard ? entry.substring(0, entry.length() - 1) : entry;
-			File f = new File(path.isEmpty() ? "." : path);
-			String abs = (f.isAbsolute() ? f : new File(base, f.getPath())).toPath().toAbsolutePath().normalize().toString();
-			if (wildcard)
-				abs = abs.endsWith(File.separator) ? abs + "*" : abs + File.separator + "*";
-			if (sb.length() > 0)
-				sb.append(File.pathSeparator);
-			sb.append(abs);
-		}
-		return sb.toString();
 	}
 }

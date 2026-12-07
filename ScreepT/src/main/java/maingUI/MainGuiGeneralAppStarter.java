@@ -205,6 +205,7 @@ public class MainGuiGeneralAppStarter {
 	private static void installWindowIcons() {
 		WindowIcons.install(() -> ImagesPathConfigurator.MAIN_APP_ICON);
 		WindowIcons.register("RestartLauncherDialog", () -> IconsPathConfigurator.ICON_RESTART);
+		WindowIcons.register("CliSetupDialog", () -> IconsPathConfigurator.ICON_CONSOLE);
 		WindowIcons.register("LanguageDialog", () -> IconsPathConfigurator.ICON_GEN_OPT);
 		WindowIcons.register("WhatsNewDialog", () -> IconsPathConfigurator.ICON_UPDATES);
 		WindowIcons.register("TreeFilterRulesDialog", () -> IconsPathConfigurator.ICON_SEARCH);

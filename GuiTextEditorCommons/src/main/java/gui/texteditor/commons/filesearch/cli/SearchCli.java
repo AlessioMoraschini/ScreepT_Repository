@@ -20,8 +20,6 @@ package gui.texteditor.commons.filesearch.cli;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileDescriptor;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
@@ -46,10 +44,10 @@ import various.common.light.files.om.SearchResult;
 public final class SearchCli {
 
 	static final String USAGE = String.join(System.lineSeparator(),
-			"screept-search - search in files at full speed, with the engine of ScreepT's Search in files",
+			"scpt search - search in files at full speed, with the engine of ScreepT's Search in files",
 			"",
 			"USAGE",
-			"  screept-search [options] TEXT [PATH...]",
+			"  scpt search [options] TEXT [PATH...]",
 			"  Searches TEXT in every file under each PATH (default: the current folder) with every core of the PC.",
 			"  Options can go before or after TEXT; after -- everything is TEXT or PATH (to search for \"-x\").",
 			"",
@@ -80,11 +78,11 @@ public final class SearchCli {
 			"  -h, --help                 this help",
 			"",
 			"EXAMPLES",
-			"  screept-search TODO src                       TODO in every file under src",
-			"  screept-search -i -w order . -g \"*.java\"      the word order, any case, only in .java files",
-			"  screept-search -e \"Payment \\d+ failed\" logs    a regular expression",
-			"  screept-search -l timeout C:\\logs -g \"!*.zip\"  names of the files with timeout, zip files excluded",
-			"  screept-search -c --stats error .              matching lines per file, then the totals",
+			"  scpt search TODO src                          TODO in every file under src",
+			"  scpt search -i -w order . -g \"*.java\"         the word order, any case, only in .java files",
+			"  scpt search -e \"Payment \\d+ failed\" logs       a regular expression",
+			"  scpt search -l timeout C:\\logs -g \"!*.zip\"     names of the files with timeout, zip files excluded",
+			"  scpt search -c --stats error .                 matching lines per file, then the totals",
 			"",
 			"EXIT CODE",
 			"  0 something found, 1 nothing found, 2 error",
@@ -258,10 +256,6 @@ public final class SearchCli {
 	private SearchCli() {
 	}
 
-	public static void main(String[] args) {
-		System.exit(run(args, new FileOutputStream(FileDescriptor.out), System.err));
-	}
-
 	/** Options of a run, parsed from the arguments */
 	static final class Options {
 		String text;
@@ -356,7 +350,7 @@ public final class SearchCli {
 
 		/** The command that runs this search again, as it can be typed (the banner and the args file are not shown) */
 		String commandLine() {
-			StringBuilder sb = new StringBuilder("screept-search");
+			StringBuilder sb = new StringBuilder("scpt search");
 			for (String a : given) {
 				if (a.equals("--banner") || a.equals("--color") || a.equals("--no-color"))
 					continue;
@@ -434,8 +428,8 @@ public final class SearchCli {
 		try {
 			o = Options.parse(args);
 		} catch (IllegalArgumentException e) {
-			err.println("screept-search: " + e.getMessage());
-			err.println("Try screept-search --help");
+			err.println("scpt search: " + e.getMessage());
+			err.println("Try scpt search --help");
 			return 2;
 		}
 
@@ -451,7 +445,7 @@ public final class SearchCli {
 			for (String p : o.paths) {
 				File f = new File(p);
 				if (!f.exists()) {
-					err.println("screept-search: " + p + ": no such file or folder");
+					err.println("scpt search: " + p + ": no such file or folder");
 					return 2;
 				}
 				roots.add(f);
@@ -462,7 +456,7 @@ public final class SearchCli {
 			try {
 				engine = new FileContentSearch(dto, roots, null);
 			} catch (java.util.regex.PatternSyntaxException e) {
-				err.println("screept-search: invalid regular expression: " + e.getDescription());
+				err.println("scpt search: invalid regular expression: " + e.getDescription());
 				return 2;
 			}
 			engine.setPerformance(SearchPerformance.MAXIMUM);
@@ -489,7 +483,7 @@ public final class SearchCli {
 			if (stats.failures.isEmpty())
 				appendStats(nanos, stats, engine.searchMethod(), o);
 			for (String failure : stats.failures)
-				err.println("screept-search: " + failure);
+				err.println("scpt search: " + failure);
 
 			if (o.stats) {
 				err.println(String.format(java.util.Locale.ROOT,
@@ -498,7 +492,7 @@ public final class SearchCli {
 						stats.bytesScanned / 1e6, seconds, stats.bytesScanned / 1e9 / Math.max(seconds, 1e-9), stats.threads));
 			}
 			if (o.banner) {
-				String hint = "screept-search --help: every option  -  Up arrow: change this search  -  exit: close";
+				String hint = "scpt search --help: every option  -  Up arrow: change this search  -  exit: close";
 				err.println(o.color ? C_DIM + hint + C_RESET : hint);
 			}
 			if (!stats.failures.isEmpty())

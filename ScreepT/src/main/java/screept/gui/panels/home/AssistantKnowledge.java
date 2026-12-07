@@ -97,6 +97,8 @@ public final class AssistantKnowledge {
 		put("password chiave chiavi", "key password");
 		put("immagine immagini foto", "image");
 		put("riga righe", "line lines");
+		put("cli comando comandi terminale console", "command line scpt shell terminal");
+		put("checksum impronta", "hash checksum");
 		put("testo", "text");
 		put("editor", "editor text");
 		put("giochi gioco", "game snake puppynoid");

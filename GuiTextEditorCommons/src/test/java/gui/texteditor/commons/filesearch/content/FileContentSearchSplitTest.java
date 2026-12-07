@@ -62,7 +62,7 @@ public class FileContentSearchSplitTest {
 
 	@BeforeClass
 	public static void createFile() throws Exception {
-		// the engine decodes with the encoding of the application (UTF-8 for ScreepT and screept-search)
+		// the engine decodes with the encoding of the application (UTF-8 for ScreepT and scpt search)
 		encoding = System.getProperty("file.encoding");
 		System.setProperty("file.encoding", "UTF-8");
 		dir = tmp.newFolder("split");

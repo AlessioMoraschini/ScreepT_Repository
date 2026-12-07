@@ -49,7 +49,7 @@ A dark look and feel with a dark title bar, interface size presets (Mini to XXL)
 
 - **File editor**: slim tabs you can pin (Ctrl+click) and drag, a file tree with a live name filter, syntax highlighting for many languages, rectangular selection (Alt+drag), search/replace, text transformations, spell checker, auto-completion, minimap, tail -f mode and automatic temp saves.
 - **Changes at a glance**: marks next to the line numbers show what changed since the last save (modified, new, removed lines); *Compare with saved file* opens the two versions side by side; `Ctrl+Shift+F` formats JSON, XML, HTML, SQL, Java, JavaScript, C-like languages and more.
-- **Search in files**: fast content search with filters, also from the command line (see below).
+- **Search in files**: fast content search with filters, also from the command line with `scpt search` (see below).
 - **Crypter**: encrypt/decrypt text and files, optionally combined with a *key image* (steganographic second factor).
 - **LogSearch**: read-only viewer and searcher for huge files.
 - **Quick notes**: auto-saving to-do drawer in Markdown.
@@ -83,16 +83,22 @@ $link.Save()
 
 The full guide (section 1.4, also in *Help > Tutorial*) explains how to pin it to the taskbar.
 
-### Search in files from the command line
+### Command line: `scpt`
 
-The engine of *Search in files* also runs without windows, at full speed, from the ScreepT folder:
+ScreepT runs its main tools from any terminal, without opening the window: `scpt <tool> [options]` (`scpt --help` lists the tools, `scpt <tool> --help` explains one).
 
 ```
-screept-search.bat [options] TEXT [PATH...]      (Linux and macOS: ./screept-search.sh)
-screept-search.bat -i -g "*.java" repository C:\projects
+scpt search -i -g "*.java" TODO repository C:\projects     search in files at full speed (the engine of Search in files)
+scpt log -l error --from 2026-11-20 app.log                errors of a huge log (and their stack traces), by words, level, days
+scpt crypt encrypt -p ultra photos                         encrypt with the engine of the Crypter (the password is typed at a hidden prompt, never in the command)
+scpt image edit --resize 1920x --format jpg photo.png      the engine of Image Studio; scpt image strip removes EXIF/GPS without quality loss
+scpt pass --copy -l 24                                     a random password in the clipboard; scpt pass --check judges one
+scpt hash -a sha512 setup.zip                              checksums in the format of sha256sum; scpt hash -c sums.txt checks them
+scpt text snake "Payment Gateway Timeout"                  case conversions and base64
+scpt path add                                              put scpt in the PATH of your user (also: the console button of the Shell window)
 ```
 
-Output is `path:line:column:text`, like ripgrep; `-i` ignore case, `-w` whole words, `-e` regular expression, `-g` file filter (`!` to exclude), `-c` count, `-l` file names only, `--sort`, `--stats`; `--help` lists them all. Exit code 0 found, 1 not found, 2 error. In the *Search in files* window, **Run in terminal** runs the same search in a terminal of ScreepT.
+Output goes to stdout and messages to stderr; exit code 0 done, 1 nothing found, 2 error. `scpt search` prints `path:line:column:text`, like ripgrep (`-i`, `-w`, `-e`, `-g`, `-c`, `-l`, `--sort`, `--stats`). The launchers are `bin/scpt.bat` and `bin/scpt` in the ScreepT folder. In the *Search in files* window, **Run in terminal** runs the same search in a terminal of ScreepT.
 
 Release notes: [`ScreepT/CHANGELOG.md`](ScreepT/CHANGELOG.md), also shown in the app under *Help > What's new*. News and articles: [am-design-development.com](https://www.am-design-development.com).
 

@@ -77,6 +77,11 @@ public class TutorialFrame extends ParentFrame{
 		logger.info(this.getClass().getName() + " Started");
 	}
 	
+	/** Scrolls the guide to a section (id of an element of ReadMe.html) */
+	public void openAt(String anchor) {
+		mainHtmlReadmePanel.getViewer().scrollToAnchor(anchor);
+	}
+
 	public void reloadHtml() {
 		File f = guideFile();
 		mainHtmlReadmePanel.loadHtmlFx(f.toURI().toString());

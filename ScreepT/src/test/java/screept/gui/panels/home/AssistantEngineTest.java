@@ -87,6 +87,15 @@ public class AssistantEngineTest {
 	}
 
 	@Test
+	public void commandLineQuestionsFindTheScptSection() {
+		for (String q : new String[] { "how do I add scpt to the PATH", "command line scpt", "checksum of a file from the command line", "come aggiungo scpt al PATH",
+				"riga di comando", "cerca nei file da terminale" }) {
+			String answer = text(ask(q));
+			assertTrue(q + " -> " + answer, answer.contains("scpt"));
+		}
+	}
+
+	@Test
 	public void changelogIsSummarisedByNews() {
 		String news = text(ask("news"));
 		assertTrue(news, news.contains("Latest version: "));

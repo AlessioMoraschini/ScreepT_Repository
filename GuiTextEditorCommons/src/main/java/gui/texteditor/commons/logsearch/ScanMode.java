@@ -76,6 +76,12 @@ enum ScanMode {
 		return mode;
 	}
 
+	/** The command line does not read the choice of the window (the registry of the machine): it scans in the default mode */
+	static void useDefault() {
+		if (current == null)
+			current = DEFAULT;
+	}
+
 	static void select(ScanMode mode) {
 		current = mode;
 		try {

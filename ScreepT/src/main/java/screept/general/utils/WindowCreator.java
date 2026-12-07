@@ -39,6 +39,7 @@ import gui.commons.frameutils.frame.ClipboardFrame;
 import gui.commons.frameutils.frame.ColorPickerFrame;
 import gui.commons.frameutils.frame.GeneratePasswordFrame;
 import gui.commons.frameutils.frame.HashCheckerFrame;
+import gui.commons.cli.CliSetupDialog;
 import gui.commons.frameutils.frame.ShellFrame;
 import gui.commons.frameutils.frame.arch.ParentFrame;
 import gui.commons.frameutils.frame.panels.ShellReadWritePanel;
@@ -91,6 +92,8 @@ public class WindowCreator {
 	public WindowCreator(MainGUI mainApplication, AppContext ctx) {
 		this.mainApplication = mainApplication;
 		this.ctx = ctx;
+		// the Shell window opens the guide of the command line here (the guide belongs to this module)
+		CliSetupDialog.setGuideOpener(anchor -> SwingUtilities.invokeLater(() -> newTutorialFrame(true, anchor)));
 	}
 
 	public SchemeManagerGui newSchemeManager() {
@@ -501,6 +504,11 @@ public class WindowCreator {
 	}
 
 	public TutorialFrame newTutorialFrame(boolean visible) {
+		return newTutorialFrame(visible, null);
+	}
+
+	/** The guide, scrolled to the section with this id (null: from the top) */
+	public TutorialFrame newTutorialFrame(boolean visible, String anchor) {
 
 		boolean unsupported = false;
 
@@ -511,6 +519,9 @@ public class WindowCreator {
 				tutorialFrame.reloadHtml();
 				commonGraphicInit(tutorialFrame, "Documentation - ", true);
 				tutorialFrame.setResizable(true);
+				if (anchor != null) {
+					tutorialFrame.openAt(anchor);
+				}
 			}
 
 			return tutorialFrame;
@@ -524,7 +535,7 @@ public class WindowCreator {
 			// no JavaFX (e.g. OpenJDK, Java 11+) or Linux: the default browser renders the guide with full HTML and search
 			if ((SysUtils.getOsInfoLazy().isLinux() || unsupported) && visible) {
 				File htmlTutorialFile = TutorialFrame.guideFile();
-				SysUtils.openUrlInBrowserOrdered(htmlTutorialFile.toURI().toString());
+				SysUtils.openUrlInBrowserOrdered(htmlTutorialFile.toURI().toString() + (anchor == null ? "" : "#" + anchor));
 			}
 		}
 	}

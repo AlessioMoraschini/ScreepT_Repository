@@ -174,9 +174,9 @@ public class SearchCliTest {
 		Files.write(argsFile.toPath(), Arrays.asList("--banner", "-i", "--", "gateway TIMEOUT", root.getPath()), StandardCharsets.UTF_8);
 		Run r = run("--args-file", argsFile.getPath());
 		assertEquals(0, r.code);
-		assertTrue(r.lines.contains("> screept-search -i -- \"gateway TIMEOUT\" " + root.getPath().replace(File.separatorChar, '/')));
+		assertTrue(r.lines.contains("> scpt search -i -- \"gateway TIMEOUT\" " + root.getPath().replace(File.separatorChar, '/')));
 		assertEquals(3, r.lines.size());
-		assertTrue(r.err.contains("screept-search --help"));
+		assertTrue(r.err.contains("scpt search --help"));
 		assertEquals(2, run("--args-file", new File(root, "missing.args").getPath()).code);
 	}
 

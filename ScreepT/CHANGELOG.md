@@ -6,8 +6,15 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
-## 0.9.105 - 2026-12-06
-> Start at login now works on Linux and macOS
+## 0.9.105 - 2026-12-07
+> A command line for ScreepT: scpt <tool> searches files and logs, encrypts, edits pictures and makes passwords from any terminal; start at login now works on Linux and macOS
+
+### New
+- Command line: scpt <tool> [options] runs the tools of ScreepT from any terminal, without opening the window. scpt --help lists the tools, scpt <tool> --help explains one. Tools so far: scpt search (search in files, the engine of Search in files), scpt log (search in a huge log file by words, level and days, the engine of LogSearch), scpt pass (random passwords and password strength), scpt crypt (encrypt and decrypt with the engine of the Crypter: password typed at a hidden prompt, never in the command; public keys, key image, hide in a picture), scpt image (edit, convert and clean pictures with the engine of Image Studio: resize, filters, metadata removal without quality loss), scpt hash (md5, sha1, sha256, sha512 in the format of sha256sum, with check), scpt text (case and identifier conversions, base64), scpt path. Guide: 2.18.
+- Add scpt to the PATH from the shell: the new console button in the header of the shell window (and of the shell panel) opens the Command line window with Add to PATH, Update PATH, Remove from PATH and the guide. Same from a terminal: scpt path add|remove|status. Windows: user PATH (no administrator rights); Linux and macOS: ~/.local/bin/scpt. The terminals of ScreepT have scpt already.
+
+### Improved
+- screept-search is now scpt search (the launchers screept-search.bat and screept-search.sh are replaced by bin/scpt.bat and bin/scpt).
 
 ### Fixed
 - Start at login on Linux and macOS: ScreepT now starts through its own ScreepT.sh with an entry of your user (autostart folder or LaunchAgent), no administrator rights needed; before it tried to write in /etc/init.d, which does nothing on a desktop
