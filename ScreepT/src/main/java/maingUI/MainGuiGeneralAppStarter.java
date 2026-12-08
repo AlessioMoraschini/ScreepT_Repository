@@ -343,6 +343,7 @@ public class MainGuiGeneralAppStarter {
 		// plugins with panel mode (Markdown viewer, PDF viewer...) join the viewers at runtime, when the registry asks for them
 		PluginPanelBridge.install(currentConfiguration);
 		TabImplementors.loadOverrides(currentConfiguration.getTextEditorOpt().viewerAssociations);
+		gui.texteditor.commons.om.EditorKeymap.load(currentConfiguration.getTextEditorOpt().customShortcuts);
 	}
 
 	/** Log level chosen in the launcher, written in the log4j properties and applied */

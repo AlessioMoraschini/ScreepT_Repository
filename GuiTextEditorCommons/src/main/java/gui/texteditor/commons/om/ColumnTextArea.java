@@ -68,6 +68,11 @@ public class ColumnTextArea extends RSyntaxTextArea {
 	// ColumnTextArea logger creation
 	static Logger logger = Logger.getLogger(ColumnTextArea.class);
 
+	static {
+		// the text areas created from now on also know the languages defined by the user
+		gui.texteditor.commons.udl.UserLanguages.install();
+	}
+
 	public static int UNDO_LIMIT = 4000;
 
 	public static int INTERLINE = 2;
@@ -86,6 +91,9 @@ public class ColumnTextArea extends RSyntaxTextArea {
 
 	public int lastStartPosition = 0;
 
+	/** Extra carets (Ctrl+Shift+click); null for the text areas built without the shortcuts support */
+	public MultiCaret multiCaret;
+
 	ICommonShortcuts shortctusInterface;
 
 	public ColumnTextArea(boolean rectangularSelectionActive) {
@@ -96,6 +104,7 @@ public class ColumnTextArea extends RSyntaxTextArea {
 		addKeyListeners();
 
         this.getCaret().setBlinkRate(GeneralConfig.DEF_CARET_BLINK_RATE);
+        multiCaret = new MultiCaret(this);
 	}
 
 	public ColumnTextArea(boolean rectangularSelectionActive, ICommonShortcuts shortctusInterface) {
@@ -270,6 +279,14 @@ public class ColumnTextArea extends RSyntaxTextArea {
 		return new int[] { start, end, missingSpaces };
 	}
 
+	/** Writes a number on every line of the rectangle (column editor): first line first, replacing what the rectangle covers */
+	public void rectangularNumber(gui.texteditor.commons.utils.SequenceNumbers numbers) {
+		if (hasRectangle()) {
+			String[] texts = numbers.texts(rectLastLine - rectFirstLine + 1);
+			rectangularReplace(lineIndex -> lineIndex < texts.length ? texts[lineIndex] : "");
+		}
+	}
+
 	/** Replaces the rectangle content with the given text on every line, then leaves a caret column after it */
 	public void rectangularType(String typed) {
 		rectangularReplace(lineIndex -> typed);
@@ -400,6 +417,9 @@ public class ColumnTextArea extends RSyntaxTextArea {
     @Override
     protected void paintComponent(java.awt.Graphics g) {
     	super.paintComponent(g);
+    	if (multiCaret != null) {
+    		multiCaret.paint(g);
+    	}
     	if (getPaintTabLines()) {
     		paintTabGuides((java.awt.Graphics2D) g.create());
     	}

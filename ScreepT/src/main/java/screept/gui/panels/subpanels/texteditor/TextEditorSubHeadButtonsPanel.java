@@ -468,6 +468,31 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		menu.add(buttonItem(EditorIcons.Kind.ERASE, I18n.t("toolbar.remove_content"), btnRemoveWord));
 		menu.add(buttonItem(EditorIcons.Kind.ESCAPE, I18n.t("toolbar.replace_escapes"), btnReplaceEscapesSeq));
 		menu.add(buttonItem(EditorIcons.Kind.TRASH, I18n.t("toolbar.clear_text"), btnClear));
+		menu.addSeparator();
+		menu.add(menuItem(EditorIcons.Kind.RELOAD, I18n.t(gui.texteditor.commons.om.EditorExtras.isRecording() ? "toolbar.macro_stop" : "toolbar.macro_record"),
+				() -> gui.texteditor.commons.om.EditorExtras.toggleMacro(parent.getCurrentTabEditor().loadedTabObj.textArea)));
+		JMenuItem playMacro = menuItem(EditorIcons.Kind.REDO, I18n.t("toolbar.macro_play"),
+				() -> gui.texteditor.commons.om.EditorExtras.playMacro(parent.getCurrentTabEditor().loadedTabObj.textArea));
+		playMacro.setEnabled(gui.texteditor.commons.om.EditorExtras.hasMacro());
+		menu.add(playMacro);
+		menu.add(menuItem(EditorIcons.Kind.TOOLS, I18n.t("toolbar.macros"),
+				() -> gui.texteditor.commons.om.EditorExtras.showMacros(parent.getCurrentTabEditor().loadedTabObj.textArea)));
+		menu.add(menuItem(EditorIcons.Kind.SEARCH, I18n.t("toolbar.select_next"),
+				() -> parent.getCurrentTabEditor().loadedTabObj.textArea.multiCaret.selectNext()));
+		menu.add(menuItem(EditorIcons.Kind.SORT, I18n.t("toolbar.insert_numbers"),
+				() -> gui.texteditor.commons.om.EditorExtras.insertNumbers(parent.getCurrentTabEditor().loadedTabObj.textArea)));
+		menu.add(menuItem(EditorIcons.Kind.GOTO, I18n.t("toolbar.go_to_symbol"),
+				() -> gui.texteditor.commons.om.EditorExtras.showSymbols(parent.getCurrentTabEditor().loadedTabObj.textArea)));
+		menu.add(menuItem(EditorIcons.Kind.TEXT, I18n.t("toolbar.user_languages"), () -> gui.texteditor.commons.dialogs.UserLanguagesDialog.show(parent.parentFrame, language -> {
+			gui.texteditor.commons.om.TabTextEditorObject tab = parent.getCurrentTabEditor().loadedTabObj;
+			tab.textArea.setSyntaxEditingStyle(gui.texteditor.commons.udl.UserLanguages.styleOf(language));
+		})));
+		menu.add(menuItem(EditorIcons.Kind.COPY, I18n.t("toolbar.print"),
+				() -> gui.texteditor.commons.om.EditorExtras.print(parent.getCurrentTabEditor().loadedTabObj.textArea)));
+		menu.add(menuItem(EditorIcons.Kind.TOOLS, I18n.t("toolbar.keyboard_shortcuts"), () -> gui.texteditor.commons.dialogs.ShortcutsDialog.show(parent.parentFrame, saved -> {
+			currentConfiguration.getTextEditorOpt().customShortcuts = saved;
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "customShortcuts", saved);
+		})));
 		return menu;
 	}
 
@@ -815,6 +840,8 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 				if (searchBox == null) {
 					searchBox = textEditorUtils.textAreaDialogs.getSearchDialog(parent.parentFrame,  null, textEditorUtils,"successAdvice", "errorAdvice");
 					GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_SEARCH, searchBox);
+						searchBox.setFindAllHandler(ctx -> gui.texteditor.commons.dialogs.FindAllResults.show(
+								parent.parentFrame, parent.getCurrentTabEditor().loadedTabObj.textArea, ctx));
 					try {
 						textEditorUtils.textAreaDialogs.setComboItems(
 								searchBox, currentConfiguration.getTextEditorOpt().lastSearchTerms.getList(), true);

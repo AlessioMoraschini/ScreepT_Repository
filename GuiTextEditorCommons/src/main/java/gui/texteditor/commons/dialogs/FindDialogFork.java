@@ -89,6 +89,30 @@ public class FindDialogFork extends AbstractFindReplaceDialog {
 	// press.
 	private String lastSearchString;
 
+	/** Buttons column (Find, Cancel and, when a handler is set, Find all) */
+	private JPanel actionButtons;
+	private JButton findAllButton;
+
+	/**
+	 * Adds the "Find all" button, that lists every match in a separate window: the handler gets the search context
+	 * (with the text currently typed in the box).
+	 */
+	public void setFindAllHandler(final java.util.function.Consumer<SearchContext> handler) {
+		if (findAllButton == null) {
+			findAllButton = new JButton(various.common.light.i18n.I18n.t("find.all_button"));
+			actionButtons.setLayout(new GridLayout(3, 1, 5, 5));
+			actionButtons.add(findAllButton, 1);
+			actionButtons.revalidate();
+		}
+		for (java.awt.event.ActionListener old : findAllButton.getActionListeners()) {
+			findAllButton.removeActionListener(old);
+		}
+		findAllButton.addActionListener(e -> {
+			context.setSearchFor(getSearchString());
+			handler.accept(context);
+		});
+	}
+
 	/**
 	 * Our search listener, cached so we can grab its selected text easily.
 	 */
@@ -192,6 +216,7 @@ public class FindDialogFork extends AbstractFindReplaceDialog {
 
 		// Make a panel containing the action buttons.
 		JPanel buttonPanel = new JPanel();
+		actionButtons = buttonPanel;
 		buttonPanel.setLayout(new GridLayout(2,1, 5,5));
 		buttonPanel.add(findNextButton);
 		buttonPanel.add(cancelButton);

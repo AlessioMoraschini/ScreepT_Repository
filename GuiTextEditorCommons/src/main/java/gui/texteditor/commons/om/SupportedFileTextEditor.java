@@ -30,7 +30,7 @@ import resources.IconsPathConfigurator;
 
 public enum SupportedFileTextEditor {
 									 ASSEMBLY_X86(".asm","asm", SyntaxConstants.SYNTAX_STYLE_ASSEMBLER_X86, null, IconsPathConfigurator.ICON_CONSOLE),
-									 ASSEMBLY_6502(".asm","asm", SyntaxConstants.SYNTAX_STYLE_ASSEMBLER_6502, null, IconsPathConfigurator.ICON_CONSOLE),
+									 ASSEMBLY_6502(".a65","a65", SyntaxConstants.SYNTAX_STYLE_ASSEMBLER_6502, null, IconsPathConfigurator.ICON_CONSOLE),
 									 BATCH(".bat","bat", SyntaxConstants.SYNTAX_STYLE_WINDOWS_BATCH, GeneralResourcesPaths.WORDLIST_BASH, IconsPathConfigurator.ICON_CONSOLE),
 									 BASH(".sh","sh", SyntaxConstants.SYNTAX_STYLE_UNIX_SHELL, GeneralResourcesPaths.WORDLIST_BASH, IconsPathConfigurator.ICON_CONSOLE),
 									 C(".c","c", SyntaxConstants.SYNTAX_STYLE_C, GeneralResourcesPaths.WORDLIST_C, null),
@@ -44,7 +44,7 @@ public enum SupportedFileTextEditor {
 									 D(".d","d", SyntaxConstants.SYNTAX_STYLE_D, null, null),
 									 DTD(".dtd","dtd", SyntaxConstants.SYNTAX_STYLE_DTD, null, IconsPathConfigurator.F_ICON_CODE),
 									 DELPHI(".dpr","dpr", SyntaxConstants.SYNTAX_STYLE_DELPHI, null, null),
-									 DOCKER(".yml","yml", SyntaxConstants.SYNTAX_STYLE_DOCKERFILE, null, null),
+									 DOCKER(".dockerfile","dockerfile", SyntaxConstants.SYNTAX_STYLE_DOCKERFILE, null, null),
 									 GO(".go","go", SyntaxConstants.SYNTAX_STYLE_GO, null, null),
 									 GROOVY(".groovy","groovy", SyntaxConstants.SYNTAX_STYLE_GROOVY, null, null),
 									 HOSTS(".hosts", "hosts", SyntaxConstants.SYNTAX_STYLE_HOSTS, null, null),
@@ -54,7 +54,7 @@ public enum SupportedFileTextEditor {
 									 JAVA(".java","java", SyntaxConstants.SYNTAX_STYLE_JAVA, GeneralResourcesPaths.WORDLIST_JAVA, null),
 									 JS(".js","js", SyntaxConstants.SYNTAX_STYLE_JAVASCRIPT, GeneralResourcesPaths.WORDLIST_JS, IconsPathConfigurator.F_ICON_JS),
 									 JSON(".json","json", SyntaxConstants.SYNTAX_STYLE_JSON, GeneralResourcesPaths.WORDLIST_JS,IconsPathConfigurator.F_ICON_JSON),
-									 JSON_WITH_COMMENTS(".json","json", SyntaxConstants.SYNTAX_STYLE_JSON_WITH_COMMENTS, GeneralResourcesPaths.WORDLIST_JS,IconsPathConfigurator.F_ICON_JSON),
+									 JSON_WITH_COMMENTS(".jsonc","jsonc", SyntaxConstants.SYNTAX_STYLE_JSON_WITH_COMMENTS, GeneralResourcesPaths.WORDLIST_JS,IconsPathConfigurator.F_ICON_JSON),
 									 JSP(".jsp","jsp", SyntaxConstants.SYNTAX_STYLE_JSP, GeneralResourcesPaths.WORDLIST_JAVA, null),
 									 LATEX(".tex","tex", SyntaxConstants.SYNTAX_STYLE_LATEX, null, null),
 									 LISP(".lisp","lisp", SyntaxConstants.SYNTAX_STYLE_LISP, null, null),

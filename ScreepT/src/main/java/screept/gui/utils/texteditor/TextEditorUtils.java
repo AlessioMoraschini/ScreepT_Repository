@@ -272,6 +272,10 @@ public class TextEditorUtils {
 			}else {
 				logger.info(chosenType+" -> File format color scheme not applied, it was the same of current applied");
 			}
+			// a language defined by the user for this extension wins over the built-in one
+			if (source != null && gui.texteditor.commons.udl.UserLanguages.applyIfMatches(loadedTabObj.textArea, source)) {
+				logger.info("User language applied to " + source.getName());
+			}
 
 		} else {
 			logger.info("Autosync was false, File format color scheme not applied.");

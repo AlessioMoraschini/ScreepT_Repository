@@ -122,16 +122,22 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 	}
 
 	@Override
-	  public boolean dispatchKeyEvent(final KeyEvent e) {
+	  public boolean dispatchKeyEvent(final KeyEvent rawEvent) {
 
 		// whatever the state of the shortcuts, a released key must never leave the editor in a "pressed" mode (cross cursor, scroll...)
-		if (e.getID() == KeyEvent.KEY_RELEASED) {
-			flagCtrlDown.set(ShortcutKeys.isCtrlDown(e));
-			flagAltDown.set(e.isAltDown());
-			flagShiftDown.set(e.isShiftDown());
-			if (!e.isAltDown()) {
+		if (rawEvent.getID() == KeyEvent.KEY_RELEASED) {
+			flagCtrlDown.set(ShortcutKeys.isCtrlDown(rawEvent));
+			flagAltDown.set(rawEvent.isAltDown());
+			flagShiftDown.set(rawEvent.isShiftDown());
+			if (!rawEvent.isAltDown()) {
 				resetAltCursor();
 			}
+		}
+
+		// shortcuts changed by the user: the key becomes the default one of its action (null: default key of a changed action, ignored)
+		final KeyEvent e = gui.texteditor.commons.om.EditorKeymap.translate(rawEvent);
+		if (e == null) {
+			return false;
 		}
 
 		// a terminal with the focus owns the keyboard: no shortcut of the other panels

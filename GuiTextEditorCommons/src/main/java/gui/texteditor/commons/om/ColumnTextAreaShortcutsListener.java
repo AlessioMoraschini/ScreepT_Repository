@@ -146,6 +146,7 @@ public class ColumnTextAreaShortcutsListener implements KeyEventDispatcher{
 	
 	public void addKeyMapActions(ColumnTextArea textArea) {
 		textArea.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_K, CTRL_SHIFT), RSyntaxTextAreaEditorKit.rstaToggleCommentAction);
+		EditorExtras.installKeys(textArea);
 	}
 	
 //	private void backupFractionalFont() {

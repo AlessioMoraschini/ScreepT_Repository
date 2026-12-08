@@ -214,6 +214,7 @@ public class TabTextEditorObject {
 		currentScrollPane.getGutter().setForeground(Color.LIGHT_GRAY);
 		currentScrollPane.getGutter().setLineNumberFont(DEFAULT_FONT);
 		diffGutter = DiffGutter.install(this, currentScrollPane.getGutter());
+		EditorExtras.installBookmarks(currentScrollPane);
 
 		currentScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
 		currentScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);

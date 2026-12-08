@@ -102,6 +102,7 @@ public class ColumnTextAreaTest {
 	@Before
 	public void needsDisplay() {
 		Assume.assumeFalse("needs a display server (windows are never shown)", GraphicsEnvironment.isHeadless());
+		ColumnTextArea.UNDO_LIMIT = 4000; // another test of the same JVM may have left the limit of the tab configuration (0 = no undo)
 	}
 
 	// ------------------------------------------------------------------ helpers
@@ -385,6 +386,16 @@ public class ColumnTextAreaTest {
 		assertEquals("", area.getSelectedText().replace(EOLS, ""));
 		area.rectangularType("Y");
 		assertEquals("aXYd\neXYh\niXYl", area.getText());
+	}
+
+	@Test
+	public void numbersGoOnEveryLineOfTheBlock() throws Exception {
+		ColumnTextArea area = make(GRID);
+		selectBlock(area, 0, 1, 2, 1);
+
+		area.rectangularNumber(new gui.texteditor.commons.utils.SequenceNumbers(8, 1, 1, 10, true));
+
+		assertEquals("a08bcd\ne09fgh\ni10jkl", area.getText());
 	}
 
 	@Test
