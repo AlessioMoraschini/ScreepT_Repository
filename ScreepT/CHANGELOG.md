@@ -6,6 +6,24 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.106 - 2026-12-08
+> The editor grows up: multiple carets, named macros, printing, your own languages, bookmarks and shortcuts you can change
+
+### New
+- Multiple carets: Ctrl+Shift+click adds a caret; typing, paste, Backspace, Delete, Enter and the arrows work on all of them, Esc goes back to one. Alt+N selects the next occurrence of the selected word, so you can type on all of them at once (one Ctrl+Z undoes it).
+- Named macros: Ctrl+F9 records, F9 plays the last one; Text > Macros... saves them with a name, plays one N times (a single Ctrl+Z undoes it), gives it a key or deletes it.
+- Text > Insert numbers...: 1, 2, 3... (first number, step, lines per number, base 10/16/8/2, leading zeros) on a column selection (Alt+drag), on the carets or on the selected lines.
+- Print: Ctrl+P (or Text > Print...) prints to a printer or to PDF, black on white with the colors of the language, also with the dark theme.
+- User languages: Text > User languages... defines your own language (extensions, two groups of keywords, line and block comments, strings); files with those extensions open with it, Apply to this tab uses it on the current text.
+- Bookmarks: click in the gutter or Ctrl+F2 marks a line with a blue flag, F2 / Shift+F2 jump to the next / previous one.
+- Find all: the Find window lists every match with its line; double click or Enter goes there. Go to symbol: Ctrl+Shift+O lists functions, classes and titles of the file.
+- Text > Keyboard shortcuts...: change the keys of the editor actions; they stay after a restart.
+
+### Fixed
+- File types: .asm opened as 6502 assembler, .json as JSON with comments and .yml as Dockerfile; now 6502 is .a65, JSON with comments is .jsonc and Dockerfile is .dockerfile (or the file named Dockerfile)
+- Ctrl+Del (clear text) also deleted the rest of the line in the editor
+- Copy and paste: when another program kept the clipboard busy, the copy could fail with an error; now it retries for a moment
+
 ## 0.9.105 - 2026-12-07
 > A command line for ScreepT: scpt <tool> searches files and logs, encrypts, edits pictures and makes passwords from any terminal; start at login now works on Linux and macOS
 
