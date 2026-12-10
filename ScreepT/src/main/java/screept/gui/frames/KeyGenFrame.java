@@ -214,7 +214,8 @@ public class KeyGenFrame extends ParentFrame {
 		split.setBorder(null);
 		content.add(split, "grow");
 
-		textLog.setText("Hi "+configuration.getGenOpt().getUserName()+I18n.t("keygen.generate_your_random_custom_key_image"));
+		String user = configuration.getGenOpt().getUserName();
+		textLog.setText(I18n.t("keygen.hi") + (user == null || user.trim().isEmpty() ? "" : " " + user.trim()) + I18n.t("keygen.generate_your_random_custom_key_image"));
 	}
 
 	/** Width and height (slider and spinner each), type of image and the sizes they give */
@@ -265,10 +266,7 @@ public class KeyGenFrame extends ParentFrame {
 		textInfo.setEditable(false);
 		textInfo.setFont(ToolStyle.font(0f, java.awt.Font.PLAIN));
 		textInfo.setColumns(30);
-		textInfo.setText(I18n.t("keygen.conversion_settings_width_of_generated_key") + CURRENT_SEL_W + I18n.t("keygen.px_height_of_generated_key") + CURRENT_SEL_H + "Px");
-		textInfo.append(I18n.t("keygen.this_will_be_the_same_image"));
-		textInfo.append(I18n.t("keygen.after_key_is_generated_pressing_the"));
-		textInfo.append(I18n.t("keygen.nb_it_s_recommended_to_use"));
+		textInfo.setText(I18n.t("keygen.about"));
 		textInfo.setCaretPosition(0);
 		JScrollPane infoScroll = new JScrollPane(textInfo);
 		infoScroll.setPreferredSize(new Dimension(200, 110));

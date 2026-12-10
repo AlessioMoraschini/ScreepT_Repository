@@ -187,7 +187,7 @@ public final class KeysDialog {
 				}
 			}
 		} catch (CryptoException e) {
-			JOptionPane.showMessageDialog(parent, "A saved public key is damaged: " + e.getMessage(), "Public keys", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(parent, I18n.fmt("A saved public key is damaged: {0}", e.getMessage()), "Public keys", JOptionPane.ERROR_MESSAGE);
 			return null;
 		}
 		return out;
@@ -208,8 +208,7 @@ public final class KeysDialog {
 	public static boolean refuseLegacyEncryption(Component parent, CryptoMode mode) {
 		if (mode != null && mode.profile == null) {
 			JOptionPane.showMessageDialog(parent,
-					"<html><body style='width:360px'>The Legacy modes are kept only to <b>decrypt</b> old files: they have no tampering detection and "
-							+ "use only 16 characters of the password.<br><br>To encrypt, choose a Secure mode (for example AES-256-GCM).</body></html>",
+					"<html><body style='width:360px'>" + I18n.tr("The Legacy modes are kept only to <b>decrypt</b> old files: they have no tampering detection and use only 16 characters of the password.<br><br>To encrypt, choose a Secure mode (for example AES-256-GCM).") + "</body></html>",
 					"Legacy mode", JOptionPane.WARNING_MESSAGE);
 			return true;
 		}
@@ -329,7 +328,7 @@ public final class KeysDialog {
 			});
 			JButton remove = new JButton(I18n.t("pubkeys.remove"));
 			remove.addActionListener(e -> {
-				if (JOptionPane.showConfirmDialog(parent, "Remove " + name + "?", "Keys", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+				if (JOptionPane.showConfirmDialog(parent, I18n.fmt("Remove {0}?", name), "Keys", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
 					update(parent, s -> {
 						s.remove(KEY + name);
 						s.remove(USE + name);
@@ -371,6 +370,7 @@ public final class KeysDialog {
 		box.add(tips);
 		JLabel path = new JLabel(folder().getAbsolutePath());
 		path.setFont(ToolStyle.mono(0f));
+		path.setToolTipText(folder().getAbsolutePath());
 		path.setForeground(text);
 		JButton open = new JButton(I18n.t("pubkeys.open_folder"));
 		open.addActionListener(e -> {
@@ -378,7 +378,7 @@ public final class KeysDialog {
 			if (dir.isDirectory() || dir.mkdirs()) {
 				GuiUtils.openInFileSystem(dir);
 			} else {
-				JOptionPane.showMessageDialog(parent, "Cannot create " + dir, "Keys", JOptionPane.ERROR_MESSAGE);
+				JOptionPane.showMessageDialog(parent, I18n.fmt("Cannot create {0}", dir), "Keys", JOptionPane.ERROR_MESSAGE);
 			}
 		});
 		JPanel where = new JPanel(new MigLayout("insets 0", "[]push[]"));
@@ -399,14 +399,13 @@ public final class KeysDialog {
 		try {
 			saveStore(p);
 		} catch (IOException ex) {
-			JOptionPane.showMessageDialog(parent, "Cannot save the keys: " + ex.getMessage(), "Keys", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot save the keys:") + " " + ex.getMessage(), "Keys", JOptionPane.ERROR_MESSAGE);
 		}
 	}
 
 	private static boolean createKeys(Component parent, boolean replacing) {
 		if (replacing && JOptionPane.showConfirmDialog(parent,
-				"<html><body style='width:340px'>New keys replace the current ones. Files already sent to you need the old private key: "
-						+ "it is kept in the same folder with the date in its name.</body></html>",
+				"<html><body style='width:340px'>" + I18n.tr("New keys replace the current ones. Files already sent to you need the old private key: it is kept in the same folder with the date in its name.") + "</body></html>",
 				"Keys", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
 			return false; // cancelled by user
 		}
@@ -416,7 +415,7 @@ public final class KeysDialog {
 		form.add(a);
 		form.add(new JLabel("Again"));
 		form.add(b);
-		form.add(hint("Use the password you use in the Crypter: it opens the files sent to you."), "span 2");
+		form.add(hint(I18n.tr("Use the password you use in the Crypter: it opens the files sent to you.")), "span 2");
 		char[] pa = null, pb = null;
 		try {
 			while (true) {
@@ -446,7 +445,7 @@ public final class KeysDialog {
 			}
 			return true;
 		} catch (CryptoException | IOException ex) {
-			JOptionPane.showMessageDialog(parent, "Cannot create the keys: " + ex.getMessage(), "Keys", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot create the keys:") + " " + ex.getMessage(), "Keys", JOptionPane.ERROR_MESSAGE);
 			return false;
 		} finally {
 			a.setText("");

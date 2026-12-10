@@ -244,6 +244,14 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 
 		ComponentOrientation orientation = ComponentOrientation.getOrientation(getLocale());
 
+		// the labels of the search library follow the language of Java: here the one of the app is used
+		findFieldLabel.setText(I18n.tr("Find:"));
+		caseCheckBox.setText(I18n.tr("Match case"));
+		wholeWordCheckBox.setText(I18n.tr("Whole word"));
+		regexCheckBox.setText(I18n.tr("Regular expressions"));
+		searchButton.setText(I18n.tr("Find"));
+		cancelButton.setText(I18n.tr("Cancel"));
+
 		// Make a panel containing the "Find" edit box.
 		JPanel enterTextPane = new JPanel(new SpringLayout());
 		enterTextPane.setBorder(BorderFactory.createEmptyBorder(0,5,5,5));

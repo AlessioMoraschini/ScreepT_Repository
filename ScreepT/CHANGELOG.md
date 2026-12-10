@@ -6,6 +6,27 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.107 - 2026-12-10
+> Help where you are: a "?" that opens just the right page of the guide, a how-to for every scpt command, and clearer public keys
+
+### New
+- A blue "?" beside the pin (or F1) opens the part of the guide about the page you are on; the tool windows have their own. Esc closes it.
+- Command line how-to: one page for each scpt command, with options and examples you can copy; from Help > Command line (scpt) or the "?" of the Shell.
+- Public keys: "Restore from backup..." puts a backed up private key back in place, "Open in file system" shows its folder, and a box explains how to keep it safe.
+
+### Improved
+- CreepT: choose the mode first, then only what it needs appears: "Keys..." with Public keys, no password for the key image alone, "Key password" to open files sent to you.
+- The Keys window is in three steps and says who will be able to open the next file; several people can be ticked.
+- Password field of CreepT readable with the dark and the light theme; the strength line speaks like the Password Generator, Mr. Robot included.
+- Italian translation of the Password Generator, the Hash Checker, the CreepT status lines and the Keys messages.
+- Key Image Generator: readable image types, clearer texts. Image Studio: "Before" is now "Original". The command line buttons say what they change in the PATH.
+
+### Fixed
+- Shell header: "Interactive" no longer overlaps the list, and in interactive mode the buttons stay together on the left.
+- Search in files: its labels follow the language of ScreepT, not the one of Java.
+- Texts cut in Image Studio, in the Hash Checker and on the CreepT buttons.
+- scpt hash -c reads checksum files saved by PowerShell (UTF-16); the example of scpt log --help has its arguments in the right order.
+
 ## 0.9.106 - 2026-12-08
 > The editor grows up: multiple carets, named macros, printing, your own languages, bookmarks and shortcuts you can change
 

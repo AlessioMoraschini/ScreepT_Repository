@@ -18,6 +18,8 @@
  */
 package screept.gui.panels.crypter;
 
+import gui.commons.utils.PasswordStrength;
+import various.common.light.i18n.I18n;
 import javax.swing.JLabel;
 
 import screept.crypter.engine.CryptoProfile;
@@ -50,7 +52,7 @@ public final class SecurityBadge extends JLabel {
 		if (profile == null) {
 			text = line(AMBER, "Legacy mode", password != null ? "no tampering detection and the password counts only up to 16 characters. Prefer a Secure mode." : "no tampering detection. Prefer a Secure mode.");
 		} else {
-			text = line(GREEN, "Protected", profile.describe() + ": wrong passwords and any change to the file are detected.");
+			text = line(GREEN, "Protected", I18n.fmt("{0}: wrong passwords and any change to the file are detected.", profile.describe()));
 		}
 		text += (password == null ? "" : "  " + passwordPart(password)) + (keyImageMissing ? "  " + line(AMBER, "Key image", "choose it to continue.") : "");
 		if (!text.equals(last)) {
@@ -65,17 +67,21 @@ public final class SecurityBadge extends JLabel {
 			return line(GREY, "Password", "not entered yet.");
 		}
 		int bits = estimateBits(password);
+		// the joke of the level, the same of the Password Generator
+		String joke = I18n.tr(PasswordStrength.levelFor(bits).getTitle());
 		if (bits < 40) {
-			return line(RED, "Password weak", "use a longer one, with different kinds of characters.");
+			return line(RED, "Password weak", joke + ": " + I18n.tr("use a longer one, with different kinds of characters."));
 		} else if (bits < 60) {
-			return line(AMBER, "Password fair", "a few more characters would help.");
+			return line(AMBER, "Password fair", joke + ": " + I18n.tr("a few more characters would help."));
 		} else if (bits < 80) {
-			return line(GREEN, "Password good", "");
+			return line(GREEN, "Password good", joke);
 		}
-		return line(GREEN, "Password strong", "");
+		return line(GREEN, "Password strong", joke);
 	}
 
 	private static String line(String color, String head, String tail) {
+		head = I18n.tr(head);
+		tail = tail.isEmpty() ? tail : I18n.tr(tail);
 		return "<b style='color:" + color + "'>&#9679; " + head + "</b>" + (tail.isEmpty() ? "" : " <span style='color:" + GREY + "'>" + tail + "</span>");
 	}
 

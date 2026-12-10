@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.tooltip;
 
+import various.common.light.i18n.I18n;
 import java.awt.Component;
 
 import javax.swing.DefaultListCellRenderer;
@@ -37,6 +38,9 @@ public class ToolTipBufferedImageType extends DefaultListCellRenderer {
         super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus); 
         KeyGenImageType comboVal =(KeyGenImageType)value;
         setToolTipText(comboVal.getDescription());
+        // a readable name: the constant stays the same
+        setText(I18n.tr(comboVal == KeyGenImageType.TOP_SECURITY ? "Best (4 bytes per pixel)"
+        		: comboVal == KeyGenImageType.MID_SECURITY ? "Medium (3 bytes per pixel)" : "Low (2 bytes per pixel)"));
         return this;
     }
 

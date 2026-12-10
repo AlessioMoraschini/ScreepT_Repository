@@ -513,8 +513,7 @@ public class CrypterPanel extends ModulePanel {
 		panelStatus.add(btnProtectionOptions, "cell 3 0");
 
 		btnKeys = new JButton("Keys...");
-		btnKeys.setToolTipText(encapsulateInHtml("Public keys: your key pair and the people you send files to (mode \"Public keys\"). "
-				+ "They open the files with their own password, you never share yours."));
+		btnKeys.setToolTipText(encapsulateInHtml(I18n.tr("Public keys: your key pair and the people you send files to. They open the files with their own password, you never share yours.")));
 		btnKeys.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		btnKeys.setFocusable(false);
 		btnKeys.addActionListener(e -> KeysDialog.show(thisPanel));

@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.crypter;
 
+import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Component;
 import java.util.ArrayList;
@@ -98,7 +99,7 @@ public final class CrypterAdvancedDialog {
 					CrypterSettings tmp = fill(new CrypterSettings(), order, boxes, kdf, folder);
 					CryptoProfile p = tmp.buildProfile();
 					summary.setForeground(new Color(107, 219, 105));
-					summary.setText(html("Result: " + p.describe() + (p.needsKeyImage() ? " (a key image is needed)" : "")));
+					summary.setText(html(I18n.fmt(p.needsKeyImage() ? "Result: {0} (a key image is needed)" : "Result: {0}", p.describe())));
 				} catch (IllegalArgumentException ex) {
 					summary.setForeground(new Color(255, 140, 90));
 					summary.setText(html("Pick at least one AES or ChaCha20 layer: Shuffle alone does not protect anything."));
@@ -180,7 +181,7 @@ public final class CrypterAdvancedDialog {
 	}
 
 	private static String html(String text) {
-		String t = text == null ? "" : text;
+		String t = text == null ? "" : I18n.tr(text);
 		return "<html><body style='width:340px'>" + t.replace("&", "&amp;").replace("<", "&lt;") + "</body></html>";
 	}
 }

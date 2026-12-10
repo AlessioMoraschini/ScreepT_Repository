@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.crypter;
 
+import various.common.light.i18n.I18n;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -75,14 +76,14 @@ public final class CrypterChecklist {
 		parts.add(files(s));
 		boolean publicKeys = s.profile != null && !s.profile.kdf.passwordBased();
 		if (publicKeys) {
-			parts.add(s.haveKeys ? item(OK, "for you + " + s.people + (s.people == 1 ? " person" : " people") + " (Keys...)")
+			parts.add(s.haveKeys ? item(OK, I18n.fmt(s.people == 1 ? "for you + {0} person (Keys...)" : "for you + {0} people (Keys...)", s.people))
 					: item(MISSING, "create your keys first (Keys...)"));
 			parts.add(item(OFF, "password not needed"));
 		} else {
 			parts.add(s.passwordEntered ? item(OK, "password") : item(MISSING, "write a password"));
 		}
 		if (s.profile != null && s.profile.needsKeyImage()) {
-			parts.add(s.keyImage != null ? item(OK, "key image " + s.keyImage.getName()) : item(MISSING, "choose the key image"));
+			parts.add(s.keyImage != null ? item(OK, I18n.fmt("key image {0}", s.keyImage.getName())) : item(MISSING, "choose the key image"));
 		} else {
 			parts.add(item(OFF, "key image not needed"));
 		}
@@ -92,7 +93,7 @@ public final class CrypterChecklist {
 			} else if (s.picture == null) {
 				parts.add(item(MISSING, "choose the picture (Picture...)"));
 			} else {
-				parts.add(item(OK, "hidden in " + s.picture.getName() + (s.pictureCapacity >= 0 ? " (holds " + kb(s.pictureCapacity) + ")" : "")));
+				parts.add(item(OK, s.pictureCapacity >= 0 ? I18n.fmt("hidden in {0} (holds {1})", s.picture.getName(), kb(s.pictureCapacity)) : I18n.fmt("hidden in {0}", s.picture.getName())));
 			}
 		}
 		return row("CRYPT", parts);
@@ -138,7 +139,7 @@ public final class CrypterChecklist {
 			parts.add(s.passwordEntered ? item(OK, "password") : item(MISSING, "write the password"));
 		}
 		if (keyImageFor != null) {
-			parts.add(s.keyImage != null ? item(OK, "key image " + s.keyImage.getName()) : item(MISSING, "key image needed by " + keyImageFor));
+			parts.add(s.keyImage != null ? item(OK, I18n.fmt("key image {0}", s.keyImage.getName())) : item(MISSING, I18n.fmt("key image needed by {0}", keyImageFor)));
 		} else if (s.sources.length > 0) {
 			parts.add(item(OFF, "key image not needed"));
 		}
@@ -164,7 +165,7 @@ public final class CrypterChecklist {
 
 	private static String files(State s) {
 		int n = s.sources.length;
-		return n == 0 ? item(MISSING, "add files or folders") : item(OK, n + (n == 1 ? " item" : " items"));
+		return n == 0 ? item(MISSING, "add files or folders") : item(OK, I18n.fmt(n == 1 ? "{0} item" : "{0} items", n));
 	}
 
 	private CryptoProfile inspect(File f) {
@@ -188,7 +189,7 @@ public final class CrypterChecklist {
 
 	private static String item(String color, String text) {
 		String mark = OK.equals(color) ? "✓ " : MISSING.equals(color) ? "✗ " : "";
-		return "<font color='" + color + "'>" + mark + text.replace("&", "&amp;").replace("<", "&lt;") + "</font>";
+		return "<font color='" + color + "'>" + mark + I18n.tr(text).replace("&", "&amp;").replace("<", "&lt;") + "</font>";
 	}
 
 	private static String row(String title, List<String> parts) {
