@@ -18,6 +18,12 @@
 			    	<exclude>*public-suffix-list.txt</exclude>
 	                <exclude>*RELEASE-NOTES.txt</exclude>
 	                <exclude>*README.html</exclude>
+                <!-- JNA natives for systems ScreepT does not run on (Windows, Linux, macOS stay) -->
+                <exclude>com/sun/jna/aix-*/**</exclude>
+                <exclude>com/sun/jna/sunos-*/**</exclude>
+                <exclude>com/sun/jna/freebsd-*/**</exclude>
+                <exclude>com/sun/jna/openbsd-*/**</exclude>
+                <exclude>com/sun/jna/dragonflybsd-*/**</exclude>
 			  	</excludes> 
 			</unpackOptions>
         </dependencySet>

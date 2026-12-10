@@ -109,9 +109,10 @@
 									<Build-git-hash>${git.commit.id}</Build-git-hash>
 								</manifestEntries>
 							</archive>
-							<descriptorRefs>
-								<descriptorRef>jar-with-dependencies</descriptorRef>
-							</descriptorRefs>
+							<!-- same descriptor as the application: jar-with-dependencies minus unused files -->
+							<descriptors>
+								<descriptor>../ScreepT/UTILS_BUILD/assembly_exclude.xml</descriptor>
+							</descriptors>
 							<appendAssemblyId>false</appendAssemblyId>
 						</configuration>
 					</execution>
@@ -240,6 +241,15 @@
 				<exclusion>
 					<groupId>commons-net</groupId>
 					<artifactId>commons-net</artifactId>
+				</exclusion>
+				<!-- JavaScript engine: only the editor formatter (JsRunner) uses it -->
+				<exclusion>
+					<groupId>org.mozilla</groupId>
+					<artifactId>rhino</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>org.mozilla</groupId>
+					<artifactId>rhino-engine</artifactId>
 				</exclusion>
 			</exclusions>
 		</dependency>
