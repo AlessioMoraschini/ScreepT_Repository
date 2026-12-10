@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Date;
 
 import javax.imageio.ImageIO;
+import javax.swing.JComponent;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.ImageIcon;
@@ -73,6 +74,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.log4j.Logger;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 
+import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.frame.arch.ModulePanel;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
@@ -87,6 +89,7 @@ import net.miginfocom.swing.MigLayout;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import screept.crypter.impl.aes.AesCipher;
+import screept.gui.panels.crypter.PasswordTint;
 import screept.gui.panels.crypter.CrypterAdvancedDialog;
 import screept.gui.panels.crypter.CrypterSettings;
 import screept.gui.panels.crypter.SecurityBadge;
@@ -417,11 +420,11 @@ public class CrypterPanel extends ModulePanel {
 		panelMainContainer.add(panelStatus, "cell 0 1 5 1,grow,wmin 0");
 		// two rows (controls, then the protection line); the fields grow and shrink with the window, hidden controls take no room
 		panelStatus.setLayout(new MigLayout("insets 4 8 2 8, fillx, hidemode 3, gapx 8, gapy 2",
-				"[][grow 40, 90:200:240][][][][grow 60, 120:220:320][][][][]", "[28!][22!][][]"));
+				"[][][][][][][][90:200:240][][grow,right]", "[28!][9!][22!][][]"));
 
 		lblAesKeyStatic = new JLabel("Password:");
 		lblAesKeyStatic.setForeground(new Color(255, 239, 213));
-		panelStatus.add(lblAesKeyStatic, "cell 0 0");
+		panelStatus.add(lblAesKeyStatic, "cell 6 0");
 		lblAesKeyStatic.setFont(new Font("Segoe UI", Font.BOLD, 14));
 
 		AESKEYtext = new JPasswordField();
@@ -430,7 +433,7 @@ public class CrypterPanel extends ModulePanel {
 		AESKEYtext.setHorizontalAlignment(SwingConstants.CENTER);
 		AESKEYtext.setEchoChar(DEFAULT_PSW_CHAR);
 		AESKEYtext.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-		panelStatus.add(AESKEYtext, "cell 1 0, growx");
+		panelStatus.add(AESKEYtext, "cell 7 0, growx");
 		AESKEYtext.setColumns(10);
 
 		chckbxShowAesKey = new JCheckBox("");
@@ -441,22 +444,22 @@ public class CrypterPanel extends ModulePanel {
 		chckbxShowAesKey.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		chckbxShowAesKey.setForeground(Color.WHITE);
 		chckbxShowAesKey.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-		panelStatus.add(chckbxShowAesKey, "cell 2 0");
+		panelStatus.add(chckbxShowAesKey, "cell 8 0");
 
 		iconInfoMode = new JLabel("");
 		iconInfoMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GEN_INFO));
-		panelStatus.add(iconInfoMode, "cell 3 0");
+		panelStatus.add(iconInfoMode, "cell 2 0");
 
 		lblSelectedModeStatic = new JLabel("Mode:");
 		lblSelectedModeStatic.setForeground(new Color(255, 239, 213));
-		panelStatus.add(lblSelectedModeStatic, "cell 4 0");
+		panelStatus.add(lblSelectedModeStatic, "cell 0 0");
 		lblSelectedModeStatic.setFont(new Font("Segoe UI", Font.BOLD, 14));
 
 		comboModeCrypto = new JComboBox<CryptoMode>();
 		comboModeCrypto.setPreferredSize(new Dimension(33, 24));
 		comboModeCrypto.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		comboModeCrypto.setFont(new Font("Segoe UI", Font.PLAIN, 15));
-		panelStatus.add(comboModeCrypto, "cell 5 0, growx");
+		panelStatus.add(comboModeCrypto, "cell 1 0, growx");
 		comboModeCrypto.setModel(new DefaultComboBoxModel<CryptoMode>(CryptoMode.values()));
 
 		chckbxShuffle = new JCheckBox(I18n.t("crypter.shuffle_mode"));
@@ -470,7 +473,7 @@ public class CrypterPanel extends ModulePanel {
 		chckbxShuffle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		chckbxShuffle.setForeground(Color.WHITE);
 
-		panelStatus.add(chckbxShuffle, "cell 7 0");
+		panelStatus.add(chckbxShuffle, "cell 4 0");
 
 		chckbxHashKey = new JCheckBox(I18n.t("crypter.hash_key"));
 		chckbxHashKey.setFont(new Font("Segoe UI", Font.PLAIN, 15));
@@ -484,7 +487,7 @@ public class CrypterPanel extends ModulePanel {
 		chckbxHashKey.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		chckbxHashKey.setForeground(Color.WHITE);
 
-		panelStatus.add(chckbxHashKey, "cell 8 0");
+		panelStatus.add(chckbxHashKey, "cell 5 0");
 
 		btnProtectionOptions = new JButton("Options...");
 		btnProtectionOptions.setToolTipText(encapsulateInHtml(OptionDescriptions.crypterOption("Protection") + " " + OptionDescriptions.crypterOption("Folders")));
@@ -507,7 +510,7 @@ public class CrypterPanel extends ModulePanel {
 			}
 		});
 		btnProtectionOptions.setVisible(false);
-		panelStatus.add(btnProtectionOptions, "cell 6 0");
+		panelStatus.add(btnProtectionOptions, "cell 3 0");
 
 		btnKeys = new JButton("Keys...");
 		btnKeys.setToolTipText(encapsulateInHtml("Public keys: your key pair and the people you send files to (mode \"Public keys\"). "
@@ -516,14 +519,15 @@ public class CrypterPanel extends ModulePanel {
 		btnKeys.setFocusable(false);
 		btnKeys.addActionListener(e -> KeysDialog.show(thisPanel));
 		btnKeys.setVisible(false);
-		panelStatus.add(btnKeys, "cell 6 0");
+		panelStatus.add(btnKeys, "cell 3 0");
 
 		securityBadge = new SecurityBadge();
-		panelStatus.add(securityBadge, "cell 0 1 10 1, growx, wmin 0");
+		panelStatus.add(thinRule(), "cell 0 1 10 1, growx, h 1!");
+		panelStatus.add(securityBadge, "cell 0 2 10 1, growx, wmin 0");
 
 		// what Crypt and Decrypt need right now (mode, files, password, key image, picture)
 		lblChecklist = new JLabel(" ");
-		panelStatus.add(lblChecklist, "cell 0 2 10 1, growx, wmin 0");
+		panelStatus.add(lblChecklist, "cell 0 3 10 1, growx, wmin 0");
 
 		pictureRow = new JPanel(new MigLayout("insets 0, gapx 8, hidemode 3", "[][][grow]"));
 		pictureRow.setOpaque(false);
@@ -551,7 +555,7 @@ public class CrypterPanel extends ModulePanel {
 		pictureRow.add(chckbxHidePicture);
 		pictureRow.add(btnPicture);
 		pictureRow.add(lblPicture, "wmin 0");
-		panelStatus.add(pictureRow, "cell 0 3 10 1, growx, wmin 0");
+		panelStatus.add(pictureRow, "cell 0 4 10 1, growx, wmin 0");
 		restorePictureChoice();
 
 		labelFlagCodeReady = new JLabel("");
@@ -671,7 +675,7 @@ public class CrypterPanel extends ModulePanel {
 
 					try {
 						// check the aes key and set jtextField color
-						AesCipher.check(AESKEYtext);
+						PasswordTint.apply(AESKEYtext, ToolStyle.isDark());
 						refreshSecurityBadge();
 						// set the label text according to selected mode
 						if(checkIfReadyToCode() && !isCoderUsed()) {
@@ -974,7 +978,6 @@ public class CrypterPanel extends ModulePanel {
 				chckbxShuffle.setVisible(!engineMode);
 				chckbxHashKey.setVisible(!engineMode);
 				btnProtectionOptions.setVisible(engineMode);
-				btnKeys.setVisible(engineMode);
 				pictureRow.setVisible(engineMode && modality != CryptoMode.SECURE_PUBLIC);
 				if (modality == CryptoMode.CUSTOM && !customChosen) {
 					customChosen = CrypterAdvancedDialog.show(thisPanel, settings);
@@ -1720,6 +1723,43 @@ public class CrypterPanel extends ModulePanel {
 		return m.isSTEG();
 	}
 
+	/** A line that is barely visible, under the controls: drawn for the theme in use */
+	private static JComponent thinRule() {
+		return new JComponent() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected void paintComponent(java.awt.Graphics g) {
+				// by the colour behind it: the header stays dark also with a light theme
+				Color back = getParent().getBackground();
+				boolean dark = back.getRed() + back.getGreen() + back.getBlue() < 384;
+				g.setColor(dark ? new Color(255, 255, 255, 38) : new Color(0, 0, 0, 40));
+				g.fillRect(0, 0, getWidth(), 1);
+			}
+		};
+	}
+
+	/**
+	 * Only what the mode needs: "Keys..." with public keys, the password unless the mode has none (key image only). With
+	 * public keys the field stays, because it is the password of the private key, asked to open what was received.
+	 */
+	private void showSecretControls(CryptoMode m, screept.crypter.engine.CryptoProfile profile) {
+		boolean publicKeys = profile != null && !profile.kdf.passwordBased();
+		File[] sources = panelVDragNDropPane == null ? null : panelVDragNDropPane.getTreeNodes();
+		boolean password = m == null || m.profile != null || m.isAES() || sources != null && checklist.hasEncrypted(sources);
+		btnKeys.setVisible(publicKeys);
+		// "Options..." would leave the public keys mode for the custom one
+		btnProtectionOptions.setVisible(m != null && m.profile != null && m != CryptoMode.SECURE_PUBLIC);
+		lblAesKeyStatic.setVisible(password);
+		AESKEYtext.setVisible(password);
+		chckbxShowAesKey.setVisible(password);
+		String label = publicKeys ? I18n.t("pubkeys.key_password") : "Password:";
+		if (!label.equals(lblAesKeyStatic.getText())) {
+			lblAesKeyStatic.setText(label);
+			lblAesKeyStatic.setToolTipText(publicKeys ? I18n.t("pubkeys.key_password_tip") : null);
+		}
+	}
+
 	private void refreshSecurityBadge() {
 		if (securityBadge == null || comboModeCrypto == null) {
 			return;
@@ -1734,7 +1774,8 @@ public class CrypterPanel extends ModulePanel {
 			}
 		}
 		char[] pw = AESKEYtext.getPassword();
-		securityBadge.refresh(profile, pw, m != null && srcKeyImageFile == null && needsKeyImage(m));
+		showSecretControls(m, profile);
+		securityBadge.refresh(profile, AESKEYtext.isVisible() ? pw : null, m != null && srcKeyImageFile == null && needsKeyImage(m));
 		java.util.Arrays.fill(pw, '\0');
 		refreshChecklist(m, profile);
 	}

@@ -21,9 +21,9 @@ package screept.gui.panels.crypter;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
-import java.awt.Toolkit;
+import java.awt.Dialog;
+import java.awt.event.KeyEvent;
 import java.awt.Window;
-import java.awt.datatransfer.StringSelection;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -39,18 +39,27 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
 
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 import gui.commons.dialogutils.NativeFileChooser;
+import gui.commons.frameutils.frame.arch.ToolStyle;
+import gui.commons.help.GuideAnchors;
+import gui.commons.imagestudio.DialogFit;
+import various.common.light.gui.GuiUtils;
+import various.common.light.i18n.I18n;
+import various.common.light.utility.SystemClipboardUtils;
 import net.miginfocom.swing.MigLayout;
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.Identity;
@@ -83,8 +92,11 @@ public final class KeysDialog {
 	}
 
 	static Properties loadStore() {
+		return loadStore(new File(folder(), "contacts.properties"));
+	}
+
+	private static Properties loadStore(File f) {
 		Properties p = new Properties();
-		File f = new File(folder(), "contacts.properties");
 		if (f.isFile()) {
 			try (InputStream in = new FileInputStream(f)) {
 				p.load(in);
@@ -105,6 +117,43 @@ public final class KeysDialog {
 			p.store(out, "ScreepT public keys (public, not secret)");
 		}
 		java.nio.file.Files.move(tmp.toPath(), new File(dir, "contacts.properties").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	/**
+	 * Puts a backed up private key back in place: it must open with its password, a different key already there is kept
+	 * with the date in its name, and the people saved next to the backup are added to the current ones.
+	 */
+	static void restore(File backupKey, char[] password) throws CryptoException, IOException {
+		Identity identity = Identity.load(backupKey, password);
+		String pub = identity.publicKeyText();
+		identity.clear();
+		File mine = identityFile();
+		if (!folder().isDirectory() && !folder().mkdirs()) {
+			throw new IOException("Cannot create " + folder());
+		}
+		if (!backupKey.getCanonicalFile().equals(mine.getCanonicalFile())) {
+			byte[] content = java.nio.file.Files.readAllBytes(backupKey.toPath());
+			if (mine.isFile() && !Arrays.equals(content, java.nio.file.Files.readAllBytes(mine.toPath()))) {
+				keepOldKey(mine);
+			}
+			java.nio.file.Files.write(mine.toPath(), content);
+		}
+		Properties current = loadStore();
+		Properties saved = loadStore(new File(backupKey.getAbsoluteFile().getParentFile(), "contacts.properties"));
+		for (String k : saved.stringPropertyNames()) {
+			if ((k.startsWith(KEY) || k.startsWith(USE)) && current.getProperty(k) == null) {
+				current.setProperty(k, saved.getProperty(k));
+			}
+		}
+		current.setProperty(MY_PUBLIC, pub);
+		saveStore(current);
+	}
+
+	private static void keepOldKey(File key) throws IOException {
+		File old = new File(folder(), "my_private_key_" + new SimpleDateFormat("yyyyMMdd_HHmmss_SSS").format(new Date()) + ".scptkey");
+		if (!key.renameTo(old)) {
+			throw new IOException("Cannot keep a copy of the old private key");
+		}
 	}
 
 	/** name -> public key text, sorted. */
@@ -178,19 +227,28 @@ public final class KeysDialog {
 	// ---------------------------------------------------------------- dialog
 
 	public static void show(Component parent) {
-		final JPanel root = new JPanel(new MigLayout("insets 10, gapy 6, wrap 1, fillx", "[grow, fill]"));
-		Runnable[] refresh = new Runnable[1];
-		refresh[0] = () -> {
-			root.removeAll();
-			build(root, parent, refresh[0]);
-			root.revalidate();
-			Window w = SwingUtilities.getWindowAncestor(root);
-			if (w != null) {
-				w.pack();
-			}
-		};
-		build(root, parent, refresh[0]);
-		JOptionPane.showMessageDialog(parent, root, "Keys - share files without a password", JOptionPane.PLAIN_MESSAGE);
+		Window owner = parent == null || parent instanceof Window ? (Window) parent : SwingUtilities.getWindowAncestor(parent);
+		new KeysWindow(owner).setVisible(true);
+	}
+
+	/** The window: three steps (my keys, people, how to use them) and how to keep the private key safe */
+	static final class KeysWindow extends JDialog {
+		private static final long serialVersionUID = 1L;
+
+		KeysWindow(Window owner) {
+			super(owner, I18n.t("pubkeys.title"), Dialog.ModalityType.DOCUMENT_MODAL);
+			setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+			rebuild();
+			ToolStyle.bindKey(this, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "closeKeys", this::dispose); // closed by user
+		}
+
+		private void rebuild() {
+			JPanel root = new JPanel(new MigLayout("insets 16 18 14 18, gapy 6, wrap 1, hidemode 3", "[grow,fill,540:540:n]"));
+			build(root, this, this::rebuild);
+			setContentPane(root);
+			pack(); // wraps the long texts, so that the fit below measures their real height
+			DialogFit.apply(this, getOwner(), 0, root.getPreferredSize().height + 28); // it grows a little once shown
+		}
 	}
 
 	private static void build(JPanel root, Component parent, Runnable refresh) {
@@ -198,39 +256,78 @@ public final class KeysDialog {
 		String mine = p.getProperty(MY_PUBLIC);
 		boolean haveKeys = mine != null && identityFile().isFile();
 
-		root.add(section("My keys"));
-		if (haveKeys) {
-			root.add(hint("Your public key: give it to whoever wants to send you files. It is not secret."));
-			JTextField pub = new JTextField(mine);
-			pub.setEditable(false);
-			JButton copy = new JButton("Copy");
-			copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(mine), null));
-			JPanel row = new JPanel(new MigLayout("insets 0", "[grow, fill][]"));
-			row.add(pub, "wmin 360");
-			row.add(copy);
-			root.add(row);
-		} else {
-			root.add(hint("You have no keys yet. Create them to receive files encrypted for you, and to send files to others."));
-		}
-		JButton create = new JButton(haveKeys ? "Create new keys..." : "Create my keys...");
+		root.add(ToolStyle.header(I18n.t("pubkeys.title"), I18n.t("pubkeys.subtitle"), GuideAnchors.PUBLIC_KEYS), "gapbottom 4");
+
+		root.add(ToolStyle.caption(I18n.t("pubkeys.step_mine")), "gaptop 6");
+		ToolStyle.Badge badge = ToolStyle.badge();
+		badge.setStatus(I18n.t(haveKeys ? "pubkeys.ready" : "pubkeys.missing"), null, haveKeys ? ToolStyle.GREEN : ToolStyle.ORANGE);
+		JButton create = new JButton(I18n.t(haveKeys ? "pubkeys.replace" : "pubkeys.create"));
 		create.addActionListener(e -> {
 			if (createKeys(parent, haveKeys)) {
 				refresh.run();
 			}
 		});
-		root.add(create, "growx 0");
-
-		root.add(section("People you send files to (ticked = the next files are encrypted for them too)"), "gaptop 10");
-		Map<String, String> contacts = contacts(p);
-		if (contacts.isEmpty()) {
-			root.add(hint("Nobody yet: add the public key that a person gave you."));
+		JButton restore = new JButton(I18n.t("pubkeys.restore"));
+		restore.addActionListener(e -> {
+			if (askAndRestore(parent)) {
+				refresh.run();
+			}
+		});
+		JPanel state = new JPanel(new MigLayout("insets 0", "[]push[][]"));
+		state.add(badge);
+		state.add(restore);
+		state.add(create);
+		root.add(state);
+		if (haveKeys) {
+			root.add(hint(I18n.t("pubkeys.pub_hint")));
+			JTextField pub = new JTextField(mine);
+			pub.setEditable(false);
+			pub.setCaretPosition(0);
+			JButton copy = ToolStyle.accent(new JButton(I18n.t("pubkeys.copy_pub")), ToolStyle.BLUE);
+			copy.addActionListener(e -> {
+				SystemClipboardUtils.setClipobardString(mine);
+				copy.setText(I18n.t("help.copied"));
+			});
+			JPanel row = new JPanel(new MigLayout("insets 0", "[grow,fill][]"));
+			row.add(pub, "wmin 0");
+			row.add(copy);
+			root.add(row);
+		} else {
+			ToolStyle.accent(create, ToolStyle.GREEN);
 		}
+
+		JButton add = new JButton(I18n.t("pubkeys.add_person"));
+		add.addActionListener(e -> {
+			if (addContact(parent)) {
+				refresh.run();
+			}
+		});
+		JPanel people = new JPanel(new MigLayout("insets 0", "[]push[]"));
+		people.add(ToolStyle.caption(I18n.t("pubkeys.step_people")));
+		people.add(add);
+		root.add(people, "gaptop 8");
+		Map<String, String> contacts = contacts(p);
+		root.add(hint(I18n.t(contacts.isEmpty() ? "pubkeys.nobody" : "pubkeys.people_hint")));
+		JLabel opensFor = hint("");
+		Runnable summary = () -> {
+			Properties now = loadStore();
+			StringBuilder names = new StringBuilder(I18n.t("pubkeys.you"));
+			for (String n : contacts(now).keySet()) {
+				if (Boolean.parseBoolean(now.getProperty(USE + n, "false"))) {
+					names.append(", ").append(n.replace("&", "&amp;").replace("<", "&lt;"));
+				}
+			}
+			opensFor.setText(hint("<b>" + I18n.t("pubkeys.opens_for") + "</b> " + names).getText());
+		};
 		for (Map.Entry<String, String> c : contacts.entrySet()) {
 			final String name = c.getKey();
 			JCheckBox use = new JCheckBox(name, Boolean.parseBoolean(p.getProperty(USE + name, "false")));
 			use.setToolTipText(c.getValue());
-			use.addActionListener(e -> update(parent, s -> s.setProperty(USE + name, String.valueOf(use.isSelected()))));
-			JButton remove = new JButton("Remove");
+			use.addActionListener(e -> {
+				update(parent, s -> s.setProperty(USE + name, String.valueOf(use.isSelected())));
+				summary.run();
+			});
+			JButton remove = new JButton(I18n.t("pubkeys.remove"));
 			remove.addActionListener(e -> {
 				if (JOptionPane.showConfirmDialog(parent, "Remove " + name + "?", "Keys", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
 					update(parent, s -> {
@@ -240,20 +337,56 @@ public final class KeysDialog {
 					refresh.run();
 				}
 			});
-			JPanel row = new JPanel(new MigLayout("insets 0", "[grow, fill][]"));
+			JPanel row = new JPanel(new MigLayout("insets 0", "[grow,fill][]"));
 			row.add(use);
 			row.add(remove);
 			root.add(row);
 		}
-		JButton add = new JButton("Add a person...");
-		add.addActionListener(e -> {
-			if (addContact(parent)) {
-				refresh.run();
+		if (!contacts.isEmpty()) {
+			summary.run();
+			root.add(opensFor);
+		}
+
+		root.add(ToolStyle.caption(I18n.t("pubkeys.step_use")), "gaptop 8");
+		root.add(hint(I18n.t("pubkeys.use_text")));
+
+		root.add(backupBox(parent), "gaptop 10");
+	}
+
+	/** Amber box: how to keep the private key safe, and the folder to copy */
+	private static JPanel backupBox(Component parent) {
+		boolean dark = ToolStyle.isDark();
+		Color back = dark ? new Color(0x4A3800) : new Color(0xFFF3C4);
+		Color text = dark ? new Color(0xFFE08A) : new Color(0x5C4300);
+		JPanel box = new JPanel(new MigLayout("insets 10 14 10 14, gapy 4, wrap 1", "[grow,fill]"));
+		box.putClientProperty("screept.darkColors.exclude", Boolean.TRUE);
+		box.setBackground(back);
+		box.setBorder(BorderFactory.createLineBorder(new Color(0xFFB300), 2));
+		JLabel title = new JLabel("\u26A0  " + I18n.t("pubkeys.backup_title"));
+		title.setFont(ToolStyle.font(3f, Font.BOLD));
+		title.setForeground(text);
+		box.add(title);
+		JLabel tips = new JLabel("<html><body style='width:390px'>" + I18n.t("pubkeys.backup_tips") + "</body></html>");
+		tips.setForeground(text);
+		box.add(tips);
+		JLabel path = new JLabel(folder().getAbsolutePath());
+		path.setFont(ToolStyle.mono(0f));
+		path.setForeground(text);
+		JButton open = new JButton(I18n.t("pubkeys.open_folder"));
+		open.addActionListener(e -> {
+			File dir = folder();
+			if (dir.isDirectory() || dir.mkdirs()) {
+				GuiUtils.openInFileSystem(dir);
+			} else {
+				JOptionPane.showMessageDialog(parent, "Cannot create " + dir, "Keys", JOptionPane.ERROR_MESSAGE);
 			}
 		});
-		root.add(add, "growx 0");
-		root.add(hint("Folder: " + folder().getAbsolutePath() + ". Back it up: without your private key the files sent to you cannot be opened."),
-				"gaptop 10, wmin 420");
+		JPanel where = new JPanel(new MigLayout("insets 0", "[]push[]"));
+		where.setOpaque(false);
+		where.add(path, "wmin 0, w 0:300");
+		where.add(open);
+		box.add(where, "gaptop 4");
+		return box;
 	}
 
 	private interface Change {
@@ -301,10 +434,7 @@ public final class KeysDialog {
 			}
 			File id = identityFile();
 			if (id.isFile()) {
-				File backup = new File(folder(), "my_private_key_" + new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date()) + ".scptkey");
-				if (!id.renameTo(backup)) {
-					throw new IOException("Cannot keep a copy of the old private key");
-				}
+				keepOldKey(id);
 			}
 			Identity identity = Identity.generate();
 			try {
@@ -359,15 +489,34 @@ public final class KeysDialog {
 		}
 	}
 
-	private static JLabel section(String text) {
-		JLabel l = new JLabel(text);
-		l.setFont(l.getFont().deriveFont(Font.BOLD));
-		return l;
+	private static boolean askAndRestore(Component parent) {
+		NativeFileChooser chooser = new NativeFileChooser();
+		chooser.setDialogTitle(I18n.t("pubkeys.restore_choose"));
+		if (chooser.showDialog(parent, I18n.t("pubkeys.restore")) != JFileChooser.APPROVE_OPTION) {
+			return false; // cancelled by user
+		}
+		JPasswordField field = new JPasswordField(24);
+		if (JOptionPane.showConfirmDialog(parent, new Object[] { I18n.t("pubkeys.restore_password"), field }, I18n.t("pubkeys.restore"),
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+			return false; // cancelled by user
+		}
+		char[] password = field.getPassword();
+		try {
+			restore(chooser.getSelectedFile(), password);
+			JOptionPane.showMessageDialog(parent, I18n.t("pubkeys.restore_done"));
+			return true;
+		} catch (CryptoException | IOException ex) {
+			JOptionPane.showMessageDialog(parent, I18n.t("pubkeys.restore_failed") + " " + ex.getMessage(), I18n.t("pubkeys.restore"), JOptionPane.ERROR_MESSAGE);
+			return false;
+		} finally {
+			Arrays.fill(password, '\0');
+			field.setText("");
+		}
 	}
 
 	private static JLabel hint(String text) {
-		JLabel l = new JLabel("<html><body style='width:400px'>" + text.replace("&", "&amp;").replace("<", "&lt;") + "</body></html>");
-		l.setForeground(new Color(160, 168, 176));
+		JLabel l = new JLabel("<html><body style='width:390px'>" + text + "</body></html>");
+		l.setForeground(ToolStyle.muted());
 		return l;
 	}
 }

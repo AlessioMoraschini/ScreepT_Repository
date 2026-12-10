@@ -8,6 +8,8 @@ package gui.texteditor.commons.filesearch.content;
  * RSTAUI.License.txt file for details.
  */
 
+import gui.commons.help.GuideHelp;
+import gui.commons.help.GuideAnchors;
 import various.common.light.i18n.I18n;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -542,7 +544,8 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 
 		speedChip = gui.texteditor.commons.logsearch.SearchMonitor.fileSearchChip(
 				() -> selectedSearchFiles == null || selectedSearchFiles.isEmpty() ? null : selectedSearchFiles.get(0));
-		panel.add(speedChip, "span, gaptop 4");
+		panel.add(speedChip, "span 3, gaptop 4");
+		panel.add(GuideHelp.button(GuideAnchors.FILE_SEARCH), "growx 0, alignx right, gaptop 4");
 		return panel;
 	}
 

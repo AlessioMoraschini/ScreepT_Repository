@@ -18,6 +18,8 @@
  */
 package gui.texteditor.commons.logsearch;
 
+import gui.commons.help.GuideHelp;
+import gui.commons.help.GuideAnchors;
 import various.common.light.i18n.I18n;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -579,6 +581,7 @@ public class LogSearchFrame extends JFrame {
 		pills.add(cmbMode);
 		pills.add(chkLive);
 		pills.add(chkMonitor);
+		pills.add(GuideHelp.button(GuideAnchors.LOG_SEARCH));
 		pills.add(btnRefresh);
 		pills.add(btnOpenFile);
 		btnOpenFile.setVisible(!tabMode);

@@ -131,10 +131,10 @@ public final class CrypterChecklist {
 			}
 		}
 		if (needPrivateKey) {
-			parts.add(!s.haveKeys ? item(MISSING, "your private key is needed: create or restore it (Keys...)")
+			parts.add(!s.haveKeys ? item(MISSING, "your private key is needed: create or restore it (mode Public keys > Keys...)")
 					: s.passwordEntered ? item(OK, "password of your private key") : item(MISSING, "write the password of your private key"));
 		}
-		if (needPassword || s.sources.length == 0) {
+		if (needPassword || s.sources.length == 0 && (s.mode == null || s.mode.isAES())) {
 			parts.add(s.passwordEntered ? item(OK, "password") : item(MISSING, "write the password"));
 		}
 		if (keyImageFor != null) {
@@ -149,6 +149,17 @@ public final class CrypterChecklist {
 			parts.add(item(MISSING, "some files are not Secure files: if they are old ones, select their Legacy mode"));
 		}
 		return row("DECRYPT", parts);
+	}
+
+	/** True if one of the files is in the new format, which always asks for a password (or the one of the private key) */
+	public boolean hasEncrypted(File[] sources) {
+		int n = 0;
+		for (File f : sources) {
+			if (f != null && f.isFile() && n++ < MAX_INSPECTED && inspect(f) != null) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static String files(State s) {

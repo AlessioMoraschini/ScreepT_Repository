@@ -315,7 +315,10 @@ public class CrypterPanelGuiTest {
 		for (CryptoMode m : CryptoMode.values()) {
 			setMode(m);
 			boolean engine = m.profile != null;
-			assertEquals(m + ": options button", engine, options.isVisible());
+			boolean publicKeys = m == CryptoMode.SECURE_PUBLIC;
+			assertEquals(m + ": options button", engine && !publicKeys, options.isVisible());
+			assertEquals(m + ": keys button", publicKeys, ((JButton) field("btnKeys")).isVisible());
+			assertEquals(m + ": password field, none only for the key image alone", m != CryptoMode.ONLY_STEG, psw().isVisible());
 			assertEquals(m + ": legacy shuffle switch", !engine, shuffle.isVisible());
 			assertEquals(m + ": legacy hash switch", !engine, hash.isVisible());
 			assertEquals(m + ": hash only for legacy AES modes", m.isAES() && !engine, hash.isEnabled());

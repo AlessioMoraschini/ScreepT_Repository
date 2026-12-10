@@ -18,7 +18,12 @@
  */
 package maingUI;
 
+import gui.commons.cli.CliSetupDialog;
+import gui.commons.help.GuideAnchors;
+import gui.commons.help.GuideHelp;
+import gui.commons.help.HelpIcon;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.JComponent;
 import javax.swing.AbstractAction;
 import javax.swing.JLabel;
 import com.minhasKamal.ultimateCalculator.CalculatorMainApp;
@@ -152,6 +157,7 @@ public class MainMenuBar {
 			JMenuItem mntmOptimizeResourcesUsage;
 			JMenuItem mntmPinApplicationOnTop;
 			JMenuItem mntmLanguage;
+			JMenuItem mntmContextHelp;
 
 	static CustomJmenuItem mntmInspectCurrentConfiguration;
 	CustomJmenuItem mntmloadPrjSub;
@@ -165,6 +171,7 @@ public class MainMenuBar {
 	CustomJmenuItem mntmRestart;
 	CustomJmenuItem mntmRestartAsAdmin;
 	CustomJmenuItem mntmUserDocumentation;
+	CustomJmenuItem mntmCommandLine;
 	CustomJmenuItem mntmGenOpt;
 	CustomJmenuItem mntmLauncherSettings;
 	CustomJmenuItem mntmCustomizeUIView;
@@ -351,6 +358,7 @@ public class MainMenuBar {
 		sizeTopRightElement(mntmOptimizeResourcesUsage, new Dimension(40, 25));
 		sizeTopRightElement(mntmLanguage, new Dimension(40, 25));
 		sizeTopRightElement(mntmPinApplicationOnTop, new Dimension(40, 25));
+		sizeTopRightElement(mntmContextHelp, new Dimension(40, 25));
 
 
 		Insets menuEntryMargin = new Insets(0, 0, 0, 8);
@@ -389,6 +397,8 @@ public class MainMenuBar {
 		mntmLanguage.setMargin(menuEntryMargin);
 		menuBar.add(mntmPinApplicationOnTop);
 		mntmPinApplicationOnTop.setMargin(menuEntryMargin);
+		menuBar.add(mntmContextHelp);
+		mntmContextHelp.setMargin(menuEntryMargin);
 
 			// SUB-MENU
 			mnFile.add(mntmInspectCurrentConfiguration);
@@ -464,6 +474,7 @@ public class MainMenuBar {
 			mnHelp.add(mntmOpenInstallationFolder);
 			mnHelp.add(mntmEraseLogs);
 			mnHelp.add(mntmUserDocumentation);
+			mnHelp.add(mntmCommandLine);
 			mnHelp.add(new JSeparator());
 			mnHelp.add(mnrestartPanel);
 			if(new OSinfo().isWindows()) {
@@ -552,6 +563,7 @@ public class MainMenuBar {
 		styleTopRightElement(mntmOptimizeResourcesUsage);
 		styleTopRightElement(mntmLanguage);
 		styleTopRightElement(mntmPinApplicationOnTop);
+		styleTopRightElement(mntmContextHelp);
 		for(JMenuItem toggle : mntmTopRightToggles)
 			styleTopRightElement(toggle);
 
@@ -630,6 +642,7 @@ public class MainMenuBar {
 		mntmOpenInstallationFolder.setFont(menuItemFont);
 		mntmEraseLogs.setFont(menuItemFont);
 		mntmUserDocumentation.setFont(menuItemFont);
+		mntmCommandLine.setFont(menuItemFont);
 		mnWindowsRegistry.setFont(subMenuFont);
 		mntmAddToWindowsContextmenu.setFont(menuItemFont);
 		mntmRemoveFromWindowsContextmenu.setFont(menuItemFont);
@@ -727,6 +740,7 @@ public class MainMenuBar {
 		mntmOpenInstallationFolder.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FOLDER_IMP_EXP));
 		mntmEraseLogs.setIcon(new ImageIcon(IconsPathConfigurator.ICON_DELETE));
 		mntmUserDocumentation.setIcon(new ImageIcon(IconsPathConfigurator.ICON_USER_GUIDE));
+		mntmCommandLine.setIcon(new HelpIcon(16));
 		mntmReturnToWelcome.setIcon(new ImageIcon(IconsPathConfigurator.ICON_HOME_PAGE));
 		mntmViewWebsite.setIcon(new ImageIcon(IconsPathConfigurator.ICON_WEBSITE));
 		mntmLookForUpdates.setIcon(new ImageIcon(IconsPathConfigurator.ICON_UPDATES));
@@ -1445,10 +1459,39 @@ public class MainMenuBar {
 		return item(text, e -> action.run());
 	}
 
+	/** The "?" of the main window: the guide of the page shown, also with F1 */
+	private void createContextHelp() {
+		Runnable open = () -> GuideHelp.open(ctx.frame(), currentPageAnchor());
+		mntmContextHelp = item("", open);
+		mntmContextHelp.setIcon(new HelpIcon(18));
+		mntmContextHelp.setToolTipText(I18n.t("help.tooltip"));
+		menuBar.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F1, 0), "pageHelp");
+		menuBar.getActionMap().put("pageHelp", new javax.swing.AbstractAction() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void actionPerformed(java.awt.event.ActionEvent e) {
+				open.run();
+			}
+		});
+	}
+
+	/** Section of the guide about the page of the main window */
+	String currentPageAnchor() {
+		if (ctx.navigator().isTextEditorActive(false)) {
+			return GuideAnchors.EDITOR;
+		}
+		if (ctx.navigator().isCrypterActive(false)) {
+			return GuideAnchors.CRYPTER;
+		}
+		return ctx.navigator().isConfManagerActive(false) ? GuideAnchors.CONFIG_MANAGER : GuideAnchors.HOME;
+	}
+
 	/** Language, pin on top, top-right toggles of the current module, resources, restart, exit, Windows context menu */
 	private void createWindowEntries() {
 		mntmLanguage = item("", () -> LanguageDialog.open(gui.getMainFrame(), MainGUI.currentConfiguration));
 		mntmPinApplicationOnTop = item("", () -> actions.togglePinOnTop(mntmPinApplicationOnTop));
+		createContextHelp();
 
 		// top-right toggles, from right to left: the current module sets what they do
 		for (int i = 0; i < 3; i++) {
@@ -1554,6 +1597,7 @@ public class MainMenuBar {
 		mntmLicenseScreept = item(I18n.t("app.license_screept"), () -> gui.windowCreator.newLicenseFrame(false, false));
 		mntmChangeLog = item(I18n.t("app.what_s_new_changelog"), () -> gui.windowCreator.newChangeLogFrame());
 		mntmUserDocumentation = item(I18n.t("app.user_guide"), () -> gui.windowCreator.newTutorialFrame(true));
+		mntmCommandLine = item(I18n.t("cli.title") + " (scpt)", () -> CliSetupDialog.open(ctx.frame()));
 		mntmViewWebsite = item(I18n.t("app.visit_website"), () -> SysUtils.openUrlInBrowser("https://" + GeneralConfig.WEBSITE));
 
 		mntmLookForUpdates = item(I18n.t("app.check_for_software_updates"), () -> UpdateChecker.lookForUpdates(false).start());

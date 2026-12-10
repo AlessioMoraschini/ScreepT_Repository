@@ -69,6 +69,7 @@ public class TutorialFrame extends ParentFrame{
 		File htmlTutorialFile = guideFile();
 		mainHtmlReadmePanel.loadHtmlFx(htmlTutorialFile.toURI().toString());
 		installLanguageSelector();
+		mainHtmlReadmePanel.getViewer().setOnEscape(() -> dispatchEvent(new java.awt.event.WindowEvent(this, java.awt.event.WindowEvent.WINDOW_CLOSING)));
 		mainHtmlReadmePanel.setBorder(BorderFactory.createEmptyBorder());
 		add(mainHtmlReadmePanel, "cell 0 0,grow");
 

@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import gui.commons.help.GuideAnchors;
 import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
@@ -331,7 +332,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		scroller.getVerticalScrollBar().setUnitIncrement(16);
 
 		getContentPane().setLayout(new MigLayout("fill, insets 0, gap 0", "[grow,fill]", "[][grow,fill][]"));
-		getContentPane().add(new OptionsHeader("Generic options", optionsPanel, this), "growx, wrap");
+		getContentPane().add(new OptionsHeader("Generic options", optionsPanel, this).withHelp(GuideAnchors.PREFS_GENERAL), "growx, wrap");
 		getContentPane().add(scroller, "grow, wrap");
 		getContentPane().add(footerPanel, "growx");
 	}

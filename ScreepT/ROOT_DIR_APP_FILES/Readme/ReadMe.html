@@ -381,7 +381,7 @@ $link.Save()</code></pre>
 					
 					<image class="centerImg forceWidthImg" src="Images/ConfigurationManager.jpg"></image>
 				
-					<li><image class="iconImgTitleSect" src="Images/icons/manager.png"/> <span id="subSectTitleConfigManager" class="subMenuthirdLevel">CONFIGURATION MANAGER</span></li>
+					<li id="toolConfigManager"><image class="iconImgTitleSect" src="Images/icons/manager.png"/> <span id="subSectTitleConfigManager" class="subMenuthirdLevel">CONFIGURATION MANAGER</span></li>
 						<p>
 						This contains a view of the loaded configuration, a text print with the values contained in the current one, and different functions that are basically the same you can find in the main menu bar items under the "File" element.
 						In this view you can also visualize the loaded settings (either in memory or in current/selected .ini file). <strong>By right clicking</strong> an element in the list, you can choose between different actions on the selected configuration from the loaded ones, such as select, delete, delete all or refresh.<br>
@@ -430,7 +430,7 @@ $link.Save()</code></pre>
 				<hr>
 				<p><ul>
 				
-					<li><image class="iconImgTitleSect" src="Images/icons/graphics.png"/> <span id="subSectTitleGraphOpt" class="subMenuthirdLevel">GRAPHICS OPTIONS</span></li>
+					<li id="prefsGraphics"><image class="iconImgTitleSect" src="Images/icons/graphics.png"/> <span id="subSectTitleGraphOpt" class="subMenuthirdLevel">GRAPHICS OPTIONS</span></li>
 						<p>
 						In this section you can choose the graphic settings that will be mapped into the configuration file currently loaded.
 						Options are grouped in sections (<b>Appearance</b> and <b>File editor</b>, with its subsections <b>Editing</b>, <b>Display</b> and <b>Brackets and occurrences</b>): click on a section title to collapse or expand it.
@@ -449,7 +449,7 @@ $link.Save()</code></pre>
 
 						</ul><br>
 				
-					<li><image class="iconImgTitleSect" src="Images/icons/options.png"/> <span id="subSectTitleGenOpt" class="subMenuthirdLevel">GENERAL OPTIONS</span></li>
+					<li id="prefsGeneral"><image class="iconImgTitleSect" src="Images/icons/options.png"/> <span id="subSectTitleGenOpt" class="subMenuthirdLevel">GENERAL OPTIONS</span></li>
 						<p>
 						Here you can change your general preferences that are contained in the loaded configuration. You can choose to save, discard, use them, or return to the settings read when opening this section.
 						In this panel you can configure things like: 
@@ -562,7 +562,11 @@ $link.Save()</code></pre>
 						</ol>
 					</p>
 				
-					<li><image class="iconImgTitleSect" src="Images/icons/imageWriter.png"/> <span id="subSectTitleKeyGenImg" class="subMenuthirdLevel">KEY IMAGE GENERATOR</span></li>
+					<li id="toolPublicKeys"><span class="subMenuthirdLevel">PUBLIC KEYS (Keys... button)</span></li>
+					<p>To exchange encrypted files without agreeing on a password. <b>1.</b> Create your keys once: a private key, kept in a file protected by a password, and a public key that you can give to anyone. <b>2.</b> Add the public keys of the people you send files to, and tick one or more: the file is encrypted once, and each of them, like you, can open it alone with their own key. <b>3.</b> In the Crypter choose the mode <b>Public keys</b> and press Creept: the ticked people, and you, can open the result. To open a file sent to you, load it, type the password of your private key and press DeCreept.</p>
+					<p><b>Back up your private key.</b> The keys live in the folder <code>ScreepT_keys</code> of your user (button <b>Open in file system</b>). Copy the whole folder to a USB stick kept offline, better two copies in two places. Give away only the public key. Keep the password in a password manager or on paper, away from the copy: without the file or the password, what was sent to you cannot be opened, and nobody can reset it. Do not send the private key by e-mail or leave it in a cloud folder. On a new PC, or if the folder is lost, press <b>Restore from backup...</b> and choose <code>my_private_key.scptkey</code> in your copy: its password is asked, the people saved next to it come back too, and a different key already there is kept with the date. Replaced keys stay in the folder with the date in the name: back them up too.</p>
+
+					<li id="toolKeyGen"><image class="iconImgTitleSect" src="Images/icons/imageWriter.png"/> <span id="subSectTitleKeyGenImg" class="subMenuthirdLevel">KEY IMAGE GENERATOR</span></li>
 						<p>
 						In this panel you can generate your own random .png key image... But remember where you put it: Losing this key makes your crypted files impossible to recover: keep a backup of it!
 						<br>I suggest to keep the keys in a pen drive or a portable HD, keeping it in a safe place (maybe right next to your heart :D).
@@ -587,7 +591,7 @@ $link.Save()</code></pre>
 						</ol></p>
 						</p>
 
-					<li><image class="iconImgTitleSect" src="Images/icons/keyGenPsw.png"/> <span id="subSectTitlePswGenImg" class="subMenuthirdLevel">PASSWORD GENERATOR</span></li>
+					<li id="toolPassword"><image class="iconImgTitleSect" src="Images/icons/keyGenPsw.png"/> <span id="subSectTitlePswGenImg" class="subMenuthirdLevel">PASSWORD GENERATOR</span></li>
 					<p>
 						This is useful when you want to generate a strong random password. Just customize options and click on "Generate" button to generate a new password.<br>
 						When you open this section, a pop up window allows you to customize settings for generating the wanted password, such as:
@@ -602,7 +606,7 @@ $link.Save()</code></pre>
 						</ul>
 					</p>
 
-					<li><image class="iconImgTitleSect" src="Images/icons/keyDictionary.png"/> <span id="subSectTitleKeyDict" class="subMenuthirdLevel">KEY IMAGE VAULT</span></li>
+					<li id="toolKeyVault"><image class="iconImgTitleSect" src="Images/icons/keyDictionary.png"/> <span id="subSectTitleKeyDict" class="subMenuthirdLevel">KEY IMAGE VAULT</span></li>
 						<p>
 						This is a function similar to the one you can find embedded on left panel in cripter, but with some extra option.
 						Using this functionality you can have a specific view on which PNG images you have loaded in your personal library, that is saved inside current SScreepTsource launch folder.<br>
@@ -702,7 +706,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<hr>
 				<p><ul>
 					
-					<li><image class="iconImgTitleSect" src="Images/icons/hardware.png"/> <span id="subSectTitleSysInfo" class="subMenuthirdLevel">SYSTEM INFORMATIONS</span></li>
+					<li id="toolHardware"><image class="iconImgTitleSect" src="Images/icons/hardware.png"/> <span id="subSectTitleSysInfo" class="subMenuthirdLevel">SYSTEM INFORMATIONS</span></li>
 					<p><span class="highlightBoldedGrey">IMPORTANT: </span> <u>Download "hardwareInfo" plugin to use this function</u>.</p>
 					<p>
 						A live view of your computer, refreshed every second: CPU load (with a history graph and one bar for every logical core), memory, and the CPU and memory used by ScreepT itself.
@@ -711,7 +715,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 						<b>Copy report</b> copies every value as text, <b>Pause</b> stops the refresh and <b>Always on top</b> keeps the window above the others. <b>GPU</b> lists the graphics cards with driver and video memory; for NVIDIA cards <b>Live NVIDIA data</b> adds load, memory, temperature and power (off by default: on laptops it can keep the GPU awake). It works on Windows, Linux and macOS (Linux and macOS are not tested yet) with Java 8 to 21 and opens on the same monitor as ScreepT; if the screen is too small it has scroll bars.
 					</p>
 				
-					<li><image class="iconImgTitleSect" src="Images/icons/network.png"/> <span id="subSectTitleNetInfo" class="subMenuthirdLevel">NETWORK INFORMATIONS</span></li>
+					<li id="toolNetwork"><image class="iconImgTitleSect" src="Images/icons/network.png"/> <span id="subSectTitleNetInfo" class="subMenuthirdLevel">NETWORK INFORMATIONS</span></li>
 					<p>
 						In this section you can find many informations about your network cards, and their main connection informations, such as 
 						local IP, public IP(only if connected to internet), MAC address, gateway, DNS, MTU, and delay.
@@ -721,7 +725,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<br><span class="highlightBoldedGrey">Upload speed </span>is measured for real, sending data over HTTP to a public server (with a fallback server).
 					<br><span class="highlightBoldedGrey">This button </span>will become clickable only when there is an active connection from the current selected network card.</p>
 					
-					<li><image class="iconImgTitleSect" src="Images/icons/imageConverter.png"/> <span id="subSectTitleImgConverter" class="subMenuthirdLevel">IMAGE STUDIO (VIEWER AND CONVERTER)</span></li>
+					<li id="toolImageStudio"><image class="iconImgTitleSect" src="Images/icons/imageConverter.png"/> <span id="subSectTitleImgConverter" class="subMenuthirdLevel">IMAGE STUDIO (VIEWER AND CONVERTER)</span></li>
 					<p><span class="highlightBoldedGrey">New: Image Studio. </span>The viewer and the converter are now one tool, <strong>Image Studio</strong>: several images in tabs, conversion options in an accordion on the right, and a <strong>Mode</strong> selector (Basic: convert and resize; Classic: + adjustments, ready made filters, rotate, flip, copy and paste; Nerd, the default: + all 54 filters, histogram, gamma, hue, temperature, tint, resampling choice, pixel grid, metadata, border, rounded corners and text watermark). The side panel keeps one section open at a time (a badge on each header says what is set inside): <strong>Crop</strong> (margins and ratios), <strong>Adjustments</strong> (exposure, shadows, highlights, vibrance, Auto enhance), <strong>Effects</strong> (sharpness, blur, vignette, grain), <strong>Filters</strong> (six groups of cards (Color, Looks, Tone, Detail, Art, Wild) that preview the filter on your own image, with a <strong>Strength</strong> slider), <strong>Rotate &amp; flip</strong> (with fine straighten) and quick sizes in <strong>Resize</strong>. The <strong>Before</strong> button (B) shows the image without the pending edits. <strong>Metadata</strong> (in Details) shows what an image carries and can save a clean copy or clean the file itself; <strong>Clean metadata...</strong> in the window header removes EXIF, GPS, XMP, IPTC and the rest from many JPEG, PNG, WebP and GIF files without re-encoding them (files and folders by drag and drop, filters, copies in a folder or replacing the originals with an optional backup, color profile and orientation can be kept, or only the location removed). In <strong>Presets</strong> and in the Batch window <strong>Import</strong> also reads Camera Raw and Lightroom presets (.xmp, .lrtemplate): the values that have an equivalent are translated and the others are listed in a report. Photoshop files (.psd) open too: the merged picture is shown, with the file information and, if present, a button to read the Camera Raw settings stored inside. In the Batch window click an image of the list to preview the settings on it. The <strong>Batch...</strong> button applies the same settings to many images: choose them on a sample (built-in or your own photo), pick the target folder and a name pattern with <em>{name}</em>, <em>{n}</em> (counter) and <em>{date}</em>. Images, .log and .html files also open as <strong>tabs of the file editor</strong> (an .html tab has a <strong>View source</strong> / <strong>View page</strong> switch): an image there is a read-only viewer (zoom, details, histogram, copy, full screen) with an <strong>Edit in Image Studio</strong> button that opens it in the full window (and asks if you want to close the tab); a .log file opens in <strong>LogSearch</strong> inside its tab, bound to that file (no Open file button, and a file dropped on the tab does not replace it: the full LogSearch window, with Open file and drag and drop, is the one of Tools &gt; LogSearch); the viewer of each extension is chosen in Graphic preferences &gt; File editor &gt; Viewers (for example to open .log files in the file editor instead). Plugins that can work as a tab (the PDF viewer, and the Markdown viewer plugin from version 1.3.0) are listed there too: choose one as the viewer of an extension (for example .md or .pdf) and those files open as tabs of the file editor, with the same tools of the plugin window. While a viewer tab is selected, the toolbar functions that work on text (search, replace, Base64, undo, font...) are disabled, and they come back when you select a text tab. Right click on a file in the file tree &gt; <strong>Open with</strong> opens it, just this once, in the file editor or in the viewer you choose (the default one for that type is marked), without changing the associations. <strong>Open in a window</strong> in the same menu opens the file in the embedded tools of the Tools menu that read a file (LogSearch, the Image Studio window for images, the File Hash checker): only the ones compatible with that type of file are listed. In Image Studio, <strong>Full screen</strong> (button or [F11], in the window and in the tab) shows the image on the whole screen: zoom with the wheel, drag to move, double click for fit / actual size, and a menu at the top center with zoom, fit, 100% and rotation (view only, the image is not changed). The menu hides 5 seconds after the mouse left it and comes back when the mouse passes over its place; the pin keeps it always visible. The X at the top right, or [Esc], exits.</p>
 					<p>Here you can find a selection of useful conversion tools for image conversion. <span class="highlightBoldedGrey">Notice </span> that this is a beta version yet, it still has to improve in next versions of ScreepT ;)
 					</p>
@@ -772,13 +776,13 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 						</ul></p>
 						</p>
 
-					<li><span id="subSectFileHasher" class="subMenuthirdLevel">FILE HASHER</span></li>
+					<li id="toolHash"><span id="subSectFileHasher" class="subMenuthirdLevel">FILE HASHER</span></li>
 						<p>
 						The <b>File Hash Checker</b> calculates the hash (checksum) of a file: click <b>Select File</b>, choose the <b>hashing algorithm</b> and click <b>Calculate Hash</b>.
 						To check a downloaded file, paste the expected checksum and click <b>Verify Checksum</b>. Options let you show the hash in uppercase and use the algorithm name as prefix.
 						</p>
 
-					<li><span id="subSectColorPicker" class="subMenuthirdLevel">COLOR PICKER</span></li>
+					<li id="toolColorPicker"><span id="subSectColorPicker" class="subMenuthirdLevel">COLOR PICKER</span></li>
 						<p>
 						With the picker active, click any element to retrieve its color, or keep [Shift + Ctrl] pressed while moving the mouse over it.
 						The picked color is shown in RGB, HEX, HSB and HSL formats: all fields are editable, so you can also convert a color you type.
@@ -943,14 +947,183 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<hr>
 				<p><ul>
 					<li class="highLineHeigthList">ScreepT has a command line: <code>scpt &lt;tool&gt; [options]</code>. The tools run from any terminal (cmd, PowerShell, bash, zsh, Git Bash) without opening the ScreepT window, with the same engines of the application. <code>scpt --help</code> lists the tools, <code>scpt &lt;tool&gt; --help</code> (or <code>scpt help &lt;tool&gt;</code>) explains the options of one, <code>scpt --version</code> prints the version. It needs Java 8 or newer: the launchers use the Java of the ScreepT folder (<code>jre</code>) or the one of the system.</li>
-					<li class="highLineHeigthList"><b>Tools.</b> <code>scpt search</code>: search text in files at full speed (the engine of Search in files, see 2.17). <code>scpt log</code>: search in one huge log file without loading it (the engine of LogSearch, Ctrl+Alt+L): words that must all be in the line, <code>"a phrase"</code>, <code>-word</code> to exclude, <code>-e</code> regular expression, <code>-l warn</code> for the level and the more severe (the stack trace of an entry has the level of the entry), <code>--from</code> and <code>--to</code> (YYYY-MM-DD) for the days, <code>-n</code> line numbers, <code>-c</code> count, <code>-m</code> maximum, <code>--stats</code> for lines, size, lines per level and first and last day. <code>scpt pass</code>: random passwords (the alphabets of the Password Generator window, every chosen kind present at least once; <code>-l</code> length, <code>-n</code> how many, <code>--specials</code>, <code>--copy</code> puts it in the clipboard instead of printing it) and <code>scpt pass --check</code>, the strength of a password read from the standard input, from a hidden prompt or from an environment variable (<code>--env</code>), never from the arguments; <code>--min-bits</code> sets the exit code for scripts. <code>scpt crypt</code>: the engine of the Crypter (see below, <b>Encrypting from the command line</b>). <code>scpt image</code>: the engine of Image Studio without the window: <code>edit</code> (resize <code>--resize 50%</code>, <code>800x</code>, <code>x600</code>, <code>800x600</code>, <code>800x600!</code>; <code>--crop 16:9</code>, <code>--rotate</code>, <code>--flip</code>, the filters with <code>--filter sepia</code> (repeatable, <code>scpt image filters</code> lists them), brightness, contrast, saturation, sharpen, blur, vignette, grain, <code>--border</code>, <code>--corners</code>, <code>--watermark</code>, <code>--format</code> png/jpg/bmp/gif/tiff and <code>--quality</code>), <code>strip</code> (removes EXIF, GPS, XMP and IPTC without re-encoding, so no quality loss; <code>--gps-only</code> keeps the rest) and <code>info</code> (dimensions and the metadata that strip would remove). The original is never touched: the result is a new file (<code>-edit</code> or <code>-clean</code> in the name, <code>-o</code> chooses the folder, an existing file is never overwritten). <code>scpt hash</code>: checksums of files in the format of sha256sum (md5, sha1, sha256, sha512) and their check with <code>-c</code>. <code>scpt text</code>: the text transformations of the editor (upper, lower, sentence, invert, camel, pascal, snake, kebab, constant) and base64, on arguments or standard input. <code>scpt path</code>: add or remove the command from the PATH.</li>
-					<li class="highLineHeigthList"><b>Encrypting from the command line (<code>scpt crypt</code>).</b> <code>scpt crypt encrypt report.pdf</code> asks for the password (you type it, nothing is shown; twice to be sure) and writes <code>report.pdf.scpt</code> next to the file; a folder becomes one archive <code>name.dir.scpt</code> (<code>--tree</code>: same tree with every file encrypted, <code>--zip</code>: a plain zip of encrypted files). <code>scpt crypt decrypt report.pdf.scpt -o C:/out</code> asks for the password and restores it: the algorithms are read from the file, only the password is needed. <code>scpt crypt info FILE</code> tells how a file is protected, without password. <b>The password is never written in the command</b> (other programs and the history of the shell could read it): you type it at the prompt. For scripts: <code>--password-env NAME</code> reads it from an environment variable, <code>--password-file FILE</code> from the first line of a file (keep that file private), and when the command has no console the first line of the standard input is the password. Profiles: <code>-p standard</code> (default, AES-256-GCM, Argon2id), <code>aes128</code>, <code>maximum</code>, <code>ultra</code>, <code>keyimage</code> (with <code>--key-image IMAGE</code>: password and image are both needed, also to decrypt) and <code>public</code>. Public keys: <code>scpt crypt keygen me.keys</code> saves your private key (protected by a password) and prints your public key to give to others; they run <code>scpt crypt encrypt -p public --to KEY file</code>; you open it with <code>scpt crypt decrypt --identity me.keys file</code>. <code>--cover PICTURE.png</code> hides the result in a copy of a picture. Like in the Crypter window nothing is overwritten (a free name is used) and a wrong password leaves nothing behind. The old Legacy formats are not handled by the command: open them from the Crypter window.</li>
+					<li class="highLineHeigthList"><b>How to, with examples:</b> <a href="#cli-search">search</a>, <a href="#cli-log">log</a>, <a href="#cli-crypt">crypt</a>, <a href="#cli-image">image</a>, <a href="#cli-pass">pass</a>, <a href="#cli-hash">hash</a>, <a href="#cli-text">text</a>, <a href="#cli-path">path</a>. The same from the Command line window (Help menu).</li>
 					<li class="highLineHeigthList"><b>Rules of every tool.</b> Results go to the standard output, messages to the error output, so the output can be piped and redirected. Exit code: 0 done, 1 nothing found or negative answer, 2 error or wrong usage. Secrets (passwords) are never read from the arguments, where other programs could see them.</li>
 					<li class="highLineHeigthList"><b>Use it everywhere: add it to the PATH.</b> Open the shell of ScreepT (Tools > System Console, [Ctrl + Alt + S], or the panel of the file editor) and click the console button in its header, <b>Command line</b>: the window shows whether <code>scpt</code> is in your PATH and has <b>Add to PATH</b>, <b>Update PATH</b> (when it points to another ScreepT, for example after moving the folder) and <b>Remove from PATH</b>. The same from a terminal: <code>scpt path status</code>, <code>scpt path add</code>, <code>scpt path remove</code>. No administrator rights are needed and nothing outside your user profile is changed. Terminals that are already open must be reopened.</li>
 					<li class="highLineHeigthList"><b>What the PATH change does.</b> Windows: the user variable <code>SCREEPT_CLI</code> holds the folder <code>bin</code> of ScreepT and your user PATH gets one entry, <code>%SCREEPT_CLI%</code>; the old value of the PATH is saved in <code>ScreepT_user_PATH_backup.txt</code> in your user folder; Remove deletes only that entry. Linux and macOS: a small launcher <code>~/.local/bin/scpt</code> (marked as written by ScreepT; a file with that name that is not ours is never touched) and, only if <code>~/.local/bin</code> is not in your PATH yet, a marked block in the startup file of your shell (<code>.zshrc</code>, <code>.bashrc</code> or <code>.bash_profile</code> on macOS, <code>conf.d/scpt.fish</code>, else <code>.profile</code>); Remove deletes the launcher and the block.</li>
 					<li class="highLineHeigthList"><b>Without touching the PATH.</b> In the terminals that ScreepT opens itself (the interactive shell, the text mode of the shell and the Terminal mode of Search in files) <code>scpt</code> already works. Outside, the launchers are <code>bin/scpt.bat</code> (Windows) and <code>bin/scpt</code> (Linux and macOS: <code>sh bin/scpt</code>) in the ScreepT folder.</li>
-					<li class="highLineHeigthList"><b>Examples.</b> <code>scpt search -i -w timeout C:/logs -g "*.log"</code>; <code>scpt log -l error --from 2026-11-20 app.log</code> (errors and their stack traces from that day on); <code>scpt log app.log timeout -healthcheck</code>; <code>scpt pass --copy -l 24</code>; <code>scpt crypt encrypt -p ultra photos</code>; <code>scpt image edit --resize 1920x --format jpg photo.png</code>; <code>scpt image strip -o to-share *.jpg</code>; <code>scpt hash setup.zip</code>; <code>scpt hash -a sha512 a.bin b.bin &gt; sums.txt</code> then <code>scpt hash -c sums.txt</code>; <code>scpt text snake "Payment Gateway Timeout"</code> gives payment_gateway_timeout; <code>scpt path status</code>.</li>
 				</ul></p>
+				<h3 id="cli-search">scpt search - find text in many files</h3>
+				<p>You know the words but not the file: every file under a folder is searched with all the cores of the PC, with the engine of Search in files.</p>
+				<p><b>Syntax:</b> <code>scpt search [options] TEXT [PATH...]</code></p>
+				<table>
+					<tr><td><code>-i, --ignore-case</code></td><td>ignore upper and lower case (default: exact case)</td></tr>
+					<tr><td><code>-w, --word</code></td><td>whole words only</td></tr>
+					<tr><td><code>-e, --regex</code></td><td>TEXT is a regular expression (Java syntax)</td></tr>
+					<tr><td><code>-g, --glob FILTER</code></td><td>only the files that match: *.log; !*.zip excludes; repeatable</td></tr>
+					<tr><td><code>-l, --files-with-matches</code></td><td>only the names of the files</td></tr>
+					<tr><td><code>-c, --count</code></td><td>matching lines for each file</td></tr>
+					<tr><td><code>--stats</code></td><td>files, matches, time and speed at the end</td></tr>
+					<tr><td><code>--binary</code></td><td>search binary files too</td></tr>
+				</table>
+				<p><b>Examples</b></p>
+				<p>Where is TODO in the project?</p>
+				<pre>scpt search TODO src</pre>
+				<p>The word "order", in any case, only in Java files</p>
+				<pre>scpt search -i -w order src -g "*.java"</pre>
+				<p>Lines like "Payment 1234 failed"</p>
+				<pre>scpt search -e "Payment \d+ failed" logs</pre>
+				<p>Which files mention timeout, zip files excluded</p>
+				<pre>scpt search -l timeout logs -g "!*.zip"</pre>
+				<p>How many errors in each file, with the totals</p>
+				<pre>scpt search -i -c --stats error logs</pre>
+				<p>Without PATH the current folder is searched. Each result is <code>path:line:column:text</code>. To search for a text that starts with a dash, put <code>--</code> before it.</p>
+				<h3 id="cli-log">scpt log - read a huge log without opening it</h3>
+				<p>One log file, even of several GB: it is never loaded in memory. Same engine and same query language of LogSearch.</p>
+				<p><b>Syntax:</b> <code>scpt log [options] FILE [QUERY...]</code></p>
+				<table>
+					<tr><td><code>word word</code></td><td>the line must have all of them, in any order</td></tr>
+					<tr><td><code>"a phrase"</code></td><td>these words, one after the other</td></tr>
+					<tr><td><code>-word</code></td><td>exclude the lines that have it</td></tr>
+					<tr><td><code>-l, --level LEVEL</code></td><td>trace, debug, info, warn or error: that level and the more severe, stack traces included</td></tr>
+					<tr><td><code>--from, --to DATE</code></td><td>days as YYYY-MM-DD, both included</td></tr>
+					<tr><td><code>-e, --regex</code></td><td>QUERY is one regular expression</td></tr>
+					<tr><td><code>-n, -c, -m N</code></td><td>line numbers, only the count, stop after N lines</td></tr>
+					<tr><td><code>--stats</code></td><td>lines, size, lines per level, first and last day</td></tr>
+				</table>
+				<p><b>Examples</b></p>
+				<p>What is inside this file?</p>
+				<pre>scpt log --stats app.log</pre>
+				<p>Lines with timeout, but not those of the health check</p>
+				<pre>scpt log app.log timeout -healthcheck</pre>
+				<p>Errors, with their stack traces, from 20 November on</p>
+				<pre>scpt log -l error --from 2026-11-20 app.log</pre>
+				<p>First 20 failed payments, with the line number</p>
+				<pre>scpt log -e -n -m 20 app.log "Payment \d+ failed"</pre>
+				<p>Without QUERY every line is printed, narrowed by <code>--level</code> and <code>--from</code> / <code>--to</code>.</p>
+				<h3 id="cli-crypt">scpt crypt - encrypt and decrypt files and folders</h3>
+				<p>The engine of the Crypter. A file becomes <code>name.scpt</code>, a folder one archive <code>name.dir.scpt</code> that also hides the names inside.</p>
+				<p><b>Syntax:</b> <code>scpt crypt encrypt | decrypt | info | keygen | pubkey [options] PATH</code></p>
+				<table>
+					<tr><td><code>-p, --profile NAME</code></td><td>standard (default, AES-256-GCM and Argon2id), aes128, maximum, ultra, keyimage, public</td></tr>
+					<tr><td><code>-o, --output DIR</code></td><td>where to write (default: next to PATH). Nothing is overwritten</td></tr>
+					<tr><td><code>--key-image IMAGE</code></td><td>password and image are both needed, also to decrypt</td></tr>
+					<tr><td><code>--to KEY, --identity FILE</code></td><td>public keys: who can open, and your key file</td></tr>
+					<tr><td><code>--cover PICTURE.png</code></td><td>hide the result inside a copy of a picture</td></tr>
+					<tr><td><code>--tree, --zip</code></td><td>folders: same tree of encrypted files, or a zip of them</td></tr>
+					<tr><td><code>--password-env NAME, --password-file FILE</code></td><td>for scripts only</td></tr>
+				</table>
+				<p><b>Examples</b></p>
+				<p>Protect a file: the password is asked twice and nothing is shown</p>
+				<pre>scpt crypt encrypt report.pdf</pre>
+				<p>Open it again in another folder: only the password is needed</p>
+				<pre>scpt crypt decrypt report.pdf.scpt -o restored</pre>
+				<p>How is this file protected? (no password)</p>
+				<pre>scpt crypt info report.pdf.scpt</pre>
+				<p>A whole folder, strongest profile</p>
+				<pre>scpt crypt encrypt -p ultra -o safe photos</pre>
+				<p>Hide a file inside a normal looking picture</p>
+				<pre>scpt crypt encrypt --cover picture.png notes.txt</pre>
+				<p>Public keys, step 1: create your key pair and give the printed key to others</p>
+				<pre>scpt crypt keygen me.keys</pre>
+				<p>Step 2: whoever has your public key encrypts for you (KEY = the printed text)</p>
+				<pre>scpt crypt encrypt -p public --to KEY notes.txt</pre>
+				<p>Step 3: you open it with your key file</p>
+				<pre>scpt crypt decrypt --identity me.keys notes.txt.scpt -o opened</pre>
+				<p>The password is never written in the command, where other programs and the history of the shell could read it. In a script put it in an environment variable and add <code>--password-env NAME</code>. A wrong password leaves nothing behind. The Legacy formats are opened only from the Crypter window.</p>
+				<h3 id="cli-image">scpt image - convert, resize and clean pictures</h3>
+				<p>The engine of Image Studio without the window, on one picture or many. The originals are never touched: the result is a new file.</p>
+				<p><b>Syntax:</b> <code>scpt image edit | strip | info [options] FILE...   |   scpt image filters</code></p>
+				<table>
+					<tr><td><code>--resize SIZE</code></td><td>50%, 800x (width), x600 (height), 800x600 (fit), 800x600! (exact)</td></tr>
+					<tr><td><code>--format EXT, --quality N</code></td><td>png, jpg, bmp, gif, tiff; jpg quality 1-100</td></tr>
+					<tr><td><code>--crop, --rotate, --flip</code></td><td>for example --crop 16:9 --rotate 90 --flip h</td></tr>
+					<tr><td><code>--filter NAME</code></td><td>repeatable, in order; the names: scpt image filters</td></tr>
+					<tr><td><code>--brightness, --contrast, --saturation, --sharpen, --blur, --vignette, --grain</code></td><td>adjustments, each followed by a number</td></tr>
+					<tr><td><code>--border, --corners, --watermark</code></td><td>frame, rounded corners, text at the bottom right</td></tr>
+					<tr><td><code>--gps-only</code></td><td>strip: remove only the location</td></tr>
+					<tr><td><code>-o, --output DIR, --suffix TEXT</code></td><td>where to write, and what to add to the name</td></tr>
+				</table>
+				<p><b>Examples</b></p>
+				<p>A smaller JPG for the web, in the folder "web"</p>
+				<pre>scpt image edit --resize 1920x --format jpg --quality 85 -o web photo.png</pre>
+				<p>Sepia look with a frame</p>
+				<pre>scpt image edit --filter sepia --border 20 holiday.jpg</pre>
+				<p>What does this photo say about me?</p>
+				<pre>scpt image info holiday.jpg</pre>
+				<p>Before sharing: copies without GPS and camera data, no quality loss</p>
+				<pre>scpt image strip -o to-share holiday.jpg</pre>
+				<p>The new name ends with <code>-edit</code> or <code>-clean</code>. On Windows and on Linux you can pass many files at once, also as <code>*.jpg</code>.</p>
+				<h3 id="cli-pass">scpt pass - generate and judge passwords</h3>
+				<p>Random passwords with the rules of the Password Generator window, and the strength of one you already have.</p>
+				<p><b>Syntax:</b> <code>scpt pass [options]   |   scpt pass --check [options]</code></p>
+				<table>
+					<tr><td><code>-l, --length N</code></td><td>4 to 512 (default 20)</td></tr>
+					<tr><td><code>-n, --count N</code></td><td>how many, one per line</td></tr>
+					<tr><td><code>--no-digits, --no-symbols, --letters-only</code></td><td>smaller alphabet</td></tr>
+					<tr><td><code>--specials</code></td><td>add all the other symbols</td></tr>
+					<tr><td><code>--copy</code></td><td>to the clipboard instead of the screen</td></tr>
+					<tr><td><code>--check</code></td><td>strength of a password, asked without showing it</td></tr>
+					<tr><td><code>--env NAME, --min-bits N</code></td><td>scripts: read it from a variable; exit code 1 when weaker than N bits</td></tr>
+				</table>
+				<p><b>Examples</b></p>
+				<p>A 20 character password</p>
+				<pre>scpt pass</pre>
+				<p>A longer one straight into the clipboard, never on screen</p>
+				<pre>scpt pass --copy -l 24</pre>
+				<p>Five passwords of 12 letters</p>
+				<pre>scpt pass -n 5 --letters-only -l 12</pre>
+				<p>How strong is the password I use? (type it at the prompt)</p>
+				<pre>scpt pass --check</pre>
+				<p>A password to check is never written in the command.</p>
+				<h3 id="cli-hash">scpt hash - checksums of files</h3>
+				<p>Verify a download or compare two copies. The format is the one of <code>sha256sum</code>.</p>
+				<p><b>Syntax:</b> <code>scpt hash [options] [FILE...]   |   scpt hash -c SUMFILE</code></p>
+				<table>
+					<tr><td><code>-a, --algorithm NAME</code></td><td>md5, sha1, sha256 (default), sha512</td></tr>
+					<tr><td><code>-c, --check SUMFILE</code></td><td>verify every line: OK or FAILED</td></tr>
+					<tr><td><code>-q, --quiet</code></td><td>with -c: only the failures</td></tr>
+				</table>
+				<p><b>Examples</b></p>
+				<p>The SHA-256 of a download, to compare with the one on the site</p>
+				<pre>scpt hash setup.zip</pre>
+				<p>Save the checksums of two files</p>
+				<pre>scpt hash -a sha512 setup.zip notes.txt &gt; sums.txt</pre>
+				<p>Later: are they still the same?</p>
+				<pre>scpt hash -c sums.txt</pre>
+				<p>Without FILE the standard input is read.</p>
+				<h3 id="cli-text">scpt text - change case, build identifiers, base64</h3>
+				<p>The text transformations of the editor, on words or on a pipe.</p>
+				<p><b>Syntax:</b> <code>scpt text OPERATION [TEXT...]</code></p>
+				<table>
+					<tr><td><code>upper, lower, sentence, invert</code></td><td>case of the letters</td></tr>
+					<tr><td><code>camel, pascal, snake, kebab, constant</code></td><td>identifiers: helloWorld, HelloWorld, hello_world, hello-world, HELLO_WORLD</td></tr>
+					<tr><td><code>base64, unbase64</code></td><td>encode and decode, UTF-8</td></tr>
+				</table>
+				<p><b>Examples</b></p>
+				<p>From a title to a variable name</p>
+				<pre>scpt text snake "Payment Gateway Timeout"</pre>
+				<p>Encode a short text</p>
+				<pre>scpt text base64 "hello world"</pre>
+				<p>Every line of a file to PascalCase, in a new file</p>
+				<pre>scpt text pascal &lt; names.txt &gt; Names.txt</pre>
+				<p>In PowerShell, where <code>&lt;</code> does not exist, use <code>type names.txt | scpt text pascal</code>.</p>
+				<h3 id="cli-path">scpt path - use scpt from any terminal</h3>
+				<p>Puts the command in the PATH of your user, or takes it out. The same of the buttons in the Command line window.</p>
+				<p><b>Syntax:</b> <code>scpt path status | add | remove</code></p>
+				<table>
+					<tr><td><code>status</code></td><td>is scpt in the PATH, and which ScreepT does it start</td></tr>
+					<tr><td><code>add</code></td><td>add it, without administrator rights</td></tr>
+					<tr><td><code>remove</code></td><td>remove only what add wrote</td></tr>
+				</table>
+				<p><b>Examples</b></p>
+				<p>Check first</p>
+				<pre>scpt path status</pre>
+				<p>Add it, then open a new terminal</p>
+				<pre>scpt path add</pre>
+				<p>Undo</p>
+				<pre>scpt path remove</pre>
+				<p>Terminals that are already open must be reopened to see the change.</p>
 				<hr>
 				<h2 id="funcEasterEggs" class="sectionSubTitle"> 2.11 - EASTER EGGS</h2>
 				<hr>

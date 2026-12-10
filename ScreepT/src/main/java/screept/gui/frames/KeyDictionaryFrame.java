@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import gui.commons.help.GuideAnchors;
 import maingUI.AppContext;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -162,7 +163,7 @@ public class KeyDictionaryFrame extends ParentFrame {
 
 		JPanel top = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill][]", "[]"));
 		top.setOpaque(false);
-		top.add(ToolStyle.header("Key Image Vault", "Key images (.png) used for the encryption. Select one to see its details, right click for more actions"), "growx");
+		top.add(ToolStyle.header("Key Image Vault", "Key images (.png) used for the encryption. Select one to see its details, right click for more actions", GuideAnchors.KEY_VAULT), "growx");
 		top.add(ToolStyle.link("Go to Key Image Generator", new Runnable() {
 			
 			public void run() {

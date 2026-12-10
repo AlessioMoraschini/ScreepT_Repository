@@ -39,7 +39,7 @@ import gui.commons.frameutils.frame.ClipboardFrame;
 import gui.commons.frameutils.frame.ColorPickerFrame;
 import gui.commons.frameutils.frame.GeneratePasswordFrame;
 import gui.commons.frameutils.frame.HashCheckerFrame;
-import gui.commons.cli.CliSetupDialog;
+import gui.commons.help.GuideHelp;
 import gui.commons.frameutils.frame.ShellFrame;
 import gui.commons.frameutils.frame.arch.ParentFrame;
 import gui.commons.frameutils.frame.panels.ShellReadWritePanel;
@@ -92,8 +92,9 @@ public class WindowCreator {
 	public WindowCreator(MainGUI mainApplication, AppContext ctx) {
 		this.mainApplication = mainApplication;
 		this.ctx = ctx;
-		// the Shell window opens the guide of the command line here (the guide belongs to this module)
-		CliSetupDialog.setGuideOpener(anchor -> SwingUtilities.invokeLater(() -> newTutorialFrame(true, anchor)));
+		// the "?" buttons of every module read the guide from here (the guide belongs to this module)
+		GuideHelp.init(() -> new File[] { TutorialFrame.guideFile(), new File(GeneralConfig.SCREEPT_TUTORIAL_HTML_PATH) },
+				anchor -> SwingUtilities.invokeLater(() -> newTutorialFrame(true, anchor)));
 	}
 
 	public SchemeManagerGui newSchemeManager() {

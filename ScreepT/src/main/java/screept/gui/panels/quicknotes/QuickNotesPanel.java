@@ -18,6 +18,8 @@
  */
 package screept.gui.panels.quicknotes;
 
+import gui.commons.help.GuideHelp;
+import gui.commons.help.GuideAnchors;
 import various.common.light.gui.ShortcutKeys;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
@@ -172,8 +174,9 @@ public class QuickNotesPanel extends JPanel {
 
 		JPanel header = new JPanel(new MigLayout("insets 14 14 8 14, fillx, gapy 8, hidemode 2", "[grow][][]", "[][][][][]"));
 		header.setOpaque(false);
-		header.add(titleLbl, "split 2, gapright 8");
-		header.add(counterLbl, "aligny baseline");
+		header.add(titleLbl, "split 3, gapright 8");
+		header.add(counterLbl, "aligny baseline, gapright 8");
+		header.add(GuideHelp.button(GuideAnchors.QUICK_NOTES));
 		header.add(searchBtn);
 		header.add(menuBtn);
 		header.add(closeBtn, "wrap");

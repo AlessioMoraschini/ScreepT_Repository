@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import gui.commons.help.GuideAnchors;
 import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
@@ -438,7 +439,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	}
 
 	private JPanel createHeader() {
-		return new OptionsHeader(I18n.t("app.graphic_preferences"), optionsPanel, this);
+		return new OptionsHeader(I18n.t("app.graphic_preferences"), optionsPanel, this).withHelp(GuideAnchors.PREFS_GRAPHICS);
 	}
 
 	/** Builds the editor font from the controls and applies it live (backup/restore handle discard) */

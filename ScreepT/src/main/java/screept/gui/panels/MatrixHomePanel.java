@@ -114,7 +114,7 @@ public class MatrixHomePanel extends JPanel {
 		this.source = source;
 		setOpaque(true);
 		setBackground(Color.BLACK);
-
+		
 		for (int i = 0; i < TRAIL_SHADES; i++) {
 			int alpha = TRAIL_MAX_ALPHA * (TRAIL_SHADES - i) / TRAIL_SHADES;
 			trailShades[i] = new Color(RAIN_BODY.getRed(), RAIN_BODY.getGreen(), RAIN_BODY.getBlue(), alpha);

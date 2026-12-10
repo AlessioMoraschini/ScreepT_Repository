@@ -68,7 +68,7 @@ public class LogCliTool implements CliTool {
 			"  scpt log app.log timeout                           lines with timeout, any case",
 			"  scpt log app.log timeout -healthcheck \"conn reset\" all the words, but not healthcheck",
 			"  scpt log -l error --from 2026-11-20 app.log        errors (and their stack traces) from that day on",
-			"  scpt log -e \"Payment \\d+ failed\" -n -m 20 app.log  first 20 matches with the line number",
+			"  scpt log -e -n -m 20 app.log \"Payment \\d+ failed\"  first 20 matches with the line number",
 			"  scpt log --stats app.log                           what is in this file",
 			"",
 			"EXIT CODE",

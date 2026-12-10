@@ -18,6 +18,7 @@
  */
 package network.main;
 
+import gui.commons.help.GuideAnchors;
 import javax.swing.JScrollPane;
 import javax.swing.JComponent;
 import javax.swing.ScrollPaneConstants;
@@ -156,7 +157,7 @@ public class NetInfoFrame extends ParentFrame{
 
 		getContentPane().setLayout(new MigLayout("fill, insets 16, gapy 12", "[grow,fill]", "[][][grow,fill]"));
 
-		getContentPane().add(ToolStyle.header(I18n.t("common.network_info"), I18n.t("net.addresses_gateway_dns_and_speed_of")), "growx, wrap");
+		getContentPane().add(ToolStyle.header(I18n.t("common.network_info"), I18n.t("net.addresses_gateway_dns_and_speed_of"), GuideAnchors.NETWORK), "growx, wrap");
 
 		// toolbar: adapter selection
 		JPanel toolbar = ToolStyle.card(new MigLayout("insets 10 12 10 12, gapx 8", "[][grow,fill][][]", "[]"));

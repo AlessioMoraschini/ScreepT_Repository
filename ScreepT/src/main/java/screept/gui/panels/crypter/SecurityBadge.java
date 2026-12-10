@@ -42,16 +42,17 @@ public final class SecurityBadge extends JLabel {
 
 	/**
 	 * @param profile  null for the legacy modes
+	 * @param password null if the mode uses none
 	 * @param keyImageMissing true if the selected protection needs a key image that has not been chosen yet
 	 */
 	public void refresh(CryptoProfile profile, char[] password, boolean keyImageMissing) {
 		String text;
 		if (profile == null) {
-			text = line(AMBER, "Legacy mode", "no tampering detection and the password counts only up to 16 characters. Prefer a Secure mode.");
+			text = line(AMBER, "Legacy mode", password != null ? "no tampering detection and the password counts only up to 16 characters. Prefer a Secure mode." : "no tampering detection. Prefer a Secure mode.");
 		} else {
 			text = line(GREEN, "Protected", profile.describe() + ": wrong passwords and any change to the file are detected.");
 		}
-		text += "  " + passwordPart(password) + (keyImageMissing ? "  " + line(AMBER, "Key image", "choose it to continue.") : "");
+		text += (password == null ? "" : "  " + passwordPart(password)) + (keyImageMissing ? "  " + line(AMBER, "Key image", "choose it to continue.") : "");
 		if (!text.equals(last)) {
 			last = text;
 			setText("<html>" + text + "</html>");

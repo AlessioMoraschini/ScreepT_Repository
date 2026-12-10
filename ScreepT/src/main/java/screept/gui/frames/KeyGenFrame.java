@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import gui.commons.help.GuideAnchors;
 import maingUI.AppContext;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
@@ -153,7 +154,7 @@ public class KeyGenFrame extends ParentFrame {
 
 		JPanel top = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill][]", "[]"));
 		top.setOpaque(false);
-		top.add(ToolStyle.header(I18n.t("keygen.key_image_generator"), null), "growx");
+		top.add(ToolStyle.header(I18n.t("keygen.key_image_generator"), null, GuideAnchors.KEY_GEN), "growx");
 		top.add(ToolStyle.link("Go to Key Image Vault", new Runnable() {
 			
 			public void run() {
