@@ -254,13 +254,12 @@ public class TextEditor extends ModulePanel {
 		// follows the viewport size: header, editor and footer always fit the frame, no outer scrolling
 		mainPanel = new ViewportFillingPanel();
 		mainPanel.setBackground(Color.DARK_GRAY);
-		mainPanel.setMinimumSize(new Dimension(400, 300));
-		mainPanel.setLayout(new MigLayout("fill, insets 2, hidemode 3",
-				"[25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][55px:n:55px,left][25px:n][50px:65px:80px][40px:40px:50px][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][25px:2%:3%][:5px:5px][][][][][][][]",
-				"[:0px:35px][:0px:96px][:0px:2px][300px,grow][:0px:60px]"));
+		mainPanel.setMinimumSize(new Dimension(0, 0));
+		// one shrinkable column: the bars wrap on narrow windows instead of being cut
+		mainPanel.setLayout(new MigLayout("fill, insets 2, hidemode 3", "[0:0,grow,fill]", "[][][0:0:2px][0:300,grow,fill][]"));
 
 		mainScrollPane = new JScrollPane();
-		mainScrollPane.setMinimumSize(new Dimension(400, 300));
+		mainScrollPane.setMinimumSize(new Dimension(0, 0));
 		mainScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
 		mainScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
 		mainScrollPane.setBorder(BorderFactory.createEmptyBorder());
@@ -270,16 +269,14 @@ public class TextEditor extends ModulePanel {
 
 		// HEADER
 		headerPanel = new TextEditorHeaderPanel(this);
-		headerPanel.setPreferredSize(new Dimension(112, 0));
-		mainPanel.add(headerPanel, "cell 0 0 37 1,grow");
+		mainPanel.add(headerPanel, "cell 0 0,grow,wmin 0");
 
 		subHeaderPanel = new TextEditorSubHeadButtonsPanel(this);
-		subHeaderPanel.setPreferredSize(new Dimension(112, 0));
-		mainPanel.add(subHeaderPanel, "cell 0 1 37 1,grow");
+		mainPanel.add(subHeaderPanel, "cell 0 1,grow,wmin 0");
 
 		// FOOTER
 		footerPanel = new TextEditorFooterPanel(this);
-		mainPanel.add(footerPanel, "cell 0 4 37 1,grow");
+		mainPanel.add(footerPanel, "cell 0 4,grow,wmin 0");
 
 		// ADD ONLY AFTER COMBO INITIALIZATION
 		tabbedEditorsList = new ArrayList<CustomTabbedEditor>();
@@ -389,7 +386,7 @@ public class TextEditor extends ModulePanel {
 		leftScrollPaneContainer.add(separator_NO_HIDE, "cell 0 1 7 1,growx");
 		leftScrollPaneContainer.add(leftTreeBody, "cell 0 2 7 1,grow");
 
-		mainPanel.add(splitPaneTreeAndVerticalSplit, "cell 0 3 37 1,grow");
+		mainPanel.add(splitPaneTreeAndVerticalSplit, "cell 0 3,grow,wmin 0");
 
 		// Parent main vertical split pane
 		splitPaneVerticalAllAndBottomToggle.setTopComponent(splitPaneTreetabsAndRightToggle);

@@ -223,6 +223,14 @@ public class MainGuiGeneralAppStarter {
 			return;
 		}
 		UserLicenseChoice choice;
+		Wini ini = null;
+		try {
+			ini = new Wini(new File(GeneralConfig.DEFAULT_INI));
+			I18n.setLanguage(ini.get("GENERIC_OPTIONS", "language"));
+		} catch (IOException e) {
+			logger.warn("Cannot read the language", e);
+		}
+		LightLicenseViewer.offerLanguageChoice = true;
 		do {
 			LightLicenseViewer licenseViewer = new LightLicenseViewer(GeneralConfig.LICENSE_FILE,
 					"You must accept the terms of use before you start using ScreepT", "Terms of use acceptance", new boolean[] { true, false, false });
@@ -235,6 +243,15 @@ public class MainGuiGeneralAppStarter {
 				GeneralConfig.licenseProperties.saveCommentedProperty("LICENSE_ACCEPTED", String.valueOf(true));
 			}
 		} while (choice.equals(UserLicenseChoice.REJECTED));
+		LightLicenseViewer.offerLanguageChoice = false;
+		if (ini != null) {
+			try {
+				ini.put("GENERIC_OPTIONS", "language", I18n.getLanguage());
+				ini.store();
+			} catch (IOException e) {
+				logger.warn("Cannot remember the language", e);
+			}
+		}
 	}
 
 	/** Internal properties, then the given modules (in parallel when GeneralConfig.ASYNC_MODULES_LOAD), dialogs and proxy */
@@ -330,6 +347,7 @@ public class MainGuiGeneralAppStarter {
 		ScreenMemory.keepWindowsOnMainScreen(() -> MainGUI.mainFrameScreept);
 		// the first update to a version with the dark theme as default moves the user to it, once
 		DarkThemeMigration.applyOnce(currentConfiguration);
+		DarkThemeMigration.applySmallSizeOnce(currentConfiguration);
 		// the ScreepT Dark editor theme must exist for everyone; the first start after the update gives it to the editor, once
 		EditorThemeInstaller.ensureInstalled();
 		DarkThemeMigration.applyEditorThemeOnce(currentConfiguration);

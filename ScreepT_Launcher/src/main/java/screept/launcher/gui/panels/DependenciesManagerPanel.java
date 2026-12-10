@@ -72,8 +72,6 @@ public class DependenciesManagerPanel extends JFrame{
 	// KeyGenPanel logger
 	static Logger logger = Logger.getLogger(DependenciesManagerPanel.class); 
 	
-	private static final String[] columnNames = {"Dependency name", "Critical dependency (T/F)", "Dependency actions"};
-
 	private JOptionHelper dialogHelper;
 	
 	private LauncherMainPanel parentStarterFrame;
@@ -345,6 +343,7 @@ public class DependenciesManagerPanel extends JFrame{
 	}
 	
 	private DefaultTableModel getTableModel() {
+		String[] columnNames = {I18n.t("launcher.dep_name"), I18n.t("launcher.dep_critical"), I18n.t("launcher.dep_actions")};
 		DefaultTableModel model = new DefaultTableModel(null, columnNames) {
 			private static final long serialVersionUID = -135868054973366582L;
 
@@ -358,7 +357,10 @@ public class DependenciesManagerPanel extends JFrame{
 		table.setGridColor(Color.DARK_GRAY);
 		table.setBorder(new EtchedBorder(EtchedBorder.RAISED));
 		table.setBackground(Color.WHITE);
-		table.getTableHeader().setFont(new Font("Segoe UI Black", Font.BOLD, 14));
+		Font headerFont = new Font("Segoe UI Black", Font.BOLD, 14);
+		// table headers are not reached by the translator: it has no font fallback for Chinese
+		boolean readable = headerFont.canDisplayUpTo(String.join("", columnNames)) < 0;
+		table.getTableHeader().setFont(readable ? headerFont : new Font(Font.DIALOG, Font.BOLD, 14));
 		table.getTableHeader().setVisible(true);
 		table.getTableHeader().setResizingAllowed(true);
 		table.setRowSelectionAllowed(true);

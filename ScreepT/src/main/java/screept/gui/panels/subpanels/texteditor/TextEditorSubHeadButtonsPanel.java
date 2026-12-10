@@ -20,7 +20,6 @@ package screept.gui.panels.subpanels.texteditor;
 
 import maingUI.AppContext;
 import various.common.light.i18n.I18n;
-import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -96,7 +95,8 @@ import screept.gui.panels.quicknotes.QuickNotesDrawer;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.TextEditor;
 import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
-import screept.gui.panels.subpanels.texteditor.toolbar.ScrollableToolbar;
+import gui.commons.panel.WrapRowLayout;
+import javax.swing.BorderFactory;
 import screept.gui.panels.subpanels.texteditor.toolbar.TextTransforms;
 import screept.gui.panels.subpanels.texteditor.toolbar.ToolbarComponents;
 import screept.gui.panels.subpanels.texteditor.toolbar.ToolbarStyle;
@@ -218,7 +218,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	TextEditorSubHeadButtonsPanel thisHeaderRef;
 	private JButton btnFileContentSearch;
 	public JButton btnCopyPath;
-	private ScrollableToolbar toolbar;
 
 	private String lastRemovedWord = "";
 
@@ -241,14 +240,13 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		DEFAULT_BCKG_COL = currentConfiguration.getTextEditorOpt().backCol;
 		DEFAULT_FORE_COL = currentConfiguration.getTextEditorOpt().foreCol;
 
-		// TOOLBAR: one row of groups inside a scroll pane (it scrolls horizontally when the window is narrow).
+		// TOOLBAR: groups on one row, wrapped on more rows when the window is narrow.
 		// All the public buttons stay: shortcuts and other classes use them; the ones without a place in the row live in the menus.
-		setBorder(new MatteBorder(0, 0, 1, 0, ToolbarStyle.LINE));
+		setBorder(BorderFactory.createCompoundBorder(new MatteBorder(0, 0, 1, 0, ToolbarStyle.LINE),
+				BorderFactory.createEmptyBorder(UIScale.scale(4), UIScale.scale(6), UIScale.scale(4), UIScale.scale(6))));
 		setBackground(ToolbarStyle.BACKGROUND);
-		setLayout(new BorderLayout());
-		toolbar = new ScrollableToolbar();
-		add(toolbar, BorderLayout.CENTER);
-		final JPanel strip = toolbar.getStrip();
+		setLayout(new WrapRowLayout(UIScale.scale(1), UIScale.scale(2)));
+		final JPanel strip = this;
 
 		// FILE
 		btnNewTab = new ToolbarComponents.Button(EditorIcons.Kind.NEW_FILE, TextEditTooltips.tooltipNewEmptyTab);
@@ -330,10 +328,12 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		btnFontChooser = menuOnlyButton(TextEditTooltips.tooltipFontChooser);
 		// font is chosen in Graphic preferences (Text editor section)
 
-		// glue: what follows stays on the right when there is room
+		// glue: language and theme stay together on the right, also when they go to a new row
 		JPanel glue = new JPanel();
 		glue.setOpaque(false);
-		strip.add(glue, "pushx, growx, w 0:0:");
+		glue.putClientProperty(WrapRowLayout.GROUP, true);
+		glue.putClientProperty(WrapRowLayout.GROW, 0);
+		strip.add(glue);
 
 		// LANGUAGE and THEME
 		comboFileFormat = new JComboBox<SupportedFileTextEditor>();
@@ -343,7 +343,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		comboFileFormat.setFont(GeneralConfig.BUTTON_DEFAULT_FONT.deriveFont(10).deriveFont(Font.PLAIN));
 		comboFileFormat.setMinimumSize(new Dimension(UIScale.scale(70), UIScale.scale(26)));
 		comboFileFormat.setPreferredSize(new Dimension(UIScale.scale(112), UIScale.scale(26)));
-		strip.add(comboFileFormat, "gapx 6 0, aligny center");
+		strip.add(comboFileFormat);
 
 		chckbxLockLanguage = new JCheckBox(I18n.t("app.lock"));
 		chckbxLockLanguage.setOpaque(false);
@@ -353,8 +353,10 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		chckbxLockLanguage.setForeground(ToolbarStyle.ICON);
 		chckbxLockLanguage.setFont(chckbxLockLanguage.getFont().deriveFont(Font.PLAIN));
 		chckbxLockLanguage.setFocusable(false);
-		strip.add(chckbxLockLanguage, "gapx 2 4, aligny center");
-		strip.add(new ToolbarComponents.Separator());
+		strip.add(chckbxLockLanguage);
+		ToolbarComponents.Separator themeSeparator = new ToolbarComponents.Separator();
+		themeSeparator.putClientProperty(WrapRowLayout.SEPARATOR, null); // same group: no break here
+		strip.add(themeSeparator);
 
 		comboStylesScheme = new JComboBox<ThemesWrapper>();
 		comboStylesScheme.setMinimumSize(new Dimension(UIScale.scale(70), UIScale.scale(26)));
@@ -363,7 +365,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		comboStylesScheme.setToolTipText(TextEditTooltips.tooltipComboStyleScheme);
 		comboStylesScheme.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		comboStylesScheme.setFont(GeneralConfig.BUTTON_DEFAULT_FONT.deriveFont(10).deriveFont(Font.PLAIN));
-		strip.add(comboStylesScheme, "gapx 4 0, aligny center");
+		strip.add(comboStylesScheme);
 
 		btnThemeEditor = new ToolbarComponents.Button(EditorIcons.Kind.PALETTE, TextEditTooltips.tooltipThemeEditor);
 		strip.add(btnThemeEditor);

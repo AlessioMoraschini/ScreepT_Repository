@@ -18,6 +18,10 @@
  */
 package screept.gui.panels.subpanels.texteditor;
 
+import gui.commons.panel.WrapRowLayout;
+import javax.swing.BorderFactory;
+import java.awt.BorderLayout;
+import com.formdev.flatlaf.util.UIScale;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.io.File;
@@ -50,7 +54,6 @@ import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.texteditor.commons.TextEditTooltips;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import initializer.configs.impl.INItializer;
-import net.miginfocom.swing.MigLayout;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import screept.crypter.engine.CryptoKey;
@@ -108,14 +111,15 @@ public class TextEditorHeaderPanel extends JPanel{
 		this.currentConfiguration = parent.currentConfiguration;
 		
 		// Slim crypto bar: what the tab in front is (plain / encrypted file), the password and the encryption of the selection.
-		setLayout(new MigLayout("insets 4 10 4 10, fillx, hidemode 3", "[grow,fill][][::220px,grow 0][][][][]", "[:0px:40px,grow]"));
+		setLayout(new WrapRowLayout(UIScale.scale(6), UIScale.scale(3)));
 		setForeground(SystemColor.menu);
-		setBorder(new LineBorder(Color.BLACK, 1));
+		setBorder(BorderFactory.createCompoundBorder(new LineBorder(Color.BLACK, 1), BorderFactory.createEmptyBorder(4, 10, 4, 10)));
 		setBackground(new Color(30,30,30));
 
 		lblEncState = new JLabel(" ");
 		lblEncState.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-		add(lblEncState, "cell 0 0,growx,aligny center");
+		lblEncState.putClientProperty(WrapRowLayout.GROW, UIScale.scale(170));
+		add(lblEncState);
 
 		chckbxAesShowKey = new JCheckBox("");
 		chckbxAesShowKey.setIcon(new ImageIcon(IconsPathConfigurator.ICON_INVISIBLE));
@@ -127,7 +131,8 @@ public class TextEditorHeaderPanel extends JPanel{
 		chckbxAesShowKey.setHorizontalAlignment(SwingConstants.LEFT);
 		chckbxAesShowKey.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		chckbxAesShowKey.setFont(new Font("SansSerif", Font.BOLD, 12));
-		add(chckbxAesShowKey, "cell 1 0,alignx center,aligny center");
+		chckbxAesShowKey.putClientProperty(WrapRowLayout.GROUP, true);
+		add(chckbxAesShowKey);
 		chckbxAesShowKey.setSelected(false);
 
 		txtAesKey = new JPasswordField();
@@ -137,7 +142,8 @@ public class TextEditorHeaderPanel extends JPanel{
 		txtAesKey.setEchoChar((char) 0);
 		txtAesKey.setText(AES_KEY_PLACEHOLDER);
 		txtAesKey.setToolTipText(I18n.t("enc.key_field_tip"));
-		add(txtAesKey, "cell 2 0,growx");
+		txtAesKey.setPreferredSize(new Dimension(UIScale.scale(200), UIScale.scale(28)));
+		add(txtAesKey);
 		txtAesKey.setColumns(10);
 		txtAesKey.setFont(GeneralConfig.BUTTON_DEFAULT_FONT.deriveFont(Font.PLAIN).deriveFont(15f));
 		txtAesKey.setEchoChar(DEFAULT_PSW_CHAR);
@@ -150,32 +156,39 @@ public class TextEditorHeaderPanel extends JPanel{
 		btnCrypt.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CRYPT));
 		btnCrypt.setToolTipText(TextEditTooltips.tooltipCrypt);
 		btnCrypt.setForeground(SystemColor.inactiveCaption);
-		add(btnCrypt, "cell 3 0,alignx center,width 45!,grow");
+		btnCrypt.setPreferredSize(new Dimension(UIScale.scale(45), UIScale.scale(28)));
+		add(btnCrypt);
 
 		btnDecrypt = new JButton("");
 		btnDecrypt.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		btnDecrypt.setIcon(new ImageIcon(IconsPathConfigurator.ICON_DECRYPT));
 		btnDecrypt.setToolTipText(TextEditTooltips.tooltipDecrypt);
 		btnDecrypt.setForeground(SystemColor.inactiveCaption);
-		add(btnDecrypt, "cell 4 0,alignx center,width 45!,grow");
+		btnDecrypt.setPreferredSize(new Dimension(UIScale.scale(45), UIScale.scale(28)));
+		add(btnDecrypt);
 
 		btnSaveEncrypted = new JButton(I18n.t("enc.save_encrypted"));
 		btnSaveEncrypted.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		btnSaveEncrypted.setToolTipText(I18n.t("enc.save_encrypted_tip"));
-		add(btnSaveEncrypted, "cell 5 0,growy");
+		add(btnSaveEncrypted);
 
 		// voice speed of the speaker (toolbar): small, at the end of the bar
 		lblVoiceSpeed = new JLabel(I18n.t("app.voice_rate_text_speaker_plugin"));
 		lblVoiceSpeed.setFont(new Font("Segoe UI", Font.PLAIN, 12));
 		lblVoiceSpeed.setForeground(Color.GRAY);
-		add(lblVoiceSpeed, "cell 6 0,gapleft 16,split 2,aligny center");
+		JPanel voicePanel = new JPanel(new BorderLayout(UIScale.scale(4), 0));
+		voicePanel.setOpaque(false);
+		voicePanel.putClientProperty(WrapRowLayout.GROUP, true);
+		voicePanel.add(lblVoiceSpeed, BorderLayout.WEST);
+		add(voicePanel);
 
 		sliderSpokenSpeed = new JSlider();
 		sliderSpokenSpeed.setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
 		sliderSpokenSpeed.setValue(currentConfiguration.getTextEditorOpt().getVoiceRate());
 		sliderSpokenSpeed.setMaximum(400);
 		sliderSpokenSpeed.setOpaque(false);
-		add(sliderSpokenSpeed, "width 90!,growy");
+		sliderSpokenSpeed.setPreferredSize(new Dimension(UIScale.scale(90), UIScale.scale(26)));
+		voicePanel.add(sliderSpokenSpeed, BorderLayout.CENTER);
 
 		checkBoxInlineTabs = new JCheckBox("Inline Tabs  ");
 		checkBoxInlineTabs.setOpaque(false);

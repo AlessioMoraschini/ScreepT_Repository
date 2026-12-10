@@ -162,6 +162,20 @@ public class ScreepTLauncher {
 		various.common.light.gui.WindowMargin.install();
 	}
 
+	/** Language chosen in the launcher or on the license window: ScreepT starts with it */
+	public static void rememberInterfaceLanguage() {
+		try {
+			File appIni = new File(GeneralConfig.DEFAULT_INI);
+			if (appIni.isFile()) {
+				org.ini4j.Wini ini = new org.ini4j.Wini(appIni);
+				ini.put("GENERIC_OPTIONS", "language", various.common.light.i18n.I18n.getLanguage());
+				ini.store();
+			}
+		} catch (Exception e) {
+			logger.warn("Cannot remember the language", e);
+		}
+	}
+
 	/** MAIN START POINT **/
 	public static void main(String[] args) {
 
@@ -231,6 +245,7 @@ public class ScreepTLauncher {
 			UserLicenseChoice choice;
 			do {
 				loaderGraphics.setVisible(false);
+				LightLicenseViewer.offerLanguageChoice = true;
 				licenseViewer = new LightLicenseViewer(
 						GeneralConfig.LICENSE_FILE,
 						I18n.t("launcher.you_must_accept_this_eula_before"),
@@ -246,6 +261,7 @@ public class ScreepTLauncher {
 				}
 
 			} while (choice.equals(UserLicenseChoice.REJECTED));
+			rememberInterfaceLanguage();
 		}
 
 		// Initialize logger properties -> FIRST THING TO DO
@@ -319,7 +335,7 @@ public class ScreepTLauncher {
 
 		defineActionListeners();
 
-		loaderGraphics.update("Analyzing System...", 45);
+		loaderGraphics.update(I18n.t("launcher.analyzing_system"), 45);
 		analyzeBeforeLauncher();
 
 		// if there aren't blocking problems and direct launch configured or args are
@@ -338,7 +354,7 @@ public class ScreepTLauncher {
 
 			SysUtils.launchBatchOrBash(generatedNativeLauncherPath, !ScreepTLauncher.iniFileManager.viewShellAfterStart);
 
-			loaderGraphics.update("Ready", 101);
+			loaderGraphics.update(I18n.t("launcher.launcher_ready"), 101);
 
 			try {
 				Thread.sleep(1000);
@@ -439,7 +455,7 @@ public class ScreepTLauncher {
 		DependencyLocalPath pathsLocalInstaller = new DependencyLocalPath(localPathWinInstaller, localPathLinInstaller, localPathMacInstaller);
 
 		String javaMsg = critical ? I18n.t("launcher.compatible_java_jvm_not_found") : I18n.t("launcher.java_interpreter");
-		DependencyModel javaDependency = new DependencyModel(javaMsg, "Download/Install/Locate", critical, JvmHelper.JVM_URL_INSTALL, pathsLocalInstaller,
+		DependencyModel javaDependency = new DependencyModel(javaMsg, I18n.t("launcher.dep_solution"), critical, JvmHelper.JVM_URL_INSTALL, pathsLocalInstaller,
 				actionDownNInstall_Jvm, actionLocManually_Jvm);
 		missingDependenciesList.add(javaDependency);
 

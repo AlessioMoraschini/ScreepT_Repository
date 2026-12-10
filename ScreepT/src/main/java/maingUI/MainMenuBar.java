@@ -233,7 +233,7 @@ public class MainMenuBar {
 	/** With an explicit application context (tests can pass a fake) */
 	public MainMenuBar(AppContext ctx) {
 		// INIT MENU and MAIN-BAR SUMBMENUS
-        menuBar = new JMenuBar();
+        menuBar = new ResponsiveMenuBar();
 		menuBar.setOpaque(true);
 
 		mnFile = new JMenu(I18n.t("common.file"));
@@ -381,6 +381,8 @@ public class MainMenuBar {
 		// live CPU/RAM usage, next to the global toggles
 		menuBar.add(javaVersionLabel);
 		menuBar.add(resourceUsageLabel);
+		// narrow window: these go (and come back), the icons on the right stay
+		((ResponsiveMenuBar) menuBar).setOptional(mntmpadding, resourceUsageLabel, javaVersionLabel);
 		// pencil right next to the maximum memory of ScreepT (not of the PC): change it, saved in the launcher settings
 		resourceUsageLabel.setMemoryEditAction(() -> screept.gui.frames.MemorySettingsDialog.show(ctx.frame()));
 

@@ -22,6 +22,7 @@ import org.apache.log4j.Logger;
 
 import gui.commons.guistyle.laf.ScreepTDarkLaf;
 import initializer.configs.impl.INItializer;
+import initializer.configs.impl.om.UiSizePreset;
 
 /**
  * One-time migration: the first time a configuration is used by a version that includes it, the look and feel is set to ScreepT Dark
@@ -67,6 +68,29 @@ public final class DarkThemeMigration {
 			config.writeSingleValue(INItializer.TEXT_EDITOR_OPT, EDITOR_THEME_KEY, "true");
 		} catch (RuntimeException e) {
 			logger.warn("Editor theme migration skipped", e);
+		}
+	}
+
+	/** Key written in the GUI_OPTIONS section once the interface size migration has run */
+	public static final String SIZE_KEY = "smallUiSizeForced";
+
+	/**
+	 * Moves the interface size to Small (the new default), once. Only from Medium, the previous default: a size chosen by
+	 * the user (Mini, Big, XXL, Custom) is kept.
+	 */
+	public static void applySmallSizeOnce(INItializer config) {
+		try {
+			if (config == null || "true".equalsIgnoreCase(config.getIniFile().get(INItializer.GUI_OPT, SIZE_KEY))) {
+				return;
+			}
+			if (config.getGuiOpt().getUiSizePreset() == UiSizePreset.MEDIUM) {
+				logger.info("Interface size changed from Medium to Small (one-time migration)");
+				config.getGuiOpt().applyUiSizePreset(UiSizePreset.SMALL);
+				config.writeSingleValue(INItializer.GUI_OPT, "uiSizePreset", UiSizePreset.SMALL.name());
+			}
+			config.writeSingleValue(INItializer.GUI_OPT, SIZE_KEY, "true");
+		} catch (RuntimeException e) {
+			logger.warn("Interface size migration skipped", e);
 		}
 	}
 

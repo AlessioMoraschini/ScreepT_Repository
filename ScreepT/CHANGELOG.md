@@ -6,6 +6,30 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.108 - 2026-12-10
+
+> ScreepT speaks your language, license and release notes included, and the editor fits any window width
+
+### New
+- Language selector in the launcher: it starts with the language chosen in ScreepT and the choice applies to both.
+- The license and terms of use are shown in the chosen language (the English text prevails), with the language choice on the acceptance window.
+- Release notes in the chosen language, from version 0.9.98.
+- File tree toolbar: workspace, order and view menus, lock and filter. Files are ordered newest first by default.
+- Ctrl +, Ctrl - and Ctrl 0 zoom the editor.
+
+### Improved
+- The File Editor adapts to the window width: toolbars wrap to a new line instead of being cut.
+- In narrow windows the memory and Java details of the menu bar hide, and come back as soon as they fit.
+- Many more texts of the interface and of the launcher are translated.
+- The interface size is Small by default, also for those still on Medium. Mini, Big, XXL and Custom are kept.
+- "Remove spaces" moved to Ctrl+Alt+-.
+
+### Fixed
+- Chinese texts no longer show a stray backslash.
+- Launcher options: buttons no longer overlap in the longer languages.
+- File tree: open folders and selection are restored correctly.
+- No mark on files without a final line break, nor on the BOM line.
+
 ## 0.9.107 - 2026-12-10
 > Help where you are: a "?" that opens just the right page of the guide, a how-to for every scpt command, and clearer public keys
 

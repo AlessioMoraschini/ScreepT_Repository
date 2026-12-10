@@ -1,0 +1,218 @@
+## 0.9.108 - 2026-12-10
+
+> O ScreepT fala a tua língua, incluindo a licença e as notas de versão, e o editor adapta-se a qualquer largura
+
+### New
+- Seletor de idioma no launcher: abre no idioma escolhido no ScreepT e a escolha vale para ambos.
+- A licença e as condições de utilização são mostradas no idioma escolhido (prevalece o texto em inglês), com a escolha do idioma na janela de aceitação.
+- Notas de versão no idioma escolhido, a partir da versão 0.9.98.
+- Barra da árvore de ficheiros: menus de área de trabalho, ordem e vista, bloqueio e filtro. Por predefinição os ficheiros mais recentes aparecem primeiro.
+- Ctrl +, Ctrl - e Ctrl 0 alteram o zoom do editor.
+
+### Improved
+- O File Editor adapta-se à largura da janela: as barras passam para outra linha em vez de serem cortadas.
+- Em janelas estreitas os detalhes de memória e Java da barra de menus ocultam-se e voltam assim que couberem.
+- Muitos mais textos da interface e do launcher estão traduzidos.
+- O tamanho da interface é Small por predefinição, também para quem ainda estava em Medium. Mini, Big, XXL e Custom mantêm-se.
+- "Remove spaces" passa para Ctrl+Alt+-.
+
+### Fixed
+- Os textos em chinês já não mostram uma barra invertida a mais.
+- Opções do launcher: os botões já não se sobrepõem nos idiomas mais longos.
+- Árvore de ficheiros: as pastas abertas e a seleção são restauradas corretamente.
+- Sem marca nos ficheiros sem quebra de linha final nem na linha do BOM.
+
+## 0.9.107 - 2026-12-10
+> Ajuda onde estás: um "?" que abre exatamente a página certa do guia, um how-to para cada comando scpt e chaves públicas mais claras
+
+### New
+- Um "?" azul ao lado do pionés (ou F1) abre a parte do guia sobre a página onde estás; as janelas de ferramentas têm o seu próprio. Esc fecha-o.
+- How-to da linha de comandos: uma página para cada comando scpt, com opções e exemplos que podes copiar; em Help > Command line (scpt) ou no "?" da Shell.
+- Chaves públicas: "Restaurar do backup..." repõe no lugar uma chave privada guardada numa cópia de segurança, "Abrir no sistema de arquivos" mostra a pasta dela e uma caixa explica como a manter segura.
+
+### Improved
+- CreepT: escolhe primeiro o modo e só aparece o que ele precisa: "Keys..." com Public keys, sem palavra-passe só com a key image, "Key password" para abrir os ficheiros que te enviaram.
+- A janela Keys tem três passos e diz quem vai poder abrir o próximo ficheiro; podes assinalar várias pessoas.
+- Campo da palavra-passe do CreepT legível com o tema escuro e com o claro; a linha da robustez fala como o Password Generator, Mr. Robot incluído.
+- Tradução italiana do Password Generator, do Hash Checker, das linhas de estado do CreepT e das mensagens de Keys.
+- Key Image Generator: tipos de imagem legíveis, textos mais claros. Image Studio: "Before" passa a ser "Original". Os botões da linha de comandos dizem o que alteram no PATH.
+
+### Fixed
+- Cabeçalho da Shell: "Interativo" já não se sobrepõe à lista e, no modo interativo, os botões ficam juntos à esquerda.
+- Search in files: as etiquetas seguem o idioma do ScreepT, não o do Java.
+- Textos cortados no Image Studio, no Hash Checker e nos botões do CreepT.
+- scpt hash -c lê ficheiros de checksum guardados pelo PowerShell (UTF-16); o exemplo de scpt log --help tem os argumentos pela ordem certa.
+
+## 0.9.106 - 2026-12-08
+> O editor cresce: vários cursores, macros com nome, impressão, as tuas próprias linguagens, marcadores e atalhos que podes alterar
+
+### New
+- Vários cursores: Ctrl+Shift+click acrescenta um cursor; escrever, colar, Backspace, Delete, Enter e as setas funcionam em todos, Esc volta a um só. Alt+N seleciona a ocorrência seguinte da palavra selecionada, para escreveres em todas ao mesmo tempo (um Ctrl+Z anula).
+- Macros com nome: Ctrl+F9 grava, F9 executa a última; Text > Macros... guarda-as com um nome, executa uma N vezes (um único Ctrl+Z anula), atribui-lhe uma tecla ou elimina-a.
+- Text > Insert numbers...: 1, 2, 3... (primeiro número, incremento, linhas por número, base 10/16/8/2, zeros à esquerda) numa seleção em coluna (Alt+drag), nos cursores ou nas linhas selecionadas.
+- Impressão: Ctrl+P (ou Text > Print...) imprime para uma impressora ou para PDF, preto no branco com as cores da linguagem, também com o tema escuro.
+- Linguagens do utilizador: Text > User languages... define a tua própria linguagem (extensões, dois grupos de palavras-chave, comentários de linha e de bloco, cadeias de texto); os ficheiros com essas extensões abrem com ela, Apply to this tab usa-a no texto atual.
+- Marcadores: um clique na margem ou Ctrl+F2 marca uma linha com uma bandeira azul, F2 / Shift+F2 saltam para o seguinte / anterior.
+- Localizar tudo: a janela Find lista todas as ocorrências com a respetiva linha; duplo clique ou Enter leva-te lá. Ir para símbolo: Ctrl+Shift+O lista as funções, classes e títulos do ficheiro.
+- Text > Keyboard shortcuts...: altera as teclas das ações do editor; mantêm-se depois de reiniciar.
+
+### Fixed
+- Tipos de ficheiro: .asm abria como assembler 6502, .json como JSON com comentários e .yml como Dockerfile; agora 6502 é .a65, JSON com comentários é .jsonc e Dockerfile é .dockerfile (ou o ficheiro chamado Dockerfile)
+- Ctrl+Del (limpar o texto) também apagava o resto da linha no editor
+- Copiar e colar: quando outro programa mantinha a área de transferência ocupada, a cópia podia falhar com um erro; agora volta a tentar durante um momento
+
+## 0.9.105 - 2026-12-07
+> Uma linha de comandos para o ScreepT: scpt <tool> pesquisa ficheiros e logs, encripta, edita imagens e cria palavras-passe a partir de qualquer terminal; o arranque no início de sessão passa a funcionar em Linux e macOS
+
+### New
+- Linha de comandos: scpt <tool> [options] executa as ferramentas do ScreepT a partir de qualquer terminal, sem abrir a janela. scpt --help lista as ferramentas, scpt <tool> --help explica uma. Ferramentas para já: scpt search (pesquisa em ficheiros, o motor de Search in files), scpt log (pesquisa num ficheiro de log enorme por palavras, nível e dias, o motor do LogSearch), scpt pass (palavras-passe aleatórias e robustez de palavras-passe), scpt crypt (encriptar e desencriptar com o motor do Crypter: palavra-passe escrita num pedido oculto, nunca no comando; chaves públicas, key image, esconder numa imagem), scpt image (editar, converter e limpar imagens com o motor do Image Studio: redimensionar, filtros, remoção de metadados sem perda de qualidade), scpt hash (md5, sha1, sha256, sha512 no formato do sha256sum, com verificação), scpt text (conversões de maiúsculas/minúsculas e de identificadores, base64), scpt path. Guia: 2.18.
+- Adicionar scpt ao PATH a partir da shell: o novo botão de consola no cabeçalho da janela da shell (e do painel da shell) abre a janela Command line com Add to PATH, Update PATH, Remove from PATH e o guia. O mesmo a partir de um terminal: scpt path add|remove|status. Windows: PATH do utilizador (sem direitos de administrador); Linux e macOS: ~/.local/bin/scpt. Os terminais do ScreepT já têm o scpt.
+
+### Improved
+- screept-search passa a ser scpt search (os lançadores screept-search.bat e screept-search.sh são substituídos por bin/scpt.bat e bin/scpt).
+
+### Fixed
+- Arranque no início de sessão em Linux e macOS: o ScreepT agora arranca através do seu próprio ScreepT.sh com uma entrada do teu utilizador (pasta de arranque automático ou LaunchAgent), sem precisar de direitos de administrador; antes tentava escrever em /etc/init.d, o que não tem qualquer efeito num computador de secretária
+- Compactar uma pasta em zip (ferramentas do updater, release): uma pasta vazia deixava o ficheiro zip bloqueado no Windows, e a janela de progresso podia de vez em quando bloquear a ferramenta
+
+## 0.9.104 - 2026-12-06
+> Modelos à mão: Ctrl+T abre um painel pesquisável junto ao cursor, Ctrl+Shift+T guarda a seleção como modelo
+
+### New
+- Painel de modelos: [Ctrl + T], o botão Templates ou clique direito > Insert template abre um painel junto ao cursor. Escreve para filtrar (nome, iniciais ou texto), setas para navegar, Enter ou clique para inserir. Uma pré-visualização mostra o modelo e os usados mais recentemente aparecem primeiro.
+- [Ctrl + Shift + T] ou clique direito > Save selection as template: escreve um nome e prime Enter. Mudar o nome (F2), eliminar, editar num separador, importar um ficheiro e abrir a pasta no mesmo painel, sem caixas de diálogo.
+- Variáveis de modelo: ${cursor} posiciona o cursor, ${selection} envolve o texto selecionado, e ainda ${clipboard}, ${date}, ${time}, ${datetime}, ${file} e ${user}. As linhas inseridas mantêm a indentação da linha.
+- Palavras-atalho: escreve por exemplo "html", prime [Ctrl + T] e Enter substitui a palavra pelo modelo correspondente.
+
+### Improved
+- A antiga janela de gestão de modelos foi substituída pelo novo painel.
+- O guia italiano está atualizado em relação ao inglês.
+- Registo de logs mais rápido e interior mais leve: código não utilizado removido das bibliotecas comuns, tradução da interface dividida em partes mais pequenas e totalmente testadas.
+
+### Fixed
+- Tratamento de Esc nas pequenas janelas popup: qualquer tecla libertada fechava-as, agora só Esc o faz.
+- O popup de pré-visualização CRLF do editor podia fechar-se sozinho ao mover o rato e deixava listeners para trás a cada abertura.
+- Duplicar a linha na última linha de um ficheiro produzia "abcabc"; duplicar para cima várias linhas selecionadas inseria-as dentro da seleção.
+- Ícones transparentes ficavam pretos em algumas caixas de diálogo.
+- Arrastar a janela de progresso da atualização ignorava o segundo monitor.
+- Monitorização de ficheiros: ficheiros novos comunicados várias vezes, eliminações na pasta do Key Image Vault ignoradas, falha quando a pasta monitorizada não existe.
+- A pesquisa por nome de ficheiro parava em pastas ilegíveis; os ficheiros de definições com comentários perdiam as chaves recém-adicionadas ao serem guardados.
+- Informações de hardware: memória da GPU com decimais mostrada de forma errada; sistemas x86_64 detetados como 32 bits.
+- Ficheiro de log do updater autónomo escrito com o conjunto de carateres do sistema em vez de UTF-8; mensagens perdidas quando o logger falhava.
+- Ajuda das opções: ao passar de uma opção com um cartão aberto para outra, o novo cartão podia ficar fechado.
+- Propriedades do ficheiro: o hash de alguns ficheiros aparecia truncado, imagens enormes provocavam overflow no tamanho, datas futuras mostravam "now".
+- Caixa de diálogo Find: a caixa "Mark All" não mostrava o estado inicial real.
+- Cores de sintaxe: o negrito/itálico escolhido para um estilo sem tipo de letra próprio perdia-se sem aviso.
+- Seleção em coluna (retangular): substituir uma seleção normal removia o texto errado, e sem nada selecionado surgia um erro.
+- Gestor de plugins: fechar a janela enquanto um plugin estava a ser instalado fechava-a mesmo assim (a pergunta vinha depois); a coluna "Description" tinha o título "DeScreepTion"; o cabeçalho da tabela podia falhar quando a lista era reconstruída na mesma tabela.
+
+## 0.9.103 - 2026-12-05
+> Alt+F4 três vezes fecha o ScreepT mesmo quando bloqueia, a janela principal só aparece quando está pronta e as marcas de linhas alteradas são exatas em ficheiros Windows
+
+### New
+- Fecho de emergência: [Alt + F4] três vezes seguidas fecha o ScreepT mesmo quando já não responde (também na janela "Não está a responder" do Windows): os ficheiros temporários desencriptados são eliminados primeiro. Quando o ScreepT responde, é mostrada a habitual pergunta de fecho.
+- Uma forma escondida de ouvir um tema de arranque novinho em folha na página inicial (consulta a lista de easter eggs).
+
+### Improved
+- Arranque: a janela principal só aparece maximizada quando está pronta, com um breve fade-in, em vez de uma janela pequena ou branca durante o carregamento.
+- Marcas de linhas alteradas: depois de guardar, as marcas das alterações guardadas continuam visíveis, esbatidas, até à edição seguinte.
+- Mais de 140 mensagens das caixas de diálogo (Image Studio, Quick Notes, gestor de plugins, árvores de ficheiros, monitor de ficheiros, configuração e outras) estão agora traduzidas em todos os idiomas.
+- Janela principal, menu e arranque divididos em partes mais pequenas com os seus próprios testes: as mesmas funcionalidades, menos dependências escondidas.
+
+### Fixed
+- Editor de ficheiros: em ficheiros com fins de linha Windows, um espaço escrito no fim de uma linha marcava a linha seguinte como nova e podia acrescentar uma linha vazia ao guardar.
+- Marcas de linhas alteradas: uma alteração entre duas linhas iguais era mostrada como uma linha nova, desviada uma linha.
+- Pesquisa de ficheiros: no nome do ficheiro, agora só * e ? são carateres universais; pontos, parênteses e outros símbolos são procurados tal como são.
+- "Replace spaces with tabs" já não acrescenta uma linha no fim do texto.
+- Seletor de cores: o campo HSB desviava ligeiramente a cor (valores arredondados e uma vírgula decimal em alguns idiomas).
+- A parte direita do título da janela acumulava espaços a mais e falhava com títulos curtos.
+
+## 0.9.102 - 2026-12-05
+> O editor de ficheiros mostra ao lado dos números de linha o que mudou desde a última gravação, compara o texto com o ficheiro guardado no JMeld e formata código em todas as linguagens comuns com uma tecla
+
+### New
+- Editor de ficheiros: a coluna dos números de linha marca as linhas alteradas desde a última gravação: azul para linhas modificadas, verde para linhas novas, uma marca vermelha onde foram removidas linhas. Funciona em todos os separadores de texto (não em ficheiros encriptados, visualizadores, modo tail e ficheiros com mais de 8 MB) e corre em segundo plano.
+- Editor de ficheiros: "Compare with saved file" no menu do clique direito e na barra de ferramentas abre o JMeld com o ficheiro em disco e o texto do separador (aparece quando o plugin Code Comparator está instalado).
+- Editor de ficheiros: o botão Format na barra de ferramentas e Ctrl+Shift+F formatam as linhas selecionadas, ou o texto todo, com um único anular: JSON, XML e HTML, SQL e PL/SQL, Java, JavaScript, C, C#, CSS e as outras linguagens com chavetas, Lua, Bash, Batch, Visual Basic e Delphi; Python, YAML e Markdown recebem uma limpeza de espaços e linhas em branco.
+- Um curto som de arranque, gerado de novo a cada arranque (General Options > Startup sound, volume a partir do volume geral). Todos os outros sons da aplicação foram removidos.
+
+### Improved
+- Janela principal, arranque e editor de ficheiros reescritos em partes mais pequenas e documentadas: as mesmas funcionalidades, menos threads (uma thread de gravação automática em vez de duas) e entradas de menu que nunca ficam bloqueadas depois de um erro.
+- Caixas de diálogo: as correções de Esc e de foco estão agora ativas em todas as caixas de diálogo do ScreepT; as mensagens informativas já não mostram um ícone de erro.
+- Crypter: uma pasta inteira é comunicada como falhada quando qualquer um dos seus ficheiros falha (antes, só contava o último ficheiro); o motivo específico de um erro é conservado e mostrado.
+- Puppynoid: os sons já não atrasam o jogo, e a definição do som já não se altera sozinha a cada novo nível.
+
+### Fixed
+- Editor de ficheiros: "Fechar tudo" depois de um "Cancelar" já não fechava; com dois painéis, a pergunta para guardar podia guardar o separador da frente e fechar o modificado, perdendo as suas alterações.
+- Editor de ficheiros: uma abertura falhada podia associar o ficheiro ao separador da frente, pelo que uma gravação posterior escrevia por cima do ficheiro errado; o ícone do ficheiro nunca aparecia no primeiro separador; o olho do modo tail era copiado para todos os separadores.
+- Editor de ficheiros: "Guardar como" com a substituição recusada mostrava um erro em vez de cancelar; a preferência de sintaxe era guardada com o valor anterior.
+- Configuração: "Save current configuration as default", quando cancelado, movia na mesma a configuração para o ficheiro predefinido; recarregar e repor a configuração prosseguiam depois de um erro de leitura; o intervalo predefinido de gravação automática era de 5 milissegundos em vez de 5 minutos; um ficheiro de configuração com fins de linha danificados não podia ser carregado.
+- Crypter: os nomes de ficheiros sem extensão ficavam com um ponto no fim, e as pastas com um ponto no caminho ficavam com nomes errados; o AES legacy aceitava uma palavra-passe vazia e encriptava com uma chave fixa: uma palavra-passe vazia é agora recusada ao encriptar (os ficheiros antigos continuam a abrir).
+
+## 0.9.101 - 2026-12-05
+> O LogSearch é até 15 vezes mais rápido, com um novo motor de expressões regulares e uma opção Speed de Base a Ultra: 2 a 6 vezes mais rápido do que o klogg em todas as pesquisas que medimos
+
+### New
+- LogSearch: caixa de seleção Speed no cabeçalho (Base, Balanced, Fast, Ultra) para escolher quanto do PC uma pesquisa usa; Ultra usa todas as threads, até 128, para processadores muito grandes.
+- Search in files: no modo Terminal a janela tem o botão de maximizar na barra de título, e o terminal preenche o ecrã.
+
+### Improved
+- Motor do LogSearch: o texto é procurado em todo o bloco lido, 8 bytes de cada vez, e só as linhas que o contêm são verificadas; as expressões regulares sem parte fixa correm num novo motor que lê cada byte uma só vez, e alternativas como ERROR|WARN procuram cada palavra. Medido num log de 2 GB: 4 a 5 GB/s para texto (1,6 a 2,3 vezes mais rápido do que antes), 2 a 5 GB/s para expressões regulares (até 15 vezes mais rápido), 2 a 6 vezes mais rápido do que o klogg; os resultados são os mesmos de antes.
+- LogSearch: as threads são reutilizadas entre pesquisas e os buffers de leitura estão limitados a um oitavo da memória, para que processadores muito grandes não fiquem sem memória.
+
+### Fixed
+- O ScreepT bloqueava quando Search files by name (ou um ficheiro aberto a partir de uma pesquisa) arrancava enquanto o editor de ficheiros ainda não estava carregado.
+
+## 0.9.100 - 2026-12-04
+> Search in files é mais rápido do que o ripgrep em muitos ficheiros e em ficheiros enormes, com um modo terminal dentro da janela, progresso e Stop em todo o lado e estatísticas de velocidade
+
+### New
+- Search in files: "Results in: Window | Terminal". Terminal abre a shell interativa do ScreepT dentro da janela (que cresce, e volta a encolher em Window) e executa lá a pesquisa com screept-search; a shell fica aberta para as pesquisas seguintes (a seta para cima altera a última, Help mostra todas as opções).
+- Search in files: barra de progresso e Stop também no terminal; numa consola, screept-search mostra uma linha de progresso em baixo, e Ctrl+C imprime o que foi encontrado e a percentagem atingida.
+- Search in files: estatísticas de velocidade como no LogSearch (média, mediana, melhor, pior, por tipo, incluindo as pesquisas no terminal) com um relatório HTML para partilhar.
+- Calculator: modo Compound Interest (Mode > Accessories) com quatro níveis, gráfico, tabela ano a ano e sensibilidade.
+
+### Improved
+- Motor de Search in files: um ficheiro grande é dividido em partes pesquisadas por todas as threads ao mesmo tempo, leitura e contagem de linhas mais rápidas, as expressões regulares correm apenas nas linhas que contêm a sua parte fixa. Medido em 2 GB: um ficheiro enorme 1,4x mais rápido do que o ripgrep a partir da linha de comandos; 120 000 ficheiros pequenos 1,9x mais rápido.
+- Search in files: o progresso segue os dados lidos (fluido também dentro de um ficheiro grande); uma pesquisa parada diz onde parou ("Interrupted at 47% with ...").
+- screept-search: ajuda com secções e exemplos, --args-file, --no-progress, cores apenas numa consola real, arranque mais rápido.
+
+### Fixed
+- screept-search: ficheiros enormes com muitíssimas linhas correspondentes podiam ficar sem memória e ser deixados de fora sem qualquer erro; agora os resultados saem em partes e todos os problemas são comunicados (código de saída 2).
+- As estatísticas de velocidade abriam atrás da janela de Search in files.
+- Search files by name falhava quando o editor de ficheiros ainda não estava carregado.
+- Calculator: conversões de base e de unidades com números grandes, decimais com vírgula, texto escuro no tema escuro.
+
+## 0.9.99 - 2026-11-28
+> O ScreepT é open source (Apache License 2.0), e Search in files corre a partir da linha de comandos à velocidade máxima
+
+### New
+- O ScreepT é open source sob a Apache License 2.0: podes usá-lo, estudá-lo, modificá-lo e partilhá-lo. Os textos estão em LICENSE.txt e NOTICE.txt na pasta do ScreepT; o nome e o logótipo continuam a pertencer ao autor.
+- Termos de utilização: no primeiro arranque desta versão aceitas os novos "License and Terms of Use" (Help > License volta a mostrá-los).
+- Search in files a partir da linha de comandos: screept-search.bat (Linux e macOS: screept-search.sh) na pasta do ScreepT pesquisa com todos os núcleos e sem limite de resultados, imprimindo file:line:column:text; -i, -w, -e (expressão regular), -g (filtro de ficheiros), -c, -l, --sort e --stats, ver --help.
+- Search in files: Run in terminal executa a mesma pesquisa a partir da linha de comandos num terminal do ScreepT, com cores e os totais no fim; Enter executa-a de novo.
+
+### Improved
+- O terminal pode executar um programa em vez da shell, com a respetiva saída em direto e cores.
+
+## 0.9.98 - 2026-11-27
+> Crypter: chaves públicas, esconder numa imagem, modo Ultra e Argon2id em todo o lado
+
+### New
+- Crypter: modo "Ultra". A palavra-passe transforma-se na chave com Argon2id (256 MB de memória, o padrão moderno) e os dados são protegidos por duas cifras de famílias diferentes, AES-256-GCM e ChaCha20-Poly1305, cada uma com a sua própria chave.
+- Crypter: camada ChaCha20-Poly1305 e derivação de chave Argon2id em Options... (Custom).
+- Crypter: modo "Chaves públicas" para partilhar ficheiros sem partilhar uma palavra-passe. Keys... cria o teu par de chaves (a chave privada é guardada num ficheiro protegido pela tua palavra-passe) e guarda as chaves públicas das pessoas a quem envias ficheiros; cada uma delas abre o ficheiro com a sua própria palavra-passe.
+- Crypter: esconde os dados encriptados numa imagem ("Ocultar em uma imagem" e "Picture..." por baixo dos controlos, memorizado). O resultado é um PNG de aspeto normal; sem a palavra-passe ninguém consegue encontrar os dados. Ao desencriptar, o PNG é reconhecido automaticamente.
+- Editor de ficheiros: a encriptação de texto usa o motor autenticado (Argon2id + AES-256-GCM): a palavra-passe conta por inteiro, palavras-passe erradas e alterações são detetadas, as quebras de linha são mantidas e o bloco encriptado pode ser colado em qualquer lado. Os textos encriptados por versões anteriores continuam a ser desencriptados.
+
+### Improved
+- Crypter: duas linhas por baixo dos controlos dizem o que Crypt e Decrypt precisam neste momento (ficheiros, palavra-passe, key image, imagem, chaves), com o que ainda falta; para a desencriptação leem os ficheiros selecionados, por isso dizem que ficheiro precisa da key image ou da tua chave privada.
+- Crypter: os modos Legacy agora só desencriptam ficheiros antigos (encriptar com eles é recusado, com indicação do motivo).
+- Crypter: os modos Secure usam Argon2id (64 MB) em vez de PBKDF2: muito mais difícil de atacar, e os ficheiros abrem mais depressa. Os ficheiros mais antigos abrem como antes.
+- Crypter: as palavras-passe e as chaves são apagadas da memória de forma muito mais completa (SHA-2/HMAC/PBKDF2 próprios com buffers apagáveis, sem mais cópias da palavra-passe deixadas pelos campos de palavra-passe).
+- Gerador de palavras-passe: sugere 20 carateres; só os modos Legacy estão limitados a 16.
+
+### Fixed
+- Crypter: "Zip of encrypted files" agora mantém as pastas vazias.
+- Crypter: um arquivo de pasta danificado (.dir.scpt) mostra o erro real e nunca deixa ficheiros para trás.
+- Crypter: numa instalação nova (ainda sem a pasta do dicionário de key images) era escrito um erro no log a cada segundo.

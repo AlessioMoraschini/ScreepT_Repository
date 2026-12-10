@@ -181,6 +181,10 @@ public final class ToolbarComponents {
 	public static class Separator extends JComponent {
 		private static final long serialVersionUID = 1L;
 
+		public Separator() {
+			putClientProperty(gui.commons.panel.WrapRowLayout.SEPARATOR, true);
+		}
+
 		@Override
 		public Dimension getPreferredSize() {
 			return new Dimension(UIScale.scale(7), UIScale.scale(ToolbarStyle.BUTTON_SIZE));

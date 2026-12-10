@@ -194,7 +194,8 @@ public class LauncherLoaderPanel extends JPanel{
 
 		// status text and percentage
 		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-		g.setFont(textFont);
+		// Segoe UI has no Chinese glyphs: the logical font has them
+		g.setFont(textFont.canDisplayUpTo(statusText) < 0 ? textFont : new Font(Font.DIALOG, Font.BOLD, 12));
 		FontMetrics metrics = g.getFontMetrics();
 		g.setColor(new Color(0xDC, 0xDF, 0xE4));
 		g.drawString(fit(statusText, metrics, barWidth - 60), barX, textBaseline);

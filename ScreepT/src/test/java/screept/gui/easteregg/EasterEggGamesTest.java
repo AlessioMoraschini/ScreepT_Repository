@@ -236,7 +236,7 @@ public class EasterEggGamesTest {
 		assertEquals(total, get(board, "totalChars"));
 		int accuracy = (Integer) call(board, "accuracy");
 		assertEquals(Math.round(100.0 * (keystrokes - 1) / keystrokes), accuracy);
-		assertTrue(accuracy < 100);
+		assertTrue(accuracy <= 100); // one mistake rounds to 100 when the random lines are long
 		assertTrue((Integer) call(board, "wpm") > 0);
 		assertTrue("the run was saved as the first record", (Boolean) get(board, "record"));
 		assertEquals(call(board, "wpm"), EggScores.best(EggScores.CODE_TYPIST));

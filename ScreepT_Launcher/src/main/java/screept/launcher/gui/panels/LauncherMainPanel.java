@@ -45,6 +45,7 @@ import javax.imageio.ImageIO;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JToggleButton;
 import java.util.EnumMap;
 import java.util.Map;
@@ -137,6 +138,10 @@ public class LauncherMainPanel extends JFrame{
 		label.setForeground(new Color(0x7FBFB8));
 		label.setFont(label.getFont().deriveFont(11f));
 		header.add(label, "cell 1 0,alignx right,aligny top");
+		// not when opened from ScreepT: the running application owns the setting and would write it back
+		if (!ScreepTLauncher.settingsOnly) {
+			header.add(languageCombo(), "cell 1 1,alignx right,h 22!");
+		}
 		mainPanel.add(header, "cell 0 0,growx");
 
 		// the animation shows through here
@@ -163,7 +168,7 @@ public class LauncherMainPanel extends JFrame{
 		btnNetworkConfig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_NETWORK));
 		controls.add(btnNetworkConfig, "cell 2 0,h 36!,w 48!");
 
-		btnStartScreept = new JButton(ScreepTLauncher.settingsOnly ? "Close" : I18n.t("launcher.start_screept"));
+		btnStartScreept = new JButton(ScreepTLauncher.settingsOnly ? I18n.t("common.close") : I18n.t("launcher.start_screept"));
 		btnStartScreept.setToolTipText(ScreepTLauncher.settingsOnly ? I18n.t("launcher.close_the_launcher_settings_nothing_is") : I18n.t("launcher.start_screept_with_the_current_options"));
 		btnStartScreept.setFont(btnStartScreept.getFont().deriveFont(Font.BOLD, 24f));
 		btnStartScreept.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -197,6 +202,17 @@ public class LauncherMainPanel extends JFrame{
 		logger.info(this.getClass().getName() + " Started");
 	}
 	
+	/** Language of the launcher and of ScreepT: the one saved by the application is selected when the launcher opens */
+	private static JComboBox<I18n.Language> languageCombo() {
+		JComboBox<I18n.Language> combo = new JComboBox<>(I18n.LANGUAGES.toArray(new I18n.Language[0]));
+		combo.setSelectedItem(I18n.getLanguageInfo(I18n.getLanguage()));
+		combo.addActionListener(e -> {
+			I18n.setLanguage(((I18n.Language) combo.getSelectedItem()).code);
+			ScreepTLauncher.rememberInterfaceLanguage();
+		});
+		return combo;
+	}
+
 	/** Desktop icon, panel (Start menu on Windows) and, on Linux, "Open with" of the file manager */
 	private JPanel desktopButtons() {
 		boolean windows = SysUtils.getOsInfoLazy().isWindows();
@@ -366,7 +382,7 @@ public class LauncherMainPanel extends JFrame{
 			return true;
 		}
 		String text = I18n.t("launcher.hide_the_launcher_from_now_on");
-		Object[] options = {I18n.t("launcher.hide_and_start"), I18n.t("launcher.start_keep_showing"), "Cancel"};
+		Object[] options = {I18n.t("launcher.hide_and_start"), I18n.t("launcher.start_keep_showing"), I18n.t("common.cancel")};
 		int choice = JOptionPane.showOptionDialog(this, text, I18n.t("common.hide_launcher_at_start"), JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
 		if (choice == 0) {
 			writeHideFlag(true);

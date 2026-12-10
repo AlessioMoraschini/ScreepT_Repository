@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.subpanels.texteditor;
 
+import gui.commons.panel.WrapRowLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -93,12 +94,13 @@ public class TextEditorFooterPanel extends JPanel{
 		this.parentUtils = parent.textEditorUtils;
 		this.currentConfiguration = parent.currentConfiguration;
 
-		setBorder(new LineBorder(new Color(0, 0, 0), 2));
+		setBorder(javax.swing.BorderFactory.createCompoundBorder(new LineBorder(new Color(0, 0, 0), 2),
+				javax.swing.BorderFactory.createEmptyBorder(3, 3, 3, 3)));
 		setBackground(Color.GRAY);
-		setLayout(new MigLayout("fill,insets 3, hidemode 3, gapx 4", "[][40:200:,grow,fill][][][][][][grow][]", "[fill]"));
+		setLayout(new WrapRowLayout(com.formdev.flatlaf.util.UIScale.scale(4), 2));
 
 		lblCurrentFileLBL = new JLabel(" Current file:");
-		add(lblCurrentFileLBL, "cell 0 0,growy");
+		add(lblCurrentFileLBL);
 		lblCurrentFileLBL.setForeground(NAME_COLOR);
 		lblCurrentFileLBL.setFont(NAME_FONT);
 
@@ -108,13 +110,14 @@ public class TextEditorFooterPanel extends JPanel{
 		lblCurrentFile.setOpaque(true);
 		lblCurrentFile.setFont(new Font("Tahoma", Font.PLAIN, 13));
 		lblCurrentFile.setForeground(SystemColor.activeCaption);
-		add(lblCurrentFile, "cell 1 0,growx");
+		lblCurrentFile.putClientProperty(WrapRowLayout.GROW, com.formdev.flatlaf.util.UIScale.scale(200));
+		add(lblCurrentFile);
 
 		rdbtnShowCompletePath = new JRadioButton(radioButtonOptions[0]);
 		rdbtnShowCompletePath.setOpaque(false);
 		rdbtnShowCompletePath.setCursor(GuiUtils.CURSOR_HAND);
 		rdbtnShowCompletePath.setFont(new Font("SansSerif", Font.PLAIN, 11));
-		add(rdbtnShowCompletePath, "cell 2 0");
+		add(rdbtnShowCompletePath);
 		rdbtnShowCompletePath.setSelected(true);
 		rdbtnShowCompletePath.setForeground(Color.WHITE);
 
@@ -129,7 +132,7 @@ public class TextEditorFooterPanel extends JPanel{
 		labelFileSize = name("Size:");
 		dynLblFileSize = value(6);
 		file.pair(labelFileSize, dynLblFileSize);
-		add(file, "cell 3 0,growy");
+		add(file);
 
 		// block: text
 		Block text = new Block();
@@ -139,7 +142,7 @@ public class TextEditorFooterPanel extends JPanel{
 		labelTotalChars = name("Length:");
 		dynLblTotChars = value(8);
 		text.pair(labelTotalChars, dynLblTotChars);
-		add(text, "cell 4 0,growy");
+		add(text);
 
 		// block: caret
 		Block caret = new Block();
@@ -152,25 +155,28 @@ public class TextEditorFooterPanel extends JPanel{
 		labelCurrPos = name("Position:");
 		dynLblCurrPos = value(7);
 		caret.pair(labelCurrPos, dynLblCurrPos);
-		add(caret, "cell 5 0,growy");
+		add(caret);
 
 		// block: selection
 		Block selection = new Block();
 		labelSelectionLength = name("Sel. length:");
 		dynLblSelLength = value(4);
 		selection.pair(labelSelectionLength, dynLblSelLength);
-		add(selection, "cell 6 0,growy");
+		add(selection);
 
 		dynLblSearchEsit = new JLabel("");
 		dynLblSearchEsit.setHorizontalAlignment(SwingConstants.CENTER);
 		dynLblSearchEsit.setForeground(new Color(255, 222, 173));
 		dynLblSearchEsit.setFont(new Font("Segoe UI", Font.BOLD, 13));
 		dynLblSearchEsit.setBackground(Color.WHITE);
-		add(dynLblSearchEsit, "cell 7 0,alignx center");
+		dynLblSearchEsit.putClientProperty(WrapRowLayout.GROUP, true);
+		dynLblSearchEsit.putClientProperty(WrapRowLayout.GROW, 0);
+		add(dynLblSearchEsit);
 
 		lblAdvice = new JLabel("");
 		lblAdvice.setAlignmentX(0.9f);
-		add(lblAdvice, "cell 8 0,alignx right,aligny center");
+		lblAdvice.putClientProperty(WrapRowLayout.GROUP, true);
+		add(lblAdvice);
 		lblAdvice.setBackground(SystemColor.info);
 		lblAdvice.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 14));
 		lblAdvice.setForeground(Color.LIGHT_GRAY);
@@ -266,6 +272,7 @@ public class TextEditorFooterPanel extends JPanel{
 		Block() {
 			super(new MigLayout("insets 1 6 1 2, gap 0, hidemode 3", "", "[fill]"));
 			setOpaque(false);
+			putClientProperty(WrapRowLayout.GROUP, true);
 		}
 
 		void pair(JLabel name, JLabel value) {

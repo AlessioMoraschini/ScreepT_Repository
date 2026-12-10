@@ -18,6 +18,7 @@
  */
 package screept.gui.frames.releasenotes;
 
+import various.common.light.i18n.I18n;
 import various.common.light.gui.ShortcutKeys;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
@@ -79,7 +80,7 @@ public class ReleaseNotesPanel extends JPanel {
 	private CardPalette palette = CardPalette.current();
 	private final JLabel titleLbl = new JLabel("What's new");
 	private final JLabel subtitleLbl = new JLabel();
-	private final RoundTextField searchField = new RoundTextField("Search changes", true, () -> palette);
+	private final RoundTextField searchField = new RoundTextField(I18n.tr("Search changes"), true, () -> palette);
 	private final ScrollableListPanel listPanel = new ScrollableListPanel("6 18 18 18", 10);
 
 	public ReleaseNotesPanel(List<Release> releases, String installedVersion, File technicalLog) {
@@ -142,7 +143,7 @@ public class ReleaseNotesPanel extends JPanel {
 		titleLbl.setForeground(palette.text);
 		subtitleLbl.setFont(base.deriveFont(base.getSize2D() + 0.5f));
 		subtitleLbl.setForeground(palette.muted);
-		subtitleLbl.setText("Installed version " + installedVersion + "  \u00B7  " + releases.size() + " releases");
+		subtitleLbl.setText(I18n.fmt("Installed version {0}  \u00B7  {1} releases", installedVersion, releases.size()));
 		searchField.setFont(base.deriveFont(base.getSize2D() + 1f));
 		searchField.applyPalette();
 		rebuild();
@@ -216,7 +217,7 @@ public class ReleaseNotesPanel extends JPanel {
 			}
 		};
 		card.setOpaque(false);
-		JLabel title = new JLabel((technicalLogExpanded ? "\u25BE  " : "\u25B8  ") + "Commit history (technical)");
+		JLabel title = new JLabel((technicalLogExpanded ? "\u25BE  " : "\u25B8  ") + I18n.tr("Commit history (technical)"));
 		title.setFont(title.getFont().deriveFont(Font.BOLD));
 		title.setForeground(palette.muted);
 		title.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));

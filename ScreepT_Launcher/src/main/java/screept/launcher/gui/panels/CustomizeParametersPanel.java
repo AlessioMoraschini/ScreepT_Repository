@@ -40,6 +40,7 @@ import various.common.light.gui.dialogs.msg.JOptionHelper;
 import various.common.light.utility.string.StringWorker;
 
 import javax.swing.JLabel;
+import javax.swing.JPanel;
 
 import java.awt.Color;
 import screept.launcher.gui.utils.LauncherTheme;
@@ -81,9 +82,9 @@ public class CustomizeParametersPanel extends JFrame{
 	private static final String TOOLTIP_LAUNCH_AS_JAR = "ScreepT will be launched as Jar (works only with centralized build, pugins might not work with this configuration!)";
 	private static final String TOOLTIP_LAUNCH_AS_CLASS = "ScreepT will be launched as .Class (works with centralized build and even with multimodule)";
 	private final String TOOLTIP_INFO_JVM = I18n.t("launcher.select_your_preferred_but_remember_that")
-			+ IniFileManager.MIN_JRE_VERSION + " <- And -> " + IniFileManager.MAX_JRE_VERSION_FULL_COMPATIBILITY;
+			+ IniFileManager.MIN_JRE_VERSION + " - " + IniFileManager.MAX_JRE_VERSION_FULL_COMPATIBILITY;
 	private final String TOOLTIP_WARN_JVM = I18n.t("launcher.it_seems_that_chosen_version_is")
-			+ IniFileManager.MIN_JRE_VERSION + " <- And -> " + IniFileManager.MAX_JRE_VERSION_FULL_COMPATIBILITY;
+			+ IniFileManager.MIN_JRE_VERSION + " - " + IniFileManager.MAX_JRE_VERSION_FULL_COMPATIBILITY;
 	
 	private static final String TITLE_LAUNCH_AS_JAR = "Launch as .Jar:";
 	private static final String TITLE_LAUNCH_AS_CLASS = "Launch as .Class:";
@@ -353,7 +354,11 @@ public class CustomizeParametersPanel extends JFrame{
 		btnExitConfiguration.setBackground(new Color(207, 77, 70));
 		btnExitConfiguration.setIcon(new ImageIcon(IconsPathConfigurator.ICON_UNDO));
 		btnExitConfiguration.setCursor(GuiUtils.CURSOR_HAND);
-		getContentPane().add(btnExitConfiguration, "cell 0 7,growx");
+		// a row of their own: the columns of the form are too narrow for the longer translations
+		JPanel actions = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill][grow,fill][grow,fill][grow,fill]"));
+		actions.setOpaque(false);
+		getContentPane().add(actions, "cell 0 7 9 1,growx");
+		actions.add(btnExitConfiguration);
 		
 		btnReloadInitialConfig = new JButton(I18n.t("launcher.reset_to_initial_values"));
 		btnReloadInitialConfig.setFont(new Font("Segoe UI Semibold", Font.BOLD, 12));
@@ -362,7 +367,7 @@ public class CustomizeParametersPanel extends JFrame{
 		btnReloadInitialConfig.setBackground(Color.DARK_GRAY);
 		btnReloadInitialConfig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_RELOAD_CONF));
 		btnReloadInitialConfig.setCursor(GuiUtils.CURSOR_HAND);
-		getContentPane().add(btnReloadInitialConfig, "cell 1 7 3 1,growx,aligny center");
+		actions.add(btnReloadInitialConfig);
 		
 		btnLoadScreeptDefault = new JButton();
 		btnLoadScreeptDefault.setFont(new Font("Segoe UI Semibold", Font.BOLD, 12));
@@ -372,14 +377,14 @@ public class CustomizeParametersPanel extends JFrame{
 		btnLoadScreeptDefault.setBackground(Color.DARK_GRAY);
 		btnLoadScreeptDefault.setIcon(new ImageIcon(IconsPathConfigurator.iconRootPath));
 		btnLoadScreeptDefault.setCursor(GuiUtils.CURSOR_HAND);
-		getContentPane().add(btnLoadScreeptDefault, "cell 4 7 3 1,growx,aligny center");
+		actions.add(btnLoadScreeptDefault);
 
 		btnSaveConfig = new JButton(I18n.t("launcher.save_launch_options"));
 		btnSaveConfig.setFont(new Font("Segoe UI Semibold", Font.BOLD, 12));
 		btnSaveConfig.setBackground(new Color(85, 166, 66));
 		btnSaveConfig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_SAVE_CONF));
 		btnSaveConfig.setCursor(GuiUtils.CURSOR_HAND);
-		getContentPane().add(btnSaveConfig, "cell 7 7 2 1,growx,aligny center");
+		actions.add(btnSaveConfig);
 		
 		// add custom behaviour to frame
 		

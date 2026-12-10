@@ -18,6 +18,7 @@
  */
 package screept.gui.frames.releasenotes;
 
+import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Font;
@@ -78,7 +79,7 @@ public class ReleaseCard extends JPanel {
 		dateLbl.setForeground(palette.muted);
 		header.add(versionLbl, "aligny baseline");
 		header.add(dateLbl, "aligny baseline, gapleft 6");
-		header.add(installed ? new Badge("INSTALLED", palette.accent, palette.onAccent) : new JLabel(), "aligny center, gapleft 6");
+		header.add(installed ? new Badge(I18n.tr("Installed").toUpperCase(Locale.ROOT), palette.accent, palette.onAccent) : new JLabel(), "aligny center, gapleft 6");
 		if (onToggle != null) {
 			JLabel arrow = new JLabel(expanded ? "\u25BE" : "\u25B8");
 			arrow.setFont(base.deriveFont(base.getSize2D() + 4f));
@@ -108,7 +109,7 @@ public class ReleaseCard extends JPanel {
 						continue;
 					}
 					if (first) {
-						add(new Badge(section.getKey().toUpperCase(Locale.ROOT), badgeColor(section.getKey()), palette.onBadge), "gaptop 10, growx 0");
+						add(new Badge(I18n.tr(section.getKey()).toUpperCase(Locale.ROOT), badgeColor(section.getKey()), palette.onBadge), "gaptop 10, growx 0");
 						first = false;
 					}
 					add(itemRow(item, base, terms), "gaptop 2");

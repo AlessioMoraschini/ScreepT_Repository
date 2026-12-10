@@ -79,8 +79,6 @@ import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.TextEditor;
-import screept.gui.panels.subpanels.texteditor.TextEditorFooterPanel;
-import screept.gui.panels.subpanels.texteditor.TextEditorSubHeadButtonsPanel;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
 import various.common.light.files.om.FileNamed;
@@ -832,7 +830,6 @@ public class TextEditorUtils {
 				if (!currentTextEditor.subHeaderPanel.btnToggleFileView.isSelected() && !currentTextEditor.currentConfiguration.getTextEditorOpt().treeLocked) {
 					currentTextEditor.splitPaneTreeAndVerticalSplit.setDividerLocation(0);
 				}
-				adaptToSizeResponsive(ctx.app().getMainFrame().getBounds());
 
 				updateBottomDividerLocation();
 
@@ -916,46 +913,6 @@ public class TextEditorUtils {
 
 	/////////////////////////////////////////////////////////////
 	//// BOTTOM PANEL METHODS - END /////
-
-	public void adaptToSizeResponsive(Rectangle mainFrameBounds) {
-		if(mainFrameBounds.width > 950 && mainFrameBounds.width < 1200) {
-			setSubHeaderHideablesVisible1(false);
-			setSubHeaderHideablesVisible2(true);
-		} else if(mainFrameBounds.width <= 950) {
-			setSubHeaderHideablesVisible2(false);
-		} else {
-			setSubHeaderHideablesVisible1(true);
-			setSubHeaderHideablesVisible2(true);
-		}
-	}
-
-	public void setSubHeaderHideablesVisible1(boolean visible) {
-		TextEditorSubHeadButtonsPanel subHeader = currentTextEditor.subHeaderPanel;
-		subHeader.slider_margin.setVisible(visible);
-		subHeader.sliderFontSize.setVisible(visible);
-		subHeader.lblSIZE.setVisible(visible);
-		subHeader.lblMargin.setVisible(visible);
-		subHeader.lBLMargin.setVisible(visible);
-		subHeader.lblFontSize.setVisible(visible);
-
-		subHeader.revalidate();
-		subHeader.repaint(50);
-	}
-
-	public void setSubHeaderHideablesVisible2(boolean visible) {
-		TextEditorSubHeadButtonsPanel subHeader = currentTextEditor.subHeaderPanel;
-		TextEditorFooterPanel footer = currentTextEditor.footerPanel;
-		subHeader.labelTabSize.setVisible(visible);
-		subHeader.tabSizeSpinner.setVisible(visible);
-		subHeader.chckbxShowTabGrid.setVisible(visible);
-
-		footer.lblAdvice.setVisible(visible);
-
-		footer.revalidate();
-		subHeader.revalidate();
-		footer.repaint(50);
-		subHeader.repaint(50);
-	}
 
 	public void updateMargin() {
 		TabTextEditorObject loadedTabObj = currentTextEditor.getCurrentTabEditor().loadedTabObj;

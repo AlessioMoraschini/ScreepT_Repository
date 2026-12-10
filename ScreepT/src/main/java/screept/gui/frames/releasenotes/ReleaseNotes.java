@@ -30,6 +30,8 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import various.common.light.i18n.I18n;
+
 /**
  * Curated release notes read from CHANGELOG.md, written for users (not the git log).
  *
@@ -71,7 +73,25 @@ public final class ReleaseNotes {
 		}
 	}
 
+	/**
+	 * The notes in the language of the interface: every version found in {@code CHANGELOG_it.md} (beside
+	 * {@code CHANGELOG.md}) takes the place of the English one, the others stay in English
+	 */
 	public static List<Release> read(File file) throws IOException {
+		List<Release> releases = readAsWritten(file);
+		File translation = new File(file.getParentFile(), file.getName().replaceFirst("\\.md$", "_" + I18n.getLanguage() + ".md"));
+		if ("en".equals(I18n.getLanguage()) || !translation.isFile()) {
+			return releases;
+		}
+		Map<String, Release> translated = new LinkedHashMap<>();
+		for (Release release : readAsWritten(translation)) {
+			translated.put(release.version, release);
+		}
+		releases.replaceAll(release -> translated.getOrDefault(release.version, release));
+		return releases;
+	}
+
+	private static List<Release> readAsWritten(File file) throws IOException {
 		return parse(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8));
 	}
 

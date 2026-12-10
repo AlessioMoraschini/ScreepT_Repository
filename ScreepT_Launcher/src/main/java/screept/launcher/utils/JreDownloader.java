@@ -78,7 +78,7 @@ public final class JreDownloader {
 		String assets = readText(String.format(ASSETS_URL, FEATURE_VERSION, arch, os));
 		Matcher matcher = PACKAGE_PATTERN.matcher(assets);
 		if (!matcher.find()) {
-			throw new IOException("Java " + FEATURE_VERSION + " (JRE) is not available for " + os + " " + arch);
+			throw new IOException(I18n.fmt("launcher.java_not_available", FEATURE_VERSION, os, arch));
 		}
 		String checksum = matcher.group(1).toLowerCase(Locale.ROOT);
 		String link = matcher.group(2);
@@ -90,10 +90,10 @@ public final class JreDownloader {
 		try {
 			download(link, archive, checksum, progress);
 
-			progress.update("Unpacking...", -1);
+			progress.update(I18n.t("launcher.unpacking"), -1);
 			deleteRecursively(unpacked);
 			if (!unpacked.mkdirs()) {
-				throw new IOException("Cannot create folder " + unpacked);
+				throw new IOException(I18n.fmt("launcher.cannot_create_folder", unpacked));
 			}
 			if (zip) {
 				unzipStrippingTopFolder(archive, unpacked);
@@ -101,10 +101,10 @@ public final class JreDownloader {
 				untar(archive, unpacked);
 			}
 			if (!JvmLocator.isJavaHome(unpacked) && !JvmLocator.isJavaHome(new File(unpacked, "Contents/Home"))) {
-				throw new IOException("The downloaded archive does not contain a Java runtime");
+				throw new IOException(I18n.t("launcher.archive_without_java"));
 			}
 
-			progress.update("Installing...", -1);
+			progress.update(I18n.t("launcher.installing"), -1);
 			replace(targetDir, unpacked);
 
 		} finally {
@@ -127,7 +127,7 @@ public final class JreDownloader {
 		} else if (name.contains("linux")) {
 			return "linux";
 		}
-		throw new IOException("Unsupported operating system: " + name);
+		throw new IOException(I18n.fmt("launcher.unsupported_os", name));
 	}
 
 	private static String archName() throws IOException {
@@ -137,7 +137,7 @@ public final class JreDownloader {
 		} else if (arch.equals("amd64") || arch.equals("x86_64") || arch.equals("x64")) {
 			return "x64";
 		}
-		throw new IOException("Java " + FEATURE_VERSION + " is not available for the architecture " + arch
+		throw new IOException(I18n.fmt("launcher.arch_not_available", FEATURE_VERSION, arch)
 				+ I18n.t("launcher.32_bit_systems_are_not_supported") + FEATURE_VERSION + ")");
 	}
 
@@ -190,7 +190,7 @@ public final class JreDownloader {
 				int percent = total > 0 ? (int) (done * 100 / total) : -1;
 				if (percent != lastPercent) {
 					lastPercent = percent;
-					progress.update(String.format("Downloading Java %d... %d / %d MB", FEATURE_VERSION, done >> 20, Math.max(total, done) >> 20), percent);
+					progress.update(I18n.fmt("launcher.downloading_java", FEATURE_VERSION, done >> 20, Math.max(total, done) >> 20), percent);
 				}
 			}
 		} finally {
@@ -202,7 +202,7 @@ public final class JreDownloader {
 			hex.append(String.format("%02x", b));
 		}
 		if (!hex.toString().equals(expectedSha256)) {
-			throw new IOException("Checksum mismatch: the downloaded file is corrupted or has been altered");
+			throw new IOException(I18n.t("launcher.checksum_mismatch"));
 		}
 	}
 
@@ -220,7 +220,7 @@ public final class JreDownloader {
 				}
 				File out = new File(target, relative);
 				if (!out.getCanonicalPath().startsWith(targetPath)) {
-					throw new IOException("Unsafe path in archive: " + name);
+					throw new IOException(I18n.fmt("launcher.unsafe_path", name));
 				}
 				if (entry.isDirectory()) {
 					out.mkdirs();
@@ -243,11 +243,11 @@ public final class JreDownloader {
 				.redirectErrorStream(true).start();
 		try {
 			if (process.waitFor() != 0) {
-				throw new IOException("tar failed to unpack the archive");
+				throw new IOException(I18n.t("launcher.tar_failed"));
 			}
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			throw new IOException("Interrupted while unpacking", e);
+			throw new IOException(I18n.t("launcher.unpack_interrupted"), e);
 		}
 	}
 
@@ -257,13 +257,13 @@ public final class JreDownloader {
 		deleteRecursively(backup);
 		boolean hadOld = targetDir.exists();
 		if (hadOld && !targetDir.renameTo(backup)) {
-			throw new IOException("Cannot replace " + targetDir + ": it is probably in use by a running Java. Close ScreepT and try again.");
+			throw new IOException(I18n.fmt("launcher.cannot_replace_java", targetDir));
 		}
 		if (!unpacked.renameTo(targetDir)) {
 			if (hadOld) {
 				backup.renameTo(targetDir);
 			}
-			throw new IOException("Cannot move the new Java into " + targetDir);
+			throw new IOException(I18n.fmt("launcher.cannot_move_java", targetDir));
 		}
 		deleteRecursively(backup);
 	}
