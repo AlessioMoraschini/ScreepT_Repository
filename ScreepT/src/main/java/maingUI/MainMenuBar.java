@@ -28,6 +28,7 @@ import javax.swing.AbstractAction;
 import javax.swing.JLabel;
 import com.minhasKamal.ultimateCalculator.CalculatorMainApp;
 import gui.texteditor.commons.logsearch.LogSearchFrame;
+import gui.texteditor.commons.diskusage.DiskUsageFrame;
 import os.commons.utils.SysUtils;
 import screept.gui.frames.LanguageDialog;
 import screept.gui.panels.ConfigurationManagerPanel;
@@ -196,6 +197,7 @@ public class MainMenuBar {
 	CustomJmenuItem mntmShellStandalone;
 	CustomJmenuItem mntmFileContentSearch;
 	CustomJmenuItem mntmLogSearch;
+	CustomJmenuItem mntmDiskUsage;
 	CustomJmenuItem mntmImageViewer;
 	CustomJmenuItem mntmTouppercaseDirectory;
 	CustomJmenuItem mntmDeleteDirectoryContentByExtension;
@@ -450,6 +452,7 @@ public class MainMenuBar {
 			mnVarious.add(mntmShellStandalone);
 			mnVarious.add(mntmFileContentSearch);
 			mnVarious.add(mntmLogSearch);
+			mnVarious.add(mntmDiskUsage);
 			mnVarious.add(mntmImageViewer);
 				mnVarious.add(mnFilesAndDirectories);
 				// SUB-MENU
@@ -618,6 +621,7 @@ public class MainMenuBar {
 		mntmShellStandalone.setFont(menuItemFont);
 		mntmFileContentSearch.setFont(menuItemFont);
 		mntmLogSearch.setFont(menuItemFont);
+		mntmDiskUsage.setFont(menuItemFont);
 
 		// SUB -> CONVERSION UTILS SECTION
 		mntmImageViewer.setFont(menuItemFont);
@@ -722,6 +726,7 @@ public class MainMenuBar {
 		mntmShellStandalone.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CONSOLE));
 		mntmFileContentSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_SEARCH));
 		mntmLogSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_SEARCH));
+		mntmDiskUsage.setIcon(new ImageIcon(IconsPathConfigurator.ICON_HW_INFO));
 		mnFilesAndDirectories.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_N_DIR));
 
 		mntmImageViewer.setIcon(new ImageIcon(IconsPathConfigurator.F_ICON_IMAGE));
@@ -1581,6 +1586,7 @@ public class MainMenuBar {
 		mntmFileContentSearch = item(I18n.t("app.file_content_search"), () -> gui.windowCreator.fileContentSearch());
 		mntmFileQuickSearch = item(I18n.t("app.file_name_quick_search"), () -> MainGUI.mainGuiUtils.openQuickSearchIntoWorkspace());
 		mntmLogSearch = item(I18n.t("common.logsearch"), () -> LogSearchFrame.open(gui.getMainFrame(), null));
+		mntmDiskUsage = item(I18n.t("diskusage.title"), () -> DiskUsageFrame.open(gui.getMainFrame()));
 
 		mntmnetInfo = item(I18n.t("common.network_info"), () -> gui.windowCreator.newNetInfoFrame());
 		mntmhwInfo = item(I18n.t("app.system_info"), () -> gui.windowCreator.newHwInfoFrame());

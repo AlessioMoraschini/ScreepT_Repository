@@ -96,6 +96,8 @@ public final class AssistantKnowledge {
 		put("registro", "log");
 		put("password chiave chiavi", "key password");
 		put("immagine immagini foto", "image");
+		put("disco dischi spazio occupato occupa pesanti", "disk usage");
+		put("nascondere nascondi nascosto", "hide");
 		put("riga righe", "line lines");
 		put("cli comando comandi terminale console", "command line scpt shell terminal");
 		put("checksum impronta", "hash checksum");

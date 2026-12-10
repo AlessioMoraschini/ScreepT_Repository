@@ -249,7 +249,7 @@ public class CryptCliTool implements CliTool {
 	private static int decrypt(Options o, File src, PrintStream out, PrintStream err) throws CryptoException, IOException {
 		if (!src.exists())
 			return fail(err, src + ": no such file or folder");
-		if (!FileCrypter.isEngineInput(src) && !FileCrypter.isPicture(src))
+		if (!FileCrypter.isEngineInput(src) && !FileCrypter.isPicture(src) && !FileCrypter.isPictureFolder(src))
 			return fail(err, src.getName() + ": not a file of the new engine. Old (Legacy) formats are opened from the Crypter window");
 		File keyImage = o.keyImage == null ? null : new File(o.keyImage);
 		if (keyImage != null && !keyImage.isFile())

@@ -75,6 +75,8 @@ public class ScreeptManagerFileOrFolder {
 	private FileCrypter.OutputMode outputMode = FileCrypter.OutputMode.SINGLE_ENCRYPTED_ARCHIVE;
 	private List<byte[]> recipients;
 	private File coverPicture;
+	/** Picture copies already rebuilt, with the destination they went to: selecting all the copies rebuilds once. */
+	private final java.util.Map<File, File> rebuiltCopies = new java.util.HashMap<File, File>();
 	private File identityFile;
 
 	/** True while a legacy operation runs */
@@ -129,7 +131,7 @@ public class ScreeptManagerFileOrFolder {
 	public CrypterResultDTO decrYpt(CryptoMode mode, File srcFile, File destinationDir, char[] aesKey, File srcKeyImageFile, boolean shuffle)
 			throws Exception {
 		engineStats = null;
-		if (FileCrypter.isEngineInput(srcFile) || (mode.profile != null && FileCrypter.isPicture(srcFile))) {
+		if (FileCrypter.isEngineInput(srcFile) || (mode.profile != null && (FileCrypter.isPicture(srcFile) || FileCrypter.isPictureFolder(srcFile)))) {
 			return engineDecrypt(srcFile, destinationDir, aesKey, srcKeyImageFile);
 		}
 		if (generalProgress != null) {
@@ -152,7 +154,7 @@ public class ScreeptManagerFileOrFolder {
 				}
 				key = key.withRecipients(recipients);
 			}
-			File out = coverPicture != null ? FileCrypter.encryptIntoPicture(src, coverPicture, destinationDir, key, profile)
+			File out = coverPicture != null ? FileCrypter.encryptIntoPictures(src, coverPicture, destinationDir, key, profile, this::reportCopy)
 					: FileCrypter.encrypt(src, destinationDir, key, profile, outputMode);
 			engineStats = "Encrypted " + src.getName() + " -> " + out.getName() + "  [" + profile.describe() + "]\n";
 			result.resultOK = true;
@@ -187,7 +189,22 @@ public class ScreeptManagerFileOrFolder {
 					id.clear();
 				}
 			}
-			File out = FileCrypter.decrypt(src, destinationDir, key);
+			File out;
+			if (found == null && FileCrypter.isPicture(src)) {
+				if (destinationDir.equals(rebuiltCopies.get(src.getAbsoluteFile()))) {
+					engineStats = src.getName() + ": already rebuilt together with the other copies\n";
+					opInfo = engineStats;
+					result.resultOK = true;
+					return result;
+				}
+				java.util.Set<File> used = new java.util.HashSet<File>();
+				out = FileCrypter.decryptPicture(src, destinationDir, key, used);
+				for (File copy : used) {
+					rebuiltCopies.put(copy, destinationDir);
+				}
+			} else {
+				out = FileCrypter.decrypt(src, destinationDir, key);
+			}
 			engineStats = "Decrypted " + src.getName() + " -> " + out.getName() + (found != null ? "  [" + found.describe() + "]" : "") + "\n";
 			result.resultOK = true;
 		} catch (CryptoException | IOException | RuntimeException e) {
@@ -200,6 +217,18 @@ public class ScreeptManagerFileOrFolder {
 		}
 		opInfo = engineStats;
 		return result;
+	}
+
+	/** Progress of the picture copies; closing the progress window stops the operation. */
+	private boolean reportCopy(int index, int total) {
+		if (generalProgress == null) {
+			return true;
+		}
+		if (index == 1) {
+			generalProgress.getDialog().setVisible(true);
+		}
+		generalProgress.update("Picture copy " + index + "/" + total, (index - 1) * 100 / total);
+		return !generalProgress.stopProcess.get();
 	}
 
 	private static void makeDirs(File dir) {

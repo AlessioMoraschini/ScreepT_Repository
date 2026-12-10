@@ -202,6 +202,9 @@
 									<a href="#cli">Command line: the scpt command</a>
 								</div></li>
 								<li><div class="subIndex2">		
+									<a href="#funcDiskUsage">Disk usage</a>
+								</div></li>
+								<li><div class="subIndex2">		
 									<a href="#funcOptionHelp">Option descriptions</a>
 								</div></li>
 								<li><div class="subIndex2">		
@@ -511,7 +514,7 @@ $link.Save()</code></pre>
 							The Secure modes turn the password into the key with <b>Argon2id</b> (64 MB of memory: much harder to attack with graphic cards than PBKDF2, and faster to open); files made with PBKDF2 by older versions open as before.<br>
 							<span class="highlightBoldedGrey">Public keys:</span> to send files without sharing a password. <b>Keys...</b> (shown with this mode) creates your key pair once (the private key stays in <i>ScreepT_keys</i> in your user folder, protected by your password: back it up) and shows your public key, to give to whoever wants to send you files; add the public keys of the people you send files to and tick them. Files are encrypted for you and for the ticked people (X25519 + AES-256-GCM + ChaCha20-Poly1305, like the <i>age</i> tool); each of them decrypts with their own password. Nothing in the file tells for whom it is.<br>
 							<span class="highlightBoldedGrey">What is needed:</span> the two lines under the controls (<b>CRYPT</b> and <b>DECRYPT</b>) always tell what the operation needs and what is still missing (&#10007;): files, password, key image, picture, your keys. For decryption they read the selected files, so they tell which file needs the key image or your private key.<br>
-							<span class="highlightBoldedGrey">Hide in a picture:</span> tick <b>Hide in a picture</b> under the controls and press <b>Picture...</b> to choose a colour photo (the name and how much it can hold are shown; the choice is remembered): the encrypted file or folder is hidden in a copy of it (PNG, same name as the photo). The picture looks normal and, without the password, nobody can find or extract the data. A picture holds little data (the limit is shown); never resize it or save it as JPEG. To get the data back, decrypt the PNG with a Secure mode selected.<br>
+							<span class="highlightBoldedGrey">Hide in a picture:</span> tick <b>Hide in a picture</b> under the controls and press <b>Picture...</b> to choose a colour photo (the name and how much it can hold are shown; the choice is remembered): the encrypted file or folder is hidden in a copy of it (PNG, same name as the photo). The picture looks normal and, without the password, nobody can find or extract the data. A picture holds little data (the limit is shown); never resize it or save it as JPEG. To get the data back, decrypt the PNG with a Secure mode selected. If the data does not fit, ScreepT tells how many copies of the picture it needs (and how much disk space they take) and asks: the data is then spread over those copies, in a new folder named like the picture followed by <i>_hidden</i>. Every copy is needed to get the data back: decrypt any one of them and the others are found in the same folder, whatever their names. Whoever has two copies can see that they differ, so that something is hidden (not what).<br>
 							The <b>Legacy</b> modes only decrypt files made by old versions.
 							Authenticated encryption: a wrong password, a damaged file or a file changed by someone else is always detected, and the <b>whole password counts</b> (no length limit). The password is never stored or written to the log, and is wiped from memory after each operation.
 							You only need the password to decrypt (and the key image, for the mode that uses one): the algorithms are written in the file header and recognised automatically, whatever mode is selected.<br>
@@ -1127,6 +1130,17 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<p>Undo</p>
 				<pre>scpt path remove</pre>
 				<p>Terminals that are already open must be reopened to see the change.</p>
+				<hr>
+				<h2 id="funcDiskUsage" class="sectionSubTitle"> 2.19 - DISK USAGE</h2>
+				<hr>
+				<p><ul>
+					<li class="highLineHeigthList"><b>What takes the space.</b> Open it from Tools &gt; Disk usage. Press <b>Add folders...</b>, or drop folders from the file manager anywhere on the window (whole drives too, such as C:). While the scan runs the table shows the heaviest files (up to 100,000), the pie shows the space taken by each type of file and the folder tree shows every sub folder with its size, the heaviest first. Open a folder to see its sub folders; select one to list only its files. <b>Name contains</b> filters the list. To remove a folder from the scan, drag it out of the tree or press [Del].</li>
+					<li class="highLineHeigthList"><b>Delete selected</b> (next to the counters) deletes <u>permanently</u> the files selected in the list (Ctrl or Shift + click to select more): not all the search results, only the selected rows. It asks first and does not use the Recycle Bin.</li>
+					<li class="highLineHeigthList"><b>Speed: Base, Balanced, Fast, Ultra.</b> How much of the PC the scan may use: <b>Base</b> two threads (the PC stays free), <b>Balanced</b> up to 8, <b>Fast</b> one per processor thread, <b>Ultra</b> twice as many. On Windows the files are listed with the native API, about twice as fast as the Java one. With <b>Ultra</b> and ScreepT started as administrator, whole NTFS drives are read straight from the Master File Table: a full C: with 1.6 million files in about 6 seconds, even when the disk is cold, and hard links counted once. A line under the controls says whether the full Ultra is available here. The choice is remembered and applies from the next scan.</li>
+					<li class="highLineHeigthList"><b>Scan speed.</b> The panel at the top right shows the progress and four speeds: <b>Now</b> (the running scan), <b>Last</b> (the last completed one, with how much it read and in how long), <b>Average</b> and <b>Top</b> (over all the completed scans; stopped ones are not counted). The <b>files/s</b> and <b>bytes/s</b> switch chooses the unit; the tooltip of each speed shows both.</li>
+					<li class="highLineHeigthList">When ScreepT runs as administrator, Windows does not let you drop files from the file manager into it: use <b>Add folders...</b> instead. Junctions are not followed, so nothing is counted twice.</li>
+				</ul></p>
+
 				<hr>
 				<h2 id="funcEasterEggs" class="sectionSubTitle"> 2.11 - EASTER EGGS</h2>
 				<hr>

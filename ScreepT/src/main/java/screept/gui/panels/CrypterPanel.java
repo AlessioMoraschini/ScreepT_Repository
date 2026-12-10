@@ -1258,11 +1258,50 @@ public class CrypterPanel extends ModulePanel {
 		};
 	}
 
+	/** Before encrypting into a picture: data that does not fit needs several copies of it, ask first. */
+	private boolean confirmPictureCopies() {
+		File cover = coverPicture;
+		if (!settings.hideInPicture || cover == null || comboModeCrypto.getSelectedItem() == CryptoMode.SECURE_PUBLIC) {
+			return true;
+		}
+		long data = 0, copies = 0;
+		boolean split = false;
+		for (File f : panelVDragNDropPane.getTreeNodes()) {
+			if (f == null || !f.exists()) {
+				continue;
+			}
+			try {
+				long size = screept.crypter.engine.FileCrypter.estimateHiddenSize(f);
+				long n = screept.crypter.engine.FileCrypter.copiesFor(size, coverCapacity);
+				if (n > screept.crypter.engine.FileCrypter.MAX_COPIES) {
+					dialogHelper.error(I18n.fmt("crypter.picture_too_many_copies", cover.getName(), screept.crypter.engine.FileCrypter.MAX_COPIES),
+							I18n.t("msg.hide_in_picture"));
+					return false;
+				}
+				data += size;
+				copies += n;
+				split |= n > 1;
+			} catch (java.io.IOException e) {
+				logger.warn("Cannot measure " + f.getName() + ": " + e.getMessage());
+			}
+		}
+		if (!split) {
+			return true;
+		}
+		// a PNG of a photo takes about 2 bytes per pixel; the capacity is 3/32 byte per pixel
+		long diskBytes = copies * coverCapacity * 64 / 3;
+		return dialogHelper.yesOrNo(I18n.fmt("crypter.picture_split_question", ToolStyle.size(data), cover.getName(),
+				ToolStyle.size(coverCapacity), copies, ToolStyle.size(diskBytes)), I18n.t("msg.hide_in_picture"));
+	}
+
 	private Runnable cripterRunner() {
 		return new Runnable() {
 
 			@Override
 			public void run() {
+				if (!confirmPictureCopies()) {
+					return; // cancelled by user
+				}
 				textAreaMain.setText(I18n.t("crypter.waiting_input_from_user"));
 
 				// get output asking to user

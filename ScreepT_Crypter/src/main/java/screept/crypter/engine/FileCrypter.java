@@ -18,8 +18,12 @@
  */
 package screept.crypter.engine;
 
+import java.awt.image.BufferedImage;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -28,10 +32,26 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
+import java.io.RandomAccessFile;
+import java.io.SequenceInputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+
+import javax.imageio.ImageIO;
 
 /**
  * Files and folders on top of {@link CryptoEngine}, without any GUI.
@@ -251,6 +271,9 @@ public final class FileCrypter {
 		if (!destDir.isDirectory() && !destDir.mkdirs()) {
 			throw new CryptoException("Cannot create the destination folder");
 		}
+		if (isPictureFolder(src)) {
+			return decryptPictureFolder(src, destDir, password);
+		}
 		if (src.isDirectory()) {
 			File root = free(new File(destDir, src.getName()));
 			decryptTree(src, root, password);
@@ -266,7 +289,7 @@ public final class FileCrypter {
 			return root.exists() ? root : destDir;
 		}
 		if (isPicture(src) && inspect(src) == null) {
-			return decryptFromPicture(src, destDir, password);
+			return decryptPicture(src, destDir, password, new HashSet<File>());
 		}
 		File out = free(new File(destDir, originalName(src.getName())));
 		decryptFile(src, out, password);
@@ -281,20 +304,74 @@ public final class FileCrypter {
 		return f != null && f.isFile() && (n.endsWith(".png") || n.endsWith(".bmp"));
 	}
 
+	/** Reports the picture copy being written (1-based); returning false stops and removes what was written. */
+	public interface CopyListener {
+		boolean copy(int index, int total);
+	}
+
+	/** Most copies of the cover that one hidden item can be split into. */
+	public static final int MAX_COPIES = 9999;
+	private static final byte SPLIT_FLAG = 2;
+	/** flag, set id (8), index (4), count (4) */
+	private static final int SPLIT_HEADER = 17;
+
 	/**
 	 * Encrypts a file or a folder (one archive) and hides the result in a copy of {@code cover}: the output is a normal
 	 * looking PNG named like the cover. Needs a password profile: the hiding places come from the password.
-	 * The written picture is read back and checked before returning.
+	 * The written picture is read back and checked before returning. Fails if one picture is not enough.
 	 */
 	public static File encryptIntoPicture(File src, File cover, File destDir, CryptoKey password, CryptoProfile profile)
 			throws CryptoException, IOException {
+		return hideInCover(src, cover, destDir, password, profile, false, null);
+	}
+
+	/**
+	 * Like {@link #encryptIntoPicture}, but data too big for one picture is spread over several copies of the cover,
+	 * all written in a new folder {@code <cover>_hidden}. Every copy is needed to get the data back.
+	 *
+	 * @return the picture, or the folder of the copies
+	 */
+	public static File encryptIntoPictures(File src, File cover, File destDir, CryptoKey password, CryptoProfile profile,
+			CopyListener listener) throws CryptoException, IOException {
+		return hideInCover(src, cover, destDir, password, profile, true, listener);
+	}
+
+	/** Upper bound of the bytes to hide for a file or folder (a folder is compressed, so it may need much less). */
+	public static long estimateHiddenSize(File src) throws IOException {
+		final long[] total = { 4096 };
+		Files.walkFileTree(src.toPath(), new SimpleFileVisitor<Path>() {
+			@Override
+			public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+				total[0] += attrs.size() + attrs.size() / 1000 + 200;
+				return FileVisitResult.CONTINUE;
+			}
+
+			@Override
+			public FileVisitResult visitFileFailed(Path file, IOException e) {
+				return FileVisitResult.CONTINUE;
+			}
+		});
+		return total[0];
+	}
+
+	/** Copies of a picture of the given capacity needed to hide that many bytes. */
+	public static long copiesFor(long bytes, long capacity) {
+		if (bytes <= capacity) {
+			return 1;
+		}
+		long chunk = capacity - SPLIT_HEADER;
+		return chunk <= 0 ? Long.MAX_VALUE : (bytes + chunk - 1) / chunk;
+	}
+
+	private static File hideInCover(File src, File cover, File destDir, CryptoKey password, CryptoProfile profile,
+			boolean split, CopyListener listener) throws CryptoException, IOException {
 		if (src == null || !src.exists()) {
 			throw new CryptoException("Source not found");
 		}
 		if (!profile.kdf.passwordBased()) {
 			throw new CryptoException("Hiding in a picture needs a password mode (public key files cannot be hidden)");
 		}
-		java.awt.image.BufferedImage img = cover == null || !cover.isFile() ? null : javax.imageio.ImageIO.read(cover);
+		BufferedImage img = cover == null || !cover.isFile() ? null : ImageIO.read(cover);
 		if (img == null) {
 			throw new CryptoException("The cover picture cannot be read");
 		}
@@ -311,49 +388,241 @@ public final class FileCrypter {
 				encryptFile(src, tmp, password, profile);
 			}
 			long cap = StegoPicture.capacity(img.getWidth(), img.getHeight());
-			byte[] name = src.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-			if (tmp.length() + 3 + name.length > cap) {
+			byte[] name = src.getName().getBytes(StandardCharsets.UTF_8);
+			byte[] head = new byte[3 + name.length];
+			head[0] = (byte) (folder ? 1 : 0);
+			head[1] = (byte) (name.length >>> 8);
+			head[2] = (byte) name.length;
+			System.arraycopy(name, 0, head, 3, name.length);
+			long total = head.length + tmp.length();
+
+			if (total > cap && !split) {
 				throw new CryptoException("The picture can hide at most " + (cap / 1024) + " KB, the encrypted data is "
 						+ ((tmp.length() + 1023) / 1024) + " KB: choose a bigger picture or less data");
 			}
-			byte[] enc = java.nio.file.Files.readAllBytes(tmp.toPath());
-			byte[] payload = new byte[3 + name.length + enc.length];
-			payload[0] = (byte) (folder ? 1 : 0);
-			payload[1] = (byte) (name.length >>> 8);
-			payload[2] = (byte) name.length;
-			System.arraycopy(name, 0, payload, 3, name.length);
-			System.arraycopy(enc, 0, payload, 3 + name.length, enc.length);
-			java.awt.image.BufferedImage stego = StegoPicture.hide(img, payload, password.password());
-			File out = free(new File(destDir, stripExt(cover.getName()) + ".png"));
-			try {
-				if (!javax.imageio.ImageIO.write(stego, "png", out)) {
-					throw new IOException("PNG writer missing");
+			try (DataInputStream data = new DataInputStream(new SequenceInputStream(new ByteArrayInputStream(head),
+					new BufferedInputStream(new FileInputStream(tmp))))) {
+				if (total <= cap) {
+					byte[] payload = new byte[(int) total];
+					data.readFully(payload);
+					File out = free(new File(destDir, stripExt(cover.getName()) + ".png"));
+					writePicture(img, payload, out, password);
+					return out;
 				}
-				// reliability: what was written must give back exactly what was hidden
-				if (!java.util.Arrays.equals(payload, StegoPicture.reveal(javax.imageio.ImageIO.read(out), password.password()))) {
-					throw new CryptoException("The picture could not be verified after writing");
-				}
-			} catch (CryptoException | IOException | RuntimeException e) {
-				out.delete();
-				throw e;
+				return writeCopies(img, data, total, cap, stripExt(cover.getName()), destDir, password, listener);
 			}
-			return out;
 		} finally {
 			tmp.delete();
 		}
 	}
 
-	private static File decryptFromPicture(File picture, File destDir, CryptoKey password) throws CryptoException, IOException {
+	private static File writeCopies(BufferedImage img, DataInputStream data, long total, long cap, String base, File destDir,
+			CryptoKey password, CopyListener listener) throws CryptoException, IOException {
+		long count = copiesFor(total, cap);
+		if (count > MAX_COPIES) {
+			throw new CryptoException("Too much data for this picture: it would need more than " + MAX_COPIES + " copies");
+		}
+		File dir = free(new File(destDir, base + "_hidden"));
+		if (!dir.mkdirs()) {
+			throw new IOException("Cannot create the folder of the picture copies");
+		}
+		byte[] setId = new byte[8];
+		new SecureRandom().nextBytes(setId);
+		long chunk = cap - SPLIT_HEADER;
+		boolean done = false;
+		try {
+			for (int i = 0; i < count; i++) {
+				if (listener != null && !listener.copy(i + 1, (int) count)) {
+					throw new CryptoException("Stopped by the user");
+				}
+				int len = (int) Math.min(chunk, total - i * chunk);
+				byte[] payload = new byte[SPLIT_HEADER + len];
+				ByteBuffer.wrap(payload).put(SPLIT_FLAG).put(setId).putInt(i).putInt((int) count);
+				data.readFully(payload, SPLIT_HEADER, len);
+				File out = new File(dir, String.format("%s_%04d.png", base, i + 1));
+				writePicture(img, payload, out, password);
+				if (i == 0 && out.length() * (count - 1) > dir.getUsableSpace()) {
+					throw new CryptoException("Not enough disk space for " + count + " copies of the picture");
+				}
+			}
+			done = true;
+			return dir;
+		} finally {
+			if (!done) {
+				deleteRecursive(dir);
+			}
+		}
+	}
+
+	private static void writePicture(BufferedImage cover, byte[] payload, File out, CryptoKey password)
+			throws CryptoException, IOException {
+		BufferedImage stego = StegoPicture.hide(cover, payload, password.password());
+		boolean done = false;
+		try {
+			if (!ImageIO.write(stego, "png", out)) {
+				throw new IOException("PNG writer missing");
+			}
+			// reliability: what was written must give back exactly what was hidden
+			if (!Arrays.equals(payload, StegoPicture.reveal(ImageIO.read(out), password.password()))) {
+				throw new CryptoException("The picture could not be verified after writing");
+			}
+			done = true;
+		} finally {
+			if (!done) {
+				out.delete();
+			}
+		}
+	}
+
+	/** A folder holding only pictures (like the one written by {@link #encryptIntoPictures}). */
+	public static boolean isPictureFolder(File dir) {
+		File[] children = dir == null ? null : dir.listFiles();
+		if (children == null || children.length == 0) {
+			return false;
+		}
+		for (File c : children) {
+			if (!isPicture(c)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Gets back what a picture hides. If it is one copy of a split item, the other copies are looked for in the same
+	 * folder (by what they hide, names do not matter).
+	 *
+	 * @param used receives every picture that was consumed
+	 */
+	public static File decryptPicture(File picture, File destDir, CryptoKey password, Set<File> used)
+			throws CryptoException, IOException {
 		if (password == null || password.password() == null) {
 			throw new CryptoException("The password is empty");
 		}
-		byte[] payload = StegoPicture.reveal(javax.imageio.ImageIO.read(picture), password.password());
-		int nameLen = payload.length < 3 ? -1 : ((payload[1] & 0xff) << 8) | (payload[2] & 0xff);
-		if (nameLen < 0 || payload.length < 3 + nameLen || (payload[0] != 0 && payload[0] != 1)) {
+		if (!destDir.isDirectory() && !destDir.mkdirs()) {
+			throw new CryptoException("Cannot create the destination folder");
+		}
+		BufferedImage img = ImageIO.read(picture);
+		byte[] payload = StegoPicture.reveal(img, password.password());
+		used.add(picture.getAbsoluteFile());
+		if (payload.length > 0 && payload[0] == SPLIT_FLAG) {
+			return rebuild(picture, img, payload, destDir, password, used);
+		}
+		return restore(new ByteArrayInputStream(payload), destDir, password);
+	}
+
+	private static File decryptPictureFolder(File dir, File destDir, CryptoKey password) throws CryptoException, IOException {
+		File[] pictures = dir.listFiles();
+		Arrays.sort(pictures);
+		Set<File> used = new HashSet<File>();
+		File result = null;
+		CryptoException nothing = null;
+		for (File p : pictures) {
+			if (used.contains(p.getAbsoluteFile())) {
+				continue;
+			}
+			try {
+				File out = decryptPicture(p, destDir, password, used);
+				result = result == null ? out : destDir;
+			} catch (CryptoException e) {
+				if (used.contains(p.getAbsoluteFile())) {
+					throw e; // it hides something that cannot be given back
+				}
+				nothing = e;
+			}
+		}
+		if (result == null) {
+			throw nothing != null ? nothing : new CryptoException("No hidden data found");
+		}
+		return result;
+	}
+
+	private static File rebuild(File first, BufferedImage firstImage, byte[] firstPayload, File destDir, CryptoKey password,
+			Set<File> used) throws CryptoException, IOException {
+		if (firstPayload.length < SPLIT_HEADER) {
 			throw new CryptoException("The hidden data is damaged");
 		}
-		String name = new String(payload, 3, nameLen, java.nio.charset.StandardCharsets.UTF_8);
-		if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals("..") || name.equals(".")) {
+		ByteBuffer head = ByteBuffer.wrap(firstPayload, 1, SPLIT_HEADER - 1);
+		long setId = head.getLong();
+		head.getInt();
+		int count = head.getInt();
+		if (count < 2 || count > MAX_COPIES) {
+			throw new CryptoException("The hidden data is damaged");
+		}
+		long chunk = StegoPicture.capacity(firstImage.getWidth(), firstImage.getHeight()) - SPLIT_HEADER;
+		BitSet found = new BitSet(count);
+		File joined = File.createTempFile("scpt_join", ".tmp", destDir);
+		try {
+			try (RandomAccessFile out = new RandomAccessFile(joined, "rw")) {
+				addCopy(out, firstPayload, setId, count, chunk, found);
+				File[] others = first.getAbsoluteFile().getParentFile().listFiles();
+				for (File other : others == null ? new File[0] : others) {
+					if (found.cardinality() == count) {
+						break;
+					}
+					if (!isPicture(other) || used.contains(other.getAbsoluteFile())) {
+						continue;
+					}
+					try {
+						BufferedImage img = ImageIO.read(other);
+						if (img != null && img.getWidth() == firstImage.getWidth() && img.getHeight() == firstImage.getHeight()
+								&& addCopy(out, StegoPicture.reveal(img, password.password()), setId, count, chunk, found)) {
+							used.add(other.getAbsoluteFile());
+						}
+					} catch (CryptoException | IOException notACopy) {
+						// an unrelated or damaged picture: it is reported below if a copy is missing
+					}
+				}
+			}
+			if (found.cardinality() < count) {
+				StringBuilder missing = new StringBuilder();
+				int listed = 0;
+				for (int i = found.nextClearBit(0); i < count && listed < 10; i = found.nextClearBit(i + 1), listed++) {
+					missing.append(listed == 0 ? "" : ", ").append(i + 1);
+				}
+				throw new CryptoException("The data is split over " + count + " pictures and " + (count - found.cardinality())
+						+ " are missing or damaged (copy " + missing + "): put all the copies in the same folder");
+			}
+			try (InputStream in = new BufferedInputStream(new FileInputStream(joined))) {
+				return restore(in, destDir, password);
+			}
+		} finally {
+			joined.delete();
+		}
+	}
+
+	/** Writes a copy of the set at its place; false if the payload belongs to something else. */
+	private static boolean addCopy(RandomAccessFile out, byte[] payload, long setId, int count, long chunk, BitSet found)
+			throws IOException {
+		if (payload.length < SPLIT_HEADER || payload[0] != SPLIT_FLAG) {
+			return false;
+		}
+		ByteBuffer head = ByteBuffer.wrap(payload, 1, SPLIT_HEADER - 1);
+		long id = head.getLong();
+		int index = head.getInt();
+		if (id != setId || head.getInt() != count || index < 0 || index >= count || found.get(index)) {
+			return false;
+		}
+		out.seek(index * chunk);
+		out.write(payload, SPLIT_HEADER, payload.length - SPLIT_HEADER);
+		found.set(index);
+		return true;
+	}
+
+	/** Decrypts the hidden stream: [folder flag][name length][name][encrypted data]. */
+	private static File restore(InputStream hidden, File destDir, CryptoKey password) throws CryptoException, IOException {
+		DataInputStream in = new DataInputStream(hidden);
+		int flag;
+		byte[] nameBytes;
+		try {
+			flag = in.readUnsignedByte();
+			nameBytes = new byte[in.readUnsignedShort()];
+			in.readFully(nameBytes);
+		} catch (EOFException e) {
+			throw new CryptoException("The hidden data is damaged");
+		}
+		String name = new String(nameBytes, StandardCharsets.UTF_8);
+		if (flag > 1 || name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals("..") || name.equals(".")) {
 			throw new CryptoException("The hidden data is damaged");
 		}
 		File tmpDir = new File(destDir, ".scpt_reveal_" + System.nanoTime());
@@ -361,8 +630,8 @@ public final class FileCrypter {
 			throw new IOException("Cannot create a temporary folder in the destination");
 		}
 		try {
-			File enc = new File(tmpDir, name + (payload[0] == 1 ? DIR_EXT : EXT));
-			java.nio.file.Files.write(enc.toPath(), java.util.Arrays.copyOfRange(payload, 3 + nameLen, payload.length));
+			File enc = new File(tmpDir, name + (flag == 1 ? DIR_EXT : EXT));
+			Files.copy(in, enc.toPath());
 			return decrypt(enc, destDir, password);
 		} finally {
 			deleteRecursive(tmpDir);

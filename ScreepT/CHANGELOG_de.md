@@ -1,8 +1,11 @@
-## 0.9.108 - 2026-12-10
+## 0.9.108 - 2026-12-11
 
-> ScreepT spricht deine Sprache, inklusive Lizenz und Versionshinweisen, und der Editor passt in jede Fensterbreite
+> Speicherbelegung zeigt in Sekunden, was die Laufwerke füllt, ScreepT spricht deine Sprache und der Editor passt sich jeder Fensterbreite an
 
 ### New
+- Speicherbelegung (Werkzeuge > Speicherbelegung): die größten Dateien der gewählten Ordner oder ganzer Laufwerke schon während des Scans, der Platz pro Dateityp, die Ordner nach Größe, Suche nach Namen und endgültiges Löschen der ausgewählten Dateien. Ordner lassen sich auch per Drag and Drop hinzufügen.
+- Tempo der Speicherbelegung: Basis, Ausgewogen, Schnell und Ultra. Mit Administratorrechten liest Ultra ganze NTFS-Laufwerke direkt aus der MFT: ein ganzes C: in etwa 6 Sekunden, auch bei kaltem Laufwerk. Scan-Tempo jetzt, zuletzt, im Durchschnitt und als Bestwert, in Dateien/s oder Bytes/s.
+- In einem Bild verstecken: Daten, die zu groß für das Bild sind, können nach Bestätigung auf mehrere Kopien davon verteilt werden (alle werden zum Wiederherstellen gebraucht).
 - Sprachauswahl im Launcher: Er startet in der in ScreepT gewählten Sprache, die Wahl gilt für beide.
 - Lizenz und Nutzungsbedingungen werden in der gewählten Sprache angezeigt (maßgeblich ist der englische Text), mit Sprachwahl im Zustimmungsfenster.
 - Versionshinweise in der gewählten Sprache, ab Version 0.9.98.

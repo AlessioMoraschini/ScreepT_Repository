@@ -6,11 +6,14 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
-## 0.9.108 - 2026-12-10
+## 0.9.108 - 2026-12-11
 
-> ScreepT speaks your language, license and release notes included, and the editor fits any window width
+> Disk usage shows in seconds what fills your disks, ScreepT speaks your language, and the editor fits any window width
 
 ### New
+- Disk usage (Tools > Disk usage): the heaviest files of the chosen folders or whole drives while the scan runs, the space taken by each type of file, the folders by size, search by name and permanent delete of the selected files. Folders can be added by drag and drop.
+- Disk usage speeds: Base, Balanced, Fast and Ultra. With administrator rights Ultra reads whole NTFS drives straight from the MFT: a full C: in about 6 seconds, even with a cold disk. Scan speed now, last, average and top, in files/s or bytes/s.
+- Hide in a picture: data too big for the picture can be spread, after confirmation, over several copies of it (all of them are needed to get it back).
 - Language selector in the launcher: it starts with the language chosen in ScreepT and the choice applies to both.
 - The license and terms of use are shown in the chosen language (the English text prevails), with the language choice on the acceptance window.
 - Release notes in the chosen language, from version 0.9.98.

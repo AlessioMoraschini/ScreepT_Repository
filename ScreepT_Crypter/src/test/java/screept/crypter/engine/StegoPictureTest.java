@@ -250,6 +250,56 @@ public class StegoPictureTest {
 		assertFalse(m.decrYpt(CryptoMode.SECURE_256, png, tmp.newFolder(), "nope".toCharArray(), null, false).resultOK);
 	}
 
+	@Test(timeout = 120000)
+	public void bigDataIsSpreadOverCopiesOfThePictureAndComesBack() throws Exception {
+		File cover = write(photo(300, 200, BufferedImage.TYPE_INT_RGB, 10), "sea.png");
+		File src = new File(tmp.newFolder(), "movie.bin");
+		Files.write(src.toPath(), CrypterTortureTest.data(20000, 5));
+		CryptoProfile profile = CryptoProfile.standard();
+		File copies = FileCrypter.encryptIntoPictures(src, cover, tmp.newFolder(), CryptoKey.of(PSW.clone()), profile, null);
+		assertEquals("sea_hidden", copies.getName());
+		int count = copies.list().length;
+		assertTrue(count >= 4);
+		assertTrue(FileCrypter.copiesFor(FileCrypter.estimateHiddenSize(src), StegoPicture.capacity(300, 200)) >= count);
+
+		// from the folder, and from any single copy (names do not matter)
+		assertTrue(new File(copies, "sea_0003.png").renameTo(new File(copies, "renamed.png")));
+		for (File from : new File[] { copies, new File(copies, "renamed.png") }) {
+			File dest = tmp.newFolder();
+			File back = FileCrypter.decrypt(from, dest, CryptoKey.of(PSW.clone()));
+			LayerMatrixRoundTripTest.assertSameTree(src, back, false);
+			assertEquals("only the result in the destination", 1, dest.list().length);
+		}
+
+		// the manager: every copy selected, rebuilt once
+		ScreeptManagerFileOrFolder m = new ScreeptManagerFileOrFolder(null, null, false);
+		File out = tmp.newFolder();
+		for (File copy : copies.listFiles()) {
+			assertTrue(m.decrYpt(CryptoMode.SECURE_256, copy, out, PSW.clone(), null, false).resultOK);
+		}
+		assertEquals(1, out.list().length);
+
+		assertTrue(new File(copies, "sea_0002.png").delete());
+		File dest = tmp.newFolder();
+		try {
+			FileCrypter.decrypt(copies, dest, CryptoKey.of(PSW.clone()));
+			fail("incomplete set accepted");
+		} catch (CryptoException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("copy 2"));
+		}
+		assertEquals(0, dest.list().length);
+
+		// stopping leaves nothing behind
+		File stopped = tmp.newFolder();
+		try {
+			FileCrypter.encryptIntoPictures(src, cover, stopped, CryptoKey.of(PSW.clone()), profile, (i, n) -> i < 3);
+			fail("stop ignored");
+		} catch (CryptoException expected) {
+			// ok
+		}
+		assertEquals(0, stopped.list().length);
+	}
+
 	@Test(timeout = 60000)
 	public void hidingPlacesSpreadOverThePicture() throws Exception {
 		BufferedImage cover = photo(256, 256, BufferedImage.TYPE_INT_RGB, 9);

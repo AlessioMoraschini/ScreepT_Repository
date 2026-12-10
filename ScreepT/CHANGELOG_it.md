@@ -1,8 +1,11 @@
-## 0.9.108 - 2026-12-10
+## 0.9.108 - 2026-12-11
 
-> ScreepT parla la tua lingua, licenza e note di rilascio comprese, e l'editor si adatta a qualsiasi larghezza
+> Spazio su disco mostra in pochi secondi cosa riempie i dischi, ScreepT parla la tua lingua e l'editor si adatta a ogni larghezza di finestra
 
 ### New
+- Spazio su disco (Strumenti > Spazio su disco): i file più pesanti delle cartelle o dei dischi scelti mentre la scansione procede, lo spazio per tipo di file, le cartelle per peso, ricerca per nome ed eliminazione definitiva dei file selezionati. Le cartelle si aggiungono anche trascinandole.
+- Velocità di Spazio su disco: Base, Bilanciata, Veloce e Ultra. Con i diritti di amministratore Ultra legge i dischi NTFS interi direttamente dalla MFT: un C: intero in circa 6 secondi, anche a disco freddo. Velocità di scansione attuale, ultima, media e massima, in file/s o byte/s.
+- Nascondi in un'immagine: i dati troppo grandi per l'immagine possono essere distribuiti, dopo conferma, su più copie della stessa (servono tutte per recuperarli).
 - Selettore della lingua nel launcher: si apre con la lingua scelta in ScreepT e la scelta vale per entrambi.
 - La licenza e le condizioni d'uso sono mostrate nella lingua scelta (fa fede il testo inglese), con la scelta della lingua sulla finestra di accettazione.
 - Note di rilascio nella lingua scelta, dalla versione 0.9.98.

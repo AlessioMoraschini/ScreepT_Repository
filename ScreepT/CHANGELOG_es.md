@@ -1,8 +1,11 @@
-## 0.9.108 - 2026-12-10
+## 0.9.108 - 2026-12-11
 
-> ScreepT habla tu idioma, licencia y notas de versión incluidas, y el editor se adapta a cualquier ancho
+> Uso del disco muestra en segundos qué llena tus discos, ScreepT habla tu idioma y el editor se adapta a cualquier ancho de ventana
 
 ### New
+- Uso del disco (Herramientas > Uso del disco): los archivos más pesados de las carpetas o discos elegidos mientras avanza el análisis, el espacio por tipo de archivo, las carpetas por tamaño, búsqueda por nombre y eliminación definitiva de los archivos seleccionados. Las carpetas también se añaden arrastrándolas.
+- Velocidades de Uso del disco: Básica, Equilibrada, Rápida y Ultra. Con derechos de administrador Ultra lee discos NTFS enteros directamente de la MFT: un C: completo en unos 6 segundos, incluso con el disco en frío. Velocidad de análisis actual, última, media y máxima, en archivos/s o bytes/s.
+- Ocultar en una imagen: los datos demasiado grandes para la imagen pueden repartirse, previa confirmación, en varias copias de ella (todas son necesarias para recuperarlos).
 - Selector de idioma en el launcher: se abre con el idioma elegido en ScreepT y la elección vale para ambos.
 - La licencia y las condiciones de uso se muestran en el idioma elegido (prevalece el texto en inglés), con la elección de idioma en la ventana de aceptación.
 - Notas de versión en el idioma elegido, desde la versión 0.9.98.
