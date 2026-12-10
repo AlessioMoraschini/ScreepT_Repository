@@ -522,6 +522,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 	@Override
 	public ActionListener refreshListener() {
 		return (e) -> {
+			textEditor.textEditorUtils.reloadTree();
 			refreshTree();
 		};
 	}

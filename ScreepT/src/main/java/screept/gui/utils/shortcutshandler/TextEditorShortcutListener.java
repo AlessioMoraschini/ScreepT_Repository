@@ -121,6 +121,47 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 		}
 	}
 
+	/** Ctrl +, Ctrl - and Ctrl 0 (main keys or numpad, Shift allowed) zoom the text; viewer tabs keep their own */
+	private boolean zoomKey(KeyEvent e) {
+		if (e.getID() != KeyEvent.KEY_PRESSED || !ShortcutKeys.isCtrlDown(e) || e.isAltDown() || !areShortcutsEnabled(enabler)) {
+			return false;
+		}
+		int points;
+		switch (e.getKeyCode()) {
+		case KeyEvent.VK_PLUS:
+		case KeyEvent.VK_EQUALS:
+		case KeyEvent.VK_ADD:
+			points = 1;
+			break;
+		case KeyEvent.VK_MINUS:
+		case KeyEvent.VK_SUBTRACT:
+			points = -1;
+			break;
+		case KeyEvent.VK_0:
+		case KeyEvent.VK_NUMPAD0:
+			points = 0;
+			break;
+		default:
+			return false;
+		}
+		try {
+			TabTextEditorObject tab = currentTabEditor().loadedTabObj;
+			if (tab == null || tab.isEmbeddedViewer() || !AppContext.live().navigator().isTextEditorActive(true)
+					|| SwingUtilities.getRoot(e.getComponent()) != SwingUtilities.getRoot(currentTextEditor)) {
+				return false;
+			}
+			if (points == 0) {
+				subHeaderPanel.resetZoom();
+			} else {
+				subHeaderPanel.zoomBy(points);
+			}
+			return true;
+		} catch (Exception ex) {
+			logger.warn("Cannot zoom the text", ex);
+			return false;
+		}
+	}
+
 	@Override
 	  public boolean dispatchKeyEvent(final KeyEvent rawEvent) {
 
@@ -156,6 +197,11 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 
 		// a viewer tab with its own history (PDF editing) takes undo and redo; text fields keep theirs
 		if (viewerHistoryKey(e)) {
+			return true;
+		}
+
+		// consumed: the text area would also fold the code with Ctrl + numpad +/-
+		if (zoomKey(e)) {
 			return true;
 		}
 
@@ -229,23 +275,6 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 					} catch (Throwable e2) {
 						logger.warn(e2);
 					}
-				}
-
-				/*
-				 *  ADJUST FONT-SIZE
-				 */
-				//case Ctrl+Shift[numpad +] -> increase
-				else if (e.getKeyCode() == KeyEvent.VK_PLUS && ShortcutKeys.isCtrlDown(e) && !e.isAltDown() && e.isShiftDown())
-				{
-					int val = subHeaderPanel.sliderFontSize.getValue();
-					subHeaderPanel.sliderFontSize.setValue(val+1);
-				}
-
-				//case Ctrl+Shift[numpad -] -> decrease
-				else if (e.getKeyCode() == KeyEvent.VK_MINUS && ShortcutKeys.isCtrlDown(e) && !e.isAltDown() && e.isShiftDown())
-				{
-					int val = subHeaderPanel.sliderFontSize.getValue();
-					subHeaderPanel.sliderFontSize.setValue(val-1);
 				}
 			}
 		}
@@ -546,9 +575,9 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				}
 
 				/*
-				 * 	REMOVE SPACES/WORD -> CTRL+[-]
+				 * 	REMOVE SPACES/WORD -> CTRL+ALT+[-]
 				 */
-				else if (e.getKeyCode() == 45 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
+				else if (e.getKeyCode() == KeyEvent.VK_MINUS && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
 					subHeaderPanel.btnRemoveSpaces.doClick();
 				}
 

@@ -254,7 +254,7 @@ public class TextEditorInteractionGuiTest {
 				{ KeyEvent.VK_U, CTRL | SHIFT, "toggleButtonFileTreeLocked" },
 				{ KeyEvent.VK_UP, CTRL | ALT | SHIFT, "btnDepthUp_nostyle" },
 				{ KeyEvent.VK_DOWN, CTRL | ALT | SHIFT, "btnDepthDown_nostyle" },
-				{ KeyEvent.VK_MINUS, CTRL, "btnRemoveSpaces" }, { KeyEvent.VK_MINUS, CTRL | ALT | SHIFT, "btnCloseAllTabs" },
+				{ KeyEvent.VK_MINUS, CTRL | ALT, "btnRemoveSpaces" }, { KeyEvent.VK_MINUS, CTRL | ALT | SHIFT, "btnCloseAllTabs" },
 				{ KeyEvent.VK_ENTER, ALT, "btnPropertiesPanel" }, { KeyEvent.VK_F5, CTRL, "refreshItem" },
 				{ KeyEvent.VK_I, CTRL | SHIFT, "checkBoxInlineTabs" }, { KeyEvent.VK_A, CTRL | SHIFT, "chkCutWordsTo" },
 				{ KeyEvent.VK_L, CTRL | SHIFT, "chckbxLockLanguage" }, { KeyEvent.VK_W, CTRL | SHIFT, "toggleButtonFileTreeWorkspace" },
@@ -267,6 +267,23 @@ public class TextEditorInteractionGuiTest {
 						.append(" (expected ").append(row[2]).append(")\n");
 		}
 		assertEquals(wrong.toString(), 0, wrong.length());
+	}
+
+	@Test
+	public void ctrlPlusMinusAndZeroZoomTheText() throws Exception {
+		javax.swing.JSlider size = editor.subHeaderPanel.sliderFontSize;
+		int def = initializer.configs.impl.om.TextEditorOption.DEFAULT_FONT.getSize();
+		press(KeyEvent.VK_0, CTRL);
+		assertEquals(def, size.getValue());
+		for (int key : new int[] { KeyEvent.VK_PLUS, KeyEvent.VK_EQUALS, KeyEvent.VK_ADD }) {
+			press(key, CTRL);
+		}
+		assertEquals(def + 3, size.getValue());
+		press(KeyEvent.VK_MINUS, CTRL);
+		press(KeyEvent.VK_SUBTRACT, CTRL);
+		assertEquals(def + 1, size.getValue());
+		press(KeyEvent.VK_NUMPAD0, CTRL);
+		assertEquals(def, size.getValue());
 	}
 
 	@Test

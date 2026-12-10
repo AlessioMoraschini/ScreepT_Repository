@@ -593,6 +593,9 @@ public class CustomTabbedEditor implements ITabsManager {
 				return true;
 			}
 			boolean written = FileWorker.writeStringToFileEncoded(text, target, true, tab.encoding);
+			if (written) {
+				gui.commons.treeutils.WrittenFiles.written(target);
+			}
 			if (written && target.equals(tab.loadedFile) && (tab.encodingConverted || tab.forcedEncoding != null)) {
 				tab.forcedEncoding = tab.encoding; // chosen by hand: a reload of the file keeps it
 			}

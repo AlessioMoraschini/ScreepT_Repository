@@ -188,7 +188,7 @@ public final class EditorKeymap {
 		listenerAction("text.base64dec", "Base64 decode", KeyEvent.VK_4, true, false, false);
 		listenerAction("text.templates", "Templates", KeyEvent.VK_T, true, false, false);
 		listenerAction("text.escapes", "Replace escape sequences", KeyEvent.VK_E, true, false, false);
-		listenerAction("text.removespaces", "Remove spaces", KeyEvent.VK_MINUS, true, false, false);
+		listenerAction("text.removespaces", "Remove spaces", KeyEvent.VK_MINUS, true, true, false);
 		listenerAction("text.format", "Format code", KeyEvent.VK_F, true, false, true);
 		listenerAction("search.find", "Find", KeyEvent.VK_F, true, false, false);
 		listenerAction("search.replace", "Replace", KeyEvent.VK_R, true, false, false);

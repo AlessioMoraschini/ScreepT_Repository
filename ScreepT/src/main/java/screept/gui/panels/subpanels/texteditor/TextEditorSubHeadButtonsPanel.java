@@ -219,8 +219,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	private JButton btnFileContentSearch;
 	public JButton btnCopyPath;
 	private ScrollableToolbar toolbar;
-	/** Font size of the editor when the toolbar was built (the saved one): "Reset zoom" goes back to it */
-	private int baseFontSize = 16;
 
 	private String lastRemovedWord = "";
 
@@ -390,7 +388,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		sliderFontSize = new JSlider(4, 100);
 		sliderFontSize.setToolTipText(TextEditTooltips.tooltipIncreaseTextSize);
 		sliderFontSize.setValue(currentConfiguration.getTextEditorOpt().getFont().getSize());
-		baseFontSize = sliderFontSize.getValue();
 
 		slider_margin = new JSlider(0, 100, 0);
 
@@ -511,6 +508,15 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		return menu;
 	}
 
+	/** Changes the font size of the editor, within the limits of the slider */
+	public void zoomBy(int points) {
+		sliderFontSize.setValue(sliderFontSize.getValue() + points);
+	}
+
+	public void resetZoom() {
+		sliderFontSize.setValue(TextEditorOption.DEFAULT_FONT.getSize());
+	}
+
 	/** "View" menu: how the text is shown (wrap, invisible characters, tab size, zoom) */
 	private JPopupMenu buildViewMenu() {
 		JPopupMenu menu = new JPopupMenu();
@@ -533,9 +539,9 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		menu.add(tabSizeMenu);
 
 		menu.addSeparator();
-		menu.add(menuItem(EditorIcons.Kind.ZOOM_IN, I18n.t("toolbar.zoom_in"), () -> sliderFontSize.setValue(sliderFontSize.getValue() + 2)));
-		menu.add(menuItem(EditorIcons.Kind.ZOOM_OUT, I18n.t("toolbar.zoom_out"), () -> sliderFontSize.setValue(sliderFontSize.getValue() - 2)));
-		menu.add(menuItem(EditorIcons.Kind.ZOOM_RESET, I18n.t("toolbar.zoom_reset"), () -> sliderFontSize.setValue(baseFontSize)));
+		menu.add(menuItem(EditorIcons.Kind.ZOOM_IN, I18n.t("toolbar.zoom_in"), () -> zoomBy(2)));
+		menu.add(menuItem(EditorIcons.Kind.ZOOM_OUT, I18n.t("toolbar.zoom_out"), () -> zoomBy(-2)));
+		menu.add(menuItem(EditorIcons.Kind.ZOOM_RESET, I18n.t("toolbar.zoom_reset"), this::resetZoom));
 		return menu;
 	}
 

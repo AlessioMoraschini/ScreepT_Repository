@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.texteditor;
 
+import various.common.light.files.om.FileTreeSort;
 import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
@@ -487,6 +488,10 @@ public class TextEditorUtils {
 		if (model instanceof FileTreeNamedModel) {
 			File root = ((FileNamed) model.getRoot()).getFile();
 			if (written.getAbsoluteFile().toPath().startsWith(root.getAbsoluteFile().toPath())) {
+				// a file written in place does not change its folder: by date it has to move anyway
+				if (currentTextEditor.currentConfiguration.getTextEditorOpt().fileTreeSort == FileTreeSort.MODIFIED) {
+					reloadTree();
+				}
 				changeTreeDepth(root, written);
 			}
 		}
@@ -757,12 +762,7 @@ public class TextEditorUtils {
 				&& ((FileNamed) current.getRoot()).getFile().equals(newRoot)
 				&& !((FileTreeNamedModel) current).hasChangedOnDisk();
 		if (!same) {
-			String[] expansionStBack = TreeUtils.getExpansionStates(currentTextEditor.leftFileTree);
-			currentTextEditor.leftFileTree.setModel(new FileTreeNamedModel(new FileNamed(newRoot)));
-			TreeUtils.restoreExpansionStates(currentTextEditor.leftFileTree, expansionStBack);
-			if (currentTextEditor.treeFilterPanel != null) {
-				currentTextEditor.treeFilterPanel.reapply();
-			}
+			setTreeRoot(newRoot);
 		}
 
 		boolean filtered = currentTextEditor.leftFileTree.getModel() instanceof FileTreeNamedModel
@@ -772,6 +772,33 @@ public class TextEditorUtils {
 				TreeUtils.selectFileInNamedFileTree(toSelect, currentTextEditor.leftFileTree, true);
 			} catch (IOException e1) {
 				logger.warn("Some problems occurred in file tree, during search of file into current root", e1);
+			}
+		}
+	}
+
+	private void setTreeRoot(File root) {
+		List<File> open = TreeUtils.getExpandedFiles(currentTextEditor.leftFileTree);
+		currentTextEditor.leftFileTree.setModel(new FileTreeNamedModel(new FileNamed(root),
+				currentTextEditor.currentConfiguration.getTextEditorOpt().fileTreeSort));
+		TreeUtils.expandFiles(currentTextEditor.leftFileTree, open);
+		if (currentTextEditor.treeFilterPanel != null) {
+			currentTextEditor.treeFilterPanel.reapply();
+		}
+	}
+
+	/** Reads the tree again (other sort order, files changed in place): open folders and selection stay */
+	public void reloadTree() {
+		javax.swing.tree.TreeModel current = currentTextEditor.leftFileTree.getModel();
+		if (!(current instanceof FileTreeNamedModel)) {
+			return;
+		}
+		FileNamed selected = (FileNamed) currentTextEditor.leftFileTree.getLastSelectedPathComponent();
+		setTreeRoot(((FileNamed) current.getRoot()).getFile());
+		if (selected != null && !((FileTreeNamedModel) currentTextEditor.leftFileTree.getModel()).isFiltered()) {
+			try {
+				TreeUtils.selectFileInNamedFileTree(selected.getFile(), currentTextEditor.leftFileTree, true);
+			} catch (IOException e) {
+				logger.warn("Cannot select again the file in the tree", e);
 			}
 		}
 	}

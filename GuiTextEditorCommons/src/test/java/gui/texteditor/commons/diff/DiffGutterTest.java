@@ -184,4 +184,55 @@ public class DiffGutterTest {
 				various.common.light.utility.string.StringWorker.EOL.CRLF);
 		assertEquals("one \r\ntwo\r\nthree\r\n", saved);
 	}
+
+	/** Marks of a file loaded as the editor does, after typing at the end of its first line */
+	private LineDiff.Result marksOfAnEditOnTheFirstLine(String onDisk) throws Exception {
+		saveOnDisk(onDisk);
+		onEdt(() -> {
+			tab.textArea.setText("");
+			various.common.light.files.FileWorker.appendFileTxtArea(file, tab.textArea, true,
+					various.common.light.utility.string.StringWorker.EOL.LF, "UTF-8");
+			tab.textArea.insert("x", tab.textArea.getText().indexOf('\n'));
+		});
+		LineDiff.Result marks = null;
+		for (int i = 0; i < 250 && marks == null; i++) {
+			onEdt(tab.diffGutter::refresh);
+			Thread.sleep(20);
+			onEdt(() -> { });
+			marks = tab.diffGutter.getResult();
+		}
+		assertNotNull("diff not computed in time", marks);
+		return marks;
+	}
+
+	private static void assertOnlyFirstLineModified(LineDiff.Result marks) {
+		assertEquals(LineDiff.MODIFIED, marks.marks[0]);
+		for (int line = 1; line < marks.marks.length; line++) {
+			assertEquals("line " + line, LineDiff.NONE, marks.marks[line]);
+		}
+	}
+
+	@Test
+	public void fileWithoutFinalLineBreakHasNoMarkOnTheLastLine() throws Exception {
+		assertOnlyFirstLineModified(marksOfAnEditOnTheFirstLine("one\ntwo\nthree"));
+		assertOnlyFirstLineModified(marksOfAnEditOnTheFirstLine("one\r\ntwo\r\nthree"));
+	}
+
+	@Test
+	public void bomIsNotAChangeOfTheFirstLine() throws Exception {
+		saveOnDisk("\uFEFFone\ntwo\n");
+		onEdt(() -> tab.textArea.setText("\uFEFFone\nTWO\n"));
+		LineDiff.Result marks = editAndAwaitMarks("\uFEFFone\nTWO\n");
+		assertEquals(LineDiff.NONE, marks.marks[0]);
+		assertEquals(LineDiff.MODIFIED, marks.marks[1]);
+	}
+
+	/** After a save the document and the file are the same, with no final line break on both sides */
+	@Test
+	public void savedTextWithoutFinalLineBreakShowsNoRemovedLine() throws Exception {
+		LineDiff.Result marks = editAndAwaitMarks("one\nTWO\nthree");
+		for (boolean removed : marks.removedBefore) {
+			assertFalse(removed);
+		}
+	}
 }

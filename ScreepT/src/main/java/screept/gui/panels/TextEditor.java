@@ -18,6 +18,11 @@
  */
 package screept.gui.panels;
 
+import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
+import various.common.light.files.om.FileTreeSort;
+import java.util.Locale;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.AbstractButton;
 import maingUI.AppContext;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
@@ -140,7 +145,9 @@ public class TextEditor extends ModulePanel {
 	public JButton toggleButtonFileTreeNewWorkspace;
 	public JButton toggleButtonFileTreeWorkspace;
 	public JButton btnTreeFilter;
-	public JButton btnRecentWorkspaces;
+	private JButton btnWorkspaceMenu;
+	private JButton btnSortMenu;
+	private JButton btnViewMenu;
 	public JButton toggleButtonFileTreeLocked;
 	public JButton btnDepthUp_nostyle;
 	public JButton btnDepthDown_nostyle;
@@ -328,7 +335,7 @@ public class TextEditor extends ModulePanel {
 		leftScrollPaneContainer.setBackground(fileNavColorBckg);
 		leftScrollPaneContainer.setForeground(Color.GRAY);
 		leftScrollPaneContainer.setLayout(new MigLayout("fill, insets 0, hidemode 3",
-				"[20px:25px:25px][2px:4px,grow][20px:25px:25px][20px:25px:25px][20px:25px:25px][25px:25px:25px][18px:20px:20px][18px:20px:20px][18px:20px:20px][18px:20px:20px][20px:25px:25px]",
+				"[20px:25px:25px][2px:4px,grow][20px:25px:25px][20px:25px:25px][20px:25px:25px][18px:20px:20px][20px:25px:25px]",
 				"[25px:25px:25px][2px:2px:2px][90%,grow][2px:2px:2px][:20px:20px]"));
 
 		initRightPane();
@@ -349,21 +356,29 @@ public class TextEditor extends ModulePanel {
 		lblFiles.setForeground(Color.LIGHT_GRAY);
 		leftScrollPaneContainer.add(lblFiles, "cell 0 0 2 1,alignx left,aligny center");
 
-		btnResyncTree_nostyle = treeToolButton(IconsPathConfigurator.ICON_RELOAD2SMALL, TextEditTooltips.tooltipResyncTree, "cell 2 0,alignx center");
-		btnPackTree_nostyle = treeToolButton(IconsPathConfigurator.ICON_LESS_SMALL, TextEditTooltips.tooltipPackTree, "cell 3 0,alignx center");
-		btnDepthUp_nostyle = treeToolButton(IconsPathConfigurator.ICON_UP_SMALL, TextEditTooltips.tooltipDepthTreeUp, "cell 4 0,alignx center,aligny center");
-		btnDepthDown_nostyle = treeToolButton(IconsPathConfigurator.ICON_DOWN_SMALL, TextEditTooltips.tooltipDepthTreeDown, "cell 5 0,alignx center,aligny center");
+		// MINI TOOLBAR: workspace, order and view menus, lock, filter. The buttons of the menu entries are not shown:
+		// the entries and the shortcuts click them
+		btnResyncTree_nostyle = treeToolButton(IconsPathConfigurator.ICON_RELOAD2SMALL, TextEditTooltips.tooltipResyncTree, null);
+		btnPackTree_nostyle = treeToolButton(IconsPathConfigurator.ICON_LESS_SMALL, TextEditTooltips.tooltipPackTree, null);
+		btnDepthUp_nostyle = treeToolButton(IconsPathConfigurator.ICON_UP_SMALL, TextEditTooltips.tooltipDepthTreeUp, null);
+		btnDepthDown_nostyle = treeToolButton(IconsPathConfigurator.ICON_DOWN_SMALL, TextEditTooltips.tooltipDepthTreeDown, null);
 
-		toggleButtonFileTreeNewWorkspace = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_JOB_SEARCH), TextEditTooltips.tooltipWorkspaceNew, 12, "cell 6 0");
-		toggleButtonFileTreeWorkspace = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_JOB_ON), TextEditTooltips.tooltipWorkspaceToggle, 12, "cell 7 0");
-		toggleButtonFileTreeLocked = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_UNPIN), TextEditTooltips.tooltipFileViewLock, 12, "cell 9 0,alignx center,growy");
+		toggleButtonFileTreeNewWorkspace = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_JOB_SEARCH), TextEditTooltips.tooltipWorkspaceNew, 12, null);
+		toggleButtonFileTreeWorkspace = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_JOB_ON), TextEditTooltips.tooltipWorkspaceToggle, 12, null);
 
-		// MINI TOOLBAR, extra columns 8 and 10: last workspaces (combo), filter bar on/off (pop-up)
 		// as tall as the 16 px icon plus its margin: at 12 the icon was cut at the top
-		btnTreeFilter = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_SEARCH), I18n.t("tree.filter_toggle_tip"), 20, "cell 10 0,alignx center,aligny center");
+		btnWorkspaceMenu = treeFlatButton(toggleButtonFileTreeWorkspace.getIcon(), I18n.t("tree.workspace_menu_tip"), 20, "cell 2 0,alignx center,aligny center");
+		btnWorkspaceMenu.addActionListener(e -> showUnder(btnWorkspaceMenu, workspaceMenu()));
+		toggleButtonFileTreeWorkspace.addPropertyChangeListener(AbstractButton.ICON_CHANGED_PROPERTY,
+				e -> btnWorkspaceMenu.setIcon((Icon) e.getNewValue()));
+		btnSortMenu = treeFlatButton(EditorIcons.of(EditorIcons.Kind.SORT, 16, Color.LIGHT_GRAY), I18n.t("tree.sort_tip"), 20, "cell 3 0,alignx center,aligny center");
+		btnSortMenu.addActionListener(e -> showUnder(btnSortMenu, sortMenu()));
+		btnViewMenu = treeFlatButton(EditorIcons.of(EditorIcons.Kind.VIEW, 16, Color.LIGHT_GRAY), I18n.t("tree.view_tip"), 20, "cell 4 0,alignx center,aligny center");
+		btnViewMenu.addActionListener(e -> showUnder(btnViewMenu, viewMenu()));
+
+		toggleButtonFileTreeLocked = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_UNPIN), TextEditTooltips.tooltipFileViewLock, 12, "cell 5 0,alignx center,growy");
+		btnTreeFilter = treeFlatButton(new ImageIcon(IconsPathConfigurator.ICON_SEARCH), I18n.t("tree.filter_toggle_tip"), 20, "cell 6 0,alignx center,aligny center");
 		btnTreeFilter.addActionListener(e -> toggleTreeFilter());
-		btnRecentWorkspaces = treeFlatButton(recentWorkspacesIcon(), I18n.t("tree.recent_workspaces_tip"), 20, "cell 8 0,alignx center,aligny center");
-		btnRecentWorkspaces.addActionListener(e -> showRecentWorkspaces());
 
 		separator_NO_HIDE = new JSeparator();
 		separator_NO_HIDE.setSize(new Dimension(50, 2));
@@ -371,8 +386,8 @@ public class TextEditor extends ModulePanel {
 		separator_NO_HIDE.setBackground(Color.GRAY);
 		separator_NO_HIDE.setOpaque(true);
 		separator_NO_HIDE.setForeground(Color.LIGHT_GRAY);
-		leftScrollPaneContainer.add(separator_NO_HIDE, "cell 0 1 11 1,growx");
-		leftScrollPaneContainer.add(leftTreeBody, "cell 0 2 11 1,grow");
+		leftScrollPaneContainer.add(separator_NO_HIDE, "cell 0 1 7 1,growx");
+		leftScrollPaneContainer.add(leftTreeBody, "cell 0 2 7 1,grow");
 
 		mainPanel.add(splitPaneTreeAndVerticalSplit, "cell 0 3 37 1,grow");
 
@@ -399,7 +414,7 @@ public class TextEditor extends ModulePanel {
 		separator_NO_HIDE_2.setOpaque(true);
 		separator_NO_HIDE_2.setForeground(Color.GRAY);
 		separator_NO_HIDE_2.setBackground(Color.GRAY);
-		leftScrollPaneContainer.add(separator_NO_HIDE_2, "cell 0 3 11 1,growx");
+		leftScrollPaneContainer.add(separator_NO_HIDE_2, "cell 0 3 7 1,growx");
 
 		lblCurrentDir = new JLabel(ROOT_STANDARD_LBL);
 		lblCurrentDir.setHorizontalTextPosition(SwingConstants.LEFT);
@@ -415,7 +430,7 @@ public class TextEditor extends ModulePanel {
 		dynLblCurrentDir.setHorizontalAlignment(SwingConstants.RIGHT);
 		dynLblCurrentDir.setForeground(SystemColor.menu);
 		dynLblCurrentDir.setFont(new Font("SansSerif", Font.BOLD, 12));
-		leftScrollPaneContainer.add(dynLblCurrentDir, "cell 2 4 9 1,alignx right");
+		leftScrollPaneContainer.add(dynLblCurrentDir, "cell 2 4 5 1,alignx right");
 		splitPaneTreeAndVerticalSplit.setContinuousLayout(true);
 		splitPaneTreetabsAndRightToggle.setContinuousLayout(true);
 
@@ -486,11 +501,13 @@ public class TextEditor extends ModulePanel {
 		button.setToolTipText(tooltip);
 		button.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		button.setIcon(new ImageIcon(icon));
-		leftScrollPaneContainer.add(button, cell);
+		if (cell != null) {
+			leftScrollPaneContainer.add(button, cell);
+		}
 		return button;
 	}
 
-	/** Transparent icon button of the tree toolbar */
+	/** Transparent icon button of the tree toolbar (no cell: not shown, clicked by menu entries) */
 	private JButton treeFlatButton(Icon icon, String tooltip, int maxHeight, String cell) {
 		JButton button = new JButton("");
 		GuiUtilsExtended.makeTransparentJButton(button);
@@ -498,7 +515,9 @@ public class TextEditor extends ModulePanel {
 		button.setToolTipText(tooltip);
 		button.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		button.setIcon(icon);
-		leftScrollPaneContainer.add(button, cell);
+		if (cell != null) {
+			leftScrollPaneContainer.add(button, cell);
+		}
 		return button;
 	}
 
@@ -543,6 +562,7 @@ public class TextEditor extends ModulePanel {
 
 		// RESYNC TREE WITH CURRENT FILE
 		btnResyncTree_nostyle.addActionListener(e -> SwingUtilities.invokeLater(() -> {
+			textEditorUtils.reloadTree();
 			if (getCurrentTabEditor().loadedTabObj.loadedFile != null) {
 				refreshTreeOnCurrentFile();
 			}
@@ -742,28 +762,31 @@ public class TextEditor extends ModulePanel {
 		}
 	}
 
-	/** Folder with a clock: the icon of the recent workspaces */
-	private static ImageIcon recentWorkspacesIcon() {
-		ImageIcon folder = new ImageIcon(IconsPathConfigurator.iconFolderPath);
-		ImageIcon clock = new ImageIcon(IconsPathConfigurator.ICON_CLOCK);
-		int w = folder.getIconWidth();
-		int h = folder.getIconHeight();
-		BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D g = image.createGraphics();
-		g.drawImage(folder.getImage(), 0, 0, null);
-		int d = Math.max(7, Math.round(h * 0.6f));
-		g.drawImage(clock.getImage(), w - d, h - d, d, d, null);
-		g.dispose();
-		return new ImageIcon(image);
+	private static void showUnder(JButton button, JPopupMenu popup) {
+		popup.show(button, 0, button.getHeight());
 	}
 
-	/**
-	 * Mini toolbar: the list of the last workspaces (the same as the File menu). The one loaded is marked; picking another one
-	 * loads it, as the File menu does.
-	 */
-	private void showRecentWorkspaces() {
-		FileNamed[] recent = currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces.getList().toArray(new FileNamed[0]);
+	/** Menu entry that clicks a button which is not shown: same icon, hint and enabled state */
+	private static JMenuItem clickItem(String text, JButton button) {
+		JMenuItem item = new JMenuItem(text, button.getIcon());
+		item.setToolTipText(button.getToolTipText());
+		item.setEnabled(button.isEnabled());
+		item.addActionListener(e -> button.doClick());
+		return item;
+	}
+
+	/** Workspace view on/off, folder choice and the last workspaces (the same as the File menu, the loaded one marked) */
+	private JPopupMenu workspaceMenu() {
 		JPopupMenu popup = new JPopupMenu();
+		JCheckBoxMenuItem view = new JCheckBoxMenuItem(I18n.t("tree.workspace_view"), currentConfiguration.getTextEditorOpt().workspaceViewSelected);
+		view.setToolTipText(toggleButtonFileTreeWorkspace.getToolTipText());
+		view.setEnabled(toggleButtonFileTreeWorkspace.isEnabled());
+		view.addActionListener(e -> toggleButtonFileTreeWorkspace.doClick());
+		popup.add(view);
+		popup.add(clickItem(I18n.t("tree.workspace_choose"), toggleButtonFileTreeNewWorkspace));
+		popup.addSeparator();
+
+		FileNamed[] recent = currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces.getList().toArray(new FileNamed[0]);
 		if (recent.length == 0) {
 			JMenuItem none = new JMenuItem(I18n.t("tree.recent_workspaces_none"));
 			none.setEnabled(false);
@@ -782,7 +805,37 @@ public class TextEditor extends ModulePanel {
 				popup.add(entry);
 			}
 		}
-		popup.show(btnRecentWorkspaces, 0, btnRecentWorkspaces.getHeight());
+		return popup;
+	}
+
+	private JPopupMenu sortMenu() {
+		JPopupMenu popup = new JPopupMenu();
+		ButtonGroup group = new ButtonGroup();
+		for (FileTreeSort sort : FileTreeSort.values()) {
+			JRadioButtonMenuItem entry = new JRadioButtonMenuItem(I18n.t("tree.sort_" + sort.name().toLowerCase(Locale.ROOT)),
+					sort == currentConfiguration.getTextEditorOpt().fileTreeSort);
+			group.add(entry);
+			entry.addActionListener(e -> setFileTreeSort(sort));
+			popup.add(entry);
+		}
+		return popup;
+	}
+
+	private JPopupMenu viewMenu() {
+		JPopupMenu popup = new JPopupMenu();
+		popup.add(clickItem(I18n.t("tree.view_resync"), btnResyncTree_nostyle));
+		popup.add(clickItem(I18n.t("tree.view_collapse"), btnPackTree_nostyle));
+		popup.addSeparator();
+		popup.add(clickItem(I18n.t("tree.view_depth_up"), btnDepthUp_nostyle));
+		popup.add(clickItem(I18n.t("tree.view_depth_down"), btnDepthDown_nostyle));
+		return popup;
+	}
+
+	/** Order of the file tree; remembered */
+	public void setFileTreeSort(FileTreeSort sort) {
+		currentConfiguration.getTextEditorOpt().fileTreeSort = sort;
+		currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "fileTreeSort", sort.name());
+		textEditorUtils.reloadTree();
 	}
 
 	/** Same recovery as the File menu: an existing folder is loaded; a missing one is reported and removed from the list */
