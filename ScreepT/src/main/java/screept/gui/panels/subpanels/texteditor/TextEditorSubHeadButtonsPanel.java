@@ -71,7 +71,6 @@ import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.commons.guistyle.scale.UiScaleManager;
 import gui.commons.textarea.om.TextLineNumber;
 import gui.texteditor.commons.TextEditTooltips;
-import gui.texteditor.commons.dialogs.FindDialogFork;
 import gui.texteditor.commons.dialogs.ReplaceDialogFork;
 import gui.texteditor.commons.diff.DiskCompare;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
@@ -144,7 +143,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	public JLabel labelTabSize;
 
 	public JButton btnFindText;
-	public JButton btnReplaceText;
 	public JButton btnReplaceEscapesSeq;
 	public JButton btnGoToLine;
 	public JButton btntTextFormat;
@@ -200,7 +198,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	public JSlider slider_margin;
 
 	// DIALOGS AND JFRAMES
-	public FindDialogFork searchBox;
 	public ReplaceDialogFork replaceDialog;
 	public GoToDialog goToLineDialog;
 	public EscapeReplacerFrame escapeReplacerPanel;
@@ -266,11 +263,10 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 
 		// FIND
 		btnFindText = new ToolbarComponents.Button(EditorIcons.Kind.SEARCH, TextEditTooltips.tooltipFindText);
-		btnReplaceText = new ToolbarComponents.Button(EditorIcons.Kind.REPLACE, TextEditTooltips.tooltipReplaceText);
 		btnGoToLine = new ToolbarComponents.Button(EditorIcons.Kind.GOTO, TextEditTooltips.tooltipGoToLine);
 		btnFileContentSearch = new ToolbarComponents.Button(EditorIcons.Kind.SEARCH_FILES, TextEditTooltips.tooltipFileContentSearch);
 		btnQuickFileSearch = new ToolbarComponents.Button(EditorIcons.Kind.QUICK_OPEN, TextEditTooltips.tooltipQuickFileSearch);
-		addGroup(strip, btnFindText, btnReplaceText, btnGoToLine, btnFileContentSearch, btnQuickFileSearch);
+		addGroup(strip, btnFindText, btnGoToLine, btnFileContentSearch, btnQuickFileSearch);
 
 		// TEXT
 		btntTextFormat = new ToolbarComponents.Button(EditorIcons.Kind.FORMAT, TextEditTooltips.tooltipFormatCode);
@@ -845,46 +841,14 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		btnFindText.addActionListener(ev -> {
 			SwingUtilities.invokeLater(() -> {
 				textEditorUtils.addCurrentSelectionToLastSearched();
-				if (searchBox == null) {
-					searchBox = textEditorUtils.textAreaDialogs.getSearchDialog(parent.parentFrame,  null, textEditorUtils,"successAdvice", "errorAdvice");
-					GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_SEARCH, searchBox);
-						searchBox.setFindAllHandler(ctx -> gui.texteditor.commons.dialogs.FindAllResults.show(
-								parent.parentFrame, parent.getCurrentTabEditor().loadedTabObj.textArea, ctx));
-					try {
-						textEditorUtils.textAreaDialogs.setComboItems(
-								searchBox, currentConfiguration.getTextEditorOpt().lastSearchTerms.getList(), true);
-					} catch (IllegalArgumentException | IllegalAccessException e) {
-						logger.error("Cannot update search dialog combobox");
-					}
-				} else {
-					searchBox.setVisible(true);
-					searchBox.toFront();
-					searchBox.requestFocus();
-				}
-
-				searchBox.addWindowListener(new java.awt.event.WindowAdapter() {
-					@Override
-					public void windowClosing(java.awt.event.WindowEvent windowEvent) {
-						currentConfiguration.getTextEditorOpt().lastSearchTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.searchList.getList());
-						currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toCharSeparatedString(","));
-
-						searchBox.dispose();
-					}
-				});
-
-				searchBox.setLocationRelativeTo(mainApplication.getMainFrame());
-			});
-		});
-
-		// REPLACE TEXT
-		btnReplaceText.addActionListener(ev -> {
-			SwingUtilities.invokeLater(() -> {
-				textEditorUtils.addCurrentSelectionToLastSearched();
 
 				if (replaceDialog == null) {
 					replaceDialog = textEditorUtils.textAreaDialogs.getReplaceDialog(
 							parent.parentFrame, null, textEditorUtils,"successAdvice", "errorAdvice");
-					GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_REPLACE_TXT, replaceDialog);
+					GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_SEARCH, replaceDialog);
+					// every match highlighted, in the text and in the document map
+					replaceDialog.getSearchContext().setMarkAll(true);
+					replaceDialog.enableFileSearch(textEditorUtils::showSearchResults);
 					try {
 						textEditorUtils.textAreaDialogs.setComboItems(
 								replaceDialog, currentConfiguration.getTextEditorOpt().lastReplaceTerms.getList(), false);
@@ -893,26 +857,25 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 					} catch (IllegalArgumentException | IllegalAccessException e) {
 						logger.error("Cannot update replace dialog combobox");
 					}
+					replaceDialog.addWindowListener(new java.awt.event.WindowAdapter() {
+						@Override
+						public void windowClosing(java.awt.event.WindowEvent windowEvent) {
+							// Backup replaced
+							currentConfiguration.getTextEditorOpt().lastReplaceTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.replaceList.getList());
+							currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastReplaceTerms", currentConfiguration.getTextEditorOpt().lastReplaceTerms.toCharSeparatedString(","));
+
+							// Backup searched
+							currentConfiguration.getTextEditorOpt().lastSearchTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.searchList.getList());
+							currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toCharSeparatedString(","));
+
+							replaceDialog.dispose();
+						}
+					});
 				} else {
 					replaceDialog.setVisible(true);
 					replaceDialog.toFront();
 					replaceDialog.requestFocus();
 				}
-
-				replaceDialog.addWindowListener(new java.awt.event.WindowAdapter() {
-					@Override
-					public void windowClosing(java.awt.event.WindowEvent windowEvent) {
-						// Backup replaced
-						currentConfiguration.getTextEditorOpt().lastReplaceTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.replaceList.getList());
-						currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastReplaceTerms", currentConfiguration.getTextEditorOpt().lastReplaceTerms.toCharSeparatedString(","));
-
-						// Backup searched
-						currentConfiguration.getTextEditorOpt().lastSearchTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.searchList.getList());
-						currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toCharSeparatedString(","));
-
-						replaceDialog.dispose();
-					}
-				});
 
 				replaceDialog.setLocationRelativeTo(mainApplication.getMainFrame());
 			});
@@ -1506,7 +1469,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	 */
 	public void applyTabKind(boolean textTools) {
 		javax.swing.JComponent[] textFunctions = {
-				btnFindText, btnReplaceText, btnReplaceEscapesSeq, btnGoToLine, btnSpeak, btnParseImageText,
+				btnFindText, btnReplaceEscapesSeq, btnGoToLine, btnSpeak, btnParseImageText,
 				btnParsePdfText, btnFontChooser, btnTemplates, btnUndo, btnRedo, btnClear, btnRemoveSpaces, btnRemoveWord,
 				btnBase64Conversion, btnOpenInScreepT, btnTailMode, toggleBtnMap, toggleButtonSpellCheck,
 				tabSizeSpinner, comboFileFormat, comboStylesScheme, sliderFontSize, slider_margin, chckbxShowTabGrid, chckbxLockLanguage

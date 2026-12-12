@@ -55,10 +55,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.prefs.Preferences;
 
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
@@ -110,6 +112,7 @@ import various.common.light.i18n.I18n;
  * "Disk usage": the heaviest files of the chosen folders, filled while the scan runs, with a chart by type of file.
  * Folders are added with the button or dropped from the system; removed with Del or dragging them out of the tree.
  * The tree shows every sub folder with its size, the heaviest first, growing live; selecting one lists only its files.
+ * With "Folder sizes only" the window is just that tree: no file is remembered.
  */
 public final class DiskUsageFrame extends JFrame {
 
@@ -152,6 +155,12 @@ public final class DiskUsageFrame extends JFrame {
 	private boolean deleting, stoppedByUser;
 	/** True while the open nodes are rebuilt: the selection put back is not a choice of the user */
 	private boolean syncing;
+	private static final String FOLDERS_ONLY = "foldersOnly";
+	private final JCheckBox foldersOnly = new JCheckBox(I18n.t("diskusage.folders_only"));
+	// the parts that the two views move or hide
+	private JPanel body, filter, foldersPanel;
+	private JSplitPane main, left;
+	private JLabel openHint;
 
 	/** Shows the window (one at a time). */
 	public static DiskUsageFrame open(Window owner) {
@@ -204,7 +213,7 @@ public final class DiskUsageFrame extends JFrame {
 		});
 
 		// left: what to scan and how, then what to look for; right: the scan card; under both: what is happening
-		JPanel controls = new JPanel(new MigLayout("insets 0, gapx 8", "[][][]24[][]"));
+		JPanel controls = new JPanel(new MigLayout("insets 0, gapx 8", "[][][]24[][]16[]"));
 		controls.add(add);
 		controls.add(rescan);
 		controls.add(stop);
@@ -212,7 +221,16 @@ public final class DiskUsageFrame extends JFrame {
 		speed.setToolTipText(mode.getToolTipText());
 		controls.add(speed);
 		controls.add(mode);
-		JPanel filter = new JPanel(new MigLayout("insets 0, gapx 8", "[][grow,fill]"));
+		foldersOnly.setToolTipText(I18n.t("diskusage.folders_only_tip"));
+		foldersOnly.setSelected(preferences().getBoolean(FOLDERS_ONLY, false));
+		scan.setFoldersOnly(foldersOnly.isSelected());
+		foldersOnly.addActionListener(e -> {
+			preferences().putBoolean(FOLDERS_ONLY, foldersOnly.isSelected());
+			scan.setFoldersOnly(foldersOnly.isSelected());
+			applyView();
+		});
+		controls.add(foldersOnly);
+		filter = new JPanel(new MigLayout("insets 0, gapx 8", "[][grow,fill]"));
 		filter.add(new JLabel(I18n.t("diskusage.search")));
 		filter.add(search, "wmin 80");
 		JPanel commands = new JPanel(new MigLayout("insets 0, wrap 1, gapy 8", "[grow,fill]"));
@@ -236,23 +254,25 @@ public final class DiskUsageFrame extends JFrame {
 		setupTable();
 		setupTree();
 
-		JPanel foldersPanel = new JPanel(new BorderLayout(0, 4));
+		foldersPanel = new JPanel(new BorderLayout(0, 4));
 		JPanel hints = new JPanel(new java.awt.GridLayout(0, 1));
-		hints.add(ToolStyle.mutedLabel(I18n.t("diskusage.folders_open_hint")));
+		openHint = ToolStyle.mutedLabel(I18n.t("diskusage.folders_open_hint"));
+		hints.add(openHint);
 		hints.add(ToolStyle.mutedLabel(I18n.t("diskusage.folders_hint")));
 		foldersPanel.add(hints, BorderLayout.NORTH);
 		foldersPanel.add(new JScrollPane(tree), BorderLayout.CENTER);
 		// small preferred heights: the lists take what the window gives them and scroll inside it
 		table.setPreferredScrollableViewportSize(new Dimension(700, 220));
 		tree.setVisibleRowCount(8);
-		JSplitPane left = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), foldersPanel);
+		left = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), foldersPanel);
 		left.setResizeWeight(0.55);
-		JSplitPane main = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, new JScrollPane(pie));
+		main = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, new JScrollPane(pie));
 		main.setResizeWeight(1.0);
 		main.setBorder(BorderFactory.createEmptyBorder(8, 10, 10, 10));
 
-		getContentPane().add(top, BorderLayout.NORTH);
-		getContentPane().add(main, BorderLayout.CENTER);
+		body = (JPanel) getContentPane(); // kept: DialogFit puts it inside a scroll pane
+		body.add(top, BorderLayout.NORTH);
+		body.add(main, BorderLayout.CENTER);
 		// the tree has its own handler (it also removes the folders dragged out of it)
 		acceptDroppedFolders(getContentPane(), table);
 
@@ -279,7 +299,75 @@ public final class DiskUsageFrame extends JFrame {
 				scan.stop();
 			}
 		});
+		applyView();
+	}
+
+	private static Preferences preferences() {
+		return Preferences.userRoot().node(System.getProperty("screept.diskusage.statsNode", "screept/diskusage"));
+	}
+
+	/** The files with their chart, or the folder tree alone */
+	private void applyView() {
+		boolean only = foldersOnly.isSelected();
+		if (only && foldersPanel.getParent() != body) {
+			left.remove(foldersPanel);
+			body.remove(main);
+			foldersPanel.setBorder(BorderFactory.createEmptyBorder(8, 10, 10, 10));
+			body.add(foldersPanel, BorderLayout.CENTER);
+		} else if (!only && foldersPanel.getParent() != left) {
+			body.remove(foldersPanel);
+			foldersPanel.setBorder(null);
+			left.setBottomComponent(foldersPanel);
+			body.add(main, BorderLayout.CENTER);
+		}
+		filter.setVisible(!only);
+		delete.setVisible(!only);
+		openHint.setText(I18n.t(only ? "diskusage.folders_only_hint" : "diskusage.folders_open_hint"));
+		table.clearSelection();
+		info.setText(!only && scan.roots().stream().anyMatch(r -> !r.keepsFiles()) ? I18n.t("diskusage.files_not_collected")
+				: scan.roots().isEmpty() ? I18n.t("diskusage.start_hint") : " ");
+		body.revalidate();
+		body.repaint();
 		refresh(true);
+	}
+
+	/** Opens the tree down to a folder already scanned and selects it */
+	private void reveal(Path dir) {
+		DiskScan.Folder target = scan.find(dir);
+		if (target == null) {
+			return;
+		}
+		List<DiskScan.Folder> chain = new ArrayList<DiskScan.Folder>();
+		for (DiskScan.Folder f = target; f.parent != null; f = f.parent) {
+			chain.add(0, f);
+		}
+		TreePath path = null;
+		for (int i = 0; i < treeRoot.getChildCount(); i++) {
+			DefaultMutableTreeNode node = (DefaultMutableTreeNode) treeRoot.getChildAt(i);
+			if (rootOf(new TreePath(node.getPath())) == target.root) {
+				path = new TreePath(node.getPath());
+			}
+		}
+		for (DiskScan.Folder folder : chain) {
+			if (path == null) {
+				return;
+			}
+			DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
+			syncChildren(node);
+			tree.expandPath(path);
+			TreePath next = null;
+			for (int i = 0; i < node.getChildCount(); i++) {
+				DefaultMutableTreeNode child = (DefaultMutableTreeNode) node.getChildAt(i);
+				if (child.getUserObject() == folder) {
+					next = path.pathByAddingChild(child);
+				}
+			}
+			path = next;
+		}
+		if (path != null) {
+			tree.setSelectionPath(path);
+			tree.scrollPathToVisible(path);
+		}
 	}
 
 	private void showUltraLevel() {
@@ -471,12 +559,11 @@ public final class DiskUsageFrame extends JFrame {
 				if (o instanceof DiskScan.Root) {
 					DiskScan.Root root = (DiskScan.Root) o;
 					Path name = root.dir.getFileName();
-					setText((name == null ? root.dir : name) + "   " + ToolStyle.size(root.bytes()));
+					setText((name == null ? root.dir : name) + "   " + details(root.folder));
 					setIcon(expanded ? getDefaultOpenIcon() : getDefaultClosedIcon());
 				} else if (o instanceof DiskScan.Folder) {
 					DiskScan.Folder folder = (DiskScan.Folder) o;
-					long parent = folder.parent == null ? 0 : folder.parent.bytes();
-					setText(folder.name + "   " + ToolStyle.size(folder.bytes()) + (parent > 0 ? "   " + folder.bytes() * 100 / parent + "%" : ""));
+					setText(folder.name + "   " + details(folder));
 					setIcon(expanded ? getDefaultOpenIcon() : getDefaultClosedIcon());
 				}
 				return this;
@@ -524,6 +611,22 @@ public final class DiskUsageFrame extends JFrame {
 		});
 		tree.setDragEnabled(true);
 		tree.setTransferHandler(new FolderTransfer());
+	}
+
+	/** Size, share of the parent, files in the folders only view; "…" while something inside is still to be counted */
+	private String details(DiskScan.Folder folder) {
+		StringBuilder text = new StringBuilder(ToolStyle.size(folder.bytes()));
+		long parent = folder.parent == null ? 0 : folder.parent.bytes();
+		if (parent > 0) {
+			text.append("   ").append(folder.bytes() * 100 / parent).append('%');
+		}
+		if (foldersOnly.isSelected()) {
+			text.append("   ").append(I18n.fmt("diskusage.folder_files", String.format("%,d", folder.files())));
+		}
+		if (!folder.isComplete()) {
+			text.append("   …");
+		}
+		return text.toString();
 	}
 
 	private JPopupMenu folderMenu(DiskScan.Folder folder, boolean isRoot) {
@@ -764,6 +867,7 @@ public final class DiskUsageFrame extends JFrame {
 	/** Adds the folders (files are ignored), telling which ones were already covered. */
 	void addFolders(List<File> folders) {
 		List<String> messages = new ArrayList<String>();
+		Path covered = null;
 		for (File f : folders) {
 			if (!f.isDirectory()) {
 				messages.add(I18n.fmt("diskusage.not_a_folder", f.getName()));
@@ -773,16 +877,23 @@ public final class DiskUsageFrame extends JFrame {
 			DiskScan.Added added = scan.addRoot(f.toPath());
 			if (added.coveredBy != null) {
 				messages.add(I18n.fmt("diskusage.already_covered", f.getAbsolutePath(), added.coveredBy.dir));
+				covered = f.toPath();
 			} else {
 				stoppedByUser = false;
-				if (added.replaced > 0) {
-					messages.add(I18n.fmt("diskusage.replaced_folders", added.replaced, added.root.dir));
+				if (added.reused > 0) {
+					messages.add(I18n.fmt("diskusage.reused_folders", added.reused, added.root.dir));
+				}
+				if (added.replaced > added.reused) {
+					messages.add(I18n.fmt("diskusage.replaced_folders", added.replaced - added.reused, added.root.dir));
 				}
 			}
 		}
 		info.setText(messages.isEmpty() ? " " : String.join("   ", messages));
 		rebuildTree();
 		startRefreshing();
+		if (covered != null) {
+			reveal(covered);
+		}
 	}
 
 	private void removeRoots(List<DiskScan.Root> roots) {
@@ -844,7 +955,8 @@ public final class DiskUsageFrame extends JFrame {
 	void refresh(boolean force) {
 		boolean running = scan.isRunning();
 		long version = scan.version();
-		if (force || version != shownVersion) {
+		boolean only = foldersOnly.isSelected();
+		if (!only && (force || version != shownVersion)) {
 			shownVersion = version;
 			Set<DiskScan.Entry> selected = new HashSet<DiskScan.Entry>(selectedFiles());
 			model.show(scan.entries(), search.getText().trim().toLowerCase(Locale.ROOT), folderOf(tree.getSelectionPath()));
@@ -853,7 +965,8 @@ public final class DiskUsageFrame extends JFrame {
 		pie.setBytes(scan.bytesByCategory());
 		syncOpenNodes();
 
-		status.setText(I18n.fmt("diskusage.status", scan.fileCount(), model.getRowCount()));
+		status.setText(only ? I18n.fmt("diskusage.status_folders", String.format("%,d", scan.fileCount()), ToolStyle.size(scan.totalBytes()))
+				: I18n.fmt("diskusage.status", scan.fileCount(), model.getRowCount()));
 		String text = "";
 		if (running) {
 			Path folder = scan.currentFolder();

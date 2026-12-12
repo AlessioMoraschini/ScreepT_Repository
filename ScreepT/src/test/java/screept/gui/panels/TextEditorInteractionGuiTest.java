@@ -243,7 +243,7 @@ public class TextEditorInteractionGuiTest {
 	public void everyToolbarShortcutPressesItsButton() throws Exception {
 		Object[][] map = {
 				{ KeyEvent.VK_T, CTRL, "btnTemplates" }, { KeyEvent.VK_F, CTRL, "btnFindText" },
-				{ KeyEvent.VK_E, CTRL, "btnReplaceEscapesSeq" }, { KeyEvent.VK_R, CTRL, "btnReplaceText" },
+				{ KeyEvent.VK_E, CTRL, "btnReplaceEscapesSeq" }, { KeyEvent.VK_R, CTRL, "btnFindText" },
 				{ KeyEvent.VK_L, CTRL, "btnGoToLine" }, { KeyEvent.VK_G, CTRL, "chckbxShowTabGrid" },
 				{ KeyEvent.VK_S, CTRL, "btnSaveTextFile" }, { KeyEvent.VK_S, CTRL | SHIFT, "btnSaveTextFileAs" },
 				{ KeyEvent.VK_O, CTRL, "btnLoadTextFile" }, { KeyEvent.VK_R, CTRL | SHIFT, "btnReloadFromDisk" },

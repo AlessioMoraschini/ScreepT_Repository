@@ -1,3 +1,20 @@
+## 0.9.109 - 2026-12-13
+
+> Rechercher et remplacer en un seul outil avec les résultats en un coup d’œil sur la carte, un LogSearch enrichi et les tailles des dossiers seules
+
+### New
+- Utilisation du disque : « Tailles des dossiers seules », uniquement l’arbre avec la taille de chaque dossier et sous-dossier.
+- Utilisation du disque : un dossier qui en contient de déjà analysés réutilise leurs tailles ; un dossier déjà inclus est montré dans l’arbre.
+- Éditeur : Rechercher et remplacer dans le fichier actuel, en un seul outil : chaque occurrence est surlignée dans la carte du document, qui s’ouvre toute seule. Les lignes avec une occurrence sont colorées dans la carte, et les repères à côté montrent où elles sont dans tout le fichier : un clic y mène.
+- Éditeur : « Afficher les résultats dans le panneau » liste les occurrences du document actuel ou de tous les documents ouverts, groupées par fichier sous l’éditeur ; un clic y mène. Remplace la fenêtre Tout rechercher.
+- LogSearch : sélection libre du texte à la souris (partie d’une ligne ou plusieurs lignes, double clic pour le mot), par-dessus les lignes surlignées ; Ctrl+C copie le texte sélectionné.
+- LogSearch : clic droit sur la sélection pour la rechercher, exclure les lignes qui la contiennent ou lui donner une étiquette de couleur (6 couleurs, dans les deux vues).
+- LogSearch : copie des lignes avec leurs numéros.
+- LogSearch : recherches récentes avec la flèche bas ou un clic sur la loupe.
+
+### Improved
+- Mise à jour des bibliothèques tierces présentant des failles de sécurité connues (jsoup, Rhino).
+
 ## 0.9.108 - 2026-12-11
 
 > Utilisation du disque montre en quelques secondes ce qui remplit vos disques, ScreepT parle votre langue et l'éditeur s'adapte à toute largeur de fenêtre

@@ -18,6 +18,7 @@
  */
 package screept.gui.utils.texteditor;
 
+import screept.gui.panels.subpanels.texteditor.TextEditorSubHeadButtonsPanel;
 import various.common.light.files.om.FileTreeSort;
 import maingUI.AppContext;
 import various.common.light.i18n.I18n;
@@ -59,7 +60,6 @@ import gui.commons.treeutils.om.FileNameCellRenderer;
 import gui.commons.treeutils.om.FileTreeNamedModel;
 import gui.commons.utils.ImageWorkerExtended;
 import gui.texteditor.commons.TextEditTooltips;
-import gui.texteditor.commons.dialogs.FindDialogFork;
 import gui.texteditor.commons.dialogs.ReplaceDialogFork;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import gui.texteditor.commons.om.TabTextEditorObject;
@@ -179,7 +179,12 @@ public class TextEditorUtils {
 
 			@Override
 			public Dialog getSearchDialog() {
-				return currentTextEditor.subHeaderPanel.searchBox;
+				return null; // the file editor has one dialog for search and replace
+			}
+
+			@Override
+			public void showSearchMarks(org.fife.ui.rtextarea.SearchContext context) {
+				TextEditorUtils.this.showSearchMarks(context);
 			}
 
 			@Override
@@ -853,11 +858,46 @@ public class TextEditorUtils {
 
 	public void saveBottomDividerLocation() {
 		Double ratio = SplitPaneUtils.getDividerRatio(currentTextEditor.splitPaneVerticalAllAndBottomToggle);
-		if(ratio < 0.95D)
+		// the height of the search results is not the one of the console
+		if(ratio < 0.95D && !currentTextEditor.searchResults.isShowing())
 			currentTextEditor.currentConfiguration.getTextEditorOpt().setDividerBottomPosRatio(ratio);
 	}
 
+	/** "Show results in panel": the matches of the current file or of every text tab, under the editor */
+	public void showSearchResults(org.fife.ui.rtextarea.SearchContext context, boolean allDocuments) {
+		textAreaDialogs.searchList.addUniqueToTop(context.getSearchFor());
+		org.fife.ui.rtextarea.SearchEngine.markAll(currentTextEditor.getCurrentTabEditor().loadedTabObj.textArea, context);
+		showSearchMarks(context);
+		currentTextEditor.searchResults.show(context, allDocuments);
+	}
+
+	/** Highlights the matches of a search in the document map, opening it if closed; null removes them */
+	public void showSearchMarks(org.fife.ui.rtextarea.SearchContext context) {
+		boolean marks = context != null && context.getMarkAll() && context.getSearchFor() != null
+				&& !context.getSearchFor().isEmpty();
+		if (marks && !isMiniTextAreaActive()) {
+			openDocumentMap();
+		}
+		if (MapTextAreaPanel.singletonInstance != null) {
+			MapTextAreaPanel.singletonInstance.setSearchMarks(marks ? context : null);
+		}
+	}
+
+	/** As the toolbar button does, but the preference of the user is not written */
+	private void openDocumentMap() {
+		TextEditorSubHeadButtonsPanel buttons = currentTextEditor.subHeaderPanel;
+		buttons.toggleBtnClipboard.setSelected(false);
+		buttons.toggleBtnMap.setSelected(true);
+		buttons.toggleBtnMap.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
+		currentTextEditor.currentConfiguration.getTextEditorOpt().mapViewActive = true;
+		currentTextEditor.currentConfiguration.getTextEditorOpt().clipboardViewActive = false;
+		setRightPanelContent(PanelType.MAP_TXTAREA);
+		currentTextEditor.rightPaneShowOrHide(false);
+		checkRightVisibleIfEnabled();
+	}
+
 	public void setBottomDividerActive(boolean active, boolean saveConfig) {
+		currentTextEditor.searchResults.release(); // asked for the console: it takes its place back
 		if(active) {
 			currentTextEditor.splitPaneVerticalAllAndBottomToggle.getBottomComponent().setVisible(true);
 			currentTextEditor.subHeaderPanel.toggleBtnConsole.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
@@ -907,6 +947,11 @@ public class TextEditorUtils {
 
 	public void updateBottomDividerLocation() {
 		SwingUtilities.invokeLater(() -> {
+			if (currentTextEditor.searchResults.isShowing()) {
+				resizeBottomPane(); // a new layout of the window: the results stay
+				currentTextEditor.searchResults.ensureRoom();
+				return;
+			}
 			setBottomDividerActive(currentTextEditor.currentConfiguration.getTextEditorOpt().isBottomViewActive(), true);
 		});
 	}
@@ -1395,13 +1440,6 @@ public class TextEditorUtils {
 
 		if (currentTextEditor.subHeaderPanel.escapeReplacerPanel != null) {
 			currentTextEditor.subHeaderPanel.escapeReplacerPanel.outputTextArea = getDialogManager().getTargetTextArea();
-		}
-
-		FindDialogFork searchBox = currentTextEditor.subHeaderPanel.searchBox;
-		ReplaceDialogFork replaceBox = currentTextEditor.subHeaderPanel.replaceDialog;
-		if (searchBox != null && replaceBox != null) {
-			TextAreaDialogs.allineateFindToReplaceDialog(searchBox, replaceBox);
-			TextAreaDialogs.allineateReplaceToFindDialog(searchBox, replaceBox);
 		}
 
 		if (currentTextEditor.subHeaderPanel.pdfParserBox != null) {

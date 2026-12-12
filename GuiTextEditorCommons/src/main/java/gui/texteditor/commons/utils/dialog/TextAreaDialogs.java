@@ -230,6 +230,7 @@ public class TextAreaDialogs {
 		    	String searchFor = UUID.randomUUID().toString();
 		    	// RANDOM STRING TO DESELECT ALL
 		    	SearchEngine.markAll(dialogManager.getTargetTextArea(), new SearchContext(searchFor));
+		    	dialogManager.showSearchMarks(null);
 				logger.debug("Closing dialog "+getClass().getName());
 		    }
 		};
@@ -311,6 +312,8 @@ public class TextAreaDialogs {
 						break;
 				}
 
+				dialogManager.showSearchMarks(context);
+
 				String text = "";
 				if (result.wasFound()) {
 					text = I18n.fmt("msg.text_found_at_line", TextAreaStringEditor.getCurrentCaretLine(dialogManager.getTargetTextArea()));
@@ -370,7 +373,12 @@ public class TextAreaDialogs {
 					dialogManager.getSearchDialog().setTitle(text);
 				}
 				if(dialogManager.getReplaceDialog() != null) {
-					dialogManager.getReplaceDialog().setTitle(text);
+					Dialog replaceDialog = dialogManager.getReplaceDialog();
+					if (replaceDialog instanceof ReplaceDialogFork) {
+						((ReplaceDialogFork) replaceDialog).showStatus(text);
+					} else {
+						replaceDialog.setTitle(text);
+					}
 				}
 			}
 			

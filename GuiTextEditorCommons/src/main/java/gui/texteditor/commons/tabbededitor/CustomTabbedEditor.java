@@ -531,7 +531,7 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/** The encrypted bytes are never loaded as text (a save would write them back mangled): such a file opens only decrypted */
-	private boolean isEncryptedFile(File file) {
+	public boolean isEncryptedFile(File file) {
 		EncryptedFileSupport support = tabEditorManager.getEncryptedFileSupport();
 		return support != null && file != null && file.isFile() && support.isEncrypted(file);
 	}

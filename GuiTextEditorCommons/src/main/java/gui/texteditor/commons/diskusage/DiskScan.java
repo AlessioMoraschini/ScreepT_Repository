@@ -26,9 +26,12 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,12 +40,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Predicate;
 
 /**
@@ -51,6 +58,9 @@ import java.util.function.Predicate;
  * count them all. Symbolic links and junctions are not followed. Stopping is immediate: nobody waits for the threads.
  * <p>
  * Every listing updates the shared totals once, not once per file: the threads do not queue on the same counters.
+ * <p>
+ * No folder is read twice: when a folder is added above already scanned ones, their sizes are moved into the new tree
+ * ({@link #adopt}) instead of being listed again. With {@link #setFoldersOnly} no file is remembered, only the sizes.
  * In {@link DiskScanMode#ULTRA} a whole NTFS drive is read from its table ({@link MftReader}) when ScreepT has the
  * rights for it; otherwise its folders are listed as usual.
  */
@@ -93,12 +103,20 @@ public final class DiskScan {
 		public final Path dir;
 		/** The tree of the sub folders, with their sizes */
 		public final Folder folder;
+		/** False when only the folder sizes were asked: the root has no file in the list */
+		private final boolean keepsFiles;
+		private volatile Run scannedBy;
 		private volatile boolean removed;
 		private final AtomicLongArray bytes = new AtomicLongArray(Category.values().length);
 
-		private Root(Path dir) {
+		private Root(Path dir, boolean keepsFiles) {
 			this.dir = dir;
+			this.keepsFiles = keepsFiles;
 			this.folder = new Folder(null, null, this);
+		}
+
+		public boolean keepsFiles() {
+			return keepsFiles;
 		}
 
 		public long bytes() {
@@ -109,10 +127,13 @@ public final class DiskScan {
 	/** A folder met by the scan: its size grows while its sub folders are listed. */
 	public static final class Folder {
 		private static final Folder[] NONE = new Folder[0];
+		// the three change when a scanned root becomes a sub folder of a new one
 		/** null for the folder of a {@link Root} */
-		public final String name;
-		public final Folder parent;
-		public final Root root;
+		public volatile String name;
+		public volatile Folder parent;
+		public volatile Root root;
+		/** Its own listing plus the sub folders not finished yet: 0 when the size is final */
+		private final AtomicInteger open = new AtomicInteger(1);
 		private final AtomicLong bytes = new AtomicLong(), files = new AtomicLong();
 		private volatile Folder[] children = NONE;
 
@@ -129,6 +150,11 @@ public final class DiskScan {
 
 		public long files() {
 			return files.get();
+		}
+
+		/** True when everything inside has been counted: the leaves first, then up to the root */
+		public boolean isComplete() {
+			return open.get() == 0;
 		}
 
 		public boolean hasChildren() {
@@ -206,11 +232,14 @@ public final class DiskScan {
 		public final Root root, coveredBy;
 		/** Roots dropped because they are inside the new one. */
 		public final int replaced;
+		/** How many of them are not read again: their sizes go in the new tree */
+		public final int reused;
 
-		private Added(Root root, Root coveredBy, int replaced) {
+		private Added(Root root, Root coveredBy, int replaced, int reused) {
 			this.root = root;
 			this.coveredBy = coveredBy;
 			this.replaced = replaced;
+			this.reused = reused;
 		}
 	}
 
@@ -257,6 +286,11 @@ public final class DiskScan {
 	private volatile Run run;
 	private volatile DiskScanMode mode;
 	private volatile int mftState = MFT_NOT_TRIED;
+	private volatile boolean foldersOnly;
+	/** Scanned roots inside a newer one, waiting for its scan to meet them */
+	private final Map<Path, Root> reusable = new ConcurrentHashMap<Path, Root>();
+	/** Read: a listing publishes what it found. Write: a scanned tree moves under another folder */
+	private final ReadWriteLock links = new ReentrantReadWriteLock();
 
 	public DiskScan() {
 		this(DEFAULT_MAX_ENTRIES);
@@ -280,6 +314,11 @@ public final class DiskScan {
 		return mode;
 	}
 
+	/** Only the sizes of the folders, no file list. Used from the next scan on. */
+	public void setFoldersOnly(boolean foldersOnly) {
+		this.foldersOnly = foldersOnly;
+	}
+
 	/** One of the {@code MFT_*} values */
 	public int mftState() {
 		return mftState;
@@ -294,26 +333,87 @@ public final class DiskScan {
 		Path dir = folder.toAbsolutePath().normalize();
 		for (Root r : roots) {
 			if (dir.startsWith(r.dir)) {
-				return new Added(null, r, 0);
+				return new Added(null, r, 0, 0);
 			}
 		}
-		int replaced = 0;
+		Root root = new Root(dir, !foldersOnly);
+		int replaced = 0, reused = 0;
 		for (Root r : new ArrayList<Root>(roots)) {
 			if (r.dir.startsWith(dir)) {
-				removeRoot(r);
 				replaced++;
+				if (!readsTable(dir) && canReuse(r, root)) {
+					roots.remove(r);
+					if (!root.keepsFiles) {
+						forget(e -> e.folder.root == r);
+					}
+					reusable.put(r.dir, r);
+					reused++;
+				} else {
+					removeRoot(r);
+				}
 			}
 		}
-		Root root = new Root(dir);
 		roots.add(root);
 		scan(root);
-		return new Added(root, null, replaced);
+		return new Added(root, null, replaced, reused);
+	}
+
+	/** The old results are complete (or their scan is going on) and hold all that the new root needs */
+	private boolean canReuse(Root old, Root root) {
+		return (old.keepsFiles || !root.keepsFiles)
+				&& (old.folder.isComplete() || run != null && !run.stopped && old.scannedBy == run);
 	}
 
 	public synchronized void removeRoot(Root root) {
-		root.removed = true;
+		discard(root);
 		roots.remove(root);
+		for (Root waiting : new ArrayList<Root>(reusable.values())) {
+			if (waiting.dir.startsWith(root.dir)) {
+				reusable.remove(waiting.dir);
+				discard(waiting);
+			}
+		}
+	}
+
+	private void discard(Root root) {
+		root.removed = true;
 		forget(e -> e.folder.root == root);
+	}
+
+	/** The old roots never met by the new scan (gone, unreadable, stopped) */
+	private synchronized void discardReusable() {
+		for (Root r : reusable.values()) {
+			discard(r);
+		}
+		reusable.clear();
+	}
+
+	/** The scanned folder at that path, null if the scan has not met it */
+	public Folder find(Path folder) {
+		Path dir = folder.toAbsolutePath().normalize();
+		for (Root r : roots()) {
+			if (!dir.startsWith(r.dir)) {
+				continue;
+			}
+			Folder found = r.folder;
+			if (!dir.equals(r.dir)) {
+				for (Path part : r.dir.relativize(dir)) {
+					Folder next = null;
+					for (Folder child : found.children) {
+						if (part.equals(part.getFileSystem().getPath(child.name))) { // as the system compares names
+							next = child;
+							break;
+						}
+					}
+					if (next == null) {
+						return null;
+					}
+					found = next;
+				}
+			}
+			return found;
+		}
+		return null;
 	}
 
 	/** Forgets all the results and scans every root again. */
@@ -335,6 +435,7 @@ public final class DiskScan {
 			run.pool.shutdownNow();
 			run = null;
 		}
+		discardReusable();
 	}
 
 	public boolean isRunning() {
@@ -410,9 +511,14 @@ public final class DiskScan {
 				failures.add(e.path + " (" + ex.getClass().getSimpleName() + ")");
 			}
 		}
-		for (Entry e : gone) {
-			e.folder.root.bytes.addAndGet(e.category.ordinal(), -e.size);
-			e.folder.add(-e.size, -1);
+		links.readLock().lock();
+		try {
+			for (Entry e : gone) {
+				e.folder.root.bytes.addAndGet(e.category.ordinal(), -e.size);
+				e.folder.add(-e.size, -1);
+			}
+		} finally {
+			links.readLock().unlock();
 		}
 		forget(gone::contains);
 		return failures;
@@ -439,8 +545,8 @@ public final class DiskScan {
 			run = new Run(mode);
 		}
 		final Run r = run;
-		if (mode == DiskScanMode.ULTRA && WinDirLister.AVAILABLE && root.dir.getParent() == null
-				&& root.dir.toString().matches("[A-Za-z]:\\\\")) {
+		root.scannedBy = r;
+		if (readsTable(root.dir)) {
 			r.pending.incrementAndGet();
 			try {
 				r.pool.execute(() -> {
@@ -449,7 +555,7 @@ public final class DiskScan {
 							submit(r, root.folder, root.dir);
 						}
 					} finally {
-						r.pending.decrementAndGet();
+						finished(r);
 					}
 				});
 			} catch (RejectedExecutionException stopped) {
@@ -458,6 +564,22 @@ public final class DiskScan {
 			return;
 		}
 		submit(r, root.folder, root.dir);
+	}
+
+	/** A whole NTFS drive in Ultra is read from its table, not folder by folder */
+	private boolean readsTable(Path dir) {
+		return mode == DiskScanMode.ULTRA && WinDirLister.AVAILABLE && dir.getParent() == null
+				&& dir.toString().matches("[A-Za-z]:\\\\");
+	}
+
+	private void finished(Run r) {
+		if (r.pending.decrementAndGet() == 0 && !reusable.isEmpty()) {
+			synchronized (this) {
+				if (r.pending.get() == 0 && run == r) {
+					discardReusable();
+				}
+			}
+		}
 	}
 
 	/** A whole drive from its table. False if it cannot be read that way: the folders are listed instead. */
@@ -542,13 +664,14 @@ public final class DiskScan {
 				if (files[rec] > 0) {
 					folders[rec].add(direct[rec], files[rec]);
 				}
+				folders[rec].open.set(0);
 			}
 		}
 		for (int i = 0; i < byCategory.length; i++) {
 			root.bytes.addAndGet(i, byCategory[i]);
 		}
 		List<Entry> found = new ArrayList<Entry>(v.heaviest.size());
-		for (MftReader.Candidate c : v.heaviest) {
+		for (MftReader.Candidate c : root.keepsFiles ? v.heaviest : Collections.<MftReader.Candidate>emptyList()) {
 			int p = v.parent[c.record];
 			Folder folder = p >= 0 && p < count ? folders[p] : null;
 			if (folder != null) {
@@ -572,7 +695,7 @@ public final class DiskScan {
 				try {
 					list(r, folder, dir);
 				} finally {
-					r.pending.decrementAndGet();
+					finished(r);
 				}
 			});
 		} catch (RejectedExecutionException stopped) {
@@ -615,7 +738,7 @@ public final class DiskScan {
 			byCategory[category.ordinal()] += size;
 			bytes += size;
 			files++;
-			if (size > threshold) {
+			if (size > threshold && folder.root.keepsFiles) {
 				candidates.add(new Entry(path == null ? dir.resolve(name) : path, name, size, created, modified, category, folder));
 			}
 		}
@@ -623,45 +746,102 @@ public final class DiskScan {
 
 	/** One folder: the totals are added once at the end, the candidates enter the heap together. */
 	private void list(final Run r, final Folder folder, final Path dir) {
-		final Root root = folder.root;
-		if (r.stopped || root.removed) {
+		if (r.stopped || folder.root.removed) {
 			return;
 		}
 		current = dir;
 		Listing found = new Listing(folder, dir);
-		if (!(WinDirLister.AVAILABLE ? WinDirLister.list(dir, found, () -> r.stopped || root.removed) : listNio(found, r))) {
+		if (!(WinDirLister.AVAILABLE ? WinDirLister.list(dir, found, () -> r.stopped || folder.root.removed) : listNio(found, r))) {
 			unreadable.incrementAndGet();
 		}
-		if (r.stopped || root.removed) {
+		if (r.stopped || folder.root.removed) {
 			return;
 		}
-		folder.children = found.subFolders.toArray(new Folder[found.subFolders.size()]);
-		for (int i = 0; i < found.byCategory.length; i++) {
-			if (found.byCategory[i] != 0) {
-				root.bytes.addAndGet(i, found.byCategory[i]);
+		Folder[] children = found.subFolders.toArray(new Folder[found.subFolders.size()]);
+		List<Integer> unread = new ArrayList<Integer>(children.length);
+		// taking in a scanned tree and publishing it are one step: no other tree moves in between
+		boolean adopting = !reusable.isEmpty();
+		Lock lock = adopting ? links.writeLock() : links.readLock();
+		Root root;
+		lock.lock();
+		try {
+			root = folder.root;
+			for (int i = 0; i < children.length; i++) {
+				Folder scanned = adopting ? adopt(found.subPaths.get(i), folder, children[i].name) : null;
+				if (scanned != null) {
+					children[i] = scanned;
+				} else {
+					children[i].root = root;
+					unread.add(i);
+				}
+			}
+			folder.children = children;
+			for (int i = 0; i < found.byCategory.length; i++) {
+				if (found.byCategory[i] != 0) {
+					root.bytes.addAndGet(i, found.byCategory[i]);
+				}
+			}
+			folder.add(found.bytes, found.files);
+			folder.open.addAndGet(unread.size());
+			// this listing is done: the sizes of the folders with nothing left inside become final, going up
+			for (Folder f = folder; f != null && f.open.decrementAndGet() == 0; f = f.parent) {
+				continue;
+			}
+		} finally {
+			lock.unlock();
+		}
+		keep(root, found.candidates);
+		for (int i : unread) {
+			submit(r, children[i], found.subPaths.get(i));
+		}
+	}
+
+	/**
+	 * The scanned root at that path, moved under {@code parent} with its sizes: nothing inside it is listed again, also
+	 * when its scan is still going on (it goes on in the new place). Null if there is none. Needs the write lock of the links.
+	 */
+	private synchronized Folder adopt(Path dir, Folder parent, String name) {
+		Root root = parent.root;
+		Root old = root.removed ? null : reusable.remove(dir);
+		if (old == null) {
+			return null;
+		}
+		Folder moved = old.folder;
+		moved.name = name;
+		moved.parent = parent;
+		Deque<Folder> inside = new ArrayDeque<Folder>();
+		inside.push(moved);
+		while (!inside.isEmpty()) {
+			Folder f = inside.pop();
+			f.root = root;
+			for (Folder child : f.children) {
+				inside.push(child);
 			}
 		}
-		folder.add(found.bytes, found.files);
-		keep(root, found.candidates);
-		for (int i = 0; i < found.subFolders.size(); i++) {
-			submit(r, found.subFolders.get(i), found.subPaths.get(i));
+		for (int i = 0; i < Category.values().length; i++) {
+			root.bytes.addAndGet(i, old.bytes.get(i));
 		}
+		parent.add(moved.bytes(), moved.files());
+		if (!moved.isComplete()) {
+			parent.open.incrementAndGet();
+		}
+		return moved;
 	}
 
 	/** The portable listing, used where {@link WinDirLister} is not. */
 	private boolean listNio(final Listing found, final Run r) {
-		final Root root = found.folder.root;
+		final Folder listed = found.folder;
 		try {
 			// depth 1: sub folders arrive in visitFile, with the attributes read by the listing itself
 			Files.walkFileTree(found.dir, EnumSet.noneOf(FileVisitOption.class), 1, new SimpleFileVisitor<Path>() {
 				@Override
 				public FileVisitResult visitFile(Path path, BasicFileAttributes attrs) {
-					if (r.stopped || root.removed) {
+					if (r.stopped || listed.root.removed) {
 						return FileVisitResult.TERMINATE;
 					}
 					if (attrs.isDirectory()) {
 						// "other" folders are junctions and mount points: following them counts twice or loops
-						if (!attrs.isOther() || path.equals(root.dir)) {
+						if (!attrs.isOther() || path.equals(listed.root.dir)) {
 							found.folder(path.getFileName().toString(), path);
 						}
 					} else if (!attrs.isSymbolicLink()) {

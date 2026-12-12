@@ -449,7 +449,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * 	REPLACE TEXT -> CTRL+R
 				 */
 				else if (e.getKeyCode() == 82 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnReplaceText.doClick();
+					subHeaderPanel.btnFindText.doClick();
 				}
 
 				/*
@@ -964,7 +964,8 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 	}
 
 	private void searchOrReplaceActive() {
-		if(subHeaderPanel.searchBox != null || subHeaderPanel.replaceDialog != null) {
+		if(subHeaderPanel.replaceDialog != null) {
+			currentTextEditor.textEditorUtils.showSearchMarks(null);
 			String searchFor = UUID.randomUUID().toString();
 	    	// RANDOM STRING TO DESELECT ALL
 	    	SearchEngine.markAll(currentTextEditor.getCurrentTabEditor().getCurrentTextArea(), new SearchContext(searchFor));

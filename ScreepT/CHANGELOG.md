@@ -6,6 +6,23 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.109 - 2026-12-13
+
+> Search and Replace in one tool with matches at a glance on the map, a richer LogSearch and folder sizes only in Disk usage
+
+### New
+- Disk usage: "Folder sizes only", just the tree with the size of every folder and sub folder.
+- Disk usage: a folder that contains already scanned ones reuses their sizes; a folder already included is shown in the tree.
+- File editor: Search and Replace in Current File, one tool: every match is highlighted in the document map, which opens by itself. Lines with a match are colored in the map, and the marks beside it show where they are in the whole file: click one to go there.
+- File editor: "Show results in panel" lists the matches of the current document or of all the open ones, grouped by file under the editor; a click goes to the match. It replaces the Find all window.
+- LogSearch: free text selection with the mouse (part of a line or several lines, double click for a word), on top of the highlighted lines; Ctrl+C copies the selected text.
+- LogSearch: right click on the selection to search it, exclude the lines that contain it or give it a color label (6 colors, in both views).
+- LogSearch: copy the lines with their numbers.
+- LogSearch: recent searches with the down arrow or a click on the lens.
+
+### Improved
+- Updated third party libraries with known security issues (jsoup, Rhino).
+
 ## 0.9.108 - 2026-12-11
 
 > Disk usage shows in seconds what fills your disks, ScreepT speaks your language, and the editor fits any window width

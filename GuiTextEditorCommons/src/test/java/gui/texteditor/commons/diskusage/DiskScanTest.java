@@ -16,6 +16,10 @@ import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 
 import org.junit.Rule;
+import java.util.HashMap;
+import java.util.Map;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertArrayEquals;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
@@ -199,6 +203,139 @@ public class DiskScanTest {
 		new File(root, "link").delete();
 	}
 
+	/** A few levels of folders; returns the one that the tests add on its own */
+	private File nested(File root) throws Exception {
+		for (int i = 0; i < 40; i++) {
+			File leaf = new File(root, "a/b/c" + i % 4 + "/d" + i);
+			file(leaf, "f" + i + ".txt", 100 + i);
+			file(leaf.getParentFile(), "g" + i + ".mp4", 7);
+		}
+		file(root, "top.bin", 3);
+		file(new File(root, "other"), "o.zip", 11);
+		return new File(root, "a/b");
+	}
+
+	/** Same bytes, files and sub folders everywhere, and every size final */
+	private static void assertSameTree(DiskScan.Folder expected, DiskScan.Folder found) {
+		assertEquals(expected.path().toString(), expected.bytes(), found.bytes());
+		assertEquals(expected.path().toString(), expected.files(), found.files());
+		assertEquals(expected.path(), found.path());
+		assertTrue(found.path().toString(), found.isComplete());
+		Map<String, DiskScan.Folder> children = new HashMap<String, DiskScan.Folder>();
+		for (DiskScan.Folder child : found.children()) {
+			assertSame(found, child.parent);
+			assertSame(found.root, child.root);
+			children.put(child.name, child);
+		}
+		assertEquals(expected.path().toString(), expected.children().size(), children.size());
+		for (DiskScan.Folder child : expected.children()) {
+			assertSameTree(child, children.get(child.name));
+		}
+	}
+
+	private static DiskScan scanned(File folder) throws Exception {
+		DiskScan scan = new DiskScan();
+		scan.addRoot(folder.toPath());
+		await(scan);
+		return scan;
+	}
+
+	@Test(timeout = 60000)
+	public void aParentAddedLaterDoesNotReadItsScannedSubFolderAgain() throws Exception {
+		File root = tmp.newFolder("reuse");
+		File inner = nested(root);
+		DiskScan fresh = scanned(root);
+		DiskScan scan = scanned(inner);
+		DiskScan.Folder before = scan.roots().get(0).folder;
+		// a file added now is not in the old results: it would be found only by reading the folder again
+		file(inner, "late.bin", 1000);
+		DiskScan.Added added = scan.addRoot(root.toPath());
+		await(scan);
+		assertEquals(1, added.reused);
+		assertEquals(1, scan.roots().size());
+		assertSame(before, scan.find(inner.toPath()));
+		assertSameTree(fresh.roots().get(0).folder, added.root.folder);
+		assertArrayEquals(fresh.bytesByCategory(), scan.bytesByCategory());
+		assertEquals(fresh.entries().size(), scan.entries().size());
+	}
+
+	@Test(timeout = 60000)
+	public void aParentAddedWhileTheSubFolderIsBeingScannedCountsEverythingOnce() throws Exception {
+		File root = tmp.newFolder("running");
+		File inner = nested(root);
+		DiskScan fresh = scanned(root);
+		for (int i = 0; i < 40; i++) {
+			DiskScan scan = new DiskScan(DiskScan.DEFAULT_MAX_ENTRIES, i % 4 < 2 ? DiskScanMode.BASE : DiskScanMode.ULTRA);
+			scan.addRoot(inner.toPath());
+			if (i % 2 == 1) {
+				Thread.sleep(i % 5);
+			}
+			DiskScan.Added added = scan.addRoot(root.toPath());
+			await(scan);
+			assertSameTree(fresh.roots().get(0).folder, added.root.folder);
+			assertArrayEquals(fresh.bytesByCategory(), scan.bytesByCategory());
+			assertEquals(fresh.entries().size(), scan.entries().size());
+			scan.stop();
+		}
+	}
+
+	@Test(timeout = 90000)
+	public void foldersAddedOneAboveTheOtherWhileScanningCountEverythingOnce() throws Exception {
+		File root = tmp.newFolder("chain");
+		File inner = nested(root);
+		DiskScan fresh = scanned(root);
+		for (int i = 0; i < 40; i++) {
+			DiskScan scan = new DiskScan(DiskScan.DEFAULT_MAX_ENTRIES, i % 4 < 2 ? DiskScanMode.BASE : DiskScanMode.ULTRA);
+			scan.addRoot(new File(inner, "c1").toPath());
+			scan.addRoot(inner.toPath());
+			if (i % 2 == 1) {
+				Thread.sleep(i % 4);
+			}
+			scan.addRoot(inner.getParentFile().toPath());
+			DiskScan.Added added = scan.addRoot(root.toPath());
+			await(scan);
+			assertSameTree(fresh.roots().get(0).folder, added.root.folder);
+			assertArrayEquals(fresh.bytesByCategory(), scan.bytesByCategory());
+			assertEquals(fresh.entries().size(), scan.entries().size());
+			scan.stop();
+		}
+	}
+
+	@Test(timeout = 60000)
+	public void foldersOnlyHasTheSameSizesAndNoFiles() throws Exception {
+		File root = tmp.newFolder("sizes");
+		File inner = nested(root);
+		DiskScan fresh = scanned(root);
+		DiskScan scan = new DiskScan();
+		scan.setFoldersOnly(true);
+		scan.addRoot(inner.toPath());
+		DiskScan.Added added = scan.addRoot(root.toPath());
+		await(scan);
+		assertSameTree(fresh.roots().get(0).folder, added.root.folder);
+		assertArrayEquals(fresh.bytesByCategory(), scan.bytesByCategory());
+		assertTrue(scan.entries().isEmpty());
+		assertNull(scan.find(new File(root, "nothing").toPath()));
+		assertEquals(scan.find(inner.toPath()).bytes(), fresh.find(inner.toPath()).bytes());
+	}
+
+	@Test(timeout = 60000)
+	public void aSizesOnlySubFolderIsReadAgainWhenTheFilesAreWanted() throws Exception {
+		File root = tmp.newFolder("again");
+		File inner = nested(root);
+		DiskScan fresh = scanned(root);
+		DiskScan scan = new DiskScan();
+		scan.setFoldersOnly(true);
+		scan.addRoot(inner.toPath());
+		await(scan);
+		scan.setFoldersOnly(false);
+		DiskScan.Added added = scan.addRoot(root.toPath());
+		await(scan);
+		assertEquals(0, added.reused);
+		assertEquals(1, added.replaced);
+		assertSameTree(fresh.roots().get(0).folder, added.root.folder);
+		assertEquals(fresh.entries().size(), scan.entries().size());
+	}
+
 	/** Paints the window off screen into -Ddiskusage.render=file.png (skipped otherwise). */
 	@Test(timeout = 60000)
 	public void renderWindow() throws Exception {
@@ -215,6 +352,8 @@ public class DiskScanTest {
 			javax.swing.UIManager.setLookAndFeel("com.formdev.flatlaf.FlatDarkLaf");
 		}
 		System.setProperty("screept.diskusage.statsNode", "screept/test/diskusage");
+		java.util.prefs.Preferences.userRoot().node("screept/test/diskusage").putBoolean("foldersOnly",
+				Boolean.getBoolean("diskusage.foldersOnly"));
 		final DiskUsageFrame[] frame = new DiskUsageFrame[1];
 		SwingUtilities.invokeAndWait(() -> {
 			frame[0] = new DiskUsageFrame();

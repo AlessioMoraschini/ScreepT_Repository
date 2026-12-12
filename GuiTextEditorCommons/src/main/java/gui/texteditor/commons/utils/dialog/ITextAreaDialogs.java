@@ -29,4 +29,7 @@ public interface ITextAreaDialogs {
 	public String getCurrentClipboard();
 	public Dialog getSearchDialog();
 	public Dialog getReplaceDialog();
+	/** A search of the current file ran: the matches can be shown elsewhere too */
+	default void showSearchMarks(org.fife.ui.rtextarea.SearchContext context) {
+	}
 }

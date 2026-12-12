@@ -8,6 +8,10 @@ package gui.texteditor.commons.dialogs;
  * RSTAUI.License.txt file for details.
  */
 
+import java.awt.FlowLayout;
+import javax.swing.ButtonGroup;
+import javax.swing.JRadioButton;
+import various.common.light.i18n.I18n;
 import java.awt.BorderLayout;
 import java.awt.ComponentOrientation;
 import java.awt.Dialog;
@@ -110,6 +114,58 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 	 * @param owner The main window that owns this dialog.
 	 * @param listener The component that listens for {@link SearchEvent}s.
 	 */
+	private JButton showResultsButton;
+	private JRadioButton currentDocumentOption;
+	private JRadioButton allDocumentsOption;
+	private JPanel actionPanel;
+	private JPanel optionsPanel;
+	private String baseTitle;
+
+	/**
+	 * Makes this the "Search and Replace in Current File" tool: search scope and "Show results in panel". The handler gets
+	 * the search context and true when all the open documents must be searched.
+	 */
+	public void enableFileSearch(final java.util.function.BiConsumer<SearchContext, Boolean> showResults) {
+		if (showResultsButton != null) {
+			return;
+		}
+		currentDocumentOption = new JRadioButton(I18n.t("find.scope_current"), true);
+		allDocumentsOption = new JRadioButton(I18n.t("find.scope_all"));
+		ButtonGroup scope = new ButtonGroup();
+		scope.add(currentDocumentOption);
+		scope.add(allDocumentsOption);
+		currentDocumentOption.addActionListener(e -> handleToggleButtons());
+		allDocumentsOption.addActionListener(e -> handleToggleButtons());
+		JPanel scopePanel = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
+		scopePanel.add(new JLabel(I18n.t("find.scope_label")));
+		scopePanel.add(currentDocumentOption);
+		scopePanel.add(allDocumentsOption);
+		optionsPanel.add(scopePanel);
+
+		showResultsButton = new JButton(I18n.t("find.show_in_panel"));
+		showResultsButton.addActionListener(e -> {
+			JTextComponent field = UIUtil.getTextComponent(findTextCombo);
+			findTextCombo.addItem(field.getText());
+			context.setSearchFor(getSearchString());
+			showResults.accept(context, allDocumentsOption.isSelected());
+		});
+		actionPanel.setLayout(new GridLayout(5, 1, 5, 5));
+		actionPanel.add(showResultsButton, 1);
+
+		baseTitle = I18n.t("find.dialog_title");
+		setTitle(baseTitle);
+		handleToggleButtons();
+		setPreferredSize(null); // the height of the content, not the default one of the search windows
+		pack();
+		setSize(Math.max(550, getWidth()), getHeight());
+		setLocationRelativeTo(getParent());
+	}
+
+	/** Outcome of the last operation, after the name of the tool */
+	public void showStatus(String text) {
+		setTitle(baseTitle == null ? text : text == null || text.isEmpty() ? baseTitle : baseTitle + " - " + text);
+	}
+
 	public ReplaceDialogFork(Dialog owner, SearchListener listener) {
 		super(owner);
 		DialogOpacity.makeCapable(this);
@@ -289,7 +345,14 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 			shouldReplace = matchesSearchFor(text);
 		}
 		replaceButton.setEnabled(shouldReplace);
-
+		if (showResultsButton != null) {
+			showResultsButton.setEnabled(er.getEnable());
+			// replacing only works on the current file
+			if (allDocumentsOption.isSelected()) {
+				replaceButton.setEnabled(false);
+				replaceAllButton.setEnabled(false);
+			}
+		}
 		return er;
 
 	}
@@ -373,6 +436,7 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 		leftPanel.setLayout(new BoxLayout(leftPanel, BoxLayout.Y_AXIS));
 		leftPanel.add(searchPanel);
 		leftPanel.add(bottomPanel);
+		optionsPanel = leftPanel;
 
 		// Make a panel containing the action buttons.
 		JPanel buttonPanel = new JPanel();
@@ -394,6 +458,7 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 		buttonPanel.add(replaceButton);
 		buttonPanel.add(replaceAllButton);
 		buttonPanel.add(cancelButton);		// Defined in superclass.
+		actionPanel = buttonPanel;
 		JPanel rightPanel = new JPanel(new BorderLayout());
 		rightPanel.add(buttonPanel, BorderLayout.NORTH);
 

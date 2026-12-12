@@ -1,3 +1,20 @@
+## 0.9.109 - 2026-12-13
+
+> Localizar e substituir numa única ferramenta com os resultados visíveis no mapa, um LogSearch mais rico e só tamanhos das pastas no uso do disco
+
+### New
+- Uso do disco: "Só tamanhos das pastas", apenas a árvore com o tamanho de cada pasta e subpasta.
+- Uso do disco: uma pasta que contém outras já analisadas reutiliza os tamanhos; uma já incluída é mostrada na árvore.
+- Editor: Localizar e substituir no arquivo atual, numa única ferramenta: cada ocorrência é destacada no mapa do documento, que abre sozinho. As linhas com ocorrências ficam coloridas no mapa e as marcas ao lado mostram onde estão em todo o arquivo: um clique leva até lá.
+- Editor: "Mostrar resultados no painel" lista as ocorrências do documento atual ou de todos os abertos, agrupadas por arquivo abaixo do editor; um clique leva ao ponto. Substitui a janela Localizar tudo.
+- LogSearch: seleção livre de texto com o rato (parte de uma linha ou várias linhas, duplo clique para a palavra), sobre as linhas destacadas; Ctrl+C copia o texto selecionado.
+- LogSearch: clique direito na seleção para a pesquisar, excluir as linhas que a contêm ou dar-lhe uma etiqueta de cor (6 cores, nas duas vistas).
+- LogSearch: copiar as linhas com os seus números.
+- LogSearch: pesquisas recentes com a seta para baixo ou um clique na lupa.
+
+### Improved
+- Atualizadas as bibliotecas de terceiros com problemas de segurança conhecidos (jsoup, Rhino).
+
 ## 0.9.108 - 2026-12-11
 
 > Uso do disco mostra em segundos o que enche os seus discos, o ScreepT fala a sua língua e o editor adapta-se a qualquer largura de janela

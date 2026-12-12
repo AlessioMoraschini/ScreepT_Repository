@@ -1,3 +1,20 @@
+## 0.9.109 - 2026-12-13
+
+> Buscar y reemplazar en una sola herramienta con los resultados a la vista en el mapa, un LogSearch más completo y solo tamaños de carpetas en el uso del disco
+
+### New
+- Uso del disco: «Solo tamaños de carpetas», solo el árbol con el tamaño de cada carpeta y subcarpeta.
+- Uso del disco: una carpeta que contiene otras ya analizadas reutiliza sus tamaños; una ya incluida se muestra en el árbol.
+- Editor: Buscar y reemplazar en el archivo actual, en una sola herramienta: cada coincidencia se resalta en el mapa del documento, que se abre solo. Las líneas con coincidencias se colorean en el mapa y las marcas laterales muestran dónde están en todo el archivo: un clic lleva allí.
+- Editor: «Mostrar resultados en el panel» enumera las coincidencias del documento actual o de todos los abiertos, agrupadas por archivo bajo el editor; un clic lleva al punto. Sustituye la ventana Buscar todo.
+- LogSearch: selección libre de texto con el ratón (parte de una línea o varias, doble clic para la palabra), sobre las líneas resaltadas; Ctrl+C copia el texto seleccionado.
+- LogSearch: clic derecho en la selección para buscarla, excluir las líneas que la contienen o darle una etiqueta de color (6 colores, en ambas vistas).
+- LogSearch: copiar las líneas con sus números.
+- LogSearch: búsquedas recientes con la flecha abajo o un clic en la lupa.
+
+### Improved
+- Actualizadas las bibliotecas de terceros con problemas de seguridad conocidos (jsoup, Rhino).
+
 ## 0.9.108 - 2026-12-11
 
 > Uso del disco muestra en segundos qué llena tus discos, ScreepT habla tu idioma y el editor se adapta a cualquier ancho de ventana

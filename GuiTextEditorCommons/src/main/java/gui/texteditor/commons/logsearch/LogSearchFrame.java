@@ -20,6 +20,7 @@ package gui.texteditor.commons.logsearch;
 
 import gui.commons.help.GuideHelp;
 import gui.commons.help.GuideAnchors;
+import various.common.light.gui.ShortcutKeys;
 import various.common.light.i18n.I18n;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -55,7 +56,9 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -116,6 +119,8 @@ public class LogSearchFrame extends JFrame {
 	private static final String[] CONTEXT_LABELS = { "No context", "± 1 line", "± 2 lines", "± 3 lines", "± 5 lines", "± 8 lines" };
 	private static final Color MATCH_COLOR = new Color(255, 170, 40);
 	private static final Color BOOKMARK_COLOR = new Color(80, 160, 255);
+	private static final Color[] LABEL_COLORS = { new Color(0, 188, 212), new Color(76, 175, 80), new Color(233, 30, 99), new Color(255, 235, 59),
+			new Color(63, 81, 181), new Color(244, 67, 54) };
 
 	private LogFileIndex index;
 	private LogSearcher search;
@@ -163,10 +168,18 @@ public class LogSearchFrame extends JFrame {
 
 	private final FileModel fileModel = new FileModel();
 	private final GrepModel grepModel = new GrepModel();
-	private final JList<Integer> mainList = new JList<Integer>(fileModel);
-	private final JList<Integer> matchList = new JList<Integer>(grepModel);
+	private final LineList mainList = new LineList(fileModel);
+	private final LineList matchList = new LineList(grepModel);
 	private final JScrollPane mainScroll = new JScrollPane(mainList);
 	private final OverviewMap map = new OverviewMap();
+	/** Free text selection, on top of the selected lines: {@link #textList} is the list it belongs to */
+	private final TextSelection textSelection = new TextSelection();
+	private JList<Integer> textList;
+	/** Metrics the lines are painted with: the mouse has to measure the text the same way */
+	private FontMetrics lineMetrics;
+	/** Texts painted with their own color in both lists, chosen from the selected text */
+	private final Map<String, Color> colorLabels = new LinkedHashMap<String, Color>();
+	private final SearchHistory history = new SearchHistory(prefs());
 	private final Timer refreshTimer;
 	/** Looks at the file on disk once a second (size and date only) */
 	private final Timer monitorTimer;
@@ -406,6 +419,8 @@ public class LogSearchFrame extends JFrame {
 				}
 			});
 			list.addMouseListener(popupAndGutter(list));
+			((LineList) list).selector = textSelector(list);
+			list.addListSelectionListener(e -> dropStaleTextSelection(list));
 		}
 		applyFont();
 		mainList.setCellRenderer(new LineRenderer(false));
@@ -610,7 +625,10 @@ public class LogSearchFrame extends JFrame {
 		btnSearchNow.setFocusable(false);
 		btnSearchNow.setPreferredSize(new Dimension(btnSearchNow.getPreferredSize().width + 14, 32));
 		btnSearchNow.setVisible(!liveSearch);
-		btnSearchNow.addActionListener(e -> runSearch());
+		btnSearchNow.addActionListener(e -> {
+			history.add(txtSearch.getText());
+			runSearch();
+		});
 		c.insets = new Insets(0, 0, 0, 8);
 		bar.add(btnSearchNow, c);
 		c.insets = new Insets(0, 0, 0, 2);
@@ -717,7 +735,24 @@ public class LogSearchFrame extends JFrame {
 				}
 			}
 		});
+		txtSearch.addFocusListener(new java.awt.event.FocusAdapter() {
+			@Override
+			public void focusLost(java.awt.event.FocusEvent e) {
+				history.add(lastRunText);
+			}
+		});
+		txtSearch.onLens = this::showHistory;
+		txtSearch.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), "logsearch-history");
+		txtSearch.getActionMap().put("logsearch-history", new AbstractAction() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				showHistory();
+			}
+		});
 		txtSearch.addActionListener(e -> {
+			history.add(txtSearch.getText());
 			if (debounce.isRunning() || (!liveSearch && !txtSearch.getText().equals(lastRunText))) {
 				runSearch();
 			} else {
@@ -848,16 +883,7 @@ public class LogSearchFrame extends JFrame {
 				if (row >= 0 && !list.isSelectedIndex(row)) {
 					list.setSelectedIndex(row);
 				}
-				JPopupMenu menu = new JPopupMenu();
-				JMenuItem copy = new JMenuItem(I18n.t("log.copy_lines"));
-				copy.addActionListener(a -> copySelection(list));
-				menu.add(copy);
-				int line = row < 0 ? -1 : list.getModel().getElementAt(row);
-				if (line >= 0) {
-					JMenuItem mark = new JMenuItem(bookmarks.contains(line) ? I18n.t("log.remove_bookmark") : I18n.t("log.add_bookmark"));
-					mark.addActionListener(a -> toggleBookmark(line));
-					menu.add(mark);
-				}
+				JPopupMenu menu = lineMenu(list, row);
 				menu.show(list, e.getX(), e.getY());
 			}
 		};
@@ -889,6 +915,7 @@ public class LogSearchFrame extends JFrame {
 		query = null;
 		bookmarks.clear();
 		bookmarkVersion++;
+		clearTextSelection();
 		Arrays.fill(levelOn, true);
 		grepModel.reset();
 		index.startIndexing();
@@ -1455,6 +1482,7 @@ public class LogSearchFrame extends JFrame {
 
 	private void applyFont() {
 		Font mono = new Font(monoFamily, Font.PLAIN, fontSize);
+		lineMetrics = null;
 		for (JList<Integer> list : Arrays.asList(mainList, matchList)) {
 			list.setFont(mono);
 			list.setFixedCellHeight(getFontMetrics(mono).getHeight() + 3);
@@ -1605,9 +1633,272 @@ public class LogSearchFrame extends JFrame {
 		}
 	}
 
+	////////// TEXT SELECTION, COLOR LABELS AND HISTORY ////////////////
+
+	/** Drag on the text of the lines to select a part of it, double click for a word: the lines are still selected as before */
+	private MouseAdapter textSelector(final JList<Integer> list) {
+		return new MouseAdapter() {
+			private int pressRow = -1;
+			private int pressColumn;
+			private boolean dragging;
+
+			@Override
+			public void mousePressed(MouseEvent e) {
+				if (!SwingUtilities.isLeftMouseButton(e)) {
+					return;
+				}
+				int row = textRow(list, e);
+				if (e.isShiftDown() && row >= 0 && textList == list) { // extends from where the selection started
+					dragging = true;
+					selectText(list, pressRow, pressColumn, row, columnAt(list, row, e.getX()));
+					return;
+				}
+				clearTextSelection();
+				dragging = row >= 0 && !e.isShiftDown() && !ShortcutKeys.isCtrlDown(e);
+				if (!dragging) {
+					return;
+				}
+				pressRow = row;
+				pressColumn = columnAt(list, row, e.getX());
+				if (e.getClickCount() > 1) {
+					String text = shownText(list, row);
+					int[] word = e.getClickCount() == 2 ? TextSelection.wordAt(text, pressColumn) : new int[] { 0, text.length() };
+					pressColumn = word[0];
+					selectText(list, row, word[0], row, word[1]);
+					dragging = false;
+				}
+			}
+
+			@Override
+			public void mouseDragged(MouseEvent e) {
+				int row = dragging && SwingUtilities.isLeftMouseButton(e) ? list.locationToIndex(e.getPoint()) : -1;
+				if (row >= 0 && pressRow < list.getModel().getSize()) {
+					selectText(list, pressRow, pressColumn, row, columnAt(list, row, e.getX()));
+				}
+			}
+
+			@Override
+			public void mouseMoved(MouseEvent e) {
+				list.setCursor(java.awt.Cursor.getPredefinedCursor(textRow(list, e) >= 0 ? java.awt.Cursor.TEXT_CURSOR : java.awt.Cursor.DEFAULT_CURSOR));
+			}
+		};
+	}
+
+	/** Row whose text is under the mouse, -1 on the line numbers and outside the lines */
+	private int textRow(JList<Integer> list, MouseEvent e) {
+		int row = list.locationToIndex(e.getPoint());
+		Rectangle bounds = row < 0 ? null : list.getCellBounds(row, row);
+		return bounds != null && bounds.contains(e.getPoint()) && e.getX() >= gutterWidth(metricsOf(list)) - 8 ? row : -1;
+	}
+
+	private FontMetrics metricsOf(JList<Integer> list) {
+		return lineMetrics != null ? lineMetrics : list.getFontMetrics(list.getFont());
+	}
+
+	/** Width of the line numbers: the text of a line starts after it */
+	private int gutterWidth(FontMetrics metrics) {
+		int digits = Math.max(5, String.valueOf(Math.max(1, fileModel.getSize())).length());
+		return digits * metrics.charWidth('0') + 30;
+	}
+
+	private String shownText(JList<Integer> list, int row) {
+		int line = list.getModel().getElementAt(row);
+		return line < 0 || index == null ? "" : TextSelection.shown(index.line(line));
+	}
+
+	private int columnAt(JList<Integer> list, int row, int x) {
+		FontMetrics metrics = metricsOf(list);
+		return TextSelection.column(shownText(list, row), x - gutterWidth(metrics), metrics::stringWidth);
+	}
+
+	/** Selects the text and the lines it covers (a plain drag of a list keeps only the line under the mouse) */
+	private void selectText(JList<Integer> list, int fromRow, int fromColumn, int toRow, int toColumn) {
+		textList = list;
+		textSelection.select(fromRow, fromColumn, toRow, toColumn);
+		if (list.getMinSelectionIndex() != Math.min(fromRow, toRow) || list.getMaxSelectionIndex() != Math.max(fromRow, toRow)) {
+			list.setSelectionInterval(fromRow, toRow);
+		}
+		list.repaint();
+	}
+
+	private void clearTextSelection() {
+		textSelection.clear();
+		if (textList != null) {
+			textList.repaint();
+			textList = null;
+		}
+	}
+
+	/** The selected lines changed by other means (keys, search, filters): the text selection does not belong to them any more */
+	private void dropStaleTextSelection(JList<Integer> list) {
+		if (textList == list && !textSelection.isEmpty()
+				&& (list.getMinSelectionIndex() != textSelection.firstRow() || list.getMaxSelectionIndex() != textSelection.lastRow())) {
+			textSelection.clear(); // textList stays: a shift + click can still extend from the same start
+			if (java.awt.EventQueue.getCurrentEvent() instanceof KeyEvent) {
+				textList = null; // moved with the keys: shift + click is a range of lines again
+			}
+			list.repaint();
+		}
+	}
+
+	/** The selected text of that list, as it is in the file, or null when there is none */
+	private String selectedText(JList<Integer> list) {
+		if (list != textList || textSelection.isEmpty() || index == null) {
+			return null;
+		}
+		StringBuilder text = new StringBuilder();
+		boolean first = true;
+		int from = textSelection.firstRow();
+		int to = Math.min(Math.min(textSelection.lastRow(), list.getModel().getSize() - 1), from + MAX_COPIED_LINES - 1);
+		for (int row = from; row <= to; row++) {
+			int line = list.getModel().getElementAt(row);
+			if (line >= 0) {
+				text.append(first ? "" : "\n").append(textSelection.cut(row, index.line(line)));
+				first = false;
+			}
+		}
+		return text.length() == 0 ? null : text.toString();
+	}
+
+	private JPopupMenu lineMenu(JList<Integer> list, int row) {
+		JPopupMenu menu = new JPopupMenu();
+		final String part = selectedText(list);
+		if (part != null) {
+			addItem(menu, I18n.t("log.copy_text"), () -> toClipboard(part));
+			if (part.indexOf('\n') < 0 && !part.trim().isEmpty()) {
+				addItem(menu, I18n.t("log.search_selection"), () -> searchFor(part));
+				if (!btnRegex.isSelected() && part.indexOf('"') < 0) {
+					addItem(menu, I18n.t("log.exclude_selection"), () -> excludeFromSearch(part));
+				}
+				menu.add(colorMenu(TextSelection.shown(part)));
+			}
+			menu.addSeparator();
+		}
+		addItem(menu, I18n.t("log.copy_lines"), () -> copyLines(list, false));
+		addItem(menu, I18n.t("log.copy_lines_numbered"), () -> copyLines(list, true));
+		int line = row < 0 ? -1 : list.getModel().getElementAt(row);
+		if (line >= 0) {
+			addItem(menu, bookmarks.contains(line) ? I18n.t("log.remove_bookmark") : I18n.t("log.add_bookmark"), () -> toggleBookmark(line));
+		}
+		if (!colorLabels.isEmpty()) {
+			addItem(menu, I18n.t("log.color_labels_clear"), () -> label(null, null));
+		}
+		return menu;
+	}
+
+	private static void addItem(javax.swing.JComponent menu, String text, Runnable action) {
+		JMenuItem item = new JMenuItem(text);
+		item.addActionListener(e -> action.run());
+		menu.add(item);
+	}
+
+	private javax.swing.JMenu colorMenu(final String text) {
+		javax.swing.JMenu menu = new javax.swing.JMenu(I18n.t("log.color_label"));
+		for (int i = 0; i < LABEL_COLORS.length; i++) {
+			final Color color = LABEL_COLORS[i];
+			JMenuItem item = new JMenuItem(String.valueOf(i + 1), swatch(color));
+			item.addActionListener(e -> label(text, color));
+			menu.add(item);
+		}
+		if (colorLabels.containsKey(text)) {
+			menu.addSeparator();
+			addItem(menu, I18n.t("log.color_label_remove"), () -> label(text, null));
+		}
+		return menu;
+	}
+
+	private static javax.swing.Icon swatch(final Color color) {
+		return new javax.swing.Icon() {
+			@Override
+			public void paintIcon(Component c, Graphics g, int x, int y) {
+				g.setColor(color);
+				g.fillRect(x, y, getIconWidth(), getIconHeight());
+			}
+
+			@Override
+			public int getIconWidth() {
+				return 28;
+			}
+
+			@Override
+			public int getIconHeight() {
+				return 12;
+			}
+		};
+	}
+
+	/** Colors a text in both lists; a null color removes its label, a null text removes every label */
+	private void label(String text, Color color) {
+		if (text == null) {
+			colorLabels.clear();
+		} else if (color == null) {
+			colorLabels.remove(text);
+		} else {
+			colorLabels.put(text, color);
+		}
+		mainList.repaint();
+		matchList.repaint();
+	}
+
+	private static String quoted(String term) {
+		return term.matches(".*\\s.*") ? '"' + term + '"' : term;
+	}
+
+	/** Searches exactly that text: what the query language would read differently goes through a regular expression */
+	private void searchFor(String part) {
+		if (!btnRegex.isSelected() && (part.indexOf('"') >= 0 || part.length() > 1 && part.charAt(0) == '-')) {
+			btnRegex.select(true);
+		}
+		searchAndRemember(btnRegex.isSelected() ? part.replaceAll("[\\\\.\\[\\]{}()*+?^$|]", "\\\\$0") : quoted(part));
+	}
+
+	private void excludeFromSearch(String part) {
+		String now = txtSearch.getText().trim();
+		searchAndRemember((now.isEmpty() ? "" : now + " ") + "-" + quoted(part));
+	}
+
+	private void searchAndRemember(String text) {
+		txtSearch.setText(text);
+		history.add(text);
+		runSearch();
+	}
+
+	/** Recent searches, under the search box (arrow down, or a click on the lens) */
+	private void showHistory() {
+		List<String> recent = history.list();
+		if (recent.isEmpty()) {
+			return;
+		}
+		JPopupMenu menu = new JPopupMenu();
+		for (final String text : recent) {
+			JMenuItem item = new JMenuItem();
+			item.putClientProperty("html.disable", Boolean.TRUE);
+			item.setText(text.length() > 90 ? text.substring(0, 90) + "\u2026" : text);
+			item.addActionListener(e -> searchAndRemember(text));
+			menu.add(item);
+		}
+		menu.addSeparator();
+		addItem(menu, I18n.t("log.history_clear"), history::clear);
+		menu.show(txtSearch, 0, txtSearch.getHeight());
+	}
+
 	////////// COPY AND EXPORT ////////////////
 
+	/** Ctrl + C: the selected text when there is one, else the selected lines */
 	private void copySelection(JList<Integer> list) {
+		String part = selectedText(list);
+		if (part != null) {
+			toClipboard(part);
+		} else {
+			copyLines(list, false);
+		}
+	}
+
+	private static void toClipboard(String text) {
+		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+	}
+
+	private void copyLines(JList<Integer> list, boolean numbered) {
 		int[] selected = list.getSelectedIndices();
 		if (selected.length == 0 || index == null) {
 			return;
@@ -1616,10 +1907,13 @@ public class LogSearchFrame extends JFrame {
 		for (int i = 0; i < Math.min(selected.length, MAX_COPIED_LINES); i++) {
 			int line = list.getModel().getElementAt(selected[i]);
 			if (line >= 0) {
+				if (numbered) {
+					text.append(line + 1).append(": ");
+				}
 				text.append(index.line(line)).append('\n');
 			}
 		}
-		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text.toString()), null);
+		toClipboard(text.toString());
 	}
 
 	/** Writes the matching lines (as filtered by the level chips, without context) to a file, in the background */
@@ -1896,6 +2190,7 @@ public class LogSearchFrame extends JFrame {
 		private final boolean grepView;
 		private int number;
 		private String text = "";
+		private int row;
 		private boolean selected;
 		private boolean matched;
 		private boolean bookmarked;
@@ -1911,6 +2206,7 @@ public class LogSearchFrame extends JFrame {
 			number = value;
 			LogFileIndex current = index;
 			selected = isSelected;
+			this.row = row;
 			setFont(list.getFont());
 			if (number < 0 || current == null) {
 				text = "";
@@ -1966,8 +2262,8 @@ public class LogSearchFrame extends JFrame {
 				g.fillRect(0, 0, getWidth(), getHeight());
 			}
 
-			int digits = Math.max(5, String.valueOf(Math.max(1, fileModel.getSize())).length());
-			int gutter = digits * metrics.charWidth('0') + 30;
+			lineMetrics = metrics;
+			int gutter = gutterWidth(metrics);
 			g.setColor(blend(background, foreground, 0.05));
 			g.fillRect(0, 0, gutter - 8, getHeight());
 			if (levelColor != null) {
@@ -2004,6 +2300,25 @@ public class LogSearchFrame extends JFrame {
 				}
 			}
 
+			for (Map.Entry<String, Color> entry : colorLabels.entrySet()) {
+				String key = entry.getKey();
+				int guard = 0;
+				g.setColor(alpha(entry.getValue(), 120));
+				for (int at = text.indexOf(key); at >= 0 && guard++ < 30; at = text.indexOf(key, at + key.length())) {
+					g.fillRect(gutter + metrics.stringWidth(text.substring(0, at)), 1, metrics.stringWidth(key), getHeight() - 2);
+				}
+			}
+
+			int[] span = textList == (grepView ? matchList : mainList) ? textSelection.span(row, text.length()) : null;
+			if (span != null) {
+				int x = gutter + metrics.stringWidth(text.substring(0, span[0]));
+				int width = Math.max(3, metrics.stringWidth(text.substring(span[0], span[1])));
+				g.setColor(blend(uiColor("List.selectionBackground", new Color(51, 153, 255)), foreground, 0.3));
+				g.fillRect(x, 0, width, getHeight());
+				g.setColor(accent());
+				g.fillRect(x, getHeight() - 2, width, 2);
+			}
+
 			Color textColor;
 			if (selected) {
 				textColor = uiColor("List.selectionForeground", Color.WHITE);
@@ -2019,6 +2334,37 @@ public class LogSearchFrame extends JFrame {
 			g.setColor(textColor);
 			g.drawString(text, gutter, baseline);
 			g.dispose();
+		}
+	}
+
+	/**
+	 * A list of lines whose text selection hears the mouse after the look and feel has moved the selected line, however many times
+	 * the look and feel is installed again (the order of plain listeners would change)
+	 */
+	private static final class LineList extends JList<Integer> {
+		private static final long serialVersionUID = 1L;
+		MouseAdapter selector;
+
+		LineList(javax.swing.ListModel<Integer> model) {
+			super(model);
+		}
+
+		@Override
+		protected void processMouseEvent(MouseEvent e) {
+			super.processMouseEvent(e);
+			if (selector != null && e.getID() == MouseEvent.MOUSE_PRESSED) {
+				selector.mousePressed(e);
+			}
+		}
+
+		@Override
+		protected void processMouseMotionEvent(MouseEvent e) {
+			super.processMouseMotionEvent(e);
+			if (selector != null && e.getID() == MouseEvent.MOUSE_DRAGGED) {
+				selector.mouseDragged(e);
+			} else if (selector != null && e.getID() == MouseEvent.MOUSE_MOVED) {
+				selector.mouseMoved(e);
+			}
 		}
 	}
 
@@ -2358,6 +2704,9 @@ public class LogSearchFrame extends JFrame {
 		private static final long serialVersionUID = 1L;
 		private static final String PLACEHOLDER = "Search...   words, \"a phrase\", -excluded";
 
+		/** Click on the lens at the left of the box */
+		Runnable onLens;
+
 		SearchField(int columns) {
 			super(columns);
 			style();
@@ -2366,13 +2715,15 @@ public class LogSearchFrame extends JFrame {
 				public void mousePressed(MouseEvent e) {
 					if (!getText().isEmpty() && e.getX() > getWidth() - 28) {
 						setText("");
+					} else if (e.getX() < 30 && onLens != null) {
+						onLens.run();
 					}
 				}
 			});
 			addMouseMotionListener(new MouseAdapter() {
 				@Override
 				public void mouseMoved(MouseEvent e) {
-					setCursor(java.awt.Cursor.getPredefinedCursor(!getText().isEmpty() && e.getX() > getWidth() - 28 ? java.awt.Cursor.HAND_CURSOR : java.awt.Cursor.TEXT_CURSOR));
+					setCursor(java.awt.Cursor.getPredefinedCursor(e.getX() < 30 || !getText().isEmpty() && e.getX() > getWidth() - 28 ? java.awt.Cursor.HAND_CURSOR : java.awt.Cursor.TEXT_CURSOR));
 				}
 			});
 		}
@@ -2822,6 +3173,11 @@ public class LogSearchFrame extends JFrame {
 
 		boolean isSelected() {
 			return selected;
+		}
+
+		void select(boolean on) {
+			selected = on;
+			repaint();
 		}
 
 		@Override

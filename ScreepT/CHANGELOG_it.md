@@ -1,3 +1,20 @@
+## 0.9.109 - 2026-12-13
+
+> Cerca e sostituisci in un unico strumento con i risultati a colpo d’occhio sulla mappa, LogSearch più ricco e solo dimensioni cartelle nell’Utilizzo disco
+
+### New
+- Utilizzo disco: "Solo dimensioni cartelle", solo l’albero con la dimensione di ogni cartella e sottocartella.
+- Utilizzo disco: una cartella che ne contiene di già scansionate ne riusa le dimensioni; una già inclusa viene mostrata nell’albero.
+- Editor: Cerca e sostituisci nel file corrente, in un unico strumento: ogni corrispondenza è evidenziata nella mappa del documento, che si apre da sola. Le righe con una corrispondenza sono colorate nella mappa e le tacche a lato mostrano dove si trovano in tutto il file: un clic porta lì.
+- Editor: "Mostra risultati nel pannello" elenca le corrispondenze del documento corrente o di tutti quelli aperti, raggruppate per file sotto l’editor; un clic porta al punto. Sostituisce la finestra Trova tutto.
+- LogSearch: selezione libera del testo col mouse (parte di una riga o più righe, doppio clic per la parola), sopra le righe evidenziate; Ctrl+C copia il testo selezionato.
+- LogSearch: clic destro sulla selezione per cercarla, escludere le righe che la contengono o darle un’etichetta colore (6 colori, in entrambe le viste).
+- LogSearch: copia delle righe con i loro numeri.
+- LogSearch: ricerche recenti con la freccia giù o un clic sulla lente.
+
+### Improved
+- Aggiornate le librerie di terze parti con problemi di sicurezza noti (jsoup, Rhino).
+
 ## 0.9.108 - 2026-12-11
 
 > Spazio su disco mostra in pochi secondi cosa riempie i dischi, ScreepT parla la tua lingua e l'editor si adatta a ogni larghezza di finestra

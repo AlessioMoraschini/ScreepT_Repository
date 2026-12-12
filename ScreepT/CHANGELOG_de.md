@@ -1,3 +1,20 @@
+## 0.9.109 - 2026-12-13
+
+> Suchen und Ersetzen in einem Werkzeug mit Treffern auf einen Blick in der Karte, ein reicheres LogSearch und nur Ordnergrößen in der Speicherbelegung
+
+### New
+- Speicherbelegung: „Nur Ordnergrößen“, nur der Baum mit der Größe jedes Ordners und Unterordners.
+- Speicherbelegung: ein Ordner, der bereits gescannte enthält, verwendet deren Größen weiter; ein bereits enthaltener wird im Baum gezeigt.
+- Dateieditor: Suchen und Ersetzen in der aktuellen Datei in einem Werkzeug: jeder Treffer wird in der Dokumentkarte hervorgehoben, die sich von selbst öffnet. Zeilen mit einem Treffer sind in der Karte farbig, und die Marken daneben zeigen ihre Lage in der ganzen Datei: ein Klick springt dorthin.
+- Dateieditor: „Ergebnisse im Bereich anzeigen“ listet die Treffer des aktuellen oder aller geöffneten Dokumente nach Dateien gruppiert unter dem Editor auf; ein Klick springt zur Stelle. Ersetzt das Fenster „Alle suchen“.
+- LogSearch: freie Textauswahl mit der Maus (Teil einer Zeile oder mehrere Zeilen, Doppelklick für das Wort) über den hervorgehobenen Zeilen; Strg+C kopiert den markierten Text.
+- LogSearch: Rechtsklick auf die Auswahl, um sie zu suchen, Zeilen damit auszuschließen oder sie farbig zu markieren (6 Farben, in beiden Ansichten).
+- LogSearch: Zeilen mit ihren Nummern kopieren.
+- LogSearch: letzte Suchen mit Pfeil nach unten oder Klick auf die Lupe.
+
+### Improved
+- Drittanbieter-Bibliotheken mit bekannten Sicherheitsproblemen aktualisiert (jsoup, Rhino).
+
 ## 0.9.108 - 2026-12-11
 
 > Speicherbelegung zeigt in Sekunden, was die Laufwerke füllt, ScreepT spricht deine Sprache und der Editor passt sich jeder Fensterbreite an

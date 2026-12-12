@@ -173,6 +173,7 @@ public class TextEditor extends ModulePanel {
 	public JPanel leftScrollPaneContainer;
 	public TogglePanelTextArea rightModulePanel;
 	public ShellReadWritePanel bottomModulePanel;
+	public final screept.gui.utils.texteditor.SearchResultsController searchResults = new screept.gui.utils.texteditor.SearchResultsController(this);
 	public JTree leftFileTree;
 	/** Filter bar above the file tree */
 	public gui.commons.treeutils.TreeFilterPanel treeFilterPanel;
@@ -391,7 +392,7 @@ public class TextEditor extends ModulePanel {
 		// Parent main vertical split pane
 		splitPaneVerticalAllAndBottomToggle.setTopComponent(splitPaneTreetabsAndRightToggle);
 //		splitPaneVerticalAllAndBottomToggle.setTopComponent(getCurrentTabEditor().mainTabList);
-		splitPaneVerticalAllAndBottomToggle.setBottomComponent(bottomModulePanel);
+		splitPaneVerticalAllAndBottomToggle.setBottomComponent(searchResults.wrap(bottomModulePanel));
 		textEditorUtils.updateBottomDividerLocation();
 
 		// Sub-Parent container split components

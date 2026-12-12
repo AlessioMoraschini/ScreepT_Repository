@@ -21,6 +21,7 @@ package gui.texteditor.commons.logsearch;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Component;
@@ -219,6 +220,114 @@ public class LogSearchFrameTest {
 	}
 
 	// ------------------------------------------------------------------ tests
+
+	// ------------------------------------------------------------------ free text selection with the mouse
+
+	@SuppressWarnings("unchecked")
+	private <T> T value(String name) throws Exception {
+		Field f = LogSearchFrame.class.getDeclaredField(name);
+		f.setAccessible(true);
+		return (T) f.get(frame);
+	}
+
+	private Object invoke(String name, Class<?> type, Object arg) throws Exception {
+		Method m = LogSearchFrame.class.getDeclaredMethod(name, type);
+		m.setAccessible(true);
+		return m.invoke(frame, arg);
+	}
+
+	/** Point of the list on a column of a row, measured as the window does */
+	private java.awt.Point at(JList<Integer> list, int row, int column) throws Exception {
+		java.awt.FontMetrics metrics = (java.awt.FontMetrics) invoke("metricsOf", JList.class, list);
+		String text = TextSelection.shown(line(row));
+		int gutter = (Integer) invoke("gutterWidth", java.awt.FontMetrics.class, metrics);
+		java.awt.Rectangle cell = list.getCellBounds(row, row);
+		return new java.awt.Point(gutter + metrics.stringWidth(text.substring(0, column)), cell.y + cell.height / 2);
+	}
+
+	private static void mouse(JList<Integer> list, int id, java.awt.Point p, int modifiers, int clicks) {
+		list.dispatchEvent(new java.awt.event.MouseEvent(list, id, System.currentTimeMillis(), modifiers, p.x, p.y, clicks, false,
+				java.awt.event.MouseEvent.BUTTON1));
+	}
+
+	private static void drag(JList<Integer> list, java.awt.Point from, java.awt.Point to) {
+		int left = java.awt.event.InputEvent.BUTTON1_DOWN_MASK;
+		mouse(list, java.awt.event.MouseEvent.MOUSE_PRESSED, from, left, 1);
+		mouse(list, java.awt.event.MouseEvent.MOUSE_DRAGGED, to, left, 1);
+		mouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, to, 0, 1);
+	}
+
+	@Test
+	public void draggingSelectsTextAndKeepsTheLinesSelected() throws Exception {
+		edt(() -> {
+			JList<Integer> list = value("mainList");
+			drag(list, at(list, 2, 11), at(list, 2, 19));
+			assertEquals(line(2).substring(11, 19), invoke("selectedText", JList.class, list));
+			assertEquals(2, list.getSelectedIndex());
+			// over several lines, upwards
+			drag(list, at(list, 4, 4), at(list, 2, 11));
+			assertEquals(line(2).substring(11) + "\n" + line(3) + "\n" + line(4).substring(0, 4), invoke("selectedText", JList.class, list));
+			assertEquals(3, list.getSelectedIndices().length);
+			// moving with the keys drops the text selection: Ctrl + C copies lines again
+			list.setSelectedIndex(9);
+			assertNull(invoke("selectedText", JList.class, list));
+			// a double click takes the word
+			mouse(list, java.awt.event.MouseEvent.MOUSE_PRESSED, at(list, 2, 25), java.awt.event.InputEvent.BUTTON1_DOWN_MASK, 2);
+			String word = (String) invoke("selectedText", JList.class, list);
+			assertTrue(word, line(2).contains(word) && word.matches("\\w+"));
+			// a click on the line numbers selects the line only
+			drag(list, new java.awt.Point(30, at(list, 5, 0).y), new java.awt.Point(30, at(list, 6, 0).y));
+			assertNull(invoke("selectedText", JList.class, list));
+			assertEquals(1, list.getSelectedIndices().length); // as before: a plain drag moves the selected line
+			// shift + click extends the text from where it started
+			drag(list, at(list, 2, 5), at(list, 2, 9));
+			int shift = java.awt.event.InputEvent.BUTTON1_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK;
+			mouse(list, java.awt.event.MouseEvent.MOUSE_PRESSED, at(list, 3, 4), shift, 1);
+			mouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, at(list, 3, 4), java.awt.event.InputEvent.SHIFT_DOWN_MASK, 1);
+			assertEquals(line(2).substring(5) + "\n" + line(3).substring(0, 4), invoke("selectedText", JList.class, list));
+			return null;
+		});
+	}
+
+	@Test
+	public void selectedTextGoesToTheSearchAndToTheColorLabels() throws Exception {
+		java.util.prefs.Preferences node = java.util.prefs.Preferences.userRoot().node("screept/test-logsearch-frame");
+		try {
+			Field history = LogSearchFrame.class.getDeclaredField("history");
+			history.setAccessible(true);
+			history.set(frame, new SearchHistory(node));
+			edt(() -> {
+				javax.swing.JTextField search = value("txtSearch");
+				invoke("searchFor", String.class, "disk almost");
+				assertEquals("\"disk almost\"", search.getText());
+				invoke("excludeFromSearch", String.class, "full 13");
+				assertEquals("\"disk almost\" -\"full 13\"", search.getText());
+				invoke("searchFor", String.class, "-x (1)");
+				assertEquals("-x \\(1\\)", search.getText());
+				Method label = LogSearchFrame.class.getDeclaredMethod("label", String.class, java.awt.Color.class);
+				label.setAccessible(true);
+				label.invoke(frame, "WARN", java.awt.Color.CYAN);
+				java.util.Map<String, java.awt.Color> labels = value("colorLabels");
+				assertEquals(1, labels.size());
+				JList<Integer> list = value("mainList");
+				drag(list, at(list, 3, 11), at(list, 4, 30));
+				javax.swing.JComponent content = (javax.swing.JComponent) frame.getContentPane();
+				java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(content.getWidth(), content.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+				content.paint(image.getGraphics()); // the renderer with selection and labels runs without errors
+				javax.swing.JPopupMenu menu = (javax.swing.JPopupMenu) twoArgs("lineMenu", list, 4);
+				assertTrue(menu.getComponentCount() >= 4);
+				return null;
+			});
+		} finally {
+			node.removeNode();
+		}
+	}
+
+	private Object twoArgs(String name, JList<Integer> list, int row) throws Exception {
+		Method m = LogSearchFrame.class.getDeclaredMethod(name, JList.class, int.class);
+		m.setAccessible(true);
+		return m.invoke(frame, list, row);
+	}
 
 	@Test
 	public void theFileIsIndexedAndDescribed() throws Exception {

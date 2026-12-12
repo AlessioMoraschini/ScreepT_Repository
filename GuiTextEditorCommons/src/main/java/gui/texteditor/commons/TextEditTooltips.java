@@ -27,12 +27,11 @@ public class TextEditTooltips {
 	public static final String tooltipToggleFooter = "[Ctrl + Alt + shift + L] Toggle footer panel visibility on/off";
 	public static final String tooltipIncreaseTextSize = "[Ctrl + shift + mouse scroll] change font size";
 	public static final String tooltipFileContentSearch = "[Ctrl + Alt + F] Search for text into file(s) with various options";
-	public static final String tooltipFindText = "[Ctrl + F] Search text into current editor";
+	public static final String tooltipFindText = "[Ctrl + F] Search and Replace in Current File";
 	public static final String tooltipReplaceEscapes = "[Ctrl + E] Open Escape sequences / special characters replacement panel - Selected/all text";
 	public static final String tooltipBtnCalculator = "[Ctrl + Alt + C] Open calculator";
 	public static final String tooltipBtnColorSampler = "[Ctrl + Alt + Shift + P] Open color sampler";
 	public static final String tooltipGoToLine = "[Ctrl + L] Go to Line number";
-	public static final String tooltipReplaceText = "[Ctrl + R] Replace text";
 	public static final String tooltipSaveTextFile = "[Ctrl + S] Save current file";
 	public static final String tooltipSaveTextFileAs = "[Ctrl + Shift+S] Choose name and folder, save current file";
 	public static final String tooltipRemoveAllDocs = "Ctrl + Alt + Shift + [-] ... Remove All loaded Tabs!!!";
