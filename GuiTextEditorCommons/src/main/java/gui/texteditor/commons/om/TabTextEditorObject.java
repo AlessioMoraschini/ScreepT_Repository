@@ -275,6 +275,8 @@ public class TabTextEditorObject {
 		this.viewer = content;
 		currentScrollPane.setLineNumbersEnabled(false);
 		currentScrollPane.setFoldIndicatorEnabled(false);
+		// the bookmark column too: alone it kept the whole strip on the side of the viewer
+		currentScrollPane.setIconRowHeaderEnabled(false);
 		currentScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER);
 		currentScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
 		// RTextScrollPane.setViewportView accepts only text areas: the viewport itself has no such limit
@@ -330,6 +332,7 @@ public class TabTextEditorObject {
 		currentScrollPane.getViewport().setView(textArea);
 		currentScrollPane.setLineNumbersEnabled(true);
 		currentScrollPane.setFoldIndicatorEnabled(true);
+		currentScrollPane.setIconRowHeaderEnabled(true);
 		currentScrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
 		currentScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 	}

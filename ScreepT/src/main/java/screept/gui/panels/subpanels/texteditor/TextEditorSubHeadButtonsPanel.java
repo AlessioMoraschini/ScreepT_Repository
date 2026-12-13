@@ -145,6 +145,8 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	public JButton btnFindText;
 	public JButton btnReplaceEscapesSeq;
 	public JButton btnGoToLine;
+	/** What the functions can do on the tab in front */
+	private TabTools tabTools = TabTools.TEXT;
 	public JButton btntTextFormat;
 	public JButton btnLoadTextFile;
 	public JButton btnSaveTextFileAs;
@@ -484,6 +486,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		})));
 		menu.add(menuItem(EditorIcons.Kind.COPY, I18n.t("toolbar.print"),
 				() -> gui.texteditor.commons.om.EditorExtras.print(parent.getCurrentTabEditor().loadedTabObj.textArea)));
+		disableTextEntries(menu);
 		menu.add(menuItem(EditorIcons.Kind.TOOLS, I18n.t("toolbar.keyboard_shortcuts"), () -> gui.texteditor.commons.dialogs.ShortcutsDialog.show(parent.parentFrame, saved -> {
 			currentConfiguration.getTextEditorOpt().customShortcuts = saved;
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "customShortcuts", saved);
@@ -491,7 +494,16 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		return menu;
 	}
 
-	/** "Tools" menu: the functions used less often (calculator, color sampler, conversions, workspace) */
+	/** On a viewer tab the entries that work on the text have nothing to work on */
+private void disableTextEntries(JPopupMenu menu) {
+	if (!tabTools.text) {
+		for (java.awt.Component entry : menu.getComponents()) {
+			entry.setEnabled(false);
+		}
+	}
+}
+
+/** "Tools" menu: the functions used less often (calculator, color sampler, conversions, workspace) */
 	private JPopupMenu buildToolsMenu() {
 		JPopupMenu menu = new JPopupMenu();
 		menu.add(buttonItem(EditorIcons.Kind.CALCULATOR, I18n.t("toolbar.calculator"), btnCalculator));
@@ -540,6 +552,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		menu.add(menuItem(EditorIcons.Kind.ZOOM_IN, I18n.t("toolbar.zoom_in"), () -> zoomBy(2)));
 		menu.add(menuItem(EditorIcons.Kind.ZOOM_OUT, I18n.t("toolbar.zoom_out"), () -> zoomBy(-2)));
 		menu.add(menuItem(EditorIcons.Kind.ZOOM_RESET, I18n.t("toolbar.zoom_reset"), this::resetZoom));
+		disableTextEntries(menu);
 		return menu;
 	}
 
@@ -804,34 +817,10 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		});
 
 		// IMAGE PARSE INJECTOR
-		btnParseImageText.addActionListener(e -> {
-			SwingUtilities.invokeLater(() -> {
-				if (imageParserBox == null || !ImageSelector2TextFrame.active) {
-					imageParserBox = new ImageSelector2TextFrame(parent.parentFrame, parent.getCurrentTabEditor().loadedTabObj.textArea,
-							GeneralConfig.APPLICATION_NAME + " - Image2Text");
-					imageParserBox.setVisible(true);
-				} else {
-					imageParserBox.dispatchEvent(new WindowEvent(imageParserBox, WindowEvent.WINDOW_CLOSING));
-				}
-				imageParserBox.setLocationRelativeTo(mainApplication.getMainFrame());
-				GuiUtilsExtended.extendFramesAndMoveToTop(mainApplication.getMainFrame(), imageParserBox, JFrame.MAXIMIZED_BOTH);
-			});
-		});
+		btnParseImageText.addActionListener(e -> extractTextOfCurrentFile());
 
 		// PDF PARSER INJECTOR
-		btnParsePdfText.addActionListener(e -> {
-			SwingUtilities.invokeLater(() -> {
-				if (pdfParserBox == null || !PdfSelector2TextFrame.active) {
-					pdfParserBox = new PdfSelector2TextFrame(parent.parentFrame, parent.getCurrentTabEditor().loadedTabObj.textArea,
-							GeneralConfig.APPLICATION_NAME + " - Pdf2Text");
-					pdfParserBox.setVisible(true);
-				} else {
-					pdfParserBox.dispatchEvent(new WindowEvent(pdfParserBox, WindowEvent.WINDOW_CLOSING));
-				}
-				pdfParserBox.setLocationRelativeTo(mainApplication.getMainFrame());
-				GuiUtilsExtended.extendFramesAndMoveToTop(mainApplication.getMainFrame(), pdfParserBox, JFrame.MAXIMIZED_BOTH);
-			});
-		});
+		btnParsePdfText.addActionListener(e -> extractTextOfCurrentFile());
 
 		// SEARCH INTO FILE
 		btnFileContentSearch.addActionListener((e)-> {
@@ -885,6 +874,11 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 
 		// GOTO LINE
 		btnGoToLine.addActionListener(e -> {
+			TabTextEditorObject front = parent.getCurrentTabEditor().loadedTabObj;
+			if (front.isEmbeddedViewer()) {
+				front.viewer.goToLine();
+				return;
+			}
 			SwingUtilities.invokeLater(() -> {
 				if (goToLineDialog == null) {
 					goToLineDialog = textEditorUtils.textAreaDialogs.getGoToLineDialog(parent.parentFrame);
@@ -1270,6 +1264,40 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		enableDependenciesFunctions();
 	}
 
+	/** Reads the text of the image or PDF of the tab in front (in the background) and shows it in a new text tab */
+	private void extractTextOfCurrentFile() {
+		final TabTextEditorObject tab = parent.getCurrentTabEditor().loadedTabObj;
+		if (tab == null || !tab.isEmbeddedViewer() || tab.viewer.getFile() == null) {
+			return;
+		}
+		final File source = tab.viewer.getFile();
+		btnParseImageText.setEnabled(false);
+		btnParsePdfText.setEnabled(false);
+		parent.parentFrame.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+		new javax.swing.SwingWorker<String, Void>() {
+			@Override
+			protected String doInBackground() throws Exception {
+				return new multimedia.conversion.ImageToTextExtractor().readTextFromImage(source);
+			}
+
+			@Override
+			protected void done() {
+				parent.parentFrame.setCursor(java.awt.Cursor.getDefaultCursor());
+				try {
+					String text = get();
+					TabTextEditorObject result = parent.getCurrentTabEditor().addTab(null);
+					result.textArea.setText(text);
+					result.textArea.setCaretPosition(0);
+				} catch (Exception e) {
+					logger.error("Cannot extract the text of " + source, e);
+					dialogHelper.error(I18n.t("toolbar.text_extraction_failed") + " " + source.getName());
+				} finally {
+					enableDependenciesFunctions();
+				}
+			}
+		}.execute();
+	}
+
 	private void saveCurrentTabText() {
 		final TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 
@@ -1463,37 +1491,41 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		enableDependency(btnSpeak, MainGuiGeneralAppStarter.voiceSpeakerAvailable, TextEditTooltips.tooltipSpeak, "TextToSpeech" + koMsg);
 		enableDependency(btnParseImageText, MainGuiGeneralAppStarter.tesseractAvailable, TextEditTooltips.tooltipParseImage, "Tesseract" + koMsg);
 		enableDependency(btnParsePdfText, MainGuiGeneralAppStarter.tesseractAvailable, TextEditTooltips.tooltipParsePdfTxt, "Tesseract" + koMsg);
+		// and they depend on what the tab in front shows
+		btnSpeak.setEnabled(btnSpeak.isEnabled() && tabTools.text);
+		btnParseImageText.setEnabled(btnParseImageText.isEnabled() && tabTools.imageToText);
+		btnParsePdfText.setEnabled(btnParsePdfText.isEnabled() && tabTools.pdfToText);
 	}
 
 	/**
 	 * Enables or disables the functions that work on the text of the current tab: a tab hosting a viewer that has no use for them
 	 * (image, HTML, LogSearch...) shows them disabled, a text tab (or a viewer that supports them) gets them back.
 	 */
-	public void applyTabKind(boolean textTools) {
+	public void applyTabKind(TabTools tools) {
+		tabTools = tools;
 		javax.swing.JComponent[] textFunctions = {
-				btnFindText, btnReplaceEscapesSeq, btnGoToLine, btnSpeak, btnParseImageText,
-				btnParsePdfText, btnFontChooser, btnTemplates, btnUndo, btnRedo, btnClear, btnRemoveSpaces, btnRemoveWord,
+				btnFindText, btnReplaceEscapesSeq, btnSpeak, btnFontChooser, btnTemplates, btnClear, btnRemoveSpaces, btnRemoveWord,
 				btnBase64Conversion, btnOpenInScreepT, btnTailMode, toggleBtnMap, toggleButtonSpellCheck,
 				tabSizeSpinner, comboFileFormat, comboStylesScheme, sliderFontSize, slider_margin, chckbxShowTabGrid, chckbxLockLanguage
 		};
 		for (javax.swing.JComponent component : textFunctions) {
 			if (component != null) {
-				component.setEnabled(textTools);
+				component.setEnabled(tools.text);
 			}
 		}
-		if (textTools) {
-			enableDependenciesFunctions(); // speech and OCR depend on their libraries too
+		if (btnUndo != null) {
+			btnUndo.setEnabled(tools.history);
+			btnRedo.setEnabled(tools.history);
+		}
+		if (btnGoToLine != null) {
+			btnGoToLine.setEnabled(tools.lineNumbers);
+			btnGoToLine.setVisible(tools.lineNumbers);
+		}
+		enableDependenciesFunctions(); // speech and OCR depend on their libraries too
+		if (tools.text) {
 			checkFormatterEnabled();       // the formatter depends on the file type
 		} else if (btntTextFormat != null) {
 			btntTextFormat.setEnabled(false);
-		}
-	}
-
-	/** Undo and redo work also on the viewers that keep their own history */
-	public void applyHistoryAvailable(boolean viewerHistory) {
-		if (viewerHistory) {
-			btnUndo.setEnabled(true);
-			btnRedo.setEnabled(true);
 		}
 	}
 

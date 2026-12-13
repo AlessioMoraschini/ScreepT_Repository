@@ -117,8 +117,7 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 	@Override
 	public void onTabSelected(TabTextEditorObject tab) {
 		if (textEditor.subHeaderPanel != null) {
-			textEditor.subHeaderPanel.applyTabKind(tab == null || !tab.isEmbeddedViewer() || tab.viewer.supportsTextTools());
-			textEditor.subHeaderPanel.applyHistoryAvailable(tab != null && tab.isEmbeddedViewer() && tab.viewer.supportsEditHistory());
+			textEditor.subHeaderPanel.applyTabKind(screept.gui.panels.subpanels.texteditor.TabTools.of(tab));
 			textEditor.subHeaderPanel.applyFullscreenAvailable(tab != null && tab.supportsFullscreen());
 			textEditor.subHeaderPanel.applyCompareAvailable(tab);
 			if (textEditor.headerPanel != null) {

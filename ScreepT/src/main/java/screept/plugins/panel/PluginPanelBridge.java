@@ -274,6 +274,16 @@ public final class PluginPanelBridge {
 		}
 
 		@Override
+		public boolean supportsLineNumbers() {
+			return panel.supportsLineNumbers();
+		}
+
+		@Override
+		public void goToLine() {
+			panel.goToLine();
+		}
+
+		@Override
 		public boolean supportsTextTools() {
 			return panel.supportsTextTools();
 		}

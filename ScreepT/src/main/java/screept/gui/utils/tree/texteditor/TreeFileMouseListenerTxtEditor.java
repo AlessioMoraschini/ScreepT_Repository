@@ -949,17 +949,11 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 
 			pluginsMenuItem.removeAll();
 
-			if(!MainGuiGeneralAppStarter.tesseractAvailable) {
-				for(IPlugin plugin : plugins) {
-					if("PDFReaderPlugin".equals(plugin.getClass().getSimpleName()))
-						plugins.remove(plugin);
-				}
-			}
-
 			Iterator<IPlugin> iterator = plugins.iterator();
 			while (iterator.hasNext()) {
 				IPlugin plugin = iterator.next();
-				if (plugin != null) {
+				// skipped here: removing from the set while reading it broke the whole menu
+				if (plugin != null && (MainGuiGeneralAppStarter.tesseractAvailable || !"PDFReaderPlugin".equals(plugin.getClass().getSimpleName()))) {
 
 					JMenu menu = ScreepTApplicationApi.getPluginsMenu(
 									FunctionType.FILE_TREE_RIGHT_CLICK_MENU,

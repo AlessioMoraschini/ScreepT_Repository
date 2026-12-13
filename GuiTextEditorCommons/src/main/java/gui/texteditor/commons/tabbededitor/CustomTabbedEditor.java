@@ -833,6 +833,9 @@ public class CustomTabbedEditor implements ITabsManager {
 						updateSavedLabelNTab(index);
 						setIconToTab(IconsPathConfigurator.ICON_DOC_SAVED, index);
 						tab.viewer.onSelected();
+						if (tab == loadedTabObj) {
+							tabEditorManager.onTabSelected(tab); // the toolbar was set when the viewer was not there yet
+						}
 					}
 				});
 				return;

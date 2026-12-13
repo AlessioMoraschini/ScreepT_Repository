@@ -66,6 +66,9 @@ import javax.swing.JMenuItem;
 import javax.swing.JSeparator;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.event.MenuEvent;
+import javax.swing.event.MenuListener;
+import java.util.function.Supplier;
 import javax.swing.UIManager;
 
 import org.apache.log4j.Logger;
@@ -871,42 +874,33 @@ public class MainMenuBar {
 			}
 		});
 
-		mnLastWorkspaces.addMouseListener(new MouseAdapter() {
+		// filled when the menu is selected, before its popup is shown: changing an open popup leaves it squeezed
+		onSelected(mnLastWorkspaces, () -> updateLastOpenedWorkspaces(ctx.config().getTextEditorOpt().lastSelectedWorkspaces));
+		onSelected(mnPlugins, () -> updateAvailablePlugins(pluginSource.get()));
+
+	}
+
+	/** Plugins listed in the menu (replaced by the tests) */
+	Supplier<Set<IPlugin>> pluginSource = () -> ScreepTApplicationApi.getAvailablePlugins(PluginType.ROOT, false, true);
+
+	private static void onSelected(JMenu menu, Runnable action) {
+		menu.addMenuListener(new MenuListener() {
 
 			@Override
-			public void mouseEntered(MouseEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						updateLastOpenedWorkspaces(ctx.config().getTextEditorOpt().lastSelectedWorkspaces);
-					}
-				});
+			public void menuSelected(MenuEvent e) {
+				action.run();
+			}
+
+			@Override
+			public void menuDeselected(MenuEvent e) {
+				// nothing to do
+			}
+
+			@Override
+			public void menuCanceled(MenuEvent e) {
+				// nothing to do
 			}
 		});
-
-		mnPlugins.addMouseListener(new MouseAdapter() {
-
-			@Override
-			public void mouseEntered(MouseEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						updateAvailablePlugins(ScreepTApplicationApi.getAvailablePlugins(PluginType.ROOT, false, true));
-					}
-				});
-			}
-
-			@Override
-			public void mouseMoved(MouseEvent e) {
-				SwingUtilities.invokeLater(new Runnable() {
-					@Override
-					public void run() {
-						updateAvailablePlugins(ScreepTApplicationApi.getAvailablePlugins(PluginType.ROOT, false, true));
-					}
-				});
-			}
-		});
-
 	}
 
 	public void updateLastOpenedFiles(LimitedConcurrentList<FileNamed> lastOpenedLlist) {
@@ -977,17 +971,11 @@ public class MainMenuBar {
 			mnPlugins.add(mntmUpdateAllPlugins);
 			mnPlugins.add(new JSeparator());
 
-			if(!MainGuiGeneralAppStarter.tesseractAvailable) {
-				for(IPlugin plugin : plugins) {
-					if("PDFReaderPlugin".equals(plugin.getClass().getSimpleName()))
-						plugins.remove(plugin);
-				}
-			}
-
 			Iterator<IPlugin> iterator = plugins.iterator();
 			while (iterator.hasNext()) {
 				IPlugin plugin = iterator.next();
-				if (plugin != null) {
+				// skipped here: the set is the cache of the plugins, it must not be changed
+				if (plugin != null && (MainGuiGeneralAppStarter.tesseractAvailable || !"PDFReaderPlugin".equals(plugin.getClass().getSimpleName()))) {
 
 					JMenu menu = ScreepTApplicationApi.getPluginsMenu(
 									FunctionType.STANDALONE_STR_ARGS,

@@ -86,6 +86,31 @@ public class DiffGutterTest {
 		throw new AssertionError("diff not computed in time");
 	}
 
+	/** The strip with line numbers and bookmarks belongs to the text: it must disappear with a viewer in the tab */
+	@Test
+	public void viewerTabHasNoLineNumberStrip() throws Exception {
+		onEdt(() -> {
+			gui.texteditor.commons.om.EditorExtras.installBookmarks(tab.currentScrollPane);
+			assertNotNull(tab.currentScrollPane.getRowHeader().getView());
+			tab.embedViewer(viewerStub());
+			javax.swing.JViewport strip = tab.currentScrollPane.getRowHeader();
+			assertNull(strip == null ? null : strip.getView());
+			tab.releaseViewer();
+			assertNotNull(tab.currentScrollPane.getRowHeader().getView());
+		});
+	}
+
+	private static gui.commons.tabs.TabContent viewerStub() {
+		final javax.swing.JPanel panel = new javax.swing.JPanel();
+		return (gui.commons.tabs.TabContent) Proxy.newProxyInstance(gui.commons.tabs.TabContent.class.getClassLoader(),
+				new Class<?>[] { gui.commons.tabs.TabContent.class }, (proxy, method, args) -> {
+					if ("getComponent".equals(method.getName())) {
+						return panel;
+					}
+					return method.getReturnType() == boolean.class ? (Object) false : null;
+				});
+	}
+
 	@Test
 	public void unsavedChangesAreMarksNotFaded() throws Exception {
 		assertNotNull(editAndAwaitMarks("one\nTWO\nthree"));
