@@ -1,3 +1,13 @@
+## 0.9.111 - 2026-12-13
+
+> Novità: un lettore multimediale e un convertitore anche in blocco
+
+### New
+- Lettore multimediale (Strumenti > Lettore multimediale, o come tab dell'editor di file): riproduci, pausa, avanzamento, volume, schermo intero, trascinamento.
+- Convertitore multimediale (Strumenti > Convertitore multimediale): uno o più file in un altro formato, con avanzamento e annullamento; gli originali non vengono mai sovrascritti.
+- Integrati: i formati noti a Java (WAV, AIFF, AU, MIDI, GIF animate e le immagini comuni).
+- MP4, MKV, WebM, AVI, MOV, MP3, FLAC e altri arrivano con il plugin Formati multimediali (FFmpeg), pubblicato a parte.
+
 ## 0.9.110 - 2026-12-13
 
 > Psichedelia e annulla/ripeti in Image Studio, una barra degli strumenti che segue la tab in primo piano e l’OCR di nuovo funzionante

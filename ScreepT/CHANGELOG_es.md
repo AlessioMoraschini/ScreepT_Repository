@@ -1,3 +1,13 @@
+## 0.9.111 - 2026-12-13
+
+> Novedad: un reproductor y un convertidor multimedia por lotes
+
+### New
+- Reproductor multimedia (Herramientas > Reproductor multimedia, o como pestaña del editor de archivos): reproducir, pausa, avance, volumen, pantalla completa, arrastrar y soltar.
+- Convertidor multimedia: uno o varios archivos a otro formato, con progreso y cancelación; los originales nunca se sobrescriben.
+- Incluidos: los formatos que conoce Java (WAV, AIFF, AU, MIDI, GIF animado e imágenes comunes).
+- MP4, MKV, WebM, AVI, MOV, MP3, FLAC y más llegan con el plugin Formatos multimedia (FFmpeg), publicado aparte.
+
 ## 0.9.110 - 2026-12-13
 
 > Psicodelia y deshacer/rehacer en Image Studio, una barra de herramientas que sigue la pestaña activa y el OCR funcionando de nuevo

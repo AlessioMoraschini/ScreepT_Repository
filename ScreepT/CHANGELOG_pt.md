@@ -1,3 +1,13 @@
+## 0.9.111 - 2026-12-13
+
+> Novo: um leitor e um conversor multimédia em lote
+
+### New
+- Leitor multimédia (Ferramentas > Leitor multimédia, ou como separador do editor de ficheiros): reproduzir, pausa, avançar, volume, ecrã inteiro, arrastar e largar.
+- Conversor multimédia: um ou vários ficheiros para outro formato, com progresso e cancelamento; os originais nunca são substituídos.
+- Incluídos: os formatos que o Java conhece (WAV, AIFF, AU, MIDI, GIF animado e imagens comuns).
+- MP4, MKV, WebM, AVI, MOV, MP3, FLAC e outros chegam com o plugin Formatos multimédia (FFmpeg), publicado à parte.
+
 ## 0.9.110 - 2026-12-13
 
 > Psicodelia e anular/refazer no Image Studio, uma barra de ferramentas que segue o separador ativo e o OCR novamente a funcionar

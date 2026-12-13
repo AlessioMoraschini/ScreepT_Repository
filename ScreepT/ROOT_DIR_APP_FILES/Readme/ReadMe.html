@@ -205,6 +205,9 @@
 									<a href="#funcDiskUsage">Disk usage</a>
 								</div></li>
 								<li><div class="subIndex2">		
+									<a href="#funcMedia">Media player and converter</a>
+								</div></li>
+								<li><div class="subIndex2">		
 									<a href="#funcOptionHelp">Option descriptions</a>
 								</div></li>
 								<li><div class="subIndex2">		
@@ -1146,6 +1149,16 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li class="highLineHeigthList"><b>Speed: Base, Balanced, Fast, Ultra.</b> How much of the PC the scan may use: <b>Base</b> two threads (the PC stays free), <b>Balanced</b> up to 8, <b>Fast</b> one per processor thread, <b>Ultra</b> twice as many. On Windows the files are listed with the native API, about twice as fast as the Java one. With <b>Ultra</b> and ScreepT started as administrator, whole NTFS drives are read straight from the Master File Table: a full C: with 1.6 million files in about 6 seconds, even when the disk is cold, and hard links counted once. A line under the controls says whether the full Ultra is available here. The choice is remembered and applies from the next scan.</li>
 					<li class="highLineHeigthList"><b>Scan speed.</b> The panel at the top right shows the progress and four speeds: <b>Now</b> (the running scan), <b>Last</b> (the last completed one, with how much it read and in how long), <b>Average</b> and <b>Top</b> (over all the completed scans; stopped ones are not counted). The <b>files/s</b> and <b>bytes/s</b> switch chooses the unit; the tooltip of each speed shows both.</li>
 					<li class="highLineHeigthList">When ScreepT runs as administrator, Windows does not let you drop files from the file manager into it: use <b>Add folders...</b> instead. Junctions are not followed, so nothing is counted twice.</li>
+				</ul></p>
+
+				<hr>
+				<h2 id="funcMedia" class="sectionSubTitle"> 2.20 - MEDIA PLAYER AND CONVERTER</h2>
+				<hr>
+				<p><ul>
+					<li class="highLineHeigthList"><b>Player.</b> Open it from Tools &gt; Media player, or open a media file in the file editor: it shows in a tab. Play and pause with [Space], move 5 seconds with [Left] / [Right], change the volume with [Up] / [Down], full screen with [F] or a double click, [Esc] to leave it. Files can be dropped on the window.</li>
+					<li class="highLineHeigthList"><b>Converter.</b> Tools &gt; Media converter (or <b>Convert...</b> in the player). Add files or drop them, choose the format and press <b>Convert</b>. With an empty output folder each result goes next to its original. Nothing is ever overwritten: a taken name gets a number. <b>Cancel</b> stops the batch and removes the unfinished file.</li>
+					<li class="highLineHeigthList"><b>Built in formats</b> (the ones Java knows, on every system): WAV, AIFF and AU audio (play and convert), MIDI (play), animated GIF (play), PNG, JPG, BMP and GIF pictures (convert).</li>
+					<li class="highLineHeigthList"><b>More formats: the Media formats plugin.</b> It adds MP4, MKV, WebM, AVI, MOV, WMV, FLV, MP3, FLAC, Ogg, AAC and others through <b>FFmpeg</b>, a separate free program with its own license (ffmpeg.org). An FFmpeg already installed is used; otherwise on Windows and Linux ScreepT offers to download it (about 120 MB) from its publisher and checks it with SHA-256. On macOS install it with <b>brew install ffmpeg</b>.</li>
 				</ul></p>
 
 				<hr>

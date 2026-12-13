@@ -213,6 +213,9 @@ public class MainGuiGeneralAppStarter {
 		WindowIcons.register("TreeFilterRulesDialog", () -> IconsPathConfigurator.ICON_SEARCH);
 		WindowIcons.register("LogSearchFrame", () -> IconsPathConfigurator.ICON_FILE_SEARCH);
 		WindowIcons.register("DiskUsageFrame", () -> IconsPathConfigurator.ICON_HW_INFO);
+		WindowIcons.register("MediaPlayerFrame", () -> IconsPathConfigurator.ICON_PLAY);
+		WindowIcons.register("MediaConverterFrame", () -> IconsPathConfigurator.F_ICON_VIDEO);
+		WindowIcons.register("FfmpegDownloadDialog", () -> IconsPathConfigurator.ICON_PLAY);
 		WindowIcons.register("SearchPerformanceDialog", () -> IconsPathConfigurator.ICON_FILE_SEARCH);
 		WindowIcons.register("UiScaleCustomDialog", () -> GeneralConfig.RESOURCES_DIR + "Icons/Menu_Icons/graphics.png");
 		WindowIcons.register("JFontChooserExtended", () -> IconsPathConfigurator.ICON_TEXT_COLOR);

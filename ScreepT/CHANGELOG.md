@@ -6,6 +6,16 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.111 - 2026-12-13
+
+> New: a media player and a batch media converter
+
+### New
+- Media player (Tools > Media player, or as a tab of the file editor): play, pause, seek, volume, full screen, drag and drop.
+- Media converter (Tools > Media converter): one file or many to another format, with progress and cancel; originals are never overwritten.
+- Built in: the formats Java knows (WAV, AIFF, AU, MIDI, animated GIF and the common pictures).
+- MP4, MKV, WebM, AVI, MOV, MP3, FLAC and more come with the Media formats plugin (FFmpeg), published separately.
+
 ## 0.9.110 - 2026-12-13
 
 > Psychedelia and undo/redo in Image Studio, a toolbar that follows the tab in front, and OCR working again

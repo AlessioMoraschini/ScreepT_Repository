@@ -35,6 +35,9 @@ import gui.commons.tabs.TabImplementor;
 import gui.commons.tabs.TabImplementors;
 import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.TextEditorOption;
+import multimedia.conversion.media.IPluginMediaEngine;
+import multimedia.conversion.media.MediaEngines;
+import multimedia.conversion.media.ui.MediaPlayerPanel;
 import plugin.api.AbstractPluginApplicationApi;
 import plugin.api.AbstractPluginApplicationApi.PluginType;
 import plugin.external.arch.IPlugin;
@@ -57,6 +60,8 @@ public final class PluginPanelBridge {
 	/** Installs the provider in the viewer registry: the plugins are searched when the registry needs them (and when a plugin is installed) */
 	public static void install() {
 		TabImplementors.setDynamicProvider(PluginPanelBridge::refresh);
+		MediaEngines.setProvider(() -> refresh(false));
+		TabImplementors.register(new MediaImplementor());
 	}
 
 	/** The configuration where the viewers already seen and the extension associations are kept */
@@ -73,6 +78,9 @@ public final class PluginPanelBridge {
 			Set<IPlugin> plugins = AbstractPluginApplicationApi.getAvailablePlugins(PluginType.ROOT, false, !force);
 			List<IPluginPanelMode> viewers = new ArrayList<IPluginPanelMode>();
 			for (IPlugin plugin : plugins) {
+				if (plugin instanceof IPluginMediaEngine) {
+					MediaEngines.register(((IPluginMediaEngine) plugin).createMediaEngine());
+				}
 				if (plugin instanceof IPluginPanelMode) {
 					TabImplementors.register(new PluginTabImplementor((IPluginPanelMode) plugin));
 					viewers.add((IPluginPanelMode) plugin);
@@ -137,6 +145,41 @@ public final class PluginPanelBridge {
 	/** Id of the viewer of a plugin: stable between sessions, it is what the preferences save */
 	public static String idOf(IPlugin plugin) {
 		return TabImplementors.PLUGIN_ID_PREFIX + plugin.getClass().getSimpleName().toLowerCase();
+	}
+
+	/** The media player of the application, as a viewer: the formats depend on the engines installed */
+	static final class MediaImplementor implements TabImplementor {
+
+		/** Without .ts (TypeScript) and without pictures, which belong to the image studio */
+		private static final Set<String> EXTENSIONS = Collections.unmodifiableSet(new LinkedHashSet<String>(java.util.Arrays.asList(
+				"mp4", "m4v", "mkv", "webm", "avi", "mov", "wmv", "flv", "mpg", "mpeg", "m2ts", "mts", "3gp", "ogv",
+				"mp3", "flac", "ogg", "opus", "m4a", "aac", "wma", "wav", "aif", "aiff", "au", "mid", "midi")));
+
+		@Override
+		public String getId() {
+			return "media";
+		}
+
+		@Override
+		public String getDisplayName() {
+			return various.common.light.i18n.I18n.t("media.player");
+		}
+
+		@Override
+		public Set<String> getDefaultExtensions() {
+			return EXTENSIONS;
+		}
+
+		@Override
+		public boolean canOpen(File file) {
+			return file != null && file.isFile();
+		}
+
+		@Override
+		public TabContent open(File file) {
+			MediaEngines.refresh();
+			return new PluginTabContent(new MediaPlayerPanel(file));
+		}
 	}
 
 	private static final class PluginTabImplementor implements TabImplementor {

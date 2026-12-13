@@ -1,3 +1,13 @@
+## 0.9.111 - 2026-12-13
+
+> Neu: Medienplayer und Stapelkonverter
+
+### New
+- Medienplayer (Werkzeuge > Medienplayer oder als Tab im Dateieditor): Abspielen, Pause, Spulen, Lautstärke, Vollbild, Drag and Drop.
+- Medienkonverter: eine oder viele Dateien in ein anderes Format, mit Fortschritt und Abbrechen; Originale werden nie überschrieben.
+- Eingebaut: die Formate, die Java kennt (WAV, AIFF, AU, MIDI, animierte GIF und gängige Bilder).
+- MP4, MKV, WebM, AVI, MOV, MP3, FLAC und mehr bringt das Plugin Medienformate (FFmpeg), separat veröffentlicht.
+
 ## 0.9.110 - 2026-12-13
 
 > Psychedelie und Rückgängig/Wiederholen im Image Studio, eine Symbolleiste, die dem vorderen Tab folgt, und OCR funktioniert wieder

@@ -1,3 +1,13 @@
+## 0.9.111 - 2026-12-13
+
+> Nouveau : un lecteur et un convertisseur multimédia par lots
+
+### New
+- Lecteur multimédia (Outils > Lecteur multimédia, ou dans un onglet de l'éditeur de fichiers) : lecture, pause, avance, volume, plein écran, glisser-déposer.
+- Convertisseur multimédia : un ou plusieurs fichiers vers un autre format, avec progression et annulation ; les originaux ne sont jamais écrasés.
+- Intégrés : les formats connus de Java (WAV, AIFF, AU, MIDI, GIF animé et images courantes).
+- MP4, MKV, WebM, AVI, MOV, MP3, FLAC et d'autres arrivent avec le plugin Formats multimédias (FFmpeg), publié séparément.
+
 ## 0.9.110 - 2026-12-13
 
 > Psychédélie et annuler/rétablir dans Image Studio, une barre d’outils qui suit l’onglet actif et l’OCR à nouveau fonctionnel

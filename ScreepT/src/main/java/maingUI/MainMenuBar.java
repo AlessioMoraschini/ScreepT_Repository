@@ -85,6 +85,8 @@ import plugin.api.AbstractPluginApplicationApi.PluginType;
 import plugin.external.arch.IPlugin;
 import plugin.external.arch.IPluginParentExecutor.FunctionType;
 import resources.GeneralConfig;
+import multimedia.conversion.media.ui.MediaConverterFrame;
+import multimedia.conversion.media.ui.MediaPlayerPanel;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.TextEditor;
 import screept.plugins.ScreepTApplicationApi;
@@ -201,6 +203,8 @@ public class MainMenuBar {
 	CustomJmenuItem mntmFileContentSearch;
 	CustomJmenuItem mntmLogSearch;
 	CustomJmenuItem mntmDiskUsage;
+	CustomJmenuItem mntmMediaPlayer;
+	CustomJmenuItem mntmMediaConverter;
 	CustomJmenuItem mntmImageViewer;
 	CustomJmenuItem mntmTouppercaseDirectory;
 	CustomJmenuItem mntmDeleteDirectoryContentByExtension;
@@ -456,6 +460,8 @@ public class MainMenuBar {
 			mnVarious.add(mntmFileContentSearch);
 			mnVarious.add(mntmLogSearch);
 			mnVarious.add(mntmDiskUsage);
+			mnVarious.add(mntmMediaPlayer);
+			mnVarious.add(mntmMediaConverter);
 			mnVarious.add(mntmImageViewer);
 				mnVarious.add(mnFilesAndDirectories);
 				// SUB-MENU
@@ -625,6 +631,8 @@ public class MainMenuBar {
 		mntmFileContentSearch.setFont(menuItemFont);
 		mntmLogSearch.setFont(menuItemFont);
 		mntmDiskUsage.setFont(menuItemFont);
+		mntmMediaPlayer.setFont(menuItemFont);
+		mntmMediaConverter.setFont(menuItemFont);
 
 		// SUB -> CONVERSION UTILS SECTION
 		mntmImageViewer.setFont(menuItemFont);
@@ -730,6 +738,8 @@ public class MainMenuBar {
 		mntmFileContentSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_SEARCH));
 		mntmLogSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_SEARCH));
 		mntmDiskUsage.setIcon(new ImageIcon(IconsPathConfigurator.ICON_HW_INFO));
+		mntmMediaPlayer.setIcon(new ImageIcon(IconsPathConfigurator.ICON_PLAY));
+		mntmMediaConverter.setIcon(new ImageIcon(IconsPathConfigurator.F_ICON_VIDEO));
 		mnFilesAndDirectories.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_N_DIR));
 
 		mntmImageViewer.setIcon(new ImageIcon(IconsPathConfigurator.F_ICON_IMAGE));
@@ -1575,6 +1585,8 @@ public class MainMenuBar {
 		mntmFileQuickSearch = item(I18n.t("app.file_name_quick_search"), () -> MainGUI.mainGuiUtils.openQuickSearchIntoWorkspace());
 		mntmLogSearch = item(I18n.t("common.logsearch"), () -> LogSearchFrame.open(gui.getMainFrame(), null));
 		mntmDiskUsage = item(I18n.t("diskusage.title"), () -> DiskUsageFrame.open(gui.getMainFrame()));
+		mntmMediaPlayer = item(I18n.t("media.player"), () -> MediaPlayerPanel.openWindow(gui.getMainFrame(), null));
+		mntmMediaConverter = item(I18n.t("media.converter"), () -> MediaConverterFrame.open(gui.getMainFrame(), null));
 
 		mntmnetInfo = item(I18n.t("common.network_info"), () -> gui.windowCreator.newNetInfoFrame());
 		mntmhwInfo = item(I18n.t("app.system_info"), () -> gui.windowCreator.newHwInfoFrame());
