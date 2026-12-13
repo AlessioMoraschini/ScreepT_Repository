@@ -64,6 +64,7 @@ public class SearchResultsGuiTest {
 		Assume.assumeFalse("needs a display server (windows are never shown)", GraphicsEnvironment.isHeadless());
 		Assume.assumeTrue(AbstractPluginApplicationApi.getAvailableProviders().isEmpty());
 		oldTempDir = resources.GeneralConfig.TEMP_DIRECTORY;
+		System.setProperty("screept.searchhistory.dir", tmp.newFolder("history").getAbsolutePath());
 		resources.GeneralConfig.TEMP_DIRECTORY = tmp.newFolder("apptemp").getAbsolutePath() + File.separator;
 		fx = GuiTestSupport.open(tmp.newFolder("editor"));
 		editor = edt(new Callable<TextEditor>() {
@@ -166,7 +167,8 @@ public class SearchResultsGuiTest {
 
 				editor.searchResults.close();
 				assertTrue(!editor.searchResults.isShowing());
-				assertEquals("closed results are forgotten", 0, editor.searchResults.panel().model().getSize());
+				assertEquals("the history stays", 1, editor.searchResults.tabs().getTabCount());
+				assertTrue("the map the search opened goes with the panel", !editor.textEditorUtils.isMiniTextAreaActive());
 
 				editor.textEditorUtils.showSearchResults(context, false);
 			}
@@ -177,10 +179,163 @@ public class SearchResultsGuiTest {
 			@Override
 			public void run() {
 				assertEquals(1, editor.searchResults.panel().model().groups().size());
-				editor.textEditorUtils.setBottomDividerActive(true, false);
-				assertTrue("the console takes its place back", !editor.searchResults.isShowing());
+				assertEquals(2, editor.searchResults.tabs().getTabCount());
 			}
 		});
+		for (int i = 0; i < 100 && !editor.searchResults.tabs().isUnloaded(0); i++) {
+			settle();
+		}
+
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				assertTrue("the older search waits on disk", editor.searchResults.tabs().isUnloaded(0));
+				editor.searchResults.tabs().setSelectedIndex(0);
+				FindResultsModel model = editor.searchResults.panel().model();
+				assertEquals("read back", 3, model.groups().size());
+				JList<?> list = list(editor.searchResults.panel());
+				list.setSelectedIndex(1);
+				list.getActionMap().get("find-open").actionPerformed(null);
+			}
+		});
+		settle();
+
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				TabTextEditorObject current = editor.getCurrentTabEditor().loadedTabObj;
+				assertEquals("a click in an old search goes to its match", lazy, current.loadedFile);
+				assertEquals("needle", current.textArea.getSelectedText());
+
+				// another document comes to front: its search does not take the tab of the first
+				editor.getCurrentTabEditor().loadFile(first);
+			}
+		});
+		settle();
+
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				assertEquals(first, editor.getCurrentTabEditor().loadedTabObj.loadedFile);
+				editor.textEditorUtils.showSearchResults(context, false);
+				assertEquals(3, editor.searchResults.tabs().getTabCount());
+				editor.textEditorUtils.showSearchResults(context, false);
+				assertEquals("same document, same tab", 3, editor.searchResults.tabs().getTabCount());
+
+				editor.textEditorUtils.setBottomDividerActive(true, false);
+				assertTrue("the console takes its place back", !editor.searchResults.isShowing());
+				assertTrue("and the map of the search closes", !editor.textEditorUtils.isMiniTextAreaActive());
+			}
+		});
+		settle();
+
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				assertTrue("the right pane is gone", !editor.splitPaneTreetabsAndRightToggle.getRightComponent().isVisible());
+				assertTrue("the map button is up", !editor.subHeaderPanel.toggleBtnMap.isSelected());
+				editor.textEditorUtils.showSearchResults(context, false);
+			}
+		});
+		settle();
+
+		// the user closes the map the search opened and opens it again: now it is theirs
+		toggleMap();
+		toggleMap();
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				assertTrue(editor.textEditorUtils.isMiniTextAreaActive());
+				editor.searchResults.close();
+				assertTrue("a map opened by the user stays", editor.textEditorUtils.isMiniTextAreaActive());
+				editor.textEditorUtils.showSearchResults(context, false);
+			}
+		});
+		settle();
+
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				editor.searchResults.close();
+				assertTrue("open before the search: it stays", editor.textEditorUtils.isMiniTextAreaActive());
+			}
+		});
+
+		// closed by the user: the next search opens it, and takes it away again
+		toggleMap();
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				editor.textEditorUtils.showSearchResults(context, false);
+			}
+		});
+		settle();
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				assertTrue(editor.textEditorUtils.isMiniTextAreaActive());
+				editor.searchResults.close();
+				assertTrue(!editor.textEditorUtils.isMiniTextAreaActive());
+			}
+		});
+
+		// the search window of Ctrl+F: however it goes away, the map it had opened goes with it
+		for (final boolean cross : new boolean[] { false, true }) {
+			openSearchWindow();
+			edt(new Runnable() {
+				@Override
+				public void run() {
+					editor.textEditorUtils.showSearchMarks(context);
+				}
+			});
+			settle();
+			edt(new Runnable() {
+				@Override
+				public void run() {
+					assertTrue("the search opens the map", editor.textEditorUtils.isMiniTextAreaActive());
+					java.awt.Window window = (java.awt.Window) editor.subHeaderPanel.replaceDialog;
+					if (cross) {
+						window.dispatchEvent(new java.awt.event.WindowEvent(window, java.awt.event.WindowEvent.WINDOW_CLOSING));
+					} else {
+						window.setVisible(false);
+					}
+					assertTrue("and closes it with its window", !editor.textEditorUtils.isMiniTextAreaActive());
+				}
+			});
+			settle();
+		}
+
+		toggleMap();
+		openSearchWindow();
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				editor.textEditorUtils.showSearchMarks(context);
+				editor.subHeaderPanel.replaceDialog.setVisible(false);
+				assertTrue("opened by the user: it stays", editor.textEditorUtils.isMiniTextAreaActive());
+			}
+		});
+	}
+
+	private static void openSearchWindow() throws Exception {
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				editor.subHeaderPanel.btnFindText.doClick();
+			}
+		});
+		settle();
+		settle();
+	}
+
+	private static void toggleMap() throws Exception {
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				editor.subHeaderPanel.toggleBtnMap.doClick();
+			}
+		});
+		settle();
 	}
 
 	private static TabTextEditorObject tabOf(File file) {

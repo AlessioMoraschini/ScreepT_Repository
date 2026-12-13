@@ -216,6 +216,12 @@ public class KeyGenFrameGuiTest {
 	}
 
 	private static BufferedImage generate(KeyGenImageType t, int w, int h) throws Exception {
+		// the image of a generation shows before its end re-enables the button: a click on it now would do nothing
+		long free = System.currentTimeMillis() + 15000;
+		while (!frame.getBtnGenerateKey().isEnabled() && System.currentTimeMillis() < free) {
+			Thread.sleep(20);
+		}
+		assertTrue("the previous generation ended", frame.getBtnGenerateKey().isEnabled());
 		setSizes(w, h);
 		final KeyGenImageType chosen = t;
 		edt(new Runnable() {

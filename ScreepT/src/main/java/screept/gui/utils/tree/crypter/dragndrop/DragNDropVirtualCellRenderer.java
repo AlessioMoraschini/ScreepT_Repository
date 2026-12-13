@@ -18,13 +18,13 @@
  */
 package screept.gui.utils.tree.crypter.dragndrop;
 
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 
 import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JTree;
+import javax.swing.UIManager;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreeCellRenderer;
 
@@ -72,11 +72,11 @@ public class DragNDropVirtualCellRenderer implements TreeCellRenderer {
         // selected custom graphics
         if(selected) {
         	iconContainer.setOpaque(true);
-        	iconContainer.setBackground(new Color(0x2E436E));
-        	iconContainer.setForeground(Color.WHITE);
+        	iconContainer.setBackground(UIManager.getColor("Tree.selectionBackground"));
+        	iconContainer.setForeground(UIManager.getColor("Tree.selectionForeground"));
         }else {
         	iconContainer.setOpaque(false);
-        	iconContainer.setForeground(new Color(0xDFE1E5));
+        	iconContainer.setForeground(tree.getForeground());
         }
         
         return iconContainer;

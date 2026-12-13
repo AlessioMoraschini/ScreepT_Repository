@@ -670,6 +670,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 
 		// MAP VIEW
 		toggleBtnMap.addActionListener(e -> {
+			textEditorUtils.mapToggledByUser();
 			SwingUtilities.invokeLater(() -> {
 				if (!currentConfiguration.getTextEditorOpt().mapViewActive) {
 					toggleBtnMap.setBackground(GeneralConfig.BUTTON_BCKG_COLOR_TXT_EDITOR_DARKER);
@@ -849,6 +850,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 					// every match highlighted, in the text and in the document map
 					replaceDialog.getSearchContext().setMarkAll(true);
 					replaceDialog.enableFileSearch(textEditorUtils::showSearchResults);
+					replaceDialog.onClose(textEditorUtils::closeMapOpenedBySearch);
 					try {
 						textEditorUtils.textAreaDialogs.setComboItems(
 								replaceDialog, currentConfiguration.getTextEditorOpt().lastReplaceTerms.getList(), false);

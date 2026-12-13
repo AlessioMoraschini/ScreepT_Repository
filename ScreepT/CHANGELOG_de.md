@@ -1,6 +1,6 @@
 ## 0.9.109 - 2026-12-13
 
-> Suchen und Ersetzen in einem Werkzeug mit Treffern auf einen Blick in der Karte, ein reicheres LogSearch und nur Ordnergrößen in der Speicherbelegung
+> Suchen und Ersetzen in einem Werkzeug mit Treffern auf einen Blick in der Karte und Ergebnis-Tabs als Verlauf, ein aufgeräumteres CreepT, ein reicheres LogSearch und nur Ordnergrößen in der Speicherbelegung
 
 ### New
 - Speicherbelegung: „Nur Ordnergrößen“, nur der Baum mit der Größe jedes Ordners und Unterordners.
@@ -11,9 +11,12 @@
 - LogSearch: Rechtsklick auf die Auswahl, um sie zu suchen, Zeilen damit auszuschließen oder sie farbig zu markieren (6 Farben, in beiden Ansichten).
 - LogSearch: Zeilen mit ihren Nummern kopieren.
 - LogSearch: letzte Suchen mit Pfeil nach unten oder Klick auf die Lupe.
+- Dateieditor: jede im Ergebnisbereich angezeigte Suche bleibt als Tab erhalten: anheften, umbenennen oder schließen, um mehrere Ergebnisse griffbereit zu haben. Der Verlauf besteht, solange ScreepT läuft: seine temporären Dateien werden beim Beenden gelöscht, und Treffer aus entschlüsselten Dokumenten werden nie auf die Festplatte geschrieben.
 
 ### Improved
 - Drittanbieter-Bibliotheken mit bekannten Sicherheitsproblemen aktualisiert (jsoup, Rhino).
+- CreepT: klareres und kompakteres Fenster: Abschnitte mit Titel, Creept links und DeCreept rechts mit dem, was jeweils noch fehlt, Seitenbereiche als Karten, Farben passend zum gewählten Look and Feel.
+- Dateieditor: die von einer Suche geöffnete Dokumentkarte schließt sich mit dem Suchfenster oder dem Ergebnisbereich; eine selbst geöffnete Karte bleibt.
 
 ## 0.9.108 - 2026-12-11
 

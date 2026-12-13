@@ -1,6 +1,6 @@
 ## 0.9.109 - 2026-12-13
 
-> Rechercher et remplacer en un seul outil avec les résultats en un coup d’œil sur la carte, un LogSearch enrichi et les tailles des dossiers seules
+> Rechercher et remplacer en un seul outil avec les résultats en un coup d’œil sur la carte et un historique en onglets, un CreepT mieux rangé, un LogSearch enrichi et les tailles des dossiers seules
 
 ### New
 - Utilisation du disque : « Tailles des dossiers seules », uniquement l’arbre avec la taille de chaque dossier et sous-dossier.
@@ -11,9 +11,12 @@
 - LogSearch : clic droit sur la sélection pour la rechercher, exclure les lignes qui la contiennent ou lui donner une étiquette de couleur (6 couleurs, dans les deux vues).
 - LogSearch : copie des lignes avec leurs numéros.
 - LogSearch : recherches récentes avec la flèche bas ou un clic sur la loupe.
+- Éditeur : chaque recherche affichée dans le panneau de résultats reste sous forme d’onglet : épinglez-le, renommez-le ou fermez-le pour garder plusieurs résultats sous la main. L’historique dure tant que ScreepT est ouvert : ses fichiers temporaires sont supprimés à la fermeture et les résultats de documents déchiffrés ne sont jamais écrits sur le disque.
 
 ### Improved
 - Mise à jour des bibliothèques tierces présentant des failles de sécurité connues (jsoup, Rhino).
+- CreepT : panneau plus clair et plus compact : sections titrées, Creept à gauche et DeCreept à droite avec ce qui manque à chacun, panneaux latéraux en encadrés, couleurs qui suivent le thème choisi.
+- Éditeur : la carte du document ouverte par une recherche se ferme avec la fenêtre de recherche ou le panneau de résultats ; une carte que vous avez ouverte reste.
 
 ## 0.9.108 - 2026-12-11
 

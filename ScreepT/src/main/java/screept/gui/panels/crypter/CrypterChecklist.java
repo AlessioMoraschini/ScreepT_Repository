@@ -67,11 +67,38 @@ public final class CrypterChecklist {
 	};
 	private static final CryptoProfile NOT_ENGINE = CryptoProfile.standard();
 
+	/** One requirement: what is there, what is missing, what is not needed */
+	public static final class Item {
+		final String color;
+		public final String text;
+
+		private Item(String color, String text) {
+			this.color = color;
+			this.text = text;
+		}
+
+		public boolean isMissing() {
+			return MISSING.equals(color);
+		}
+
+		public boolean isOk() {
+			return OK.equals(color);
+		}
+	}
+
 	public String encryptLine(State s) {
-		List<String> parts = new ArrayList<String>();
+		return row("CRYPT", encryptItems(s));
+	}
+
+	public String decryptLine(State s) {
+		return row("DECRYPT", decryptItems(s));
+	}
+
+	public List<Item> encryptItems(State s) {
+		List<Item> parts = new ArrayList<Item>();
 		if (s.mode != null && s.profile == null) {
 			parts.add(item(MISSING, "Legacy modes only decrypt old files: choose a Secure mode to encrypt"));
-			return row("CRYPT", parts);
+			return parts;
 		}
 		parts.add(files(s));
 		boolean publicKeys = s.profile != null && !s.profile.kdf.passwordBased();
@@ -96,11 +123,11 @@ public final class CrypterChecklist {
 				parts.add(item(OK, s.pictureCapacity >= 0 ? I18n.fmt("hidden in {0} (holds {1})", s.picture.getName(), kb(s.pictureCapacity)) : I18n.fmt("hidden in {0}", s.picture.getName())));
 			}
 		}
-		return row("CRYPT", parts);
+		return parts;
 	}
 
-	public String decryptLine(State s) {
-		List<String> parts = new ArrayList<String>();
+	public List<Item> decryptItems(State s) {
+		List<Item> parts = new ArrayList<Item>();
 		parts.add(files(s));
 		boolean needPassword = false, needPrivateKey = false, legacy = false, picture = false;
 		String keyImageFor = null;
@@ -147,9 +174,9 @@ public final class CrypterChecklist {
 			parts.add(item(OK, "pictures: hidden data looked for with the password"));
 		}
 		if (legacy && s.profile != null) {
-			parts.add(item(MISSING, "some files are not Secure files: if they are old ones, select their Legacy mode"));
+			parts.add(item(MISSING, "not Secure files: if old, select their Legacy mode"));
 		}
-		return row("DECRYPT", parts);
+		return parts;
 	}
 
 	/** True if one of the files is in the new format, which always asks for a password (or the one of the private key) */
@@ -163,7 +190,7 @@ public final class CrypterChecklist {
 		return false;
 	}
 
-	private static String files(State s) {
+	private static Item files(State s) {
 		int n = s.sources.length;
 		return n == 0 ? item(MISSING, "add files or folders") : item(OK, I18n.fmt(n == 1 ? "{0} item" : "{0} items", n));
 	}
@@ -187,15 +214,17 @@ public final class CrypterChecklist {
 		return bytes >= 1 << 20 ? String.format("%.1f MB", bytes / 1048576.0) : (bytes / 1024) + " KB";
 	}
 
-	private static String item(String color, String text) {
-		String mark = OK.equals(color) ? "✓ " : MISSING.equals(color) ? "✗ " : "";
-		return "<font color='" + color + "'>" + mark + I18n.tr(text).replace("&", "&amp;").replace("<", "&lt;") + "</font>";
+	private static Item item(String color, String text) {
+		return new Item(color, I18n.tr(text));
 	}
 
-	private static String row(String title, List<String> parts) {
+	private static String row(String title, List<Item> parts) {
 		StringBuilder sb = new StringBuilder("<b>").append(title).append("</b>&nbsp;&nbsp;");
 		for (int i = 0; i < parts.size(); i++) {
-			sb.append(i == 0 ? "" : "&nbsp;&nbsp;&middot;&nbsp;&nbsp;").append(parts.get(i));
+			Item part = parts.get(i);
+			String mark = part.isOk() ? "✓ " : part.isMissing() ? "✗ " : "";
+			sb.append(i == 0 ? "" : "&nbsp;&nbsp;&middot;&nbsp;&nbsp;").append("<font color='").append(part.color).append("'>").append(mark)
+					.append(part.text.replace("&", "&amp;").replace("<", "&lt;")).append("</font>");
 		}
 		return sb.toString();
 	}

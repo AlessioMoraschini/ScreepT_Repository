@@ -24,6 +24,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -41,6 +42,8 @@ import org.fife.ui.rtextarea.SearchEngine;
 
 import gui.texteditor.commons.findresults.FindResultsModel;
 import gui.texteditor.commons.findresults.FindResultsPanel;
+import gui.texteditor.commons.findresults.FindResultsTabs;
+import gui.texteditor.commons.findresults.ResultsSpill;
 import gui.texteditor.commons.findresults.TextFinder;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
@@ -58,24 +61,35 @@ public class SearchResultsController {
 	private static final String CONSOLE = "console";
 	private static final String RESULTS = "results";
 
-	/** A searched tab: the tab itself, it can move between the two panels */
+	/**
+	 * A searched tab: the tab itself, it can move between the two panels, and the file it had. It does not keep a closed tab
+	 * in memory, however long the results stay in the history.
+	 */
 	private static final class Target {
-		final TabTextEditorObject tab;
+		final WeakReference<TabTextEditorObject> tab;
+		final File file;
 
 		Target(TabTextEditorObject tab) {
-			this.tab = tab;
+			this.tab = new WeakReference<TabTextEditorObject>(tab);
+			this.file = tab.loadedFile;
 		}
 	}
 
 	private final TextEditor textEditor;
 	private final CardLayout cards = new CardLayout();
 	private final JPanel holder = new JPanel(cards);
-	private FindResultsPanel panel;
+	private final ResultsSpill spill = new ResultsSpill(new File(System.getProperty("screept.searchhistory.dir",
+			GeneralConfig.USER_PERSONAL_DIR_SCREEPT_FILE_COMMON_DATA_FOLDER + "SearchHistory")));
+	private FindResultsTabs tabs;
 	private boolean showing;
 	private boolean consoleWasOpen;
 
 	public SearchResultsController(TextEditor textEditor) {
 		this.textEditor = textEditor;
+		// what an earlier run may have left behind
+		Thread purge = new Thread(spill::purgeStale, "search-history-purge");
+		purge.setDaemon(true);
+		purge.start();
 	}
 
 	/** The component for the bottom slot: the console, with the results over it when asked */
@@ -88,17 +102,22 @@ public class SearchResultsController {
 		return showing;
 	}
 
+	/** The results on screen, null before the first search and when every tab is closed */
 	public FindResultsPanel panel() {
-		return panel;
+		return tabs == null ? null : tabs.activePage();
+	}
+
+	public FindResultsTabs tabs() {
+		return tabs;
 	}
 
 	public void show(SearchContext context, boolean allDocuments) {
-		if (panel == null) {
-			panel = new FindResultsPanel(this::open, this::close);
-			holder.add(panel, RESULTS);
+		if (tabs == null) {
+			tabs = new FindResultsTabs(this::open, this::close, spill);
+			holder.add(tabs, RESULTS);
 		}
 		RSyntaxTextArea current = textEditor.getCurrentTabEditor().loadedTabObj.textArea;
-		panel.setResultsFont(current.getFont());
+		tabs.setTabsBackground(textEditor.getCurrentTabEditor().mainTabList.getBackground());
 		if (!showing) {
 			consoleWasOpen = textEditor.subHeaderPanel.toggleBtnConsole.isSelected();
 			showing = true;
@@ -112,7 +131,20 @@ public class SearchResultsController {
 			textEditor.splitPaneVerticalAllAndBottomToggle.setDividerLocation(ratio > 0 && ratio < 0.9 ? ratio : 0.65);
 		}
 		ensureRoom();
-		panel.search(sources(allDocuments), TextFinder.toPattern(context), TextFinder.checksWords(context), context.getSearchFor());
+		String variant = "" + allDocuments + context.getMatchCase() + context.getWholeWord() + context.isRegularExpression();
+		String scope = I18n.t(allDocuments ? "find.scope_all" : "find.scope_current");
+		if (!allDocuments) { // the same text searched in another document is another search
+			CustomTabbedEditor editor = textEditor.getCurrentTabEditor();
+			TabTextEditorObject document = editor.loadedTabObj;
+			File file = document.loadedFile;
+			variant += "\n" + (file != null ? file.getPath() : String.valueOf(System.identityHashCode(document)));
+			if (file != null) {
+				scope += ": " + file.getName();
+			}
+		}
+		FindResultsPanel page = tabs.search(sources(allDocuments), TextFinder.toPattern(context), TextFinder.checksWords(context),
+				context.getSearchFor(), variant, scope);
+		page.setResultsFont(current.getFont());
 	}
 
 	/** The height chosen for the console can be too little to read the results: at least some rows are given to them */
@@ -125,12 +157,13 @@ public class SearchResultsController {
 		}
 	}
 
-	/** The console takes the slot back (the caller decides whether the slot stays open) */
+	/** The console takes the slot back (the caller decides whether the slot stays open); the history stays */
 	public void release() {
 		if (showing) {
 			showing = false;
-			panel.clear();
+			tabs.suspend();
 			cards.show(holder, CONSOLE);
+			textEditor.textEditorUtils.closeMapOpenedBySearch();
 		}
 	}
 
@@ -175,7 +208,8 @@ public class SearchResultsController {
 					() -> read(file, tab.forcedEncoding != null ? tab.forcedEncoding : editor.encodingFor(file)));
 		}
 		String text = tab.textArea.getText();
-		return new FindResultsPanel.Source(new Target(tab), title, () -> text);
+		// a decrypted document is only in memory: so are its results
+		return new FindResultsPanel.Source(new Target(tab), title, () -> text).memoryOnly(tab.isEncrypted());
 	}
 
 	/** As the editor loads a file: every line ends with \n, so the positions are the ones of the loaded tab */
@@ -192,7 +226,12 @@ public class SearchResultsController {
 
 	/** Goes to a match: its tab comes to front and the match is selected */
 	private void open(FindResultsModel.Group group, int match) {
-		TabTextEditorObject tab = ((Target) group.key).tab;
+		Target target = (Target) group.key;
+		TabTextEditorObject tab = target.tab.get();
+		if (tab == null || target.file != null && !target.file.equals(tab.loadedFile)) {
+			panel().message(I18n.t("find.results_closed")); // closed, or its place holds another file now
+			return;
+		}
 		for (int i = 0; i < textEditor.tabbedEditorsList.size(); i++) {
 			CustomTabbedEditor editor = textEditor.tabbedEditorsList.get(i);
 			int index = editor.indexOfTab(tab);
@@ -213,24 +252,25 @@ public class SearchResultsController {
 			SwingUtilities.invokeLater(() -> select(tab.textArea, group, match));
 			return;
 		}
-		panel.message(I18n.t("find.results_closed"));
+		panel().message(I18n.t("find.results_closed"));
 	}
 
 	private void select(RSyntaxTextArea area, FindResultsModel.Group group, int match) {
 		int start = group.start(match);
 		int end = group.end(match);
+		String matched = group.matched(match);
 		try {
-			if (end <= area.getDocument().getLength() && area.getDocument().getText(start, end - start).equals(group.matched(match))) {
+			if (end <= area.getDocument().getLength() && area.getDocument().getText(start, matched.length()).equals(matched)) {
 				area.select(start, end);
 			} else {
 				// edited after the search: the line is the best guess
 				area.setCaretPosition(area.getLineStartOffset(Math.min(group.line(match), area.getLineCount() - 1)));
-				panel.message(I18n.t("find.results_outdated"));
+				panel().message(I18n.t("find.results_outdated"));
 			}
 			RXTextUtilities.centerLineFullInScrollPane(area);
 			area.requestFocusInWindow();
 		} catch (BadLocationException e) {
-			panel.message(I18n.t("find.results_outdated"));
+			panel().message(I18n.t("find.results_outdated"));
 		}
 	}
 }

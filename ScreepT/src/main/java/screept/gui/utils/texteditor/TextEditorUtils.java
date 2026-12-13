@@ -883,8 +883,28 @@ public class TextEditorUtils {
 		}
 	}
 
+	/** True while the map is open only because a search opened it; runtime only, never saved */
+	private boolean mapOpenedBySearch;
+
+	/** The user opened or closed the map: from now on it is theirs, no search closes it */
+	public void mapToggledByUser() {
+		mapOpenedBySearch = false;
+	}
+
+	/** The results of the search are gone: the map it had opened goes with them */
+	public void closeMapOpenedBySearch() {
+		if (mapOpenedBySearch && isMiniTextAreaActive()) {
+			TextEditorSubHeadButtonsPanel buttons = currentTextEditor.subHeaderPanel;
+			buttons.toggleBtnMap.setSelected(false);
+			currentTextEditor.currentConfiguration.getTextEditorOpt().mapViewActive = false;
+			currentTextEditor.rightPaneShowOrHide(false);
+		}
+		mapOpenedBySearch = false;
+	}
+
 	/** As the toolbar button does, but the preference of the user is not written */
 	private void openDocumentMap() {
+		mapOpenedBySearch = true;
 		TextEditorSubHeadButtonsPanel buttons = currentTextEditor.subHeaderPanel;
 		buttons.toggleBtnClipboard.setSelected(false);
 		buttons.toggleBtnMap.setSelected(true);

@@ -27,6 +27,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
@@ -34,6 +35,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
+import java.util.BitSet;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.regex.Pattern;
@@ -72,11 +74,18 @@ public final class FindResultsPanel extends JPanel {
 		final Object key;
 		final String title;
 		final Callable<String> text;
+		/** A secret text, as a decrypted one: what is found in it never goes to disk */
+		boolean memoryOnly;
 
 		public Source(Object key, String title, Callable<String> text) {
 			this.key = key;
 			this.title = title;
 			this.text = text;
+		}
+
+		public Source memoryOnly(boolean memoryOnly) {
+			this.memoryOnly = memoryOnly;
+			return this;
 		}
 	}
 
@@ -94,6 +103,12 @@ public final class FindResultsPanel extends JPanel {
 	private String summary = "";
 	private int widest = 40;
 	private int longestLine = 1;
+	private final JScrollPane scroll = new JScrollPane(list);
+	private Runnable finished;
+	/** What the list looked like when the results were taken out of memory */
+	private final BitSet collapsedRows = new BitSet();
+	private int selectedRow = -1;
+	private Point viewPosition = new Point();
 
 	public FindResultsPanel(Opener opener, Runnable onClose) {
 		super(new BorderLayout());
@@ -136,7 +151,6 @@ public final class FindResultsPanel extends JPanel {
 		key(KeyEvent.VK_ENTER, "find-open", () -> activate(list.getSelectedIndex()));
 		key(KeyEvent.VK_LEFT, "find-collapse", () -> fold(true));
 		key(KeyEvent.VK_RIGHT, "find-expand", () -> fold(false));
-		JScrollPane scroll = new JScrollPane(list);
 		scroll.getVerticalScrollBar().setUnitIncrement(24);
 		scroll.getHorizontalScrollBar().setUnitIncrement(24);
 		add(scroll, BorderLayout.CENTER);
@@ -233,14 +247,11 @@ public final class FindResultsPanel extends JPanel {
 
 			@Override
 			protected void process(List<FindResultsModel.Group> groups) {
-				if (worker != this) {
-					return;
+				if (worker != this || isCancelled()) {
+					return; // after a stop nothing more is added: what is listed is what is kept
 				}
 				for (FindResultsModel.Group group : groups) {
-					widest = Math.max(widest, Math.max(group.widestRow(), group.title.length() + 12));
-					longestLine = Math.max(longestLine, group.line(group.count() - 1) + 1);
-					sizeCells();
-					model.add(group);
+					show(group);
 				}
 			}
 
@@ -259,9 +270,57 @@ public final class FindResultsPanel extends JPanel {
 					summary += "  \u00b7  " + I18n.fmt("find.results_skipped", skipped);
 				}
 				message(summary);
+				if (finished != null) {
+					finished.run();
+				}
 			}
 		};
 		worker.execute();
+	}
+
+	private void show(FindResultsModel.Group group) {
+		widest = Math.max(widest, Math.max(group.widestRow(), group.title.length() + 12));
+		longestLine = Math.max(longestLine, group.line(group.count() - 1) + 1);
+		sizeCells();
+		model.add(group);
+	}
+
+	/** Runs every time a search ends, also when stopped by the user */
+	void setOnFinished(Runnable finished) {
+		this.finished = finished;
+	}
+
+	/** Takes the results out of memory, remembering how the list looked; the caller has a copy of them */
+	void unload() {
+		collapsedRows.clear();
+		for (int i = 0; i < model.groups().size(); i++) {
+			collapsedRows.set(i, model.groups().get(i).isCollapsed());
+		}
+		selectedRow = list.getSelectedIndex();
+		viewPosition = scroll.getViewport().getViewPosition();
+		list.clearSelection();
+		model.clear();
+	}
+
+	/** Puts back the results taken out with {@link #unload()} */
+	void restore(List<FindResultsModel.Group> groups) {
+		model.clear();
+		widest = 40;
+		longestLine = 1;
+		for (FindResultsModel.Group group : groups) {
+			show(group);
+		}
+		for (int i = collapsedRows.nextSetBit(0); i >= 0 && i < groups.size(); i = collapsedRows.nextSetBit(i + 1)) {
+			model.setCollapsed(i, true);
+		}
+		if (selectedRow >= 0 && selectedRow < model.getSize()) {
+			list.setSelectedIndex(selectedRow);
+		}
+		final Point position = viewPosition;
+		SwingUtilities.invokeLater(() -> {
+			scroll.validate();
+			scroll.getViewport().setViewPosition(position);
+		});
 	}
 
 	public void stop() {

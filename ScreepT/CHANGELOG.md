@@ -8,7 +8,7 @@
 
 ## 0.9.109 - 2026-12-13
 
-> Search and Replace in one tool with matches at a glance on the map, a richer LogSearch and folder sizes only in Disk usage
+> Search and Replace in one tool with matches at a glance on the map and a history of result tabs, a tidier CreepT, a richer LogSearch and folder sizes only in Disk usage
 
 ### New
 - Disk usage: "Folder sizes only", just the tree with the size of every folder and sub folder.
@@ -19,9 +19,12 @@
 - LogSearch: right click on the selection to search it, exclude the lines that contain it or give it a color label (6 colors, in both views).
 - LogSearch: copy the lines with their numbers.
 - LogSearch: recent searches with the down arrow or a click on the lens.
+- File editor: each search shown in the results panel stays as a tab: pin, rename or close it to keep several results at hand. The history lasts while ScreepT runs: its temporary files are deleted on exit, and results found in decrypted documents are never written to disk.
 
 ### Improved
 - Updated third party libraries with known security issues (jsoup, Rhino).
+- CreepT: clearer and more compact panel: titled sections, Creept on the left and DeCreept on the right with what is still missing for each, side panels as cards, colors that follow the chosen look and feel.
+- File editor: the document map opened by a search closes with the search window or the results panel; a map you opened yourself stays.
 
 ## 0.9.108 - 2026-12-11
 

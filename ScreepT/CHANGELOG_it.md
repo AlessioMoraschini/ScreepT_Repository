@@ -1,6 +1,6 @@
 ## 0.9.109 - 2026-12-13
 
-> Cerca e sostituisci in un unico strumento con i risultati a colpo d’occhio sulla mappa, LogSearch più ricco e solo dimensioni cartelle nell’Utilizzo disco
+> Cerca e sostituisci in un unico strumento con i risultati a colpo d’occhio sulla mappa e uno storico a tab, CreepT più ordinato, LogSearch più ricco e solo dimensioni cartelle nell’Utilizzo disco
 
 ### New
 - Utilizzo disco: "Solo dimensioni cartelle", solo l’albero con la dimensione di ogni cartella e sottocartella.
@@ -11,9 +11,12 @@
 - LogSearch: clic destro sulla selezione per cercarla, escludere le righe che la contengono o darle un’etichetta colore (6 colori, in entrambe le viste).
 - LogSearch: copia delle righe con i loro numeri.
 - LogSearch: ricerche recenti con la freccia giù o un clic sulla lente.
+- Editor: ogni ricerca mostrata nel pannello risultati resta come tab: la puoi fissare, rinominare o chiudere per tenere a portata più risultati. Lo storico dura finché ScreepT è aperto: i file temporanei vengono cancellati all’uscita e i risultati di documenti decifrati non vengono mai scritti su disco.
 
 ### Improved
 - Aggiornate le librerie di terze parti con problemi di sicurezza noti (jsoup, Rhino).
+- CreepT: pannello più chiaro e compatto: sezioni con titolo, Creept a sinistra e DeCreept a destra con ciò che manca per ciascuno, pannelli laterali a riquadri, colori che seguono il tema scelto.
+- Editor: la mappa del documento aperta da una ricerca si chiude con la finestra di ricerca o con il pannello risultati; una mappa aperta da te resta.
 
 ## 0.9.108 - 2026-12-11
 

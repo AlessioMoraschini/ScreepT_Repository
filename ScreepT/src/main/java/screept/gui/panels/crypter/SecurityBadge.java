@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.crypter;
 
+import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.utils.PasswordStrength;
 import various.common.light.i18n.I18n;
 import javax.swing.JLabel;
@@ -55,6 +56,9 @@ public final class SecurityBadge extends JLabel {
 			text = line(GREEN, "Protected", I18n.fmt("{0}: wrong passwords and any change to the file are detected.", profile.describe()));
 		}
 		text += (password == null ? "" : "  " + passwordPart(password)) + (keyImageMissing ? "  " + line(AMBER, "Key image", "choose it to continue.") : "");
+		if (!ToolStyle.isDark()) { // the colors above are for dark backgrounds
+			text = text.replace(GREEN, "#1f7a3d").replace(AMBER, "#9a5b00").replace(RED, "#b3261e").replace(GREY, "#5f6670");
+		}
 		if (!text.equals(last)) {
 			last = text;
 			setText("<html>" + text + "</html>");

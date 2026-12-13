@@ -1,6 +1,6 @@
 ## 0.9.109 - 2026-12-13
 
-> Localizar e substituir numa única ferramenta com os resultados visíveis no mapa, um LogSearch mais rico e só tamanhos das pastas no uso do disco
+> Localizar e substituir numa única ferramenta com os resultados visíveis no mapa e um histórico em separadores, um CreepT mais arrumado, um LogSearch mais rico e só tamanhos das pastas no uso do disco
 
 ### New
 - Uso do disco: "Só tamanhos das pastas", apenas a árvore com o tamanho de cada pasta e subpasta.
@@ -11,9 +11,12 @@
 - LogSearch: clique direito na seleção para a pesquisar, excluir as linhas que a contêm ou dar-lhe uma etiqueta de cor (6 cores, nas duas vistas).
 - LogSearch: copiar as linhas com os seus números.
 - LogSearch: pesquisas recentes com a seta para baixo ou um clique na lupa.
+- Editor: cada pesquisa mostrada no painel de resultados fica como separador: pode fixá-lo, mudar-lhe o nome ou fechá-lo para ter vários resultados à mão. O histórico dura enquanto o ScreepT está aberto: os ficheiros temporários são apagados ao sair e os resultados de documentos decifrados nunca são gravados no disco.
 
 ### Improved
 - Atualizadas as bibliotecas de terceiros com problemas de segurança conhecidos (jsoup, Rhino).
+- CreepT: painel mais claro e compacto: secções com título, Creept à esquerda e DeCreept à direita com o que falta em cada um, painéis laterais em caixas, cores que seguem o tema escolhido.
+- Editor: o mapa do documento aberto por uma pesquisa fecha-se com a janela de pesquisa ou com o painel de resultados; um mapa aberto por si mantém-se.
 
 ## 0.9.108 - 2026-12-11
 

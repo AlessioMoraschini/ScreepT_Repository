@@ -161,6 +161,13 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 		setLocationRelativeTo(getParent());
 	}
 
+	private Runnable closeAction;
+
+	/** Run each time the window goes away: Esc, the close button or the cross */
+	public void onClose(Runnable action) {
+		closeAction = action;
+	}
+
 	/** Outcome of the last operation, after the name of the tool */
 	public void showStatus(String text) {
 		setTitle(baseTitle == null ? text : text == null || text.isEmpty() ? baseTitle : baseTitle + " - " + text);
@@ -617,6 +624,9 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 
 		else {
 			super.setVisible(false);
+			if (closeAction != null) {
+				closeAction.run();
+			}
 		}
 
 	}
