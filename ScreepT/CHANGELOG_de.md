@@ -1,3 +1,22 @@
+## 0.9.112 - 2026-12-13
+
+> Neu: Bilder animieren und als GIF oder Video exportieren
+
+### New
+- Image Studio: Animieren in Zuschneiden, Anpassungen, Effekte, Filter, Psychedelie, Drehen und spiegeln, Rahmen und Text, mit Live-Vorschau.
+- Image Studio: Animation exportieren speichert ein GIF oder ein Video (MP4, MKV, MOV, WebM, AVI) mit dem Plugin Medienformate und FFmpeg. Animationen, Länge, Bildrate und Größe wählen, mit geschätzter Dateigröße.
+- Image Studio: die Seitenleiste lässt sich breiter ziehen, zu einem schmalen Streifen einklappen und wieder öffnen.
+
+### Improved
+- Beim Speichern oder Exportieren auf eine vorhandene Datei: überschreiben, neuer nummerierter Name oder abbrechen.
+- Plugin-Warnungen erscheinen vor dem Herunterladen oder Aktualisieren.
+
+### Fixed
+- Medienplayer: große Videos bleiben nicht mehr auf einem Standbild stehen, während der Ton läuft (Plugin Medienformate auf 1.0.1 aktualisieren).
+- Image Studio: Listen und Felder werden in der Seitenleiste nicht mehr abgeschnitten.
+- Image Studio: Export und Speichern melden bei einem neuen Dateinamen nicht mehr "Datei nicht gefunden".
+- Dunkler Modus: Texte werden nach dem Öffnen einer HTML-Ansicht nicht mehr dunkel.
+
 ## 0.9.111 - 2026-12-13
 
 > Neu: Medienplayer und Stapelkonverter

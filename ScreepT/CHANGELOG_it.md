@@ -1,3 +1,22 @@
+## 0.9.112 - 2026-12-13
+
+> Novità: anima le immagini ed esportale in GIF o video
+
+### New
+- Image Studio: Anima in Ritaglio, Regolazioni, Effetti, Filtri, Psichedelia, Ruota e rifletti, Bordo e testo, con anteprima dal vivo.
+- Image Studio: Esporta animazione salva una GIF, o un video (MP4, MKV, MOV, WebM, AVI) con il plugin Formati multimediali e FFmpeg. Scegli animazioni, durata, fotogrammi al secondo e dimensione, e vedi il peso stimato del file.
+- Image Studio: trascina il pannello laterale per allargarlo, riducilo a una striscia e riaprilo.
+
+### Improved
+- Salvando o esportando su un file esistente puoi sovrascriverlo, usare un nuovo nome numerato o annullare.
+- Gli avvisi di un plugin sono mostrati prima di scaricarlo o aggiornarlo.
+
+### Fixed
+- Lettore multimediale: i video grandi non restano più su un'immagine ferma mentre si sente l'audio (aggiorna il plugin Formati multimediali alla 1.0.1).
+- Image Studio: elenchi e campi non sono più tagliati nel pannello laterale.
+- Image Studio: esporta e salva non rispondono più "file non trovato" per un nome di file nuovo.
+- Modalità scura: i testi non diventano più scuri dopo aver aperto una vista HTML.
+
 ## 0.9.111 - 2026-12-13
 
 > Novità: un lettore multimediale e un convertitore anche in blocco

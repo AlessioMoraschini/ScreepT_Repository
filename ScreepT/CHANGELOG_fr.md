@@ -1,3 +1,22 @@
+## 0.9.112 - 2026-12-13
+
+> Nouveau : animez vos images et exportez-les en GIF ou en vidéo
+
+### New
+- Image Studio : Animer dans Recadrage, Réglages, Effets, Filtres, Psychédélisme, Rotation et miroir, Bordure et texte, avec aperçu en direct.
+- Image Studio : Exporter l'animation enregistre un GIF, ou une vidéo (MP4, MKV, MOV, WebM, AVI) avec le plugin Formats multimédias et FFmpeg. Choisissez les animations, la durée, les images par seconde et la taille, avec le poids estimé.
+- Image Studio : élargissez le panneau latéral en le faisant glisser, repliez-le en une bande fine et rouvrez-le.
+
+### Improved
+- En enregistrant ou exportant sur un fichier existant : écraser, nouveau nom numéroté ou annuler.
+- Les avertissements d'un plugin sont affichés avant son téléchargement ou sa mise à jour.
+
+### Fixed
+- Lecteur multimédia : les grandes vidéos ne restent plus sur une image fixe pendant que le son joue (mettez le plugin Formats multimédias à jour en 1.0.1).
+- Image Studio : les listes et les champs ne sont plus coupés dans le panneau latéral.
+- Image Studio : exporter et enregistrer ne répondent plus « fichier introuvable » pour un nouveau nom.
+- Mode sombre : les textes ne deviennent plus sombres après l'ouverture d'une vue HTML.
+
 ## 0.9.111 - 2026-12-13
 
 > Nouveau : un lecteur et un convertisseur multimédia par lots

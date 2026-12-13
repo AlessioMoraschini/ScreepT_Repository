@@ -6,6 +6,25 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.112 - 2026-12-13
+
+> New: animate your images and export them as GIF or video
+
+### New
+- Image Studio: Animate in Crop, Adjustments, Effects, Filters, Psychedelia, Rotate & flip and Border & text, with a live preview.
+- Image Studio: Export animation saves a GIF, or a video (MP4, MKV, MOV, WebM, AVI) with the Media formats plugin and FFmpeg. Choose the animations, length, frame rate and size, and see the estimated file size.
+- Image Studio: drag the side panel to make it wider, fold it into a thin strip and open it again.
+
+### Improved
+- Saving or exporting onto an existing file offers to overwrite it, to use a new numbered name, or to cancel.
+- Plugin warnings are shown before a plugin is downloaded or updated.
+
+### Fixed
+- Media player: large videos no longer stay on a still picture while the sound plays (update the Media formats plugin to 1.0.1).
+- Image Studio: lists and fields are no longer cut off in the side panel.
+- Image Studio: export and save no longer answer "file not found" for a new file name.
+- Dark mode: texts no longer turn dark after opening an HTML view.
+
 ## 0.9.111 - 2026-12-13
 
 > New: a media player and a batch media converter

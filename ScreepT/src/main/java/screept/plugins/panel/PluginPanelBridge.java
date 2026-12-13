@@ -36,7 +36,9 @@ import gui.commons.tabs.TabImplementors;
 import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.TextEditorOption;
 import multimedia.conversion.media.IPluginMediaEngine;
+import gui.commons.imagestudio.AnimationFormats;
 import multimedia.conversion.media.MediaEngines;
+import multimedia.conversion.media.VideoAnimationFormats;
 import multimedia.conversion.media.ui.MediaPlayerPanel;
 import plugin.api.AbstractPluginApplicationApi;
 import plugin.api.AbstractPluginApplicationApi.PluginType;
@@ -61,6 +63,7 @@ public final class PluginPanelBridge {
 	public static void install() {
 		TabImplementors.setDynamicProvider(PluginPanelBridge::refresh);
 		MediaEngines.setProvider(() -> refresh(false));
+		AnimationFormats.setVideoProvider(VideoAnimationFormats::list);
 		TabImplementors.register(new MediaImplementor());
 	}
 
