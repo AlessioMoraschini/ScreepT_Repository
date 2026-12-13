@@ -185,7 +185,9 @@ public final class UpdateChecker {
 					StringBuilder list = new StringBuilder();
 					for (updater.module.plugins.PluginDTO plugin : updatable) {
 						list.append("<li><b>").append(plugin.getName().replaceFirst("\\.[^.]+$", "")).append("</b>: ")
-							.append(plugin.getInstalledVersion()).append(" &rarr; ").append(plugin.getLastVersion()).append("</li>");
+							.append(plugin.getInstalledVersion()).append(" &rarr; ").append(plugin.getLastVersion());
+						String warnings = updater.module.plugins.PluginManager.warningsHtml(plugin, null);
+						list.append(warnings.isEmpty() ? "" : "<br>" + warnings).append("</li>");
 					}
 					String message = I18n.fmt("app.plugin_updates_found_message", updatable.size(), list);
 					boolean update;

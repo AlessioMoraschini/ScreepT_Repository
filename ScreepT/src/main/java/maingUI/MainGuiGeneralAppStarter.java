@@ -149,6 +149,7 @@ public class MainGuiGeneralAppStarter {
 		System.setProperty("sun.java2d.dpiaware", "true");
 		startTime = System.currentTimeMillis();
 		logger.setLoggerAvailable(false);
+		various.common.light.gui.IsolatedHtmlKit.primeSwingLabels();
 		installWindowIcons();
 
 		logger.info("Starting MainGuiGeneralAppStarter.main(" + Arrays.deepToString(args) + ")");

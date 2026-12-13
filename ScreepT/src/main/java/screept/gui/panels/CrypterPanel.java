@@ -1504,9 +1504,8 @@ public class CrypterPanel extends ModulePanel {
 	}
 
 	private void styleGuide() {
-		javax.swing.text.html.HTMLEditorKit kit = new javax.swing.text.html.HTMLEditorKit();
-		javax.swing.text.html.StyleSheet css = new javax.swing.text.html.StyleSheet();
-		css.addStyleSheet(kit.getStyleSheet());
+		javax.swing.text.html.HTMLEditorKit kit = new various.common.light.gui.IsolatedHtmlKit();
+		javax.swing.text.html.StyleSheet css = kit.getStyleSheet();
 		String text = hex(UI_TEXT);
 		css.addRule("body { font-family: 'Segoe UI', SansSerif; font-size: 13pt; color: " + text + "; margin: 14px 18px 14px 18px; }");
 		css.addRule("h2 { color: " + text + "; font-size: 19pt; margin-bottom: 4px; }");
@@ -1515,7 +1514,6 @@ public class CrypterPanel extends ModulePanel {
 		css.addRule("i { color: " + hex(UI_MUTED) + "; }");
 		css.addRule("li { margin-bottom: 5px; }");
 		css.addRule("p { margin-top: 4px; margin-bottom: 4px; }");
-		kit.setStyleSheet(css);
 		guidePane.setEditorKit(kit);
 		guidePane.setBackground(UI_CONTENT);
 		guidePane.setText("<html><body>" + I18n.t("crypter.guide_html") + "</body></html>");
