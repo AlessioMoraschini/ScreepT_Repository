@@ -6,6 +6,23 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.110 - 2026-12-13
+
+> Psychedelia and undo/redo in Image Studio, a toolbar that follows the tab in front, and OCR working again
+
+### New
+- Image Studio: Psychedelia section (Classic and Nerd modes): kaleidoscope, endless mandala, tunnel, vortex, liquid, glass bubbles and fractal folds, with live controls, Animate and Surprise me.
+- Image Studio: undo and redo of the edits (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, and two buttons).
+
+### Improved
+- File editor: the toolbar follows the tab in front: viewer tabs keep only the functions that work on them, and Image to text and PDF to text start from the file shown.
+- Image Studio: faster filters.
+
+### Fixed
+- Image to text and PDF to text (OCR) did not work.
+- Plugins menu: it is filled before it opens.
+- Viewer tabs no longer show the line number strip.
+
 ## 0.9.109 - 2026-12-13
 
 > Search and Replace in one tool with matches at a glance on the map and a history of result tabs, a tidier CreepT, a richer LogSearch and folder sizes only in Disk usage

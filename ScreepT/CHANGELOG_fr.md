@@ -1,3 +1,20 @@
+## 0.9.110 - 2026-12-13
+
+> Psychédélie et annuler/rétablir dans Image Studio, une barre d’outils qui suit l’onglet actif et l’OCR à nouveau fonctionnel
+
+### New
+- Image Studio : section Psychédélie (modes Classic et Nerd) : kaléidoscope, mandala infini, tunnel, vortex, liquide, bulles de verre et plis fractals, avec réglages en direct, Animer et Surprends-moi.
+- Image Studio : annuler et rétablir les modifications (Ctrl+Z, Ctrl+Y ou Ctrl+Shift+Z, et deux boutons).
+
+### Improved
+- Éditeur : la barre d’outils suit l’onglet actif : les onglets de visionneuse ne gardent que les fonctions utiles, et Image vers texte et PDF vers texte partent du fichier affiché.
+- Image Studio : filtres plus rapides.
+
+### Fixed
+- Image vers texte et PDF vers texte (OCR) ne fonctionnaient pas.
+- Menu Plugins : il est rempli avant de s’ouvrir.
+- Les onglets de visionneuse n’affichent plus la bande des numéros de ligne.
+
 ## 0.9.109 - 2026-12-13
 
 > Rechercher et remplacer en un seul outil avec les résultats en un coup d’œil sur la carte et un historique en onglets, un CreepT mieux rangé, un LogSearch enrichi et les tailles des dossiers seules

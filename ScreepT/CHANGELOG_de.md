@@ -1,3 +1,20 @@
+## 0.9.110 - 2026-12-13
+
+> Psychedelie und Rückgängig/Wiederholen im Image Studio, eine Symbolleiste, die dem vorderen Tab folgt, und OCR funktioniert wieder
+
+### New
+- Image Studio: Abschnitt Psychedelie (Modi Classic und Nerd): Kaleidoskop, endloses Mandala, Tunnel, Wirbel, Flüssig, Glasblasen und fraktale Faltungen, mit Live-Reglern, Animieren und Überrasch mich.
+- Image Studio: Änderungen rückgängig machen und wiederholen (Strg+Z, Strg+Y oder Strg+Umschalt+Z sowie zwei Schaltflächen).
+
+### Improved
+- Editor: die Symbolleiste folgt dem vorderen Tab: Betrachter-Tabs behalten nur die dort nutzbaren Funktionen, und Bild zu Text und PDF zu Text beginnen mit der angezeigten Datei.
+- Image Studio: schnellere Filter.
+
+### Fixed
+- Bild zu Text und PDF zu Text (OCR) funktionierten nicht.
+- Menü Plugins: es wird vor dem Öffnen gefüllt.
+- Betrachter-Tabs zeigen die Zeilennummernleiste nicht mehr.
+
 ## 0.9.109 - 2026-12-13
 
 > Suchen und Ersetzen in einem Werkzeug mit Treffern auf einen Blick in der Karte und Ergebnis-Tabs als Verlauf, ein aufgeräumteres CreepT, ein reicheres LogSearch und nur Ordnergrößen in der Speicherbelegung

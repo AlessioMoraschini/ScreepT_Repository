@@ -1,3 +1,20 @@
+## 0.9.110 - 2026-12-13
+
+> Psicodelia y deshacer/rehacer en Image Studio, una barra de herramientas que sigue la pestaña activa y el OCR funcionando de nuevo
+
+### New
+- Image Studio: sección Psicodelia (modos Classic y Nerd): caleidoscopio, mandala infinito, túnel, vórtice, líquido, burbujas de cristal y pliegues fractales, con controles en vivo, Animar y Sorpréndeme.
+- Image Studio: deshacer y rehacer los cambios (Ctrl+Z, Ctrl+Y o Ctrl+Shift+Z, y dos botones).
+
+### Improved
+- Editor: la barra de herramientas sigue la pestaña activa: en las pestañas de visor quedan solo las funciones que sirven allí, e Imagen a texto y PDF a texto parten del archivo mostrado.
+- Image Studio: filtros más rápidos.
+
+### Fixed
+- Imagen a texto y PDF a texto (OCR) no funcionaban.
+- Menú Plugins: se rellena antes de abrirse.
+- Las pestañas de visor ya no muestran la franja de números de línea.
+
 ## 0.9.109 - 2026-12-13
 
 > Buscar y reemplazar en una sola herramienta con los resultados a la vista en el mapa y un historial en pestañas, un CreepT más ordenado, un LogSearch más completo y solo tamaños de carpetas en el uso del disco

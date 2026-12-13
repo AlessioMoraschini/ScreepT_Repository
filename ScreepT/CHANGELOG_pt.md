@@ -1,3 +1,20 @@
+## 0.9.110 - 2026-12-13
+
+> Psicodelia e anular/refazer no Image Studio, uma barra de ferramentas que segue o separador ativo e o OCR novamente a funcionar
+
+### New
+- Image Studio: secção Psicodelia (modos Classic e Nerd): caleidoscópio, mandala infinita, túnel, vórtice, líquido, bolhas de vidro e dobras fractais, com controlos ao vivo, Animar e Surpreenda-me.
+- Image Studio: anular e refazer as alterações (Ctrl+Z, Ctrl+Y ou Ctrl+Shift+Z, e dois botões).
+
+### Improved
+- Editor: a barra de ferramentas segue o separador ativo: os separadores de visualizador mantêm só as funções úteis ali, e Imagem para texto e PDF para texto partem do ficheiro mostrado.
+- Image Studio: filtros mais rápidos.
+
+### Fixed
+- Imagem para texto e PDF para texto (OCR) não funcionavam.
+- Menu Plugins: é preenchido antes de abrir.
+- Os separadores de visualizador já não mostram a faixa dos números de linha.
+
 ## 0.9.109 - 2026-12-13
 
 > Localizar e substituir numa única ferramenta com os resultados visíveis no mapa e um histórico em separadores, um CreepT mais arrumado, um LogSearch mais rico e só tamanhos das pastas no uso do disco

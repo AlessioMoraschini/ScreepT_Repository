@@ -1,3 +1,20 @@
+## 0.9.110 - 2026-12-13
+
+> Psichedelia e annulla/ripeti in Image Studio, una barra degli strumenti che segue la tab in primo piano e l’OCR di nuovo funzionante
+
+### New
+- Image Studio: sezione Psichedelia (modalità Classic e Nerd): caleidoscopio, mandala infinito, tunnel, vortice, liquido, bolle di vetro e pieghe frattali, con controlli dal vivo, Anima e Sorprendimi.
+- Image Studio: annulla e ripeti le modifiche (Ctrl+Z, Ctrl+Y o Ctrl+Shift+Z, e due pulsanti).
+
+### Improved
+- Editor: la barra degli strumenti segue la tab in primo piano: nelle tab dei visualizzatori restano solo le funzioni che valgono lì, e Immagine in testo e PDF in testo partono dal file mostrato.
+- Image Studio: filtri più veloci.
+
+### Fixed
+- Immagine in testo e PDF in testo (OCR) non funzionavano.
+- Menu Plugin: viene riempito prima di aprirsi.
+- Le tab dei visualizzatori non mostrano più la striscia dei numeri di riga.
+
 ## 0.9.109 - 2026-12-13
 
 > Cerca e sostituisci in un unico strumento con i risultati a colpo d’occhio sulla mappa e uno storico a tab, CreepT più ordinato, LogSearch più ricco e solo dimensioni cartelle nell’Utilizzo disco
