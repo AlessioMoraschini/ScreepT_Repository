@@ -6,6 +6,13 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.114 - 2026-12-16
+
+> Improved: a compact question before installing an update
+
+### Improved
+- The question asking whether to back up the current installation before an update is now compact and on several lines, instead of one line as wide as the screen.
+
 ## 0.9.113 - 2026-12-15
 
 > Fixed: updates and plugin downloads no longer stop at 100%

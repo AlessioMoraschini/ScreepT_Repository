@@ -1,3 +1,10 @@
+## 0.9.114 - 2026-12-16
+
+> Verbessert: kompakte Frage vor der Installation eines Updates
+
+### Improved
+- Die Frage, ob vor einem Update eine Sicherung der aktuellen Installation erstellt werden soll, ist jetzt kompakt und mehrzeilig, statt einer Zeile in Bildschirmbreite.
+
 ## 0.9.113 - 2026-12-15
 
 > Behoben: Updates und Plugin-Downloads bleiben nicht mehr bei 100% hängen

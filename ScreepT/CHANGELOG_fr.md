@@ -1,3 +1,10 @@
+## 0.9.114 - 2026-12-16
+
+> Amélioré : question compacte avant d'installer une mise à jour
+
+### Improved
+- La question demandant s'il faut sauvegarder l'installation actuelle avant une mise à jour est désormais compacte et sur plusieurs lignes, au lieu d'une ligne aussi large que l'écran.
+
 ## 0.9.113 - 2026-12-15
 
 > Corrigé : les mises à jour et les téléchargements de plugins ne restent plus bloqués à 100 %

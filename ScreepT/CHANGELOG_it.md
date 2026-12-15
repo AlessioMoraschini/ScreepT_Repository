@@ -1,3 +1,10 @@
+## 0.9.114 - 2026-12-16
+
+> Migliorato: domanda compatta prima di installare un aggiornamento
+
+### Improved
+- La domanda che chiede se fare un backup dell'installazione attuale prima di un aggiornamento ora è compatta e su più righe, invece di una riga larga quanto lo schermo.
+
 ## 0.9.113 - 2026-12-15
 
 > Corretto: aggiornamenti e download dei plugin non si fermano più al 100%

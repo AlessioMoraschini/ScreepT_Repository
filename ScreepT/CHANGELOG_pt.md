@@ -1,3 +1,10 @@
+## 0.9.114 - 2026-12-16
+
+> Melhorado: pergunta compacta antes de instalar uma atualização
+
+### Improved
+- A pergunta sobre fazer uma cópia da instalação atual antes de uma atualização é agora compacta e em várias linhas, em vez de uma linha tão larga como o ecrã.
+
 ## 0.9.113 - 2026-12-15
 
 > Corrigido: as atualizações e as transferências de plugins já não ficam nos 100%
