@@ -1,3 +1,18 @@
+## 0.9.113 - 2026-12-15
+
+> Corretto: aggiornamenti e download dei plugin non si fermano più al 100%
+
+### Improved
+- Le finestre di download mostrano l'avanzamento reale: testo "Downloading..." e barra che segue i byte ricevuti, mai al 100% prima che il file sia completo.
+- Le connessioni al server degli aggiornamenti si arrendono dopo 30 secondi invece di attendere all'infinito (VPN, proxy).
+
+### Fixed
+- Aggiornando ScreepT o un plugin, a volte si restava fermi al 100% finché la finestra di avanzamento non veniva chiusa a mano.
+- Un download fallito o interrotto è segnalato come errore e il file parziale viene eliminato, invece di sembrare completato.
+- Installando un plugin con checksum non verificabile: "No" ora annulla l'installazione e "Sì" la esegue (prima era il contrario).
+- Un file di plugin appena controllato poteva restare bloccato su Windows e non essere sostituito da un aggiornamento.
+- I messaggi "server non raggiungibile" e "aggiornamenti non disponibili" vengono di nuovo mostrati scaricando un aggiornamento.
+
 ## 0.9.112 - 2026-12-13
 
 > Novità: anima le immagini ed esportale in GIF o video

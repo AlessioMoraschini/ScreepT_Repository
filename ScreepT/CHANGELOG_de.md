@@ -1,3 +1,18 @@
+## 0.9.113 - 2026-12-15
+
+> Behoben: Updates und Plugin-Downloads bleiben nicht mehr bei 100% hängen
+
+### Improved
+- Download-Fenster zeigen den echten Fortschritt: Text "Downloading..." und ein Balken, der den empfangenen Bytes folgt, nie 100% vor dem Ende der Datei.
+- Verbindungen zum Update-Server geben nach 30 Sekunden auf, statt ewig zu warten (VPN, Proxy).
+
+### Fixed
+- Beim Aktualisieren von ScreepT oder eines Plugins blieb es manchmal bei 100% hängen, bis das Fortschrittsfenster von Hand geschlossen wurde.
+- Ein fehlgeschlagener oder abgebrochener Download wird als Fehler gemeldet und die Teildatei gelöscht, statt abgeschlossen zu wirken.
+- Installation eines Plugins mit nicht prüfbarer Prüfsumme: "Nein" bricht die Installation jetzt ab und "Ja" installiert (vorher umgekehrt).
+- Eine soeben geprüfte Plugin-Datei konnte unter Windows gesperrt bleiben und nicht durch ein Update ersetzt werden.
+- Die Meldungen "Server nicht erreichbar" und "Updates nicht verfügbar" erscheinen beim Herunterladen eines Updates wieder.
+
 ## 0.9.112 - 2026-12-13
 
 > Neu: Bilder animieren und als GIF oder Video exportieren

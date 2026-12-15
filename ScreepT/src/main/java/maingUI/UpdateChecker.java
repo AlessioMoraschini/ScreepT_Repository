@@ -84,10 +84,9 @@ public final class UpdateChecker {
 
 		} catch (Exception e1) {
 			// Error during download/extraction or user killed process
-			if (!(e1 instanceof ProgressBarInterruptedException)) {
-				String msg = I18n.t("msg.cannot_download_updates");
-				logger.error(msg, e1);
-				dialogs().errorScroll(msg, I18n.t("msg.download_unzip_error"), e1);
+			if (e1 instanceof ProgressBarInterruptedException) {
+				dialogs().info(I18n.t("msg.process_killed"), I18n.t("msg.process_killed"));
+				logger.info("User has killed process" + e1.toString());
 
 			} else if(e1 instanceof TimeoutException) {
 				String message = I18n.t("msg.server_unreachable");
@@ -99,8 +98,9 @@ public final class UpdateChecker {
 				logger.error(e1.getMessage(), e1);
 
 			} else {
-				dialogs().info(I18n.t("msg.process_killed"), I18n.t("msg.process_killed"));
-				logger.info("User has killed process" + e1.toString());
+				String msg = I18n.t("msg.cannot_download_updates");
+				logger.error(msg, e1);
+				dialogs().errorScroll(msg, I18n.t("msg.download_unzip_error"), e1);
 			}
 		}
 	}

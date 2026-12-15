@@ -1,3 +1,18 @@
+## 0.9.113 - 2026-12-15
+
+> Corrigé : les mises à jour et les téléchargements de plugins ne restent plus bloqués à 100 %
+
+### Improved
+- Les fenêtres de téléchargement montrent la progression réelle : texte « Downloading... » et barre qui suit les octets reçus, jamais à 100 % avant la fin du fichier.
+- Les connexions au serveur de mises à jour abandonnent après 30 secondes au lieu d'attendre indéfiniment (VPN, proxy).
+
+### Fixed
+- En mettant à jour ScreepT ou un plugin, on restait parfois bloqué à 100 % jusqu'à la fermeture manuelle de la fenêtre de progression.
+- Un téléchargement échoué ou interrompu est signalé comme une erreur et le fichier partiel est supprimé, au lieu de sembler terminé.
+- Installation d'un plugin dont la somme de contrôle ne peut pas être vérifiée : « Non » annule désormais l'installation et « Oui » l'effectue (c'était l'inverse).
+- Un fichier de plugin tout juste vérifié pouvait rester verrouillé sous Windows et ne pas être remplacé par une mise à jour.
+- Les messages « serveur injoignable » et « mises à jour indisponibles » s'affichent de nouveau lors du téléchargement d'une mise à jour.
+
 ## 0.9.112 - 2026-12-13
 
 > Nouveau : animez vos images et exportez-les en GIF ou en vidéo

@@ -43,6 +43,7 @@ import org.junit.Test;
 
 import screept.gui.panels.home.HomeTerminalSession.Kind;
 import screept.gui.panels.home.HomeTerminalSession.Line;
+import various.common.light.i18n.I18n;
 
 /**
  * The console of the home page: what the user types (editing keys, history, paste limits), what is sent to the assistant, how the
@@ -54,9 +55,13 @@ public class HomeTerminalTest {
 	private HomeTerminalSession session;
 	private JPanel panel;
 	private HomeTerminalView view;
+	private String languageBefore;
 
 	@Before
 	public void prepare() throws Exception {
+		// the answers are checked in English, whatever language another test of this JVM left behind
+		languageBefore = I18n.getLanguage();
+		I18n.setLanguage("en");
 		// an own session: the shared one may still have answers in flight from other tests of this JVM (the sweep types into the home page)
 		AssistantKnowledge.get().ensureLoaded();
 		session = new HomeTerminalSession();
@@ -72,6 +77,7 @@ public class HomeTerminalTest {
 
 	@After
 	public void release() throws Exception {
+		I18n.setLanguage(languageBefore);
 		if (view != null) {
 			edt(new Runnable() {
 				@Override

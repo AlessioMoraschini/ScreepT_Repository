@@ -6,6 +6,21 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.113 - 2026-12-15
+
+> Fixed: updates and plugin downloads no longer stop at 100%
+
+### Improved
+- Download windows show the real progress: a "Downloading..." text and a bar that follows the bytes received, never 100% before the file is complete.
+- Connections to the update server give up after 30 seconds instead of waiting for ever (VPN, proxy).
+
+### Fixed
+- Updating ScreepT or a plugin sometimes stopped at 100% until the progress window was closed by hand.
+- A failed or interrupted download is reported as an error and the partial file is deleted, instead of looking completed.
+- Installing a plugin whose checksum cannot be verified: "No" now cancels the installation and "Yes" installs it (it was the opposite).
+- A plugin file just checked could stay locked on Windows and could not be replaced by an update.
+- The messages "server unreachable" and "updates not available" are shown again when downloading an update.
+
 ## 0.9.112 - 2026-12-13
 
 > New: animate your images and export them as GIF or video
