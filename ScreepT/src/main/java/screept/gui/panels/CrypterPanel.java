@@ -1234,7 +1234,7 @@ public class CrypterPanel extends ModulePanel {
 					appendMainTextArea(I18n.t("crypter.chosen_input") + destinationDir + "\n\n");
 				}
 
-				CrypterResultDTO result = new CrypterResultDTO();
+				CrypterBatchOutcome outcome = new CrypterBatchOutcome();
 
 				// first recognize selected combo Mode selected
 				mode = (CryptoMode) comboModeCrypto.getSelectedItem();
@@ -1261,6 +1261,12 @@ public class CrypterPanel extends ModulePanel {
 				int nProgrFile = 0;
 
 				for (File currentFile : srcFiles) {
+					if (outcome.isInterrupted()) {
+						break;
+					}
+					if (currentFile != null && !currentFile.exists() && destinationDir != null) {
+						outcome.record(currentFile, null);
+					}
 
 					if (currentFile != null && currentFile.exists() && destinationDir != null) {
 
@@ -1282,16 +1288,20 @@ public class CrypterPanel extends ModulePanel {
 						nProgrFile++;
 
 						boolean shuffle = chckbxShuffle.isSelected() && chckbxShuffle.isEnabled();
+						CrypterResultDTO result = null;
 						try {
 							result = screeptManagerFoF.decrYpt(mode, currentFile, destinationDir, AESKEYtext.getPassword(), srcKeyImageFile, shuffle);
 						} catch (Exception e) {
 							logger.error("There was an exception:", e);
-							result.resultOK = false;
+							result = null;
 						}
+						outcome.record(currentFile, result);
 					}
 
 					appendMainTextArea(screeptManagerFoF.getOutputStats());
 				}
+
+				CrypterResultDTO result = outcome.result();
 
 				if (generalProgress != null) {
 					generalProgress.update(100, null, true);
@@ -1315,7 +1325,7 @@ public class CrypterPanel extends ModulePanel {
 						askUserIfWantsToDelete(destinationDir);
 
 					} else if (destinationDir != null) {
-						String msg = I18n.t("crypter.something_went_wrong");
+						String msg = I18n.t("crypter.something_went_wrong") + outcome.failureReport();
 						dialogHelper.error(msg, (String)null);
 						appendLogTextArea("\n" + msg);
 
@@ -1398,7 +1408,7 @@ public class CrypterPanel extends ModulePanel {
 				// retrieve source file array from dragNDrop panel
 				srcFiles = panelVDragNDropPane.getTreeNodes();
 
-				CrypterResultDTO result = new CrypterResultDTO();
+				CrypterBatchOutcome outcome = new CrypterBatchOutcome();
 
 				// first recognize selected combo Mode selected
 				mode = (CryptoMode)comboModeCrypto.getSelectedItem();
@@ -1426,6 +1436,12 @@ public class CrypterPanel extends ModulePanel {
 				int nProgrFile = 0;
 
 				for (File currentFile : srcFiles) {
+					if (outcome.isInterrupted()) {
+						break;
+					}
+					if (currentFile != null && !currentFile.exists() && destinationDir != null) {
+						outcome.record(currentFile, null);
+					}
 
 					if (currentFile != null && currentFile.exists() && destinationDir != null) {
 
@@ -1446,6 +1462,7 @@ public class CrypterPanel extends ModulePanel {
 						nProgrFile ++;
 
 						boolean shuffle = chckbxShuffle.isSelected() && chckbxShuffle.isEnabled();
+						CrypterResultDTO result = null;
 						try {
 							screeptManagerFoF.setOutputMode(settings.outputMode);
 							screeptManagerFoF.setProfileOverride(mode == CryptoMode.CUSTOM ? settings.buildProfile() : null);
@@ -1455,11 +1472,14 @@ public class CrypterPanel extends ModulePanel {
 							}
 						} catch (Exception e) {
 							logger.error("There was an exception:", e);
-							result.resultOK = false;
+							result = null;
 						}
+						outcome.record(currentFile, result);
 					}
 					appendMainTextArea(screeptManagerFoF.getOutputStats());
 				}
+
+				CrypterResultDTO result = outcome.result();
 
 				if (generalProgress != null) {
 					generalProgress.update(100, null, true);
@@ -1485,7 +1505,7 @@ public class CrypterPanel extends ModulePanel {
 						askUserIfWantsToDelete(destinationDir);
 
 					} else if(destinationDir != null) {
-						String msg = I18n.t("crypter.something_went_wrong");
+						String msg = I18n.t("crypter.something_went_wrong") + outcome.failureReport();
 						dialogHelper.error(msg,I18n.t("crypter.an_error_occurred"));
 						logger.error(msg);
 						appendLogTextArea("\n" + msg);
