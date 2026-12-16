@@ -408,7 +408,7 @@ public class CrypterPanel extends ModulePanel {
 		btnPasswordGenerator.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		btnPasswordGenerator.setFocusable(false);
 		btnPasswordGenerator.putClientProperty("JButton.buttonType", "toolBarButton");
-		btnPasswordGenerator.addActionListener(e -> mainApplication.menu.getMntmgenerateKeyPswSub().doClick());
+		btnPasswordGenerator.addActionListener(e -> openPasswordGenerator());
 		settingsRow.add(btnPasswordGenerator, "cell 8 0");
 
 		iconInfoMode = new JLabel("");
@@ -1164,12 +1164,17 @@ public class CrypterPanel extends ModulePanel {
 
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				CryptoMode m = (CryptoMode) comboModeCrypto.getSelectedItem();
-				// only the Legacy modes are limited to 16 characters
-				gui.commons.frameutils.frame.GeneratePasswordFrame.openForInsert(mainApplication.getMainFrame(),
-						m != null && m.profile == null ? (Integer) AesCipher.limit : null, AESKEYtext::setText);
+				openPasswordGenerator();
 			}
 		});
+	}
+
+	/** The generator for the password field of this panel: both buttons open it the same way, with Insert */
+	private void openPasswordGenerator() {
+		CryptoMode m = (CryptoMode) comboModeCrypto.getSelectedItem();
+		// only the Legacy modes are limited to 16 characters
+		gui.commons.frameutils.frame.GeneratePasswordFrame.openForInsert(mainApplication.getMainFrame(),
+				m != null && m.profile == null ? (Integer) AesCipher.limit : null, AESKEYtext::setText);
 	}
 
 	private void refreshRightSplitSize() {
