@@ -254,19 +254,26 @@ public class TreeFileMouseListenerCrypter extends gui.commons.mouseutils.TreeFil
 				File selected = fileRead(TEXT_LOG);
 				if (selected!=null) {
 					
+					File converted = null;
 					if(!selected.getName().toLowerCase().endsWith("png")) {
+						final File source = selected;
 						// If not a png image convert a temporary png file, and use it as source for import
-						selected = FileVarious.uniqueJavaObjFile(new File(GeneralConfig.TEMP_DIRECTORY + selected.getName()));
+						// a key is a secret: its temporary copy stays out of the ScreepT folder, and is wiped below
+						File importDir = new File(GeneralConfig.USER_PRIVATE_DATA_DIR, "key_import");
+						importDir.mkdirs();
+						converted = new File(importDir, source.getName().replaceFirst("\\.[^.]+$", "") + ".png");
+						selected = converted;
 						ImageWorkerExtended worker;
 						try {
-							worker = new ImageWorkerExtended(selected);
+							worker = new ImageWorkerExtended(source);
 							BufferedImage image = worker.getImage();
 							progUpdater = new UpdateProgressPanel(false);
 							progUpdater.setUndefinedDuration();
 							progUpdater.update(I18n.t("crypter.format_not_supported_as_key_converting"), 10);
 							ImageWorkerExtended.convertAndWrite(image, "png", selected);
 						} catch (Exception e) {
-							logger.error("An error occurred when trying to convert "+selected+" to png", e);
+							maingUI.SecureWipe.wipe(converted.toPath());
+							logger.error("An error occurred when trying to convert a key image to png", e);
 							dialogHelper.error(I18n.t("crypter.an_error_occurred_when_trying_to")+selected+I18n.t("crypter.to_png"), I18n.t("app.an_error_occurred"));
 							return;
 						} finally {
@@ -280,6 +287,9 @@ public class TreeFileMouseListenerCrypter extends gui.commons.mouseutils.TreeFil
 					} else {
 						dialogHelper.error(I18n.t("crypter.file_not_saved_in") + KeyGenFrame.KEY_DICTIONARY, I18n.t("app.an_error_occurred"));
 						logger.error("File not saved, some error occurred :( ");
+					}
+					if (converted != null) {
+						maingUI.SecureWipe.wipe(converted.toPath());
 					}
 				}
 

@@ -33,7 +33,7 @@ import java.util.UUID;
  * Deletes temporary plain text: every file is overwritten, emptied and renamed before it is removed. Best effort: SSDs,
  * journaling file systems and backups can keep older copies. Links and junctions are removed, never followed.
  */
-final class SecureWipe {
+public final class SecureWipe {
 
 	private static final int CHUNK = 64 * 1024;
 
@@ -41,7 +41,7 @@ final class SecureWipe {
 	}
 
 	/** @return how many files or folders could not be deleted (0 also when {@code path} does not exist) */
-	static int wipe(Path path) {
+	public static int wipe(Path path) {
 		BasicFileAttributes attrs;
 		try {
 			attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
