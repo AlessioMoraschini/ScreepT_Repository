@@ -136,6 +136,7 @@ public class TextEditorHeaderPanel extends JPanel{
 		chckbxAesShowKey.setSelected(false);
 
 		txtAesKey = new JPasswordField();
+		various.common.light.gui.PasswordPicker.install(txtAesKey, chosen -> fillKey(new String(chosen)));
 		txtAesKey.putClientProperty("JPasswordField.cutCopyAllowed",true);
 		txtAesKey.setMinimumSize(new Dimension(12, 25));
 		txtAesKey.setHorizontalAlignment(SwingConstants.CENTER);
@@ -156,7 +157,8 @@ public class TextEditorHeaderPanel extends JPanel{
 		btnPasswordGenerator.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		btnPasswordGenerator.setFocusable(false);
 		btnPasswordGenerator.setPreferredSize(new Dimension(UIScale.scale(34), UIScale.scale(28)));
-		btnPasswordGenerator.addActionListener(e -> maingUI.MainGUI.mainAPP.menu.getMntmgenerateKeyPswSub().doClick());
+		btnPasswordGenerator.addActionListener(e -> gui.commons.frameutils.frame.GeneratePasswordFrame
+				.openForInsert(javax.swing.SwingUtilities.getWindowAncestor(this), null, this::fillKey));
 		add(btnPasswordGenerator);
 
 		btnCrypt = new JButton();
@@ -501,4 +503,10 @@ public class TextEditorHeaderPanel extends JPanel{
 		currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "inlineTabs", currentConfiguration.getTextEditorOpt().inlinedTabs);
 	}
 	
+
+	/** A key that comes from the generator or from the vault: it replaces the placeholder and stays masked */
+	private void fillKey(String key) {
+		txtAesKey.setEchoChar(chckbxAesShowKey.isSelected() ? (char) 0 : DEFAULT_PSW_CHAR);
+		txtAesKey.setText(key);
+	}
 }

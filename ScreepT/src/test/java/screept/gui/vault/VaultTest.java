@@ -232,16 +232,21 @@ public class VaultTest {
 	}
 
 	@Test
+	public void thePickerOffersOnlyPasswords() throws Exception {
+		login("mail", "x");
+		login("empty", "");
+		vault.put(VaultEntry.of(VaultEntry.Type.NOTE, "note"));
+		List<VaultEntry> offered = VaultPicker.offered(vault.entries(), "");
+		assertEquals(1, offered.size());
+		assertEquals("mail", offered.get(0).title);
+		assertTrue(VaultPicker.offered(vault.entries(), "bank").isEmpty());
+	}
+
+	@Test
 	public void masterPasswordRules() {
 		assertEquals("vault.master_weak", VaultFrame.masterProblem("short".toCharArray(), "short".toCharArray()));
 		assertEquals("vault.master_mismatch", VaultFrame.masterProblem(MASTER, "correct horse battery stapl".toCharArray()));
 		assertNull(VaultFrame.masterProblem(MASTER, MASTER.clone()));
-	}
-
-	@Test
-	public void generatedPasswordsDiffer() {
-		assertEquals(20, VaultFrame.generate(20).length());
-		assertFalse(VaultFrame.generate(20).equals(VaultFrame.generate(20)));
 	}
 
 	@Test

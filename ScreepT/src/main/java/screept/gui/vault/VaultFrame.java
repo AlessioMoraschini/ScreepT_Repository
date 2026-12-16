@@ -39,7 +39,6 @@ import java.awt.event.MouseEvent;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.nio.file.Files;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -273,7 +272,7 @@ public class VaultFrame extends JFrame {
 		show.addActionListener(e -> password.setEchoChar(password.getEchoChar() == 0 ? mask : (char) 0));
 		ly = row(loginRows, ly, "vault.field_password", withButtons(password, show,
 				button("vault.copy", () -> copy(new String(password.getPassword()))),
-				button("vault.generate", () -> password.setText(generate(20)))));
+				button("vault.generate", () -> gui.commons.frameutils.frame.GeneratePasswordFrame.openForInsert(this, null, password::setText))));
 		row(loginRows, ly, "vault.field_url", url);
 		span(form, y++, loginRows);
 
@@ -331,16 +330,6 @@ public class VaultFrame extends JFrame {
 		c.weightx = 1;
 		c.fill = GridBagConstraints.HORIZONTAL;
 		panel.add(content, c);
-	}
-
-	static String generate(int length) {
-		String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!#$%&*+-=?@_";
-		SecureRandom random = new SecureRandom();
-		StringBuilder out = new StringBuilder(length);
-		for (int i = 0; i < length; i++) {
-			out.append(alphabet.charAt(random.nextInt(alphabet.length())));
-		}
-		return out.toString();
 	}
 
 	private void copy(String value) {

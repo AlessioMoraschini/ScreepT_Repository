@@ -384,6 +384,7 @@ public class CrypterPanel extends ModulePanel {
 		lblAesKeyStatic.setFont(new Font("Segoe UI", Font.BOLD, 14));
 
 		AESKEYtext = new JPasswordField();
+		various.common.light.gui.PasswordPicker.install(AESKEYtext);
 		AESKEYtext.setPreferredSize(new Dimension(12, 25));
 		AESKEYtext.setMinimumSize(new Dimension(12, 25));
 		AESKEYtext.setHorizontalAlignment(SwingConstants.CENTER);
@@ -1165,7 +1166,8 @@ public class CrypterPanel extends ModulePanel {
 			public void actionPerformed(ActionEvent e) {
 				CryptoMode m = (CryptoMode) comboModeCrypto.getSelectedItem();
 				// only the Legacy modes are limited to 16 characters
-				mainApplication.windowCreator.newGeneratePasswordFrame(m != null && m.profile == null ? AesCipher.limit : null);
+				gui.commons.frameutils.frame.GeneratePasswordFrame.openForInsert(mainApplication.getMainFrame(),
+						m != null && m.profile == null ? (Integer) AesCipher.limit : null, AESKEYtext::setText);
 			}
 		});
 	}

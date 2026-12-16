@@ -410,6 +410,8 @@ public final class KeysDialog {
 			return false; // cancelled by user
 		}
 		JPasswordField a = new JPasswordField(24), b = new JPasswordField(24);
+		various.common.light.gui.PasswordPicker.install(a);
+		various.common.light.gui.PasswordPicker.install(b);
 		JPanel form = new JPanel(new MigLayout("insets 0, wrap 2", "[][grow, fill]"));
 		form.add(new JLabel("Password of the private key"));
 		form.add(a);
@@ -495,6 +497,7 @@ public final class KeysDialog {
 			return false; // cancelled by user
 		}
 		JPasswordField field = new JPasswordField(24);
+		various.common.light.gui.PasswordPicker.install(field);
 		if (JOptionPane.showConfirmDialog(parent, new Object[] { I18n.t("pubkeys.restore_password"), field }, I18n.t("pubkeys.restore"),
 				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
 			return false; // cancelled by user

@@ -440,7 +440,6 @@ public class MainMenuBar {
 			mnCryptoSteg.add(mntmgenerateKeyImageSub);
 			mnCryptoSteg.add(mntmViewKeyDictionary);
 			mnCryptoSteg.add(mntmPasswordVault);
-			mnCryptoSteg.add(mntmOfficeViewer);
 
 			mnTextEditor.add(mntmTextEditor);
 			mnTextEditor.add(new JSeparator());
@@ -469,6 +468,7 @@ public class MainMenuBar {
 			mnVarious.add(mntmMediaPlayer);
 			mnVarious.add(mntmMediaConverter);
 			mnVarious.add(mntmImageViewer);
+			mnVarious.add(mntmOfficeViewer);
 				mnVarious.add(mnFilesAndDirectories);
 				// SUB-MENU
 				mnFilesAndDirectories.add(mntmTouppercaseDirectory);
@@ -720,7 +720,8 @@ public class MainMenuBar {
 		mntmgenerateKeyPswSub.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN_PSW));
 		mntmgenerateKeyImageSub.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN));
 		mntmViewKeyDictionary.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEY_DICT));
-		mntmPasswordVault.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEY_DICT));
+		mntmPasswordVault.setIcon(new ImageIcon(IconsPathConfigurator.ICON_PASSWORD_VAULT));
+		mntmOfficeViewer.setIcon(new ImageIcon(IconsPathConfigurator.F_ICON_TXT));
 
 		// TextEditor subMenu
 		mntmTextEditor.setIcon(new ImageIcon(IconsPathConfigurator.ICON_TEXT_EDITOR));
@@ -745,7 +746,7 @@ public class MainMenuBar {
 		mntmQuickNotes.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CHECKMARK));
 		mntmShellStandalone.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CONSOLE));
 		mntmFileContentSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_SEARCH));
-		mntmLogSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_SEARCH));
+		mntmLogSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_LOOK_INFO));
 		mntmDiskUsage.setIcon(new ImageIcon(IconsPathConfigurator.ICON_HW_INFO));
 		mntmMediaPlayer.setIcon(new ImageIcon(IconsPathConfigurator.ICON_PLAY));
 		mntmMediaConverter.setIcon(new ImageIcon(IconsPathConfigurator.F_ICON_VIDEO));
@@ -834,6 +835,11 @@ public class MainMenuBar {
 		mntmShellStandalone.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_S, ALT_MASK | MENU_MASK));
 		mntmFileContentSearch.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_F, ALT_MASK | MENU_MASK));
 		mntmLogSearch.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_L, ALT_MASK | MENU_MASK));
+		mntmPasswordVault.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_V, ALT_MASK | SHIFT_MASK));
+		mntmOfficeViewer.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_F, ALT_MASK | SHIFT_MASK));
+		mntmMediaPlayer.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_A, ALT_MASK | SHIFT_MASK));
+		mntmMediaConverter.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_B, ALT_MASK | SHIFT_MASK));
+		mntmDiskUsage.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_G, ALT_MASK | SHIFT_MASK));
 		mntmImageViewer.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_O, ALT_MASK | SHIFT_MASK));
 
 			// Folder and files functions

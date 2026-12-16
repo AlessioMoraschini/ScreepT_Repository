@@ -226,6 +226,7 @@ public class EncryptedFilesScreepT implements EncryptedFileSupport {
 
 	private char[] askPassword(String prompt) {
 		JPasswordField field = new JPasswordField(24);
+		various.common.light.gui.PasswordPicker.install(field);
 		JPanel panel = new JPanel();
 		panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
 		panel.add(new JLabel(prompt));
