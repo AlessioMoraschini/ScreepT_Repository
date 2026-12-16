@@ -469,16 +469,22 @@ public class MainGuiGeneralAppStarter {
 	}
 
 	/**
-	 * Once per version, the notes of the running release, after the home animation started: not on the very first start
-	 * (the welcome question is the only thing to see) and never over another dialog (it waits up to a minute for it).
+	 * Once per version, the notes of the running release: only when the update checks of the start are over (and not if they
+	 * downloaded an update), not on the very first start (the welcome question is the only thing to see) and never over
+	 * another dialog (it waits up to a minute for it).
 	 */
 	private static void scheduleReleaseNotes() {
 		final int[] retries = { 0 };
 		Timer timer = new Timer(1500, null);
 		timer.addActionListener(e -> {
-			if (MainGUI.currentConfiguration.getGenOpt().isFirstAccess()) {
+			if (!MainGUI.isStartCompleted() || MainGUI.mainAPP.isUpdating.get()) {
+				timer.setInitialDelay(1000);
+				timer.restart();
+			} else if (MainGUI.isFirstStartEver()) {
 				WhatsNewDialog.markSeen(GeneralConfig.APP_VERSION);
 				timer.stop();
+			} else if (updatesManager.updatesReadyToInstall.get()) {
+				timer.stop(); // about to be replaced: the notes that matter are the ones of the next version
 			} else if (WhatsNewDialog.otherModalDialogShowing() && ++retries[0] < 30) {
 				timer.setInitialDelay(2000);
 				timer.restart();

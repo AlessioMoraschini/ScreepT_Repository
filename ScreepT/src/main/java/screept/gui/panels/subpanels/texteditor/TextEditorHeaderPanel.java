@@ -136,7 +136,6 @@ public class TextEditorHeaderPanel extends JPanel{
 		chckbxAesShowKey.setSelected(false);
 
 		txtAesKey = new JPasswordField();
-		various.common.light.gui.PasswordPicker.install(txtAesKey, chosen -> fillKey(new String(chosen)));
 		txtAesKey.putClientProperty("JPasswordField.cutCopyAllowed",true);
 		txtAesKey.setMinimumSize(new Dimension(12, 25));
 		txtAesKey.setHorizontalAlignment(SwingConstants.CENTER);
@@ -160,6 +159,7 @@ public class TextEditorHeaderPanel extends JPanel{
 		btnPasswordGenerator.addActionListener(e -> gui.commons.frameutils.frame.GeneratePasswordFrame
 				.openForInsert(javax.swing.SwingUtilities.getWindowAncestor(this), null, this::fillKey));
 		add(btnPasswordGenerator);
+		add(various.common.light.gui.PasswordPicker.button(txtAesKey, chosen -> fillKey(new String(chosen))));
 
 		btnCrypt = new JButton();
 		btnCrypt.setCursor(GuiUtilsExtended.CURSOR_HAND);

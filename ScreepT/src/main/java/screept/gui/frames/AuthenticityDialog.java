@@ -123,6 +123,10 @@ public final class AuthenticityDialog extends JDialog {
 		case AUTHENTIC:
 			headline.setText(I18n.t("auth.authentic"));
 			text.append(I18n.fmt("auth.authentic_detail", report.version, report.files));
+			if (!report.unchecked.isEmpty()) {
+				text.append("\n\n");
+				list(text, "auth.unchecked", report.unchecked);
+			}
 			break;
 		case UNSIGNED:
 			headline.setText(I18n.t("auth.unsigned"));
@@ -137,6 +141,7 @@ public final class AuthenticityDialog extends JDialog {
 			list(text, "auth.modified", report.modified);
 			list(text, "auth.missing", report.missing);
 			list(text, "auth.added", report.added);
+			list(text, "auth.unchecked", report.unchecked);
 		}
 		text.append("\n\n").append(I18n.t("auth.limits"));
 		details.setText(text.toString());

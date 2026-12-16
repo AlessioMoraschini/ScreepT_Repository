@@ -1,3 +1,15 @@
+## 0.9.117 - 2026-12-16
+
+> Correzioni: note di rilascio dopo un aggiornamento, plugin nella verifica di autenticità, il pulsante Vault al suo posto
+
+### Improved
+- Il pulsante Vault è accanto al campo password, vicino al generatore di password, nel Crypter e nel File Editor. Non è più dentro il generatore.
+- Quando la lista dei plugin viene rifiutata perché non è firmata, il messaggio lo dice.
+
+### Fixed
+- Le note di rilascio di una nuova versione non venivano mostrate dopo un aggiornamento. Ora compaiono una volta, dopo il controllo aggiornamenti all'avvio.
+- Le librerie installate dai plugin facevano risultare l'applicazione alterata in Aiuto > Verifica che questa copia sia autentica. Ora sono elencate a parte.
+
 ## 0.9.116 - 2026-12-16
 
 > Novità: un vault per le password, un visualizzatore office, un media player più ricco e aggiornamenti firmati

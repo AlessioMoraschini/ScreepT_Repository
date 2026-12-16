@@ -245,6 +245,7 @@ public class CrypterPanel extends ModulePanel {
 	private long coverCapacity = -1;
 	private JTabbedPane centerTabs;
 	private JButton btnPasswordGenerator;
+	private JButton btnVault;
 	/** The results of the session outlive a rebuild of the panel */
 	private static final CrypterOutputsPanel.History SESSION_OUTPUTS = new CrypterOutputsPanel.History();
 	private final CrypterOutputsPanel outputsPanel = new CrypterOutputsPanel(SESSION_OUTPUTS,
@@ -384,7 +385,6 @@ public class CrypterPanel extends ModulePanel {
 		lblAesKeyStatic.setFont(new Font("Segoe UI", Font.BOLD, 14));
 
 		AESKEYtext = new JPasswordField();
-		various.common.light.gui.PasswordPicker.install(AESKEYtext);
 		AESKEYtext.setPreferredSize(new Dimension(12, 25));
 		AESKEYtext.setMinimumSize(new Dimension(12, 25));
 		AESKEYtext.setHorizontalAlignment(SwingConstants.CENTER);
@@ -410,6 +410,9 @@ public class CrypterPanel extends ModulePanel {
 		btnPasswordGenerator.putClientProperty("JButton.buttonType", "toolBarButton");
 		btnPasswordGenerator.addActionListener(e -> openPasswordGenerator());
 		settingsRow.add(btnPasswordGenerator, "cell 8 0");
+
+		btnVault = various.common.light.gui.PasswordPicker.button(AESKEYtext, chosen -> AESKEYtext.setText(new String(chosen)));
+		settingsRow.add(btnVault, "cell 8 0");
 
 		iconInfoMode = new JLabel("");
 		iconInfoMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GEN_INFO));
@@ -1941,6 +1944,7 @@ public class CrypterPanel extends ModulePanel {
 		AESKEYtext.setVisible(password);
 		chckbxShowAesKey.setVisible(password);
 		btnPasswordGenerator.setVisible(password);
+		btnVault.setVisible(password);
 		String label = publicKeys ? I18n.t("pubkeys.key_password") : "Password:";
 		if (!label.equals(lblAesKeyStatic.getText())) {
 			lblAesKeyStatic.setText(label);

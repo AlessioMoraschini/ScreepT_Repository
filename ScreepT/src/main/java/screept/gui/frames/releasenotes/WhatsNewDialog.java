@@ -27,7 +27,6 @@ import java.awt.Window;
 import java.io.File;
 import java.math.BigInteger;
 import java.util.List;
-import java.util.prefs.Preferences;
 
 import initializer.configs.impl.INItializer;
 import maingUI.MainGUI;
@@ -48,8 +47,9 @@ import screept.gui.style.CardPalette;
 import screept.gui.style.ScrollableListPanel;
 
 /**
- * Shown once at the first start of a new version, with the notes of that version.
- * The last version shown is kept in the user preferences.
+ * Shown once at the first start of a new version, with the notes of that version. The last version shown is kept in the
+ * configuration file of this installation: a value shared by the user (Java preferences) would be set by any other copy of
+ * ScreepT that ran the new version first, and the installation that has just been updated would show nothing.
  */
 public class WhatsNewDialog extends JDialog {
 
@@ -57,7 +57,6 @@ public class WhatsNewDialog extends JDialog {
 
 	private static final Logger logger = Logger.getLogger(WhatsNewDialog.class);
 
-	private static final String PREFS_NODE = "screept/gui";
 	private static final String KEY_LAST_SEEN = "lastSeenReleaseNotes";
 
 	private WhatsNewDialog(Window owner, Release release, Runnable openFullChangelog) {
@@ -136,18 +135,7 @@ public class WhatsNewDialog extends JDialog {
 		}
 	}
 
-	/**
-	 * The version is remembered in the user preferences and in the configuration file: the preferences alone can fail to be
-	 * stored (registry not writable, other user) and the notes would come back at every start.
-	 */
 	public static boolean alreadySeen(String version) {
-		try {
-			if (covers(Preferences.userRoot().node(PREFS_NODE).get(KEY_LAST_SEEN, null), version)) {
-				return true;
-			}
-		} catch (Exception e) {
-			logger.debug("Cannot read the preferences: " + e.getMessage());
-		}
 		try {
 			return covers(AppContext.live().config().readFromFile(INItializer.GEN_OPT, KEY_LAST_SEEN), version);
 		} catch (Exception e) {
@@ -157,8 +145,7 @@ public class WhatsNewDialog extends JDialog {
 
 	/**
 	 * True if having seen the notes of {@code seen} means there is nothing to show for {@code version}: same version or an
-	 * older one. The preferences are shared by every copy of ScreepT of the user, so an older copy waiting for its update
-	 * finds here the number of a newer one.
+	 * older one (an installation brought back to a previous version).
 	 */
 	static boolean covers(String seen, String version) {
 		if (seen == null || seen.isEmpty()) {
@@ -182,15 +169,8 @@ public class WhatsNewDialog extends JDialog {
 	}
 
 	public static void markSeen(String version) {
-		try {
-			Preferences prefs = Preferences.userRoot().node(PREFS_NODE);
-			// never goes back: an older copy must not make the newer one show its notes again
-			if (!covers(prefs.get(KEY_LAST_SEEN, null), version)) {
-				prefs.put(KEY_LAST_SEEN, version);
-				prefs.flush();
-			}
-		} catch (Exception e) {
-			logger.debug("Cannot store the preferences: " + e.getMessage());
+		if (alreadySeen(version)) {
+			return; // never goes back
 		}
 		try {
 			AppContext.live().config().writeSingleValue(INItializer.GEN_OPT, KEY_LAST_SEEN, version);

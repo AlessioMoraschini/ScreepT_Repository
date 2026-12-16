@@ -214,7 +214,7 @@ public final class UpdateChecker {
 				} catch (Throwable e) {
 					logger.warn("Cannot check the plugin updates", e);
 					if (!silent) {
-						dialogs().error(I18n.t("app.cannot_check_plugin_updates"), I18n.t("app.plugin_updates_title"));
+						dialogs().error(e instanceof updater.signing.UpdateSignatureException ? e.getMessage() : I18n.t("app.cannot_check_plugin_updates"), I18n.t("app.plugin_updates_title"));
 					}
 				} finally {
 					pluginUpdateCheckRunning.set(false);

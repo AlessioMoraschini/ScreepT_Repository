@@ -1,3 +1,15 @@
+## 0.9.117 - 2026-12-16
+
+> Correções: notas de versão após uma atualização, plugins na verificação de autenticidade, o botão Vault no seu lugar
+
+### Improved
+- O botão Vault fica ao lado do campo de senha, junto ao gerador de senhas, no Crypter e no File Editor. Já não está dentro do gerador.
+- Quando a lista de plugins é recusada por não estar assinada, a mensagem diz isso.
+
+### Fixed
+- As notas de uma nova versão não eram mostradas depois de uma atualização. Agora aparecem uma vez, após a verificação de atualizações no arranque.
+- As bibliotecas instaladas pelos plugins faziam a aplicação aparecer como alterada na verificação de autenticidade. Agora são listadas à parte.
+
 ## 0.9.116 - 2026-12-16
 
 > Novo: um cofre de senhas, um visualizador office, um reprodutor de mídia mais completo e atualizações assinadas

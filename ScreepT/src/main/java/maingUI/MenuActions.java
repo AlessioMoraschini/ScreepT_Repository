@@ -329,7 +329,8 @@ final class MenuActions {
 				}
 				pluginManagerGUI.setVisible(true);
 			} catch (Throwable e) {
-				String errorMsg = (e instanceof TimeoutException ? I18n.t("msg.plugin_manager_unreachable") : I18n.t("msg.plugin_manager_error"));
+				String errorMsg = e instanceof updater.signing.UpdateSignatureException ? e.getMessage()
+						: I18n.t(e instanceof TimeoutException ? "msg.plugin_manager_unreachable" : "msg.plugin_manager_error");
 				dialogs().error(errorMsg, I18n.t("common.an_error_occurred"));
 				LOGGER.error(errorMsg, e);
 			}

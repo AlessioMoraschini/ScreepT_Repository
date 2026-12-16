@@ -6,6 +6,18 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.117 - 2026-12-16
+
+> Fixes: release notes after an update, plugins in the authenticity check, the Vault button in its place
+
+### Improved
+- The Vault button is next to the password field, beside the Password Generator, in the Crypter and in the File Editor. It is no longer inside the generator.
+- When the plugin list is refused because it is not signed, the message says so.
+
+### Fixed
+- The release notes of a new version were not shown after an update. They now appear once, after the update check at startup.
+- Libraries installed by plugins made Help > Verify this copy is authentic report the application as altered. They are now listed separately.
+
 ## 0.9.116 - 2026-12-16
 
 > New: a password vault, an office viewer, a richer media player and signed updates

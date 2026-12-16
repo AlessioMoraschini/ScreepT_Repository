@@ -1,3 +1,15 @@
+## 0.9.117 - 2026-12-16
+
+> Corrections : notes de version après une mise à jour, plugins dans la vérification d'authenticité, le bouton Vault à sa place
+
+### Improved
+- Le bouton Vault est à côté du champ de mot de passe, près du générateur de mots de passe, dans le Crypter et dans le File Editor. Il n'est plus dans le générateur.
+- Quand la liste des plugins est refusée parce qu'elle n'est pas signée, le message le dit.
+
+### Fixed
+- Les notes d'une nouvelle version ne s'affichaient pas après une mise à jour. Elles apparaissent maintenant une fois, après la recherche de mises à jour au démarrage.
+- Les bibliothèques installées par les plugins faisaient apparaître l'application comme modifiée dans la vérification d'authenticité. Elles sont maintenant listées à part.
+
 ## 0.9.116 - 2026-12-16
 
 > Nouveau : un coffre de mots de passe, une visionneuse office, un lecteur multimédia enrichi et des mises à jour signées

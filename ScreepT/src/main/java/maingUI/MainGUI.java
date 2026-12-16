@@ -318,19 +318,37 @@ public class MainGUI {
 		}
 	}
 
+	private static volatile boolean startCompleted;
+	private static volatile boolean firstStartEver;
+
+	/** True once the welcome question and the update checks of the start are over */
+	static boolean isStartCompleted() {
+		return startCompleted;
+	}
+
+	/** True if this run is the first one of the installation; meaningful once {@link #isStartCompleted()} */
+	static boolean isFirstStartEver() {
+		return firstStartEver;
+	}
+
 	/** Last step of the start (off the EDT): closes the loader, welcomes a new user and looks for updates if asked to */
 	private static void completeStart(MainGUI window, LauncherLoaderFrame loader) {
 		loader.update("Welcome to ScreepT", 100, 0);
 		window.menu.startTitleUpdater();
 		GuiUtils.forceToFront(mainFrameScreept, mainFrameScreept);
 
-		if (currentConfiguration.getGenOpt().isFirstAccess()) {
-			StartupDialogs.welcomeMethodFirstTime();
-		}
-		checkUpdatesAtStart();
+		firstStartEver = currentConfiguration.getGenOpt().isFirstAccess();
+		try {
+			if (firstStartEver) {
+				StartupDialogs.welcomeMethodFirstTime();
+			}
+			checkUpdatesAtStart();
 
-		currentConfiguration.getGenOpt().setFirstAccess(false);
-		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "firstAccess", false);
+			currentConfiguration.getGenOpt().setFirstAccess(false);
+			currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "firstAccess", false);
+		} finally {
+			startCompleted = true;
+		}
 	}
 
 	/** Software first, then plugins (not when a new version is already waiting to be installed) */

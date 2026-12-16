@@ -1,3 +1,15 @@
+## 0.9.117 - 2026-12-16
+
+> Korrekturen: Versionshinweise nach einem Update, Plugins in der Echtheitsprüfung, die Vault-Schaltfläche an ihrem Platz
+
+### Improved
+- Die Vault-Schaltfläche steht neben dem Passwortfeld, beim Passwortgenerator, im Crypter und im File Editor. Sie ist nicht mehr im Generator.
+- Wird die Plugin-Liste abgelehnt, weil sie nicht signiert ist, sagt die Meldung das.
+
+### Fixed
+- Die Versionshinweise einer neuen Version wurden nach einem Update nicht angezeigt. Sie erscheinen jetzt einmal, nach der Updateprüfung beim Start.
+- Von Plugins installierte Bibliotheken ließen die Anwendung bei der Echtheitsprüfung als verändert erscheinen. Sie werden jetzt separat aufgeführt.
+
 ## 0.9.116 - 2026-12-16
 
 > Neu: ein Passwort-Tresor, ein Office-Betrachter, ein erweiterter Mediaplayer und signierte Updates
