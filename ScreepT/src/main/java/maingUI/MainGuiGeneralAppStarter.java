@@ -210,6 +210,7 @@ public class MainGuiGeneralAppStarter {
 		WindowIcons.register("GuideHelpDialog", () -> IconsPathConfigurator.ICON_ABOUT);
 		WindowIcons.register("KeysWindow", () -> IconsPathConfigurator.ICON_CONSOLE);
 		WindowIcons.register("LanguageDialog", () -> IconsPathConfigurator.ICON_GEN_OPT);
+		WindowIcons.register("OfficeViewer", () -> IconsPathConfigurator.ICON_KEY_DICT);
 		WindowIcons.register("VaultFrame", () -> IconsPathConfigurator.ICON_KEY_DICT);
 		WindowIcons.register("WhatsNewDialog", () -> IconsPathConfigurator.ICON_UPDATES);
 		WindowIcons.register("TreeFilterRulesDialog", () -> IconsPathConfigurator.ICON_SEARCH);
@@ -365,6 +366,7 @@ public class MainGuiGeneralAppStarter {
 	private static void registerTabViewers() {
 		TabImplementors.register(new ImageStudioTabImplementor());
 		TabImplementors.register(new LogSearchFrame.Implementor());
+		TabImplementors.register(new gui.commons.office.OfficeViewer.Implementor());
 		TabImplementors.register(new HtmlViewerTab.Implementor());
 		// plugins with panel mode (Markdown viewer, PDF viewer...) join the viewers at runtime, when the registry asks for them
 		PluginPanelBridge.install(currentConfiguration);

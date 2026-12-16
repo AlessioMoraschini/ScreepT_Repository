@@ -18,6 +18,8 @@
  */
 package maingUI;
 
+import gui.commons.office.OfficeViewer;
+
 import gui.commons.cli.CliSetupDialog;
 import gui.commons.help.GuideAnchors;
 import gui.commons.help.GuideHelp;
@@ -188,6 +190,7 @@ public class MainMenuBar {
 	CustomJmenuItem mntmgenerateKeyImageSub;
 	CustomJmenuItem mntmViewKeyDictionary;
 	CustomJmenuItem mntmPasswordVault;
+	CustomJmenuItem mntmOfficeViewer;
 	static CustomJmenuItem mntmTextEditor;
 	static CustomJmenuItem mntmFileSearch;
 	public CustomJmenuItem mntmFileQuickSearch;
@@ -437,6 +440,7 @@ public class MainMenuBar {
 			mnCryptoSteg.add(mntmgenerateKeyImageSub);
 			mnCryptoSteg.add(mntmViewKeyDictionary);
 			mnCryptoSteg.add(mntmPasswordVault);
+			mnCryptoSteg.add(mntmOfficeViewer);
 
 			mnTextEditor.add(mntmTextEditor);
 			mnTextEditor.add(new JSeparator());
@@ -609,6 +613,7 @@ public class MainMenuBar {
 		mntmgenerateKeyImageSub.setFont(menuItemFont);
 		mntmViewKeyDictionary.setFont(menuItemFont);
 		mntmPasswordVault.setFont(menuItemFont);
+		mntmOfficeViewer.setFont(menuItemFont);
 
 		// TEXT EDITOR SECTION
 		mntmTextEditor.setFont(menuItemFont);
@@ -1583,6 +1588,7 @@ public class MainMenuBar {
 		mntmgenerateKeyPswSub = item(I18n.t("app.generate_password"), () -> gui.windowCreator.newGeneratePasswordFrame(null));
 		mntmViewKeyDictionary = item(I18n.t("app.view_key_dictionary"), () -> gui.windowCreator.newKeyDictionaryFrame());
 		mntmPasswordVault = item(I18n.t("vault.title"), () -> screept.gui.vault.VaultFrame.open(gui.getMainFrame()));
+		mntmOfficeViewer = item(I18n.t("office.title"), () -> OfficeViewer.open(gui.getMainFrame(), null));
 		mntmTxtEditorImpExpCryptedWkspc = item(I18n.t("app.import_export_crypted_workspace"), () -> gui.windowCreator.newImportExportCryptWorkspace());
 
 		MainMenuBar.mntmFileSearch = item(I18n.t("app.search_text_into_files"), () -> gui.windowCreator.fileContentSearch());
