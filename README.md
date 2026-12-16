@@ -238,10 +238,12 @@ Private keys are `*.screept-key` files in `~/.screept-signing` (override: `-Dscr
 
 Deploy, in order:
 
-1. Full build with tests.
-2. `SigningKeyTool app` on the `Application` folder that will be shipped. It writes `ScreepT_authenticity.txt` and its `.sig`: ship both. Any jar rebuilt afterwards needs signing again.
-3. Zip and upload as usual. The uploader signs `manifest.properties` by itself; if no key matching the last published release is available it stops before sending anything and offers Retry / Open key folder.
+1. Full build with tests. It also refreshes the `updater.jar` used to publish.
+2. Publish the release with `updater.jar` as usual. Before zipping anything it asks for the passphrase, signs the program files (`ScreepT_authenticity.txt` + `.sig`), puts the same files and signature into the updates folder and signs the manifest. Without a key matching the last published release it stops and nothing is sent.
+3. Publish the updates. They are sent only if their program files still match that signature (rebuilt after signing: publish the release step again). The manifest is signed here too.
 4. Plugin list changed: `SigningKeyTool sign` on its manifest and upload the `.sig` beside it. Clients refuse an unsigned plugin list.
+
+The `app` command above is only needed to sign a build by hand, outside a release.
 
 To check a key and its passphrase without publishing anything, run `sign` on any throwaway file. To rotate keys, first ship a release that trusts the new public keys, still signed with an old one.
 
