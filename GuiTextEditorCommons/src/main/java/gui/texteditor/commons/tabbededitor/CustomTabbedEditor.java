@@ -514,7 +514,8 @@ public class CustomTabbedEditor implements ITabsManager {
 		final TabTextEditorObject tab = loadedTabObj;
 		alreadyLoading = true;
 		try {
-			tab.textArea.setText(opened.text);
+			// only \n in the document, as for a plain file (see readFileIntoTab): the EOL of the text is applied again on save
+			tab.textArea.setText(opened.text.replace("\r\n", "\n").replace('\r', '\n'));
 			tab.eol = EolDetector.detect(opened.text);
 			tab.textArea.discardAllEdits();
 			tab.textArea.setCaretPosition(0);

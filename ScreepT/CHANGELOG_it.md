@@ -1,3 +1,22 @@
+## 0.9.115 - 2026-12-16
+
+> Novità: un voto di sicurezza per ogni modalità del Crypter, i file generati a portata di mano e lo spazio su disco che si aggiorna da solo
+
+### New
+- Crypter: ogni modalità ha un voto di sicurezza da 1 a 10 (strati di cifratura, hashing della password, immagine chiave, nascondi in immagine). Le modalità sono ordinate dalla più forte alla più debole, una password debole abbassa il voto e la tab Guida spiega la scala.
+- Crypter: nuova tab File generati con le cartelle create da Creept e DeCreept nella sessione. Tasto destro per aprire un file decifrato in ScreepT o la sua cartella come workspace, oppure per aprire decifrato nel File Editor un .scpt protetto da password (salvando si ricifra). Da lì i file si trascinano nelle due liste.
+- Spazio su disco: file e cartelle creati o eliminati vengono rilevati a finestra aperta, e una barra in alto mostra spazio usato e libero di ogni disco.
+- Un pulsante accanto al campo password, nel Crypter e nel File Editor, apre il generatore di password.
+
+### Improved
+- Crypter: liste separate per i file da cifrare (a sinistra) e da decifrare (a destra); guida, output, dizionario immagini, anteprima e log sono tab al centro.
+- Crypter: a fine operazione i risultati si vedono in ScreepT, senza aprire Esplora file. Creept ricorda l'ultima cartella di destinazione, DeCreept mai. Niente più avviso per ogni file aggiunto.
+- Spazio su disco: avanzamento della scansione e percentuali delle cartelle più chiari.
+
+### Fixed
+- Aprire un dialog dei file poteva lasciare il tema scuro applicato a metà.
+- Modificando nel File Editor un file cifrato con a capo Windows, al salvataggio le righe potevano spezzarsi.
+
 ## 0.9.114 - 2026-12-16
 
 > Migliorato: domanda compatta prima di installare un aggiornamento

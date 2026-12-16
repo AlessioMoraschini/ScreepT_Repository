@@ -24,6 +24,7 @@ import various.common.light.i18n.I18n;
 import javax.swing.JLabel;
 
 import screept.crypter.engine.CryptoProfile;
+import screept.crypter.engine.SecurityRating;
 
 /**
  * One line under the crypter controls that tells, in plain words, how the current choice protects the data and how
@@ -49,21 +50,43 @@ public final class SecurityBadge extends JLabel {
 	 * @param keyImageMissing true if the selected protection needs a key image that has not been chosen yet
 	 */
 	public void refresh(CryptoProfile profile, char[] password, boolean keyImageMissing) {
-		String text;
-		if (profile == null) {
-			text = line(AMBER, "Legacy mode", password != null ? "no tampering detection and the password counts only up to 16 characters. Prefer a Secure mode." : "no tampering detection. Prefer a Secure mode.");
-		} else {
-			text = line(GREEN, "Protected", I18n.fmt("{0}: wrong passwords and any change to the file are detected.", profile.describe()));
+		refresh(profile, password, keyImageMissing, null);
+	}
+
+	/** @param rating the 1 to 10 rating of the choice, shown first with the limit that the password gives (null: not shown) */
+	public void refresh(CryptoProfile profile, char[] password, boolean keyImageMissing, SecurityRating rating) {
+		String text = "";
+		if (rating != null) {
+			int bits = password == null || password.length == 0 ? -1 : estimateBits(password);
+			int limited = rating.limitedBy(bits);
+			text = scorePart(rating, limited) + "<br>";
 		}
-		text += (password == null ? "" : "  " + passwordPart(password)) + (keyImageMissing ? "  " + line(AMBER, "Key image", "choose it to continue.") : "");
+		if (profile == null) {
+			text += line(AMBER, "Legacy mode", password != null ? "no tampering detection and the password counts only up to 16 characters. Prefer a Secure mode." : "no tampering detection. Prefer a Secure mode.");
+		} else {
+			text += line(GREEN, "Protected", I18n.fmt("{0}: wrong passwords and any change to the file are detected.", profile.describe()));
+		}
+		// one line for each thing: protection, password, key image
+		text += (password == null ? "" : "<br>" + passwordPart(password)) + (keyImageMissing ? "<br>" + line(AMBER, "Key image", "choose it to continue.") : "");
 		if (!ToolStyle.isDark()) { // the colors above are for dark backgrounds
 			text = text.replace(GREEN, "#1f7a3d").replace(AMBER, "#9a5b00").replace(RED, "#b3261e").replace(GREY, "#5f6670");
 		}
 		if (!text.equals(last)) {
 			last = text;
 			setText("<html>" + text + "</html>");
-			setToolTipText("<html><body style='width:380px'>" + text + "</body></html>");
 		}
+	}
+
+	/** "Security 8/10", ten squares and, when the password is the weak point, what it allows */
+	private static String scorePart(SecurityRating rating, int limited) {
+		String color = CrypterScore.hex(CrypterScore.color(limited));
+		StringBuilder squares = new StringBuilder();
+		for (int i = 0; i < SecurityRating.MAX; i++) {
+			squares.append(i < limited ? "<span style='color:" + color + "'>&#9632;</span>" : "<span style='color:" + GREY + "'>&#9633;</span>");
+		}
+		String head = "<b style='color:" + CrypterScore.hex(CrypterScore.color(rating.score)) + "'>" + I18n.fmt("crypter.score_title", rating.score) + "</b>";
+		String limit = limited < rating.score ? " <b style='color:" + color + "'>" + I18n.fmt("crypter.score_limited", limited) + "</b>" : "";
+		return head + " " + squares + limit;
 	}
 
 	private static String passwordPart(char[] password) {

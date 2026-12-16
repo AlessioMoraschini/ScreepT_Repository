@@ -6,6 +6,25 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.115 - 2026-12-16
+
+> New: a security rating for every Crypter mode, the output files at hand, and a disk usage view that updates by itself
+
+### New
+- Crypter: every mode has a security rating from 1 to 10 (cipher layers, password hashing, key image, hiding in a picture). Modes are listed from the strongest to the weakest, a weak password lowers the rating, and the Guide tab explains the scale.
+- Crypter: new Output files tab with the folders created by Creept and DeCreept in this session. Right click to open a decrypted file in ScreepT or its folder as a workspace, or to open a password protected .scpt decrypted in the File Editor (saving encrypts it again). Files can be dragged from there into the two lists.
+- Disk usage: files and folders created or deleted are detected while the window is open, and a bar at the top shows used and free space of every disk.
+- A button next to the password field, in the Crypter and in the File Editor, opens the Password Generator.
+
+### Improved
+- Crypter: separate lists for the files to encrypt (left) and to decrypt (right); guide, output, image dictionary, preview and log are tabs in the middle.
+- Crypter: results are shown in ScreepT when an operation ends, without opening the file manager. Creept remembers the last destination folder, DeCreept never does. No more message for every file added.
+- Disk usage: clearer scan progress and clearer folder percentages.
+
+### Fixed
+- Opening a file dialog could leave the dark theme half applied.
+- Editing an encrypted file with Windows line endings in the File Editor could split its lines on save.
+
 ## 0.9.114 - 2026-12-16
 
 > Improved: a compact question before installing an update

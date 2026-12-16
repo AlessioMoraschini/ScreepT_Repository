@@ -390,13 +390,13 @@ public class CrypterPanelGuiTest {
 		int before = panel.panelVDragNDropPane.getTreeNodes().length;
 		addSource(a);
 		assertTrue(panel.isFileAlreadyLoadedInRoot(a));
-		assertEquals(1, dialogs.infos.size());
+		assertEquals("a file that was added is only shown in the tree", 0, dialogs.infos.size());
 		addSource(a); // again: refused
-		assertEquals("already loaded is reported", 2, dialogs.infos.size());
+		assertEquals("already loaded is reported", 1, dialogs.infos.size());
 		addSource(new File(tmp.getRoot(), "does-not-exist.txt"));
 		assertEquals(1, dialogs.warns.size());
 		addSource(null); // cancelled chooser: silent
-		assertEquals(2, dialogs.infos.size());
+		assertEquals(1, dialogs.infos.size());
 		assertEquals(1, dialogs.warns.size());
 		addSource(dir);
 		assertTrue(panel.isFileAlreadyLoadedInRoot(dir));

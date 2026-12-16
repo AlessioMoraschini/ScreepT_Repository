@@ -1,5 +1,8 @@
 package screept.gui.utils.texteditor;
 
+import static org.junit.Assert.assertArrayEquals;
+import screept.crypter.engine.FileCrypter;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -56,6 +59,34 @@ public class EncryptedFilesScreeptTest {
 		File secret = tmp.newFile("secret.enc");
 		Files.write(secret.toPath(), CryptoEngine.encrypt("hello".getBytes(StandardCharsets.UTF_8), CryptoKey.of("password-123".toCharArray()), CryptoProfile.standard()));
 		assertTrue(support.isEncrypted(secret));
+	}
+
+	/** A file made by Creept, opened and saved by the file editor, must still open with DeCreept */
+	@Test
+	public void aFileEditedAndSavedInTheEditorStillDecrypts() throws Exception {
+		StringBuilder text = new StringBuilder("\uFEFFperch\u00e9 cos\u00ec \u20ac \u4f60\u597d \ud83d\udc08\r\n");
+		while (text.length() < 3 * 1024 * 1024) {
+			text.append("una riga con accenti \u00e0\u00e8\u00ec\u00f2\u00f9 numero ").append(text.length()).append("\r\n");
+		}
+		File src = tmp.newFile("notes.txt");
+		Files.write(src.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
+		CryptoKey key = CryptoKey.of("password-123".toCharArray());
+		File scpt = FileCrypter.encrypt(src, tmp.newFolder("enc"), key, CryptoProfile.standard(), FileCrypter.OutputMode.values()[0]);
+
+		byte[] onDisk = Files.readAllBytes(scpt.toPath());
+		String opened = new String(CryptoEngine.decrypt(onDisk, key), StandardCharsets.UTF_8);
+		assertEquals(text.toString(), opened);
+
+		String edited = opened + "riga nuova, scritta nell'editor: \u00f1 \u00df \u65e5\u672c\r\n";
+		Class<?> type = Class.forName(EncryptedFilesScreepT.class.getName() + "$CryptoBinding");
+		java.lang.reflect.Constructor<?> make = type.getDeclaredConstructor(CryptoKey.class, CryptoProfile.class, java.awt.Component.class);
+		make.setAccessible(true);
+		gui.texteditor.commons.encrypted.EncryptedFileSupport.Binding binding = (gui.texteditor.commons.encrypted.EncryptedFileSupport.Binding) make
+				.newInstance(key, CryptoEngine.readProfile(java.util.Arrays.copyOf(onDisk, 256)), null);
+		binding.write(edited, scpt);
+
+		File decrypted = FileCrypter.decrypt(scpt, tmp.newFolder("dec"), key);
+		assertArrayEquals(edited.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(decrypted.toPath()));
 	}
 
 	@Test

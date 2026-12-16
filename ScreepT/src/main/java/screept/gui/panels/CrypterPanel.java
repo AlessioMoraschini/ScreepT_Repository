@@ -87,6 +87,7 @@ import maingUI.MainGuiGeneralAppStarter;
 import net.miginfocom.swing.MigLayout;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
+import screept.crypter.engine.SecurityRating;
 import screept.crypter.impl.aes.AesCipher;
 import screept.gui.panels.crypter.PasswordTint;
 import screept.gui.panels.crypter.CrypterAdvancedDialog;
@@ -98,6 +99,9 @@ import screept.gui.frames.OptionDescriptions;
 import screept.crypter.impl.manager.CryptoMode;
 import screept.gui.panels.crypter.KeysDialog;
 import screept.gui.panels.crypter.CrypterChecklist;
+import screept.gui.panels.crypter.CrypterGuide;
+import screept.gui.panels.crypter.CrypterScore;
+import screept.gui.panels.crypter.CrypterOutputsPanel;
 import screept.crypter.impl.manager.ScreeptManagerFileOrFolder;
 import screept.crypter.om.CrypterResultDTO;
 import screept.crypter.util.ScreeptUtils;
@@ -204,12 +208,8 @@ public class CrypterPanel extends ModulePanel {
 	private JScrollPane scrollPaneLog;
 	private JScrollPane scrollPanelTabImagePreview;
 
-	// info tabbed pane
-	private JTabbedPane tabbedPane;
-
-	private JSplitPane leftSplitPaneVertical; // Left panel divided in two vertically (tree keys + infoTabbedPanel)
-	private JSplitPane mainSplitTextAreaMain; // leftSplitPaneVertical<->textArea
-	private JSplitPane mainSplitTextAreaRight; // textArea<->fileDragDropperTree
+	private JSplitPane mainSplitTextAreaMain; // files to Creept (left) <-> center tabs
+	private JSplitPane mainSplitTextAreaRight; // (left + center) <-> files to DeCreept (right)
 
 	// Buttons
 	public JButton btnDeCreept;
@@ -244,6 +244,14 @@ public class CrypterPanel extends ModulePanel {
 	private File coverPicture;
 	private long coverCapacity = -1;
 	private JTabbedPane centerTabs;
+	private JButton btnPasswordGenerator;
+	/** The results of the session outlive a rebuild of the panel */
+	private static final CrypterOutputsPanel.History SESSION_OUTPUTS = new CrypterOutputsPanel.History();
+	private final CrypterOutputsPanel outputsPanel = new CrypterOutputsPanel(SESSION_OUTPUTS,
+			(msg, title) -> this.dialogHelper.yesOrNo(msg, title),
+			msg -> this.dialogHelper.warn(msg),
+			folder -> MainGUI.mainGuiUtils.openFolderAsWorkspace(folder),
+			file -> MainGUI.mainGuiUtils.openFileInTextEditorWhenReady(file));
 	private boolean guideShown = false;
 	private SecurityBadge securityBadge;
 	private final CrypterSettings settings = new CrypterSettings();
@@ -276,9 +284,18 @@ public class CrypterPanel extends ModulePanel {
 	private ScreeptManagerFileOrFolder screeptManagerFoF;
 
 	private JScrollPane scrollPaneDragNDropSource;
-	private JPanel panelBackgroundDragSources;
+	private TintedCard panelBackgroundDragSources;
 	private JTree treeSourcesDragAndDrop;
+	/** The files to Creept (left pool) */
 	public VirtualFileDropPane panelVDragNDropPane;
+	// the right pool: the files to DeCreept
+	private JScrollPane scrollPaneDecreeptSource;
+	private TintedCard panelBackgroundDecreeptSources;
+	private JTree treeDecreeptDragAndDrop;
+	public JButton btnAddDecreeptFile;
+	public VirtualFileDropPane panelVDragNDropPaneDecreept;
+	private volatile boolean creeptFilesReady, decreeptFilesReady;
+	private boolean modeListenerArmed;
 
 	public UpdateProgressPanelCrypter generalProgress;
 	public JOptionHelperExtended dialogHelper;
@@ -385,6 +402,14 @@ public class CrypterPanel extends ModulePanel {
 		chckbxShowAesKey.setFont(new Font("Segoe UI", Font.PLAIN, 13));
 		settingsRow.add(chckbxShowAesKey, "cell 8 0");
 
+		btnPasswordGenerator = new JButton(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN_PSW));
+		btnPasswordGenerator.setToolTipText(I18n.t("app.generate_password"));
+		btnPasswordGenerator.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		btnPasswordGenerator.setFocusable(false);
+		btnPasswordGenerator.putClientProperty("JButton.buttonType", "toolBarButton");
+		btnPasswordGenerator.addActionListener(e -> mainApplication.menu.getMntmgenerateKeyPswSub().doClick());
+		settingsRow.add(btnPasswordGenerator, "cell 8 0");
+
 		iconInfoMode = new JLabel("");
 		iconInfoMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GEN_INFO));
 		settingsRow.add(iconInfoMode, "cell 2 0");
@@ -399,7 +424,25 @@ public class CrypterPanel extends ModulePanel {
 		comboModeCrypto.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		comboModeCrypto.setFont(new Font("Segoe UI", Font.PLAIN, 15));
 		settingsRow.add(comboModeCrypto, "cell 1 0, growx");
-		comboModeCrypto.setModel(new DefaultComboBoxModel<CryptoMode>(CryptoMode.values()));
+		// from the most secure mode to the least, each with its rating from 1 to 10 (see CrypterScore)
+		comboModeCrypto.setModel(new DefaultComboBoxModel<CryptoMode>(CrypterScore.sortedModes().toArray(new CryptoMode[0])));
+		comboModeCrypto.setRenderer(new javax.swing.DefaultListCellRenderer() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
+				super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+				if (value instanceof CryptoMode) {
+					CryptoMode m = (CryptoMode) value;
+					SecurityRating rating = CrypterScore.of(m, settings, settings.hideInPicture);
+					setText(I18n.tr(m.toString()) + (rating == null ? "" : "   " + rating.score + "/10"));
+					setIcon(rating == null ? null : new CrypterScore.MeterIcon(rating.score));
+					setHorizontalTextPosition(SwingConstants.LEADING);
+					setIconTextGap(10);
+				}
+				return this;
+			}
+		});
 
 		chckbxShuffle = new JCheckBox(I18n.t("crypter.shuffle_mode"));
 		chckbxShuffle.setFont(new Font("Segoe UI", Font.PLAIN, 15));
@@ -521,29 +564,11 @@ public class CrypterPanel extends ModulePanel {
 		scrollPanelTabImagePreview.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 		scrollPanelTabImagePreview.getViewport().setBackground(Color.DARK_GRAY);
 
-		tabbedPane = new JTabbedPane(JTabbedPane.TOP);
-		tabbedPane.setBackground(Color.DARK_GRAY);
-		tabbedPane.setForeground(Color.LIGHT_GRAY);
-		tabbedPane.setOpaque(true);
-		tabbedPane.setBorder(new LineBorder(new Color(128, 128, 128)));
-		tabbedPane.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
-
 		leftSplitTopPanel = ToolStyle.card(new MigLayout("fill, insets 0, wrap 1, gapy 6", "[grow,fill]", "[][][grow,fill]"));
 
-		// Left panel divided in two vertically (tree keys + infoTabbedPanel) - top component added later
-		leftSplitPaneVertical = new JSplitPane(JSplitPane.VERTICAL_SPLIT);
-		leftSplitPaneVertical.setDividerLocation(leftVerticalDivHeight);
-		JPanel logCard = ToolStyle.card(new java.awt.BorderLayout());
-		logCard.add(tabbedPane);
-		leftSplitPaneVertical.setBottomComponent(logCard);
-		leftSplitPaneVertical.setTopComponent(leftSplitTopPanel);
-		leftSplitPaneVertical.setContinuousLayout(true);
-		leftSplitPaneVertical.setMaximumSize(maxSplitPaneSize);
-
-		// leftSplitPaneVertical<->mainSplitTextAreaNDragger splitPanel
+		// files to Creept (left, set with its pool) | tabs of the center (set with them)
 		mainSplitTextAreaMain = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT);
 		mainSplitTextAreaMain.setDividerLocation(leftWidth);
-		mainSplitTextAreaMain.setLeftComponent(leftSplitPaneVertical);
 		mainSplitTextAreaMain.setContinuousLayout(true);
 		mainSplitTextAreaMain.setMaximumSize(maxSplitPaneSize);
 
@@ -627,11 +652,10 @@ public class CrypterPanel extends ModulePanel {
 						PasswordTint.apply(AESKEYtext, ToolStyle.isDark());
 						refreshSecurityBadge();
 						// set the label text according to selected mode
-						if(checkIfReadyToCode() && !isCoderUsed()) {
-							enableCoderButtons();
-						}else {
-							disableCoderButtons();
-						}
+						checkIfReadyToCode();
+						boolean idle = !isCoderUsed();
+						btnCreept.setEnabled(idle && creeptFilesReady);
+						btnDeCreept.setEnabled(idle && decreeptFilesReady);
 
 						if(!isCoderUsed()) {
 							enableSelectionButtons();
@@ -714,8 +738,8 @@ public class CrypterPanel extends ModulePanel {
 
 		lblSelectedInputStatic.setForeground(UI_MUTED);
 		lblKeyImageSelected.setForeground(UI_LINK);
-		styleActionButton(btnCreept, true);
-		styleActionButton(btnDeCreept, false);
+		styleActionButton(btnCreept, CREEPT_COLOR);
+		styleActionButton(btnDeCreept, DECREEPT_COLOR);
 
 		// status bar: password, mode, options and readiness message
 		panelStatus.setBackground(UI_PANEL);
@@ -738,14 +762,7 @@ public class CrypterPanel extends ModulePanel {
 		scrollPaneTree.getViewport().setBackground(UI_CONTENT);
 		tree.setBackground(UI_CONTENT);
 
-		tabbedPane.setBackground(UI_PANEL);
-		tabbedPane.setBorder(null);
-		tabbedPane.putClientProperty("JTabbedPane.tabType", "underlined");
-		tabbedPane.setForeground(UI_MUTED);
-		for (int i = 0; i < tabbedPane.getTabCount(); i++) {
-			tabbedPane.setBackgroundAt(i, UI_PANEL);
-			tabbedPane.setForegroundAt(i, i == tabbedPane.getSelectedIndex() ? UI_TEXT : UI_MUTED);
-		}
+		centerTabs.putClientProperty("JTabbedPane.tabType", "underlined");
 		scrollPaneLog.setBorder(hairline);
 		textAreaLog.setBorder(null);
 		textAreaLog.setBackground(UI_CONTENT);
@@ -764,25 +781,12 @@ public class CrypterPanel extends ModulePanel {
 		textAreaMain.setCaretColor(UI_MUTED);
 		scrollPaneText.setBorder(hairline);
 
-		// right column: selected files pool and drop zone
-		scrollPaneDragNDropSource.setBackground(UI_PANEL);
-		scrollPaneDragNDropSource.setBorder(null);
-		scrollPaneDragNDropSource.getViewport().setBackground(UI_PANEL);
-		panelBackgroundDragSources.setBackground(UI_PANEL);
-		styleToolButton(btnAddSourceFile);
-		btnAddSourceFile.setFont(bold);
-		treeSourcesDragAndDrop.setBackground(UI_CONTENT);
-		java.awt.Container treeContainer = SwingUtilities.getAncestorOfClass(JScrollPane.class, treeSourcesDragAndDrop);
-		if (treeContainer instanceof JScrollPane) {
-			((JScrollPane) treeContainer).setBorder(hairline);
-			((JScrollPane) treeContainer).getViewport().setBackground(UI_CONTENT);
-		}
-		panelVDragNDropPane.setBackground(UI_CONTENT);
-		panelVDragNDropPane.setBorder(BorderFactory.createDashedBorder(UI_BORDER, 1.5f, 6f, 4f, true));
-		panelVDragNDropPane.message.setForeground(UI_MUTED);
+		// the two pools: the files to Creept (left, tinted blue) and to DeCreept (right, tinted like its button)
+		stylePool(scrollPaneDragNDropSource, panelBackgroundDragSources, btnAddSourceFile, treeSourcesDragAndDrop, panelVDragNDropPane, CREEPT_COLOR, bold, hairline);
+		stylePool(scrollPaneDecreeptSource, panelBackgroundDecreeptSources, btnAddDecreeptFile, treeDecreeptDragAndDrop, panelVDragNDropPaneDecreept, DECREEPT_COLOR, bold, hairline);
 
 		// splitters: no frames, a little breathing room around the three columns
-		for (javax.swing.JSplitPane split : new javax.swing.JSplitPane[] { leftSplitPaneVertical, mainSplitTextAreaMain, mainSplitTextAreaRight }) {
+		for (javax.swing.JSplitPane split : new javax.swing.JSplitPane[] { mainSplitTextAreaMain, mainSplitTextAreaRight }) {
 			split.setBorder(null);
 			split.setBackground(UI_PANEL);
 		}
@@ -790,13 +794,127 @@ public class CrypterPanel extends ModulePanel {
 		styled = true;
 	}
 
-	private void styleActionButton(JButton button, boolean primary) {
+	/** Blue for Creept, teal for DeCreept (same family as the theme, readable with white text); coloured only while enabled */
+	private static final Color CREEPT_COLOR = new Color(0x2F6FDE), DECREEPT_COLOR = new Color(0x178F7E);
+
+	private void styleActionButton(JButton button, Color tint) {
 		button.putClientProperty("JButton.buttonType", "roundRect");
 		button.setBorder(javax.swing.UIManager.getBorder("Button.border"));
 		button.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 14));
 		button.setIconTextGap(8);
-		button.setForeground(primary ? Color.WHITE : UI_TEXT);
-		button.setBackground(primary ? UI_ACCENT : javax.swing.UIManager.getColor("Button.background"));
+		for (java.beans.PropertyChangeListener l : button.getPropertyChangeListeners("enabled")) {
+			if (l instanceof EnabledTint) {
+				button.removePropertyChangeListener("enabled", l);
+			}
+		}
+		EnabledTint listener = new EnabledTint(button, tint);
+		button.addPropertyChangeListener("enabled", listener);
+		listener.apply();
+	}
+
+	/** Keeps the colour of a button while it is enabled; a disabled one goes back to the theme */
+	private static final class EnabledTint implements java.beans.PropertyChangeListener {
+		private final JButton button;
+		private final Color tint;
+
+		EnabledTint(JButton button, Color tint) {
+			this.button = button;
+			this.tint = tint;
+		}
+
+		void apply() {
+			if (button.isEnabled()) {
+				button.setBackground(tint);
+				button.setForeground(Color.WHITE);
+			} else {
+				button.setBackground(javax.swing.UIManager.getColor("Button.background"));
+				button.setForeground(javax.swing.UIManager.getColor("Button.disabledText"));
+			}
+		}
+
+		@Override
+		public void propertyChange(java.beans.PropertyChangeEvent e) {
+			apply();
+		}
+	}
+
+	/** Background of a pool: the one of the card of the theme, moved just a hair towards the colour of its button */
+	private static final class TintedCard extends JPanel implements javax.swing.Scrollable {
+		private static final long serialVersionUID = 1L;
+		private final Color tint;
+
+		TintedCard(java.awt.LayoutManager layout, Color tint) {
+			super(layout);
+			this.tint = tint;
+			setOpaque(false);
+			setBorder(new EmptyBorder(10, 12, 10, 12));
+		}
+
+		// the width follows the pane (never wider than the column, so nothing goes under the divider); a short pane scrolls vertically
+		@Override
+		public Dimension getPreferredScrollableViewportSize() {
+			return getPreferredSize();
+		}
+
+		@Override
+		public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+			return 16;
+		}
+
+		@Override
+		public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+			return Math.max(16, visibleRect.height - 16);
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportWidth() {
+			return true;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportHeight() {
+			return getParent() instanceof javax.swing.JViewport && getParent().getHeight() > getPreferredSize().height;
+		}
+
+		@Override
+		protected void paintComponent(java.awt.Graphics g0) {
+			java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+			try {
+				g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+				Color back = javax.swing.UIManager.getColor("Panel.background");
+				Color fore = javax.swing.UIManager.getColor("Label.foreground");
+				Color card = back == null || fore == null ? new Color(128, 128, 128, 20) : ToolStyle.blend(back, fore, ToolStyle.isDark() ? 0.05f : 0.035f);
+				// barely visible: 6% of the colour of the button
+				g.setColor(ToolStyle.blend(card, tint, 0.06f));
+				g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+				Color border = javax.swing.UIManager.getColor("Component.borderColor");
+				g.setColor(border != null ? border : Color.GRAY);
+				g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+			} finally {
+				g.dispose();
+			}
+			super.paintComponent(g0);
+		}
+	}
+
+	private void stylePool(JScrollPane scroll, TintedCard card, JButton add, JTree files, VirtualFileDropPane drop, Color tint, Font bold,
+			javax.swing.border.Border hairline) {
+		scroll.setBackground(UI_PANEL);
+		scroll.setBorder(null);
+		scroll.getViewport().setBackground(UI_PANEL);
+		card.setBackground(UI_PANEL);
+		styleToolButton(add);
+		add.setFont(bold);
+		files.setBackground(UI_CONTENT);
+		java.awt.Container treeContainer = SwingUtilities.getAncestorOfClass(JScrollPane.class, files);
+		if (treeContainer instanceof JScrollPane) {
+			((JScrollPane) treeContainer).setBorder(hairline);
+			((JScrollPane) treeContainer).getViewport().setBackground(UI_CONTENT);
+		}
+		drop.setBackground(UI_CONTENT);
+		drop.setBorder(BorderFactory.createDashedBorder(UI_BORDER, 1.5f, 6f, 4f, true));
+		drop.message.setForeground(UI_MUTED);
+		card.repaint();
 	}
 
 	/** Avoids busy loops in the monitoring threads when something keeps failing (e.g. missing key dictionary folder). */
@@ -839,15 +957,6 @@ public class CrypterPanel extends ModulePanel {
 	}
 
 	private void addHandlers(){
-
-		tabbedPane.addChangeListener(new ChangeListener() {
-
-			@Override
-			public void stateChanged(ChangeEvent e) {
-				tabbedPane.setForeground(UI_MUTED);
-				tabbedPane.setForegroundAt(tabbedPane.getSelectedIndex(), UI_TEXT);
-			}
-		});
 
 		mainSplitTextAreaMain.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, new PropertyChangeListener() {
 			@Override
@@ -961,11 +1070,15 @@ public class CrypterPanel extends ModulePanel {
 				currentConf.getSteganOpt().setFlagSteg(modality.STEG);
 				mode = modality;
 				updateModeInfoTooltip();
+				if (modeListenerArmed && needsKeyImage(modality)) {
+					showDictionaryTab(); // the mode asks for a key image: the dictionary to choose it from
+				}
 			}
 		});
 		CryptoMode mode = CryptoMode.getModeFromBoolean(currentConf.getAesOpt().isFlagAes(), currentConf.getSteganOpt().isFlagSteg());
 		mode = restoreProtectionChoice(mode);
 		comboModeCrypto.setSelectedItem(mode);
+		modeListenerArmed = true; // from now on only the choices of the user
 
 		// ULTRA-SECURE - CHECKBOX LISTENER
 		chckbxShuffle.addActionListener(new ActionListener() {
@@ -1000,7 +1113,7 @@ public class CrypterPanel extends ModulePanel {
 			}
 		});
 
-		// SELECT SINGLE FILE LISTENER
+		// SELECT SINGLE FILE LISTENERS (one for each pool)
 		btnAddSourceFile.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
@@ -1008,6 +1121,12 @@ public class CrypterPanel extends ModulePanel {
 				// select input file or directory with fileChooser
 				File selected = MainGuiGeneralAppStarter.fileDialogHelper.fileAndDirRead(thisPanel);
 				addNewSourceFile(selected);
+			}
+		});
+		btnAddDecreeptFile.addActionListener(new ActionListener() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				addSourceTo(panelVDragNDropPaneDecreept, MainGuiGeneralAppStarter.fileDialogHelper.fileAndDirRead(thisPanel));
 			}
 		});
 
@@ -1093,8 +1212,8 @@ public class CrypterPanel extends ModulePanel {
 			public void run() {
 
 				File destinationDir = null;
-				// retrieve source file array from dragNDrop panel
-				srcFiles = panelVDragNDropPane.getTreeNodes();
+				// retrieve source file array from the pool of the files to DeCreept
+				srcFiles = panelVDragNDropPaneDecreept.getTreeNodes();
 
 				// ask user if he wants to delete decripted after closing ScreepT
 
@@ -1111,7 +1230,7 @@ public class CrypterPanel extends ModulePanel {
 				} else {
 					appendMainTextArea(I18n.t("crypter.waiting_input_from_user"));
 					// get output asking to user
-					destinationDir = MainGuiGeneralAppStarter.fileDialogHelper.directoWrite(parentFrame);
+					destinationDir = MainGuiGeneralAppStarter.fileDialogHelper.directoWrite(parentFrame, null, false); // never remembered: it is where the plain data goes
 					appendMainTextArea(I18n.t("crypter.chosen_input") + destinationDir + "\n\n");
 				}
 
@@ -1181,10 +1300,8 @@ public class CrypterPanel extends ModulePanel {
 				if (result.resultOK) {
 					String msg = I18n.t("crypter.operation_completed_succesfully_do_you_want");
 					if (dialogHelper.yesOrNo(msg, "SUCCESS!")) {
-						removeTreeFiles();
+						removeTreeFiles(true);
 					}
-
-					GuiUtilsExtended.openInFileSystem(destinationDir);
 
 					appendLogTextArea("\n" + msg);
 					srcFile = null;
@@ -1210,7 +1327,7 @@ public class CrypterPanel extends ModulePanel {
 				}
 
 				appendMainTextArea(screeptManagerFoF.getOutputStats());
-				tabbedPane.setSelectedIndex(0);
+				showOutputTab();
 
 				if (flagCreateNewMonitor && fileMonitor == null) {
 					fileMonitor = new FileChangeMonitor(destinationDir, null);
@@ -1218,6 +1335,10 @@ public class CrypterPanel extends ModulePanel {
 
 				appendMainTextArea(I18n.t("crypter.completed"));
 
+				outputsPanel.registerDecrypted(destinationDir);
+				if (result.resultOK) {
+					showGeneratedTab();
+				}
 				runRunnableImpExp(result.resultOK, destinationDir);
 			}
 		};
@@ -1270,7 +1391,7 @@ public class CrypterPanel extends ModulePanel {
 				textAreaMain.setText(I18n.t("crypter.waiting_input_from_user"));
 
 				// get output asking to user
-				File destinationDir = MainGuiGeneralAppStarter.fileDialogHelper.directoWrite(parentFrame);
+				File destinationDir = chooseCreeptDestination();
 
 				appendMainTextArea(I18n.t("crypter.chosen_input") + destinationDir + "\n\n");
 
@@ -1347,10 +1468,8 @@ public class CrypterPanel extends ModulePanel {
 				if(result.resultOK) {
 					String msg = I18n.t("crypter.operation_completed_succesfully_do_you_want");
 					if(dialogHelper.yesOrNo(msg,"SUCCESS!")) {
-						removeTreeFiles();
+						removeTreeFiles(false);
 					}
-
-					GuiUtilsExtended.openInFileSystem(destinationDir);
 
 					logger.info(msg);
 					appendLogTextArea("\n" + msg);
@@ -1379,13 +1498,32 @@ public class CrypterPanel extends ModulePanel {
 				}
 
 				appendMainTextArea(screeptManagerFoF.getOutputStats());
-				tabbedPane.setSelectedIndex(0);
+				showOutputTab();
 
 				appendMainTextArea(I18n.t("crypter.completed"));
 
+				outputsPanel.registerEncrypted(destinationDir);
+				if (result.resultOK) {
+					showGeneratedTab();
+				}
 				runRunnableImpExp(result.resultOK, destinationDir);
 			}
 		};
+	}
+
+	/** After a successful run: the results in front (queued, so it comes after the switches to the text output) */
+	private void showGeneratedTab() {
+		SwingUtilities.invokeLater(() -> centerTabs.setSelectedComponent(outputsPanel));
+	}
+
+	/** Asks where to save the encrypted files, starting from the folder used the last time */
+	private File chooseCreeptDestination() {
+		String last = currentConf.getSafeStringConf(INItializer.AES_OPT, "creeptLastDestination", "");
+		File chosen = MainGuiGeneralAppStarter.fileDialogHelper.directoWrite(parentFrame, last.isEmpty() ? null : new File(last), false);
+		if (chosen != null) {
+			currentConf.writeSingleValue(INItializer.AES_OPT, "creeptLastDestination", chosen.getAbsolutePath());
+		}
+		return chosen;
 	}
 
 	private void askUserIfWantsToDelete(File resultDirectory) {
@@ -1416,8 +1554,6 @@ public class CrypterPanel extends ModulePanel {
 	private void initializeTextAreas() {
 		scrollPaneLog = new JScrollPane();
 		scrollPaneLog.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-		tabbedPane.addTab(I18n.t("crypter.screept_log"), null, scrollPaneLog, null);
-		tabbedPane.setBackgroundAt(0, new Color(216, 191, 216));
 		scrollPaneLog.setBorder(new LineBorder(new Color(0, 0, 0), 1, true));
 
 		textAreaLog = new JTextArea();
@@ -1439,7 +1575,6 @@ public class CrypterPanel extends ModulePanel {
 		panelContainerKey.setBackground(Color.DARK_GRAY);
 		panelContainerKey.setBorder(new LineBorder(new Color(0, 0, 0), 0));
 		scrollPanelTabImagePreview.setViewportView(panelContainerKey);
-		tabbedPane.addTab(I18n.t("crypter.img_preview"), null, scrollPanelTabImagePreview, null);
 		panelContainerKey.setLayout(new MigLayout(
 				"",
 				"[100,center,grow]",
@@ -1458,7 +1593,6 @@ public class CrypterPanel extends ModulePanel {
 		panelKeyImgDisp.setBackground(Color.BLACK);
 		panelContainerKey.add(panelKeyImgDisp, "cell 0 1,grow");
 		panelKeyImgDisp.setLayout(new GridLayout(1, 0, 0, 0));
-		tabbedPane.setBackgroundAt(1, new Color(169, 169, 169));
 
 		textAreaMain = new JTextArea();
 		textAreaMain.setBackground(new Color(30,30,30));
@@ -1482,6 +1616,10 @@ public class CrypterPanel extends ModulePanel {
 		centerTabs = new JTabbedPane(JTabbedPane.TOP);
 		centerTabs.addTab(I18n.t("crypter.tab_guide"), buildGuideScroll());
 		centerTabs.addTab(I18n.t("crypter.tab_output"), scrollPaneText);
+		centerTabs.addTab(I18n.t("crypter.section_dictionary"), leftSplitTopPanel); // always there: the image dictionary
+		centerTabs.addTab(I18n.t("crypter.img_preview"), scrollPanelTabImagePreview);
+		centerTabs.addTab(I18n.t("crypter.screept_log"), scrollPaneLog);
+		centerTabs.addTab(I18n.t("crypter.tab_generated"), outputsPanel);
 		mainSplitTextAreaMain.setRightComponent(centerTabs);
 //		panelMainContainer.add(scrollPaneText, "cell 2 2 1 4,grow");
 
@@ -1516,7 +1654,13 @@ public class CrypterPanel extends ModulePanel {
 		css.addRule("p { margin-top: 4px; margin-bottom: 4px; }");
 		guidePane.setEditorKit(kit);
 		guidePane.setBackground(UI_CONTENT);
-		guidePane.setText("<html><body>" + I18n.t("crypter.guide_html") + "</body></html>");
+		CrypterGuide.Palette palette = new CrypterGuide.Palette();
+		palette.text = UI_TEXT;
+		palette.muted = UI_MUTED;
+		palette.link = UI_LINK;
+		palette.content = UI_CONTENT;
+		palette.accent = UI_ACCENT;
+		guidePane.setText("<html><body>" + CrypterGuide.html(palette) + "</body></html>");
 		guidePane.setCaretPosition(0);
 	}
 
@@ -1632,43 +1776,62 @@ public class CrypterPanel extends ModulePanel {
 
 		/** TREE TO DRAG AND DROP SOURCE FILES **/
 
+		// the two pools, mirrored: files to Creept on the left, files to DeCreept on the right
 		scrollPaneDragNDropSource = new JScrollPane();
-		scrollPaneDragNDropSource.setBackground(Color.LIGHT_GRAY);
-		scrollPaneDragNDropSource.setBorder(new LineBorder(new Color(119, 136, 153), 3, true));
-		scrollPaneDragNDropSource.setMaximumSize(maxBodySize);
-		mainSplitTextAreaRight.setRightComponent(scrollPaneDragNDropSource);
-//		panelMainContainer.add(scrollPaneDragNDropSource, "cell 3 2 2 4,grow");
-
-		panelBackgroundDragSources = ToolStyle.card(new MigLayout("fill, insets 0, wrap 1, gapy 8", "[grow,fill]", "[][][60:180,grow,fill][90:130:180,fill]"));
-		panelBackgroundDragSources.setMaximumSize(maxBodySize);
-		scrollPaneDragNDropSource.setViewportView(panelBackgroundDragSources);
-		panelBackgroundDragSources.add(CrypterUi.sectionTitle(I18n.t("crypter.selected_files_pool")));
-
+		panelBackgroundDragSources = new TintedCard(poolLayout(), CREEPT_COLOR);
 		btnAddSourceFile = new JButton(I18n.t("crypter.add_source_file_or_folder"));
-		btnAddSourceFile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		panelBackgroundDragSources.add(btnAddSourceFile, "h 32!");
-		btnAddSourceFile.setRequestFocusEnabled(false);
-		btnAddSourceFile.setBorder(new LineBorder(new Color(0, 0, 0), 1));
-		btnAddSourceFile.setForeground(SystemColor.text);
-		btnAddSourceFile.setFont(new Font("Lithos Pro Regular", Font.PLAIN, 15));
-		btnAddSourceFile.setBackground(Color.DARK_GRAY);
-
 		treeSourcesDragAndDrop = new JTree();
-		treeSourcesDragAndDrop.setBackground(new Color(220, 220, 220));
-		treeSourcesDragAndDrop.setBorder(BorderFactory.createEmptyBorder());
+		panelVDragNDropPane = buildPool(scrollPaneDragNDropSource, panelBackgroundDragSources, btnAddSourceFile, treeSourcesDragAndDrop,
+				CrypterUi.sectionTitle(I18n.t("crypter.selected_files_pool")));
+		mainSplitTextAreaMain.setLeftComponent(scrollPaneDragNDropSource);
+
+		scrollPaneDecreeptSource = new JScrollPane();
+		panelBackgroundDecreeptSources = new TintedCard(poolLayout(), DECREEPT_COLOR);
+		btnAddDecreeptFile = new JButton(I18n.t("crypter.add_source_file_or_folder"));
+		treeDecreeptDragAndDrop = new JTree();
+		panelVDragNDropPaneDecreept = buildPool(scrollPaneDecreeptSource, panelBackgroundDecreeptSources, btnAddDecreeptFile, treeDecreeptDragAndDrop,
+				CrypterUi.sectionTitleRight(I18n.t("crypter.pool_decrypt")));
+		mainSplitTextAreaRight.setRightComponent(scrollPaneDecreeptSource);
+	}
+
+	private static MigLayout poolLayout() {
+		return new MigLayout("fill, insets 0, wrap 1, gapy 8", "[grow,fill]", "[][][60:180,grow,fill][90:130:180,fill]");
+	}
+
+	/** Fills one pool (title, add button, tree of the files, drop zone) and returns its drop zone */
+	private VirtualFileDropPane buildPool(JScrollPane scroll, TintedCard card, JButton add, JTree files, JComponent title) {
+		scroll.setBackground(Color.LIGHT_GRAY);
+		scroll.setBorder(new LineBorder(new Color(119, 136, 153), 3, true));
+		scroll.setMaximumSize(maxBodySize);
+		card.setMaximumSize(maxBodySize);
+		scroll.setViewportView(card);
+		card.add(title, "wmin 0");
+
+		add.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		card.add(add, "h 32!, wmin 0");
+		add.setRequestFocusEnabled(false);
+		add.setBorder(new LineBorder(new Color(0, 0, 0), 1));
+		add.setForeground(SystemColor.text);
+		add.setFont(new Font("Lithos Pro Regular", Font.PLAIN, 15));
+		add.setBackground(Color.DARK_GRAY);
+
+		files.setBackground(new Color(220, 220, 220));
+		files.setBorder(BorderFactory.createEmptyBorder());
 		JScrollPane treeContainer = new JScrollPane();
 		treeContainer.setBorder(BorderFactory.createLineBorder(Color.DARK_GRAY, 2));
-		treeContainer.setViewportView(treeSourcesDragAndDrop);
-		panelBackgroundDragSources.add(treeContainer, "grow");
+		treeContainer.setViewportView(files);
+		card.add(treeContainer, "grow, wmin 0");
 
-		panelVDragNDropPane = new VirtualFileDropPane(treeSourcesDragAndDrop, scrollPaneDragNDropSource);
-		panelVDragNDropPane.setPreferredSize(new Dimension(250, 250));
-		panelVDragNDropPane.setMaximumSize(new Dimension(maxBodySize.width, 350));
-		panelVDragNDropPane.message.setText(I18n.t("crypter.drag_your_files_here"));
-		panelVDragNDropPane.message.setFont(new Font("SansSerif", Font.BOLD, 16));
-		panelVDragNDropPane.setBorder(new LineBorder(new Color(0, 0, 0), 2, true));
-		panelVDragNDropPane.setBackground(Color.BLACK);
-		panelBackgroundDragSources.add(panelVDragNDropPane, "grow");
+		VirtualFileDropPane drop = new VirtualFileDropPane(files, scroll);
+		drop.setPreferredSize(new Dimension(250, 250));
+		drop.setMaximumSize(new Dimension(maxBodySize.width, 350));
+		drop.message.setText(I18n.t("crypter.drag_your_files_here"));
+		drop.message.setFont(new Font("SansSerif", Font.BOLD, 16));
+		drop.setBorder(new LineBorder(new Color(0, 0, 0), 2, true));
+		drop.setBackground(Color.BLACK);
+		drop.setMinimumSize(new Dimension(0, 90));
+		card.add(drop, "grow, wmin 0");
+		return drop;
 	}
 
 	private void initialize() {
@@ -1742,7 +1905,7 @@ public class CrypterPanel extends ModulePanel {
 	 */
 	private void showSecretControls(CryptoMode m, screept.crypter.engine.CryptoProfile profile) {
 		boolean publicKeys = profile != null && !profile.kdf.passwordBased();
-		File[] sources = panelVDragNDropPane == null ? null : panelVDragNDropPane.getTreeNodes();
+		File[] sources = panelVDragNDropPaneDecreept == null ? null : panelVDragNDropPaneDecreept.getTreeNodes();
 		boolean password = m == null || m.profile != null || m.isAES() || sources != null && checklist.hasEncrypted(sources);
 		btnKeys.setVisible(publicKeys);
 		// "Options..." would leave the public keys mode for the custom one
@@ -1750,6 +1913,7 @@ public class CrypterPanel extends ModulePanel {
 		lblAesKeyStatic.setVisible(password);
 		AESKEYtext.setVisible(password);
 		chckbxShowAesKey.setVisible(password);
+		btnPasswordGenerator.setVisible(password);
 		String label = publicKeys ? I18n.t("pubkeys.key_password") : "Password:";
 		if (!label.equals(lblAesKeyStatic.getText())) {
 			lblAesKeyStatic.setText(label);
@@ -1772,7 +1936,9 @@ public class CrypterPanel extends ModulePanel {
 		}
 		char[] pw = AESKEYtext.getPassword();
 		showSecretControls(m, profile);
-		securityBadge.refresh(profile, AESKEYtext.isVisible() ? pw : null, m != null && srcKeyImageFile == null && needsKeyImage(m));
+		SecurityRating rating = m == null ? null : CrypterScore.of(m, settings, settings.hideInPicture && pictureRow.isVisible());
+		securityBadge.refresh(profile, AESKEYtext.isVisible() ? pw : null, m != null && srcKeyImageFile == null && needsKeyImage(m), rating);
+		comboModeCrypto.repaint(); // the ratings in the list follow the picture and the custom layers
 		java.util.Arrays.fill(pw, '\0');
 		refreshChecklist(m, profile);
 	}
@@ -1780,7 +1946,7 @@ public class CrypterPanel extends ModulePanel {
 	private String lastChecklist = "";
 
 	private void refreshChecklist(CryptoMode m, screept.crypter.engine.CryptoProfile profile) {
-		if (pillsDecreept == null || panelVDragNDropPane == null) {
+		if (pillsDecreept == null || panelVDragNDropPane == null || panelVDragNDropPaneDecreept == null) {
 			return;
 		}
 		CrypterChecklist.State s = new CrypterChecklist.State();
@@ -1788,6 +1954,7 @@ public class CrypterPanel extends ModulePanel {
 		s.profile = profile;
 		File[] src = panelVDragNDropPane.getTreeNodes();
 		s.sources = src != null ? src : new File[0];
+		s.decryptSources = panelVDragNDropPaneDecreept.getTreeNodes();
 		s.passwordEntered = AESKEYtext.getDocument().getLength() > 0;
 		s.keyImage = srcKeyImageFile;
 		s.hideInPicture = settings.hideInPicture && pictureRow.isVisible();
@@ -1866,15 +2033,16 @@ public class CrypterPanel extends ModulePanel {
 
 		// check the operation requested according to combo box value
 		//(see enum custom type)
-		boolean ready = true;
+		boolean ready = true; // what both operations need (key image, password); the files are counted for each pool
 		String checkEsit = "";
-		int selectedFilesN = panelVDragNDropPane.getNumFirstLevelNodes();
+		int creeptFiles = panelVDragNDropPane.getNumFirstLevelNodes();
+		int decreeptFiles = panelVDragNDropPaneDecreept.getNumFirstLevelNodes();
+		boolean noFiles = creeptFiles == 0 && decreeptFiles == 0;
 
-		if(selectedFilesN == 0) {
+		if(noFiles) {
 			// MISSING source file
 			labelFlagCodeReady.setForeground(new Color(111, 127, 143));
 			checkEsit += I18n.t("crypter.source_file_missing");
-			ready = false;
 		}
 
 		if(srcKeyImageFile==null && needsKeyImage(selectedMode)) {
@@ -1890,6 +2058,9 @@ public class CrypterPanel extends ModulePanel {
 			ready = false;
 		}
 
+		creeptFilesReady = ready && creeptFiles > 0;
+		decreeptFilesReady = ready && decreeptFiles > 0;
+		ready &= !noFiles;
 		if(ready) {
 			labelFlagCodeReady.setForeground(Color.GREEN);
 			checkEsit += I18n.t("crypter.screept_is_ready_to_crypt_decrypt");
@@ -1944,8 +2115,8 @@ public class CrypterPanel extends ModulePanel {
 		});
 	}
 
-	private void removeTreeFiles() {
-		panelVDragNDropPane.removeAll();
+	private void removeTreeFiles(boolean decreept) {
+		(decreept ? panelVDragNDropPaneDecreept : panelVDragNDropPane).removeAll();
 		srcFiles = null; // will be reinitialized at each round of cript/decript
 	}
 
@@ -2044,17 +2215,21 @@ public class CrypterPanel extends ModulePanel {
     }
 
 	public void addNewSourceFile(File selected) {
+		addSourceTo(panelVDragNDropPane, selected);
+	}
+
+	/** Adds a file or folder to the pool of the files to Creept or to the one of the files to DeCreept */
+	private void addSourceTo(VirtualFileDropPane pool, File selected) {
 		logger.debug("Adding file to selection...");
-		boolean alreadyLoaded = selected != null && isFileAlreadyLoadedInRoot(selected); // null = chooser cancelled
+		boolean alreadyLoaded = selected != null && pool.isFileAlreadyPresent(selected); // null = chooser cancelled
 		if (selected!=null && selected.exists() && !alreadyLoaded) {
 			srcFile = selected;
-			panelVDragNDropPane.addFileToTree(selected);
+			pool.addFileToTree(selected);
 			String newdisplayed = StringWorker.fitToMaxLentgh(selected.getName(), labelLengthLimit);
 			// update gui
-			panelVDragNDropPane.message.setText(newdisplayed + I18n.t("crypter.added_to_list"));
+			pool.message.setText(newdisplayed + I18n.t("crypter.added_to_list"));
 
 			appendMessageTxtAreas(I18n.t("crypter.source_file_loaded")+srcFile.getAbsolutePath());
-			dialogHelper.info(I18n.t("crypter.source_file_correctly_loaded"), I18n.t("crypter.file_loaded"));
 
 			logger.debug("File :" + selected.getName() + " correctly loaded");
 		} else {
@@ -2084,20 +2259,12 @@ public class CrypterPanel extends ModulePanel {
 		panelKeyImgDisp.repaint();
 	}
 
-	private void disableCoderButtons() {
-		btnCreept.setEnabled(false);
-		btnDeCreept.setEnabled(false);
-	}
-
-	private void enableCoderButtons() {
-		btnCreept.setEnabled(true);
-		btnDeCreept.setEnabled(true);
-	}
-
 	private void disableSelectionButtons() {
 		btnDispoKeyImg.setEnabled(false);
 		btnGenerateKeyImg.setEnabled(false);
 		btnAddSourceFile.setEnabled(false);
+		btnAddDecreeptFile.setEnabled(false);
+		panelVDragNDropPaneDecreept.dropActionEnabled = false;
 		comboModeCrypto.setEnabled(false);
 		chckbxShuffle.setEnabled(false);
 		chckbxHashKey.setEnabled(false);
@@ -2109,6 +2276,8 @@ public class CrypterPanel extends ModulePanel {
 		btnDispoKeyImg.setEnabled(true);
 		btnGenerateKeyImg.setEnabled(true);
 		btnAddSourceFile.setEnabled(true);
+		btnAddDecreeptFile.setEnabled(true);
+		panelVDragNDropPaneDecreept.dropActionEnabled = true;
 		comboModeCrypto.setEnabled(true);
 		chckbxShuffle.setEnabled(true);
 		chckbxHashKey.setEnabled(true);
@@ -2123,7 +2292,7 @@ public class CrypterPanel extends ModulePanel {
 
 		appendLogTextArea(out);
 		appendMainTextArea(out);
-		tabbedPane.setSelectedIndex(0);
+		showOutputTab();
 	}
 
 	public void initGuiFromConfig() {
@@ -2252,8 +2421,38 @@ public class CrypterPanel extends ModulePanel {
 		this.lblKeyImageSelected = lblKeyImageSelected;
 	}
 
+	/** The tabs of the center: guide, output, image dictionary, image preview, log */
 	public JTabbedPane getTabbedPane() {
-		return tabbedPane;
+		return centerTabs;
+	}
+
+	private void select(java.awt.Component tab) {
+		Runnable show = () -> {
+			if (centerTabs != null && tab != null) {
+				centerTabs.setSelectedComponent(tab);
+			}
+		};
+		if (SwingUtilities.isEventDispatchThread()) {
+			show.run();
+		} else {
+			SwingUtilities.invokeLater(show);
+		}
+	}
+
+	public void showOutputTab() {
+		select(scrollPaneText);
+	}
+
+	public void showDictionaryTab() {
+		select(leftSplitTopPanel);
+	}
+
+	public void showPreviewTab() {
+		select(scrollPanelTabImagePreview);
+	}
+
+	public void showLogTab() {
+		select(scrollPaneLog);
 	}
 
 	public VirtualFileDropPane getPanelVDragNDropPane() {
@@ -2320,6 +2519,10 @@ public class CrypterPanel extends ModulePanel {
 			tooltip = encapsulateInHtml(completeModeTooltip);
 		}
 
+		SecurityRating rating = CrypterScore.of(mode, settings, settings.hideInPicture && mode.profile != null);
+		if (rating != null) {
+			tooltip = encapsulateInHtml(tooltip.replace("<html>", "").replace("</html>", "") + "<br><br>" + CrypterScore.explainHtml(rating));
+		}
 		iconInfoMode.setToolTipText(tooltip);
 	}
 

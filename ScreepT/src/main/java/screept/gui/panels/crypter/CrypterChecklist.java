@@ -45,7 +45,10 @@ public final class CrypterChecklist {
 		public CryptoMode mode;
 		/** Profile of the mode (Custom resolved), null for Legacy. */
 		public CryptoProfile profile;
+		/** The files to Creept */
 		public File[] sources = new File[0];
+		/** The files to DeCreept; null = the same as {@link #sources} */
+		public File[] decryptSources;
 		public boolean passwordEntered;
 		public File keyImage;
 		public boolean hideInPicture;
@@ -100,7 +103,7 @@ public final class CrypterChecklist {
 			parts.add(item(MISSING, "Legacy modes only decrypt old files: choose a Secure mode to encrypt"));
 			return parts;
 		}
-		parts.add(files(s));
+		parts.add(files(s.sources));
 		boolean publicKeys = s.profile != null && !s.profile.kdf.passwordBased();
 		if (publicKeys) {
 			parts.add(s.haveKeys ? item(OK, I18n.fmt(s.people == 1 ? "for you + {0} person (Keys...)" : "for you + {0} people (Keys...)", s.people))
@@ -128,11 +131,12 @@ public final class CrypterChecklist {
 
 	public List<Item> decryptItems(State s) {
 		List<Item> parts = new ArrayList<Item>();
-		parts.add(files(s));
+		File[] sources = s.decryptSources != null ? s.decryptSources : s.sources;
+		parts.add(files(sources));
 		boolean needPassword = false, needPrivateKey = false, legacy = false, picture = false;
 		String keyImageFor = null;
 		int n = 0;
-		for (File f : s.sources) {
+		for (File f : sources) {
 			if (f == null || !f.isFile() || n++ >= MAX_INSPECTED) {
 				needPassword |= f != null && f.isDirectory(); // folders: read file by file at decryption time
 				continue;
@@ -162,12 +166,12 @@ public final class CrypterChecklist {
 			parts.add(!s.haveKeys ? item(MISSING, "your private key is needed: create or restore it (mode Public keys > Keys...)")
 					: s.passwordEntered ? item(OK, "password of your private key") : item(MISSING, "write the password of your private key"));
 		}
-		if (needPassword || s.sources.length == 0 && (s.mode == null || s.mode.isAES())) {
+		if (needPassword || sources.length == 0 && (s.mode == null || s.mode.isAES())) {
 			parts.add(s.passwordEntered ? item(OK, "password") : item(MISSING, "write the password"));
 		}
 		if (keyImageFor != null) {
 			parts.add(s.keyImage != null ? item(OK, I18n.fmt("key image {0}", s.keyImage.getName())) : item(MISSING, I18n.fmt("key image needed by {0}", keyImageFor)));
-		} else if (s.sources.length > 0) {
+		} else if (sources.length > 0) {
 			parts.add(item(OFF, "key image not needed"));
 		}
 		if (picture) {
@@ -190,8 +194,8 @@ public final class CrypterChecklist {
 		return false;
 	}
 
-	private static Item files(State s) {
-		int n = s.sources.length;
+	private static Item files(File[] sources) {
+		int n = sources.length;
 		return n == 0 ? item(MISSING, "add files or folders") : item(OK, I18n.fmt(n == 1 ? "{0} item" : "{0} items", n));
 	}
 

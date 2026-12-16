@@ -146,7 +146,7 @@ public class CustomTabbedEditorTest {
 			public Opened open(File file) {
 				opened.incrementAndGet();
 				lastBinding = new FakeBinding();
-				return new Opened("decrypted text of " + file.getName(), lastBinding);
+				return new Opened(file.getName().startsWith("crlf") ? "first\r\nsecond\r\n" : "decrypted text of " + file.getName(), lastBinding);
 			}
 		};
 		final JTextField target = new JTextField();
@@ -433,6 +433,14 @@ public class CustomTabbedEditorTest {
 		assertEquals(f, tab.loadedFile);
 		assertEquals("decrypted text of secret.scp2", tab.textArea.getText());
 		assertFalse("just opened: nothing to save", tab.unsaved);
+	}
+
+	@Test
+	public void encryptedWindowsTextHasNoCarriageReturnInTheEditor() throws Exception {
+		TabTextEditorObject tab = open(write("crlf.scp2", "ENC:garbage"));
+		assertEquals("first\nsecond\n", tab.textArea.getText());
+		assertEquals(various.common.light.utility.string.StringWorker.normalizeStringToEol("a\r\nb", editor.eolFor(tab)),
+				various.common.light.utility.string.StringWorker.normalizeStringToEol("a\nb", editor.eolFor(tab)));
 	}
 
 	@Test

@@ -1,3 +1,22 @@
+## 0.9.115 - 2026-12-16
+
+> Neu: eine Sicherheitsnote für jeden Crypter-Modus, die Ausgabedateien griffbereit und eine Speicherplatzansicht, die sich selbst aktualisiert
+
+### New
+- Crypter: Jeder Modus hat eine Sicherheitsnote von 1 bis 10 (Verschlüsselungsebenen, Passwort-Hashing, Schlüsselbild, Verstecken in einem Bild). Die Modi sind vom stärksten zum schwächsten sortiert, ein schwaches Passwort senkt die Note, und der Tab Anleitung erklärt die Skala.
+- Crypter: neuer Tab Ausgabedateien mit den Ordnern, die Creept und DeCreept in dieser Sitzung erstellt haben. Rechtsklick, um eine entschlüsselte Datei in ScreepT oder ihren Ordner als Arbeitsbereich zu öffnen oder eine passwortgeschützte .scpt entschlüsselt im Datei-Editor zu öffnen (beim Speichern wird sie wieder verschlüsselt). Dateien lassen sich von dort in die zwei Listen ziehen.
+- Speicherplatz: Erstellte oder gelöschte Dateien und Ordner werden bei geöffnetem Fenster erkannt, und eine Leiste oben zeigt belegten und freien Platz jedes Datenträgers.
+- Eine Schaltfläche neben dem Passwortfeld, im Crypter und im Datei-Editor, öffnet den Passwortgenerator.
+
+### Improved
+- Crypter: getrennte Listen für zu verschlüsselnde (links) und zu entschlüsselnde Dateien (rechts); Anleitung, Ausgabe, Bildwörterbuch, Vorschau und Log sind Tabs in der Mitte.
+- Crypter: Ergebnisse erscheinen am Ende in ScreepT, ohne den Dateimanager zu öffnen. Creept merkt sich den letzten Zielordner, DeCreept nie. Keine Meldung mehr bei jeder hinzugefügten Datei.
+- Speicherplatz: klarerer Scan-Fortschritt und klarere Ordner-Prozentwerte.
+
+### Fixed
+- Das Öffnen eines Dateidialogs konnte das dunkle Design halb angewendet hinterlassen.
+- Beim Bearbeiten einer verschlüsselten Datei mit Windows-Zeilenenden im Datei-Editor konnten die Zeilen beim Speichern zerteilt werden.
+
 ## 0.9.114 - 2026-12-16
 
 > Verbessert: kompakte Frage vor der Installation eines Updates

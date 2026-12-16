@@ -47,6 +47,17 @@ public final class CrypterUi {
 		return title;
 	}
 
+	/** Like {@link #sectionTitle}, mirrored: the rule first and the name aligned to the right */
+	public static JComponent sectionTitleRight(String text) {
+		JPanel title = new JPanel(new MigLayout("insets 0, gapx 10", "[grow,fill][]"));
+		title.setOpaque(false);
+		JLabel label = new JLabel(text, javax.swing.SwingConstants.RIGHT);
+		label.setFont(ToolStyle.font(2f, java.awt.Font.BOLD));
+		title.add(new JSeparator(), "aligny center, wmin 0");
+		title.add(label);
+		return title;
+	}
+
 	/** A row of pills that wraps when the window is narrow */
 	public static JPanel pills(boolean alignRight) {
 		JPanel pills = new JPanel(new WrapRowLayout(4, 3, alignRight));

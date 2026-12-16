@@ -48,6 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Predicate;
@@ -291,6 +292,9 @@ public final class DiskScan {
 	private final Map<Path, Root> reusable = new ConcurrentHashMap<Path, Root>();
 	/** Read: a listing publishes what it found. Write: a scanned tree moves under another folder */
 	private final ReadWriteLock links = new ReentrantReadWriteLock();
+	/** One change at a time: the delete of the user and the watcher both move the counters */
+	private final ReentrantLock changes = new ReentrantLock();
+	private DiskWatcher watcher;
 
 	public DiskScan() {
 		this(DEFAULT_MAX_ENTRIES);
@@ -497,6 +501,15 @@ public final class DiskScan {
 	 * @return one line for every file that could not be deleted
 	 */
 	public List<String> delete(Collection<Entry> files) {
+		changes.lock();
+		try {
+			return deleteLocked(files);
+		} finally {
+			changes.unlock();
+		}
+	}
+
+	private List<String> deleteLocked(Collection<Entry> files) {
 		List<String> failures = new ArrayList<String>();
 		Set<Entry> gone = new HashSet<Entry>();
 		for (Entry e : files) {
@@ -854,6 +867,277 @@ public final class DiskScan {
 				@Override
 				public FileVisitResult visitFileFailed(Path path, IOException e) {
 					unreadable.incrementAndGet();
+					return FileVisitResult.CONTINUE;
+				}
+			});
+			return true;
+		} catch (IOException | SecurityException e) {
+			return false;
+		}
+	}
+
+	// ------------------------------------------------------------------ changes on the disk
+
+	/** What one folder holds on the disk now */
+	private static final class Snapshot implements WinDirLister.Sink {
+		/** name -> size, created, modified */
+		final Map<String, long[]> files = new HashMap<String, long[]>();
+		final Set<String> folders = new HashSet<String>();
+
+		@Override
+		public void folder(String name) {
+			folders.add(name);
+		}
+
+		@Override
+		public void file(String name, long size, long created, long modified) {
+			files.put(name, new long[] { size, created, modified });
+		}
+	}
+
+	/**
+	 * Watches the scanned folders: a file created or deleted, a folder added or removed is applied to the tree, the totals and
+	 * the list without scanning again ({@link #refreshFolder}). The listener runs on the watcher thread.
+	 */
+	public synchronized void startWatching(DiskWatcher.Listener listener) {
+		if (watcher == null) {
+			watcher = DiskWatcher.start(this, listener);
+		}
+	}
+
+	public synchronized void stopWatching() {
+		if (watcher != null) {
+			watcher.close();
+			watcher = null;
+		}
+	}
+
+	/** Scans a root again from zero when the watcher lost track of the changes (too many at once). */
+	synchronized boolean rescanRoot(Path dir) {
+		for (Root r : new ArrayList<Root>(roots)) {
+			if (dir.startsWith(r.dir)) {
+				Path again = r.dir;
+				removeRoot(r);
+				addRoot(again);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Brings one scanned folder up to date with the disk: the files created or deleted change its size and the list, the folders
+	 * created are scanned (in the background), the ones gone leave the tree. A folder that is not in the tree yet is looked for in
+	 * the closest scanned parent. Nothing is done while a scan is running (the scan sees the disk as it is).
+	 *
+	 * @return true if something changed
+	 */
+	public boolean refreshFolder(Path dir) {
+		if (isRunning()) {
+			return false;
+		}
+		changes.lock();
+		try {
+			return applyDisk(dir.toAbsolutePath().normalize());
+		} finally {
+			changes.unlock();
+		}
+	}
+
+	private boolean applyDisk(Path target) {
+		Folder folder = find(target);
+		for (Path up = target.getParent(); folder == null && up != null; up = up.getParent()) {
+			folder = find(up);
+		}
+		if (folder == null || folder.root.removed || !folder.isComplete()) {
+			return false;
+		}
+		final Root root = folder.root;
+		final Path path = folder.path();
+		Snapshot now = new Snapshot();
+		if (!listSnapshot(folder, now) && Files.exists(path)) {
+			return false; // there but not readable: the results stay as they are
+		}
+
+		// what the folder counted for itself: the totals without the sub folders
+		Folder[] kids = folder.children;
+		Map<String, Folder> oldKids = new HashMap<String, Folder>();
+		long kidBytes = 0, kidFiles = 0;
+		for (Folder k : kids) {
+			kidBytes += k.bytes();
+			kidFiles += k.files();
+			oldKids.put(k.name, k);
+		}
+		long dBytes = kidBytes - folder.bytes(), dFiles = kidFiles - folder.files();
+		for (long[] f : now.files.values()) {
+			dBytes += f[0];
+			dFiles++;
+		}
+
+		// files kept in the list: gone or changed ones leave, new or changed ones enter
+		Map<String, Entry> oldEntries = new HashMap<String, Entry>();
+		synchronized (heaviest) {
+			for (Entry e : heaviest) {
+				if (e.folder == folder) {
+					oldEntries.put(e.name, e);
+				}
+			}
+		}
+		Set<Entry> unwanted = new HashSet<Entry>();
+		List<Entry> added = new ArrayList<Entry>();
+		long[] byCategory = new long[Category.values().length];
+		long known = 0;
+		for (Entry e : oldEntries.values()) {
+			long[] f = now.files.get(e.name);
+			if (f == null || f[0] != e.size || f[2] != e.modified) {
+				unwanted.add(e);
+				byCategory[e.category.ordinal()] -= e.size;
+				known -= e.size;
+			}
+		}
+		if (root.keepsFiles) {
+			for (Map.Entry<String, long[]> f : now.files.entrySet()) {
+				Entry old = oldEntries.get(f.getKey());
+				if ((old == null || unwanted.contains(old)) && f.getValue()[0] > threshold) {
+					Category category = Category.of(f.getKey());
+					added.add(new Entry(path.resolve(f.getKey()), f.getKey(), f.getValue()[0], f.getValue()[1], f.getValue()[2], category, folder));
+					byCategory[category.ordinal()] += f.getValue()[0];
+					known += f.getValue()[0];
+				}
+			}
+		}
+
+		// sub folders gone or new
+		List<Folder> removedKids = new ArrayList<Folder>();
+		for (Folder k : kids) {
+			if (!now.folders.contains(k.name)) {
+				removedKids.add(k);
+			}
+		}
+		List<String> newNames = new ArrayList<String>();
+		for (String name : now.folders) {
+			if (!oldKids.containsKey(name)) {
+				newNames.add(name);
+			}
+		}
+		if (unwanted.isEmpty() && added.isEmpty() && removedKids.isEmpty() && newNames.isEmpty() && dBytes == 0 && dFiles == 0) {
+			return false;
+		}
+		long unknownRemoved = 0;
+		for (Folder k : removedKids) {
+			long listed = 0;
+			synchronized (heaviest) {
+				for (Entry e : heaviest) {
+					if (k.contains(e.folder)) {
+						unwanted.add(e);
+						byCategory[e.category.ordinal()] -= e.size;
+						listed += e.size;
+					}
+				}
+			}
+			unknownRemoved += k.bytes() - listed;
+		}
+
+		List<Folder> fresh = new ArrayList<Folder>();
+		links.writeLock().lock();
+		try {
+			for (Folder k : removedKids) {
+				folder.add(-k.bytes(), -k.files());
+			}
+			folder.add(dBytes, dFiles);
+			List<Folder> kept = new ArrayList<Folder>();
+			for (Folder k : kids) {
+				if (!removedKids.contains(k)) {
+					kept.add(k);
+				}
+			}
+			for (String name : newNames) {
+				fresh.add(new Folder(name, folder, root));
+			}
+			kept.addAll(fresh);
+			folder.children = kept.toArray(new Folder[kept.size()]);
+			for (int i = 0; i < byCategory.length; i++) {
+				if (byCategory[i] != 0) {
+					root.bytes.addAndGet(i, byCategory[i]);
+				}
+			}
+			// the files that are not in the list (small ones, or folders only) are known by size only: the type is not.
+			// Growth goes to "other"; a loss is taken from "other", then from the heaviest type, so the types keep adding up
+			long rest = dBytes - known - unknownRemoved;
+			int other = Category.OTHER.ordinal();
+			if (rest > 0) {
+				root.bytes.addAndGet(other, rest);
+			}
+			while (rest < 0) {
+				int from = other;
+				if (root.bytes.get(other) <= 0) {
+					for (int i = 0; i < Category.values().length; i++) {
+						if (root.bytes.get(i) > root.bytes.get(from)) {
+							from = i;
+						}
+					}
+				}
+				long take = Math.min(-rest, root.bytes.get(from));
+				if (take <= 0) {
+					break;
+				}
+				root.bytes.addAndGet(from, -take);
+				rest += take;
+			}
+			if (!fresh.isEmpty()) {
+				// this folder, and the ones above it, are not complete until the new folders are read
+				int by = fresh.size();
+				for (Folder g = folder; g != null; g = g.parent) {
+					if (g.open.getAndAdd(by) != 0) {
+						break;
+					}
+					by = 1;
+				}
+			}
+		} finally {
+			links.writeLock().unlock();
+		}
+		if (!unwanted.isEmpty()) {
+			forget(unwanted::contains);
+		}
+		keep(root, added);
+		if (!fresh.isEmpty()) {
+			Run r;
+			synchronized (this) {
+				if (run == null || run.pool.isShutdown()) {
+					run = new Run(mode);
+				}
+				r = run;
+			}
+			for (Folder k : fresh) {
+				submit(r, k, path.resolve(k.name));
+			}
+		}
+		version.incrementAndGet();
+		return true;
+	}
+
+	/** One folder as it is on the disk now, with no threshold: also the files that the list does not keep */
+	private boolean listSnapshot(final Folder folder, final Snapshot out) {
+		if (WinDirLister.AVAILABLE) {
+			return WinDirLister.list(folder.path(), out, () -> false);
+		}
+		try {
+			Files.walkFileTree(folder.path(), EnumSet.noneOf(FileVisitOption.class), 1, new SimpleFileVisitor<Path>() {
+				@Override
+				public FileVisitResult visitFile(Path p, BasicFileAttributes attrs) {
+					if (attrs.isDirectory()) {
+						if (!attrs.isOther() || p.equals(folder.root.dir)) {
+							out.folder(p.getFileName().toString());
+						}
+					} else if (!attrs.isSymbolicLink()) {
+						out.file(p.getFileName().toString(), attrs.size(), attrs.creationTime().toMillis(), attrs.lastModifiedTime().toMillis());
+					}
+					return FileVisitResult.CONTINUE;
+				}
+
+				@Override
+				public FileVisitResult visitFileFailed(Path p, IOException e) {
 					return FileVisitResult.CONTINUE;
 				}
 			});

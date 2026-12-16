@@ -385,7 +385,7 @@ public class TreeFileMouseListenerCrypter extends gui.commons.mouseutils.TreeFil
 
 				lblKeyDisp.setText(I18n.t("crypter.displayed") + newdisplayed);
 				
-				cryptoPanel.getTabbedPane().setSelectedIndex(1);
+				cryptoPanel.showPreviewTab();
 
 				
 			} catch (IOException e1) {

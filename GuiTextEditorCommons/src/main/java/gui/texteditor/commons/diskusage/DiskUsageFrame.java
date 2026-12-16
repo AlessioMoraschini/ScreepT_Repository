@@ -151,6 +151,10 @@ public final class DiskUsageFrame extends JFrame {
 	private final JButton stop = new JButton(I18n.t("diskusage.stop"));
 	private final JButton delete = ToolStyle.accent(new JButton(I18n.t("diskusage.delete_selected")), ToolStyle.RED);
 	private final Timer timer = new Timer(600, e -> refresh(false));
+	/** Used and free space of every disk, always on top */
+	private final DriveSpaceBar drives = new DriveSpaceBar();
+	/** When the running scan was first seen running (0 when idle): the time shown next to the progress */
+	private long scanStartedMs;
 	private long shownVersion = -1;
 	private boolean deleting, stoppedByUser;
 	/** True while the open nodes are rebuilt: the selection put back is not a choice of the user */
@@ -183,8 +187,14 @@ public final class DiskUsageFrame extends JFrame {
 
 			@Override
 			public String getToolTipText(MouseEvent e) {
-				DiskScan.Root root = rootOf(getPathForLocation(e.getX(), e.getY()));
-				return root == null ? null : root.dir.toString();
+				TreePath path = getPathForLocation(e.getX(), e.getY());
+				DiskScan.Folder folder = folderOf(path);
+				if (folder == null) {
+					return null;
+				}
+				String where = rootOf(path) != null ? rootOf(path).dir.toString() : folder.path().toString();
+				return folder.parent == null || folder.parent.bytes() <= 0 ? where
+						: where + "  -  " + I18n.fmt("diskusage.share_tip", share(folder), parentName(folder));
 			}
 		};
 
@@ -271,7 +281,10 @@ public final class DiskUsageFrame extends JFrame {
 		main.setBorder(BorderFactory.createEmptyBorder(8, 10, 10, 10));
 
 		body = (JPanel) getContentPane(); // kept: DialogFit puts it inside a scroll pane
-		body.add(top, BorderLayout.NORTH);
+		JPanel north = new JPanel(new BorderLayout());
+		north.add(drives, BorderLayout.NORTH);
+		north.add(top, BorderLayout.CENTER);
+		body.add(north, BorderLayout.NORTH);
 		body.add(main, BorderLayout.CENTER);
 		// the tree has its own handler (it also removes the folders dragged out of it)
 		acceptDroppedFolders(getContentPane(), table);
@@ -297,9 +310,20 @@ public final class DiskUsageFrame extends JFrame {
 			public void windowClosed(WindowEvent e) {
 				timer.stop();
 				scan.stop();
+				scan.stopWatching();
+				drives.stop();
 			}
 		});
 		applyView();
+		drives.start();
+		// files and folders created or deleted meanwhile: tree, sizes and list follow without scanning again
+		scan.startWatching(rootsReplaced -> SwingUtilities.invokeLater(() -> {
+			if (rootsReplaced) {
+				rebuildTree();
+			}
+			timer.start();
+			refresh(false);
+		}));
 	}
 
 	private static Preferences preferences() {
@@ -613,12 +637,28 @@ public final class DiskUsageFrame extends JFrame {
 		tree.setTransferHandler(new FolderTransfer());
 	}
 
+	/** Percentage of the folder that contains it (what the folder weighs in its parent) */
+	private static String share(DiskScan.Folder folder) {
+		long parent = folder.parent.bytes();
+		long tenths = parent <= 0 ? 0 : folder.bytes() * 1000 / parent;
+		return tenths < 10 && folder.bytes() > 0 ? "<1" : String.valueOf(tenths / 10);
+	}
+
+	private static String parentName(DiskScan.Folder folder) {
+		DiskScan.Folder parent = folder.parent;
+		if (parent.parent == null && parent.root != null && parent.root.folder == parent) {
+			Path name = parent.root.dir.getFileName();
+			return (name == null ? parent.root.dir : name).toString();
+		}
+		return parent.name;
+	}
+
 	/** Size, share of the parent, files in the folders only view; "…" while something inside is still to be counted */
 	private String details(DiskScan.Folder folder) {
 		StringBuilder text = new StringBuilder(ToolStyle.size(folder.bytes()));
 		long parent = folder.parent == null ? 0 : folder.parent.bytes();
 		if (parent > 0) {
-			text.append("   ").append(folder.bytes() * 100 / parent).append('%');
+			text.append("   ").append(I18n.fmt("diskusage.share_of", share(folder), parentName(folder)));
 		}
 		if (foldersOnly.isSelected()) {
 			text.append("   ").append(I18n.fmt("diskusage.folder_files", String.format("%,d", folder.files())));
@@ -983,10 +1023,18 @@ public final class DiskUsageFrame extends JFrame {
 		statusDetail.setToolTipText(text.isEmpty() ? null : text);
 
 		int percent = running ? drivePercent() : -1;
+		if (!running) {
+			scanStartedMs = 0;
+		} else if (scanStartedMs == 0) {
+			scanStartedMs = System.currentTimeMillis();
+		}
 		progress.setIndeterminate(running && percent < 0);
 		progress.setValue(running ? Math.max(0, percent) : scan.roots().isEmpty() || stoppedByUser ? 0 : 100);
-		progress.setString(running ? percent < 0 ? I18n.t("diskusage.scanning") : percent + "%"
+		String counted = running ? I18n.fmt("diskusage.progress_counted", String.format("%,d", scan.fileCount()), ToolStyle.size(scan.totalBytes()),
+				clock(System.currentTimeMillis() - scanStartedMs)) : "";
+		progress.setString(running ? (percent < 0 ? I18n.t("diskusage.scanning") : percent + "%") + "  -  " + counted
 				: scan.roots().isEmpty() ? "" : I18n.t(stoppedByUser ? "diskusage.stopped" : "diskusage.done"));
+		progress.setToolTipText(I18n.t(percent < 0 ? "diskusage.progress_tip_unknown" : "diskusage.progress_tip_drive"));
 		stop.setEnabled(running);
 		rescan.setEnabled(!scan.roots().isEmpty() && !deleting);
 		delete.setEnabled(!deleting && table.getSelectedRowCount() > 0);
@@ -994,6 +1042,12 @@ public final class DiskUsageFrame extends JFrame {
 		if (!running) {
 			timer.stop();
 		}
+	}
+
+	private static String clock(long millis) {
+		long seconds = Math.max(0, millis / 1000);
+		return seconds >= 3600 ? String.format("%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+				: String.format("%d:%02d", seconds / 60, seconds % 60);
 	}
 
 	/** Top right: unit switch, progress and the four speeds */

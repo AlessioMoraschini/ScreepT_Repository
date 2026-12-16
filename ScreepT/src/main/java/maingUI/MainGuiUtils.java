@@ -343,6 +343,41 @@ public class MainGuiUtils {
 		});
 	}
 
+	/** Shows the text editor (starting it if needed) with the given folder as its workspace */
+	public void openFolderAsWorkspace(File folder) {
+		whenTextEditorReady(()->{
+			if(!ctx.textEditor().setWorkspace(folder))
+				logger.warn("Cannot open as workspace: " + folder);
+		});
+	}
+
+	/** Shows the text editor (starting it if needed) with the file in a tab; an encrypted file asks for its password */
+	public void openFileInTextEditorWhenReady(File file) {
+		whenTextEditorReady(()-> ctx.textEditor().getCurrentTabEditor().loadFiles(new File[] {file}));
+	}
+
+	/**
+	 * Runs the action once the text editor is shown and has finished restoring its session: while it restores, encrypted
+	 * files are refused without a word (no password prompt at launch).
+	 */
+	private void whenTextEditorReady(Runnable action) {
+		if(!ctx.navigator().isTextEditorActive(false)) {
+			ctx.navigator().startTextEditor(ctx.textEditor() == null);
+		}
+		final long deadline = System.currentTimeMillis() + 20000;
+		javax.swing.Timer timer = new javax.swing.Timer(150, null);
+		timer.addActionListener(e -> {
+			if (ctx.textEditor() != null && !ctx.textEditor().isPreloading) {
+				timer.stop();
+				action.run();
+			} else if (System.currentTimeMillis() > deadline) {
+				timer.stop();
+				logger.warn("Text editor not ready, action not run");
+			}
+		});
+		timer.start();
+	}
+
 	public void openQuickSearchIntoWorkspace() {
 
 		SwingUtilities.invokeLater(()->{

@@ -1,3 +1,22 @@
+## 0.9.115 - 2026-12-16
+
+> Nouveau : une note de sécurité pour chaque mode du Crypter, les fichiers générés à portée de main et une vue de l'espace disque qui se met à jour seule
+
+### New
+- Crypter : chaque mode a une note de sécurité de 1 à 10 (couches de chiffrement, hachage du mot de passe, image clé, dissimulation dans une image). Les modes sont classés du plus fort au plus faible, un mot de passe faible abaisse la note et l'onglet Guide explique l'échelle.
+- Crypter : nouvel onglet Fichiers générés avec les dossiers créés par Creept et DeCreept pendant la session. Clic droit pour ouvrir un fichier déchiffré dans ScreepT ou son dossier comme espace de travail, ou pour ouvrir déchiffré dans l'éditeur de fichiers un .scpt protégé par mot de passe (l'enregistrement le chiffre à nouveau). Les fichiers se glissent de là vers les deux listes.
+- Espace disque : les fichiers et dossiers créés ou supprimés sont détectés tant que la fenêtre est ouverte, et une barre en haut montre l'espace utilisé et libre de chaque disque.
+- Un bouton à côté du champ du mot de passe, dans le Crypter et dans l'éditeur de fichiers, ouvre le générateur de mots de passe.
+
+### Improved
+- Crypter : listes séparées pour les fichiers à chiffrer (à gauche) et à déchiffrer (à droite) ; guide, sortie, dictionnaire d'images, aperçu et log sont des onglets au centre.
+- Crypter : à la fin d'une opération, les résultats s'affichent dans ScreepT, sans ouvrir le gestionnaire de fichiers. Creept retient le dernier dossier de destination, DeCreept jamais. Plus de message à chaque fichier ajouté.
+- Espace disque : progression de l'analyse et pourcentages des dossiers plus clairs.
+
+### Fixed
+- L'ouverture d'une boîte de dialogue de fichiers pouvait laisser le thème sombre appliqué à moitié.
+- Modifier dans l'éditeur de fichiers un fichier chiffré avec des fins de ligne Windows pouvait couper ses lignes à l'enregistrement.
+
 ## 0.9.114 - 2026-12-16
 
 > Amélioré : question compacte avant d'installer une mise à jour

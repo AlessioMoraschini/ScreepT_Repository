@@ -151,6 +151,14 @@ public class TextEditorHeaderPanel extends JPanel{
 		// set default placeholder visible
 		txtAesKey.setEchoChar((char) 0);
 
+		JButton btnPasswordGenerator = new JButton(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN_PSW));
+		btnPasswordGenerator.setToolTipText(I18n.t("app.generate_password"));
+		btnPasswordGenerator.setCursor(GuiUtilsExtended.CURSOR_HAND);
+		btnPasswordGenerator.setFocusable(false);
+		btnPasswordGenerator.setPreferredSize(new Dimension(UIScale.scale(34), UIScale.scale(28)));
+		btnPasswordGenerator.addActionListener(e -> maingUI.MainGUI.mainAPP.menu.getMntmgenerateKeyPswSub().doClick());
+		add(btnPasswordGenerator);
+
 		btnCrypt = new JButton();
 		btnCrypt.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		btnCrypt.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CRYPT));

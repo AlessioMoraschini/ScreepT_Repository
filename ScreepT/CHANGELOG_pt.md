@@ -1,3 +1,22 @@
+## 0.9.115 - 2026-12-16
+
+> Novo: uma nota de segurança para cada modo do Crypter, os arquivos gerados à mão e um uso de disco que se atualiza sozinho
+
+### New
+- Crypter: cada modo tem uma nota de segurança de 1 a 10 (camadas de cifra, hash da senha, imagem chave, ocultar em uma imagem). Os modos vão do mais forte ao mais fraco, uma senha fraca baixa a nota e a aba Guia explica a escala.
+- Crypter: nova aba Arquivos gerados com as pastas criadas por Creept e DeCreept nesta sessão. Clique direito para abrir um arquivo descriptografado no ScreepT ou a sua pasta como área de trabalho, ou para abrir descriptografado no editor de arquivos um .scpt protegido por senha (ao salvar ele é criptografado de novo). Dali os arquivos podem ser arrastados para as duas listas.
+- Uso de disco: arquivos e pastas criados ou excluídos são detectados com a janela aberta, e uma barra no topo mostra o espaço usado e livre de cada disco.
+- Um botão ao lado do campo de senha, no Crypter e no editor de arquivos, abre o gerador de senhas.
+
+### Improved
+- Crypter: listas separadas para os arquivos a criptografar (esquerda) e a descriptografar (direita); guia, saída, dicionário de imagens, prévia e log são abas no centro.
+- Crypter: ao terminar, os resultados aparecem no ScreepT, sem abrir o gerenciador de arquivos. Creept lembra a última pasta de destino, DeCreept nunca. Acabou o aviso a cada arquivo adicionado.
+- Uso de disco: progresso da varredura e porcentagens das pastas mais claros.
+
+### Fixed
+- Abrir um diálogo de arquivos podia deixar o tema escuro aplicado pela metade.
+- Editar no editor de arquivos um arquivo criptografado com quebras de linha do Windows podia partir as linhas ao salvar.
+
 ## 0.9.114 - 2026-12-16
 
 > Melhorado: pergunta compacta antes de instalar uma atualização
