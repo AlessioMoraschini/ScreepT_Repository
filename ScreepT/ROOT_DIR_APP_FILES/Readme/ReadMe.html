@@ -811,6 +811,9 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 						Nothing has to be saved by hand: the text is saved a moment after you stop typing, when you pick another clipboard, when the panel is hidden and when the text loses the focus (Ctrl+S saves at once). The badge at the top right says <i>Saved</i> or <i>Unsaved</i>; the line at the bottom counts characters, words and lines. A file changed outside ScreepT is reloaded when there is nothing unsaved; files bigger than 8 MB are not opened.
 						</p>
 					
+					<li class="highLineHeigthList"><span class="highlightBolded">Password vault</span> - Tools &gt; Password vault, [Alt + Shift + V]. Logins, passwords, notes and key images in an encrypted vault opened with a master passphrase, with export and import. There is no way to recover a forgotten master passphrase. Password fields across ScreepT have a <b>Vault</b> button that fills them with an entry of the vault, and <b>Generate</b> in an entry opens the Password Generator with an <b>Insert</b> button.</li>
+					<li class="highLineHeigthList"><span class="highlightBolded">Office viewer</span> - Tools &gt; Office viewer, [Alt + Shift + F], or open the file in the file editor to see it in a tab. It reads docx, odt, xlsx and ods files and edits csv and tsv tables. Documents have a word wrap option, to read them without the horizontal scrollbar.</li>
+
 				</p></ul>
 
 				<hr>
@@ -821,6 +824,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<li class="highLineHeigthList"><span class="highlightBolded">Command line (scpt)</span> - the window that adds <i>scpt</i> to your PATH, with a how-to for each command (see 2.18).</li>
 				<li class="highLineHeigthList"><span class="highlightBolded">Guide viewer</span> - this guide opens in a viewer built into ScreepT (no browser, no JavaFX): table of contents on the left (button "Index"), search with highlighted results (Ctrl+F, then Enter / Shift+Enter or F3 to move between results, Esc to clear), zoom (Ctrl + mouse wheel, Ctrl + / -, Ctrl+0), text that can be selected and copied. External links open in your browser.</li>
 				<li class="highLineHeigthList"><span class="highlightBolded">Java version label</span> - in the top bar, next to the ScreepT resources usage, a small label tells which Java is running ScreepT. Rest the mouse on it to see the Java path, version, vendor, VM and JVM arguments in a popup: select the text you need or press "Copy all". Esc or moving the mouse away closes it.</li>
+				<li class="highLineHeigthList"><span class="highlightBolded">Verify this copy is authentic</span> - Help &gt; Verify this copy is authentic. ScreepT compares its program files with the list signed by the author. <b>Green</b>: the files are the signed ones. <b>Grey</b>: this copy is not signed (your own build, or an older version). <b>Red</b>: the signature is not the author's, or some files were altered, removed or added; they are listed. Settings, your data and plugins are not part of the check, and a tampered program could also lie about itself: if in doubt, download ScreepT again from the official site. Automatic updates are checked in the same spirit: they are installed only if signed by the author.</li>
 				<li>Visit this section if you want to know more about ScreepT fuctions, about A.M. Design 'N Development, visit A.M. Official Website, or simply return to start page. </li>
 				<br><span class="highlightBoldedGrey">IMPORTANT: </span>Always remember that changing section you won't lose any progress of your current opened work, just go back with shortcuts or with the main menu to retrieve the stuff you were doing :)
 				<p><span class="highlightBoldedGrey">!!! IN CASE OF ANY PROBLEM </span> you can export the log with the special function "Export event log", that may contain useful information about the problem itself, and can help solving the bug if there is one, or understand more of what happened during execution. <u><a href="mailto:bugs@am-design-development.com">Send it to me</a></u> for further bug examination! If you have problems launching the application and cannot extract this way the log, send me "/application/LOG" and "/application/LAUNCHER/LOG" folders in zip format :)</p>
@@ -1161,6 +1165,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<hr>
 				<p><ul>
 					<li class="highLineHeigthList"><b>Player.</b> Open it from Tools &gt; Media player, or open a media file in the file editor: it shows in a tab. Play and pause with [Space], move 5 seconds with [Left] / [Right], change the volume with [Up] / [Down], full screen with [F] or a double click, [Esc] to leave it. Files can be dropped on the window.</li>
+					<li class="highLineHeigthList"><b>Queue, speed and sections.</b> The player keeps a queue of files with repeat, plays faster or slower, and the mouse wheel over the volume changes the volume. A section of a file can be exported: choose start and end with the range slider. Video and most audio formats need the Media formats plugin.</li>
 					<li class="highLineHeigthList"><b>Converter.</b> Tools &gt; Media converter (or <b>Convert...</b> in the player). Add files or drop them, choose the format and press <b>Convert</b>. With an empty output folder each result goes next to its original. Nothing is ever overwritten: a taken name gets a number. <b>Cancel</b> stops the batch and removes the unfinished file.</li>
 					<li class="highLineHeigthList"><b>Built in formats</b> (the ones Java knows, on every system): WAV, AIFF and AU audio (play and convert), MIDI (play), animated GIF (play), PNG, JPG, BMP and GIF pictures (convert).</li>
 					<li class="highLineHeigthList"><b>More formats: the Media formats plugin.</b> It adds MP4, MKV, WebM, AVI, MOV, WMV, FLV, MP3, FLAC, Ogg, AAC and others through <b>FFmpeg</b>, a separate free program with its own license (ffmpeg.org). An FFmpeg already installed is used; otherwise on Windows and Linux ScreepT offers to download it (about 120 MB) from its publisher and checks it with SHA-256. On macOS install it with <b>brew install ffmpeg</b>.</li>
@@ -1260,6 +1265,9 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li> <span class="SHCT_TEXT">OPEN HASH CHECKER</span> - [Alt + Shift + U]</li>
 					<li> <span class="SHCT_TEXT">OPEN COLOR PICKER</span> - [Ctrl + Alt + Shift + P]</li>
 					<li> <span class="SHCT_TEXT">OPEN CLIPBOARDS-MEMO</span> - [Alt + Shift + P]</li>
+					<li> <span class="SHCT_TEXT">OPEN PASSWORD VAULT</span> - [Alt + Shift + V]</li>
+					<li> <span class="SHCT_TEXT">OPEN OFFICE VIEWER</span> - [Alt + Shift + F]</li>
+					<li> <span class="SHCT_TEXT">OPEN DISK USAGE</span> - [Alt + Shift + G]</li>
 					<li> <span class="SHCT_TEXT">OPEN FILE CONTENT SEARCH</span> - [Ctrl + Alt + F]</li>
 					<li> <span class="SHCT_TEXT">OPEN SHELL</span> - [Ctrl + Alt + S]</li>
 					<li> <span class="SHCT_TEXT">OPEN CALCULATOR</span> - [Ctrl + Alt + C]</li>
@@ -1277,6 +1285,8 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<hr>
 					<h4> 5.2 - Converters and Media:</h4>
 					<li> <span class="SHCT_TEXT">OPEN IMAGE STUDIO</span> (viewer and converter) - [Alt + Shift + O]</li>
+					<li> <span class="SHCT_TEXT">OPEN MEDIA PLAYER</span> - [Alt + Shift + A]</li>
+					<li> <span class="SHCT_TEXT">OPEN MEDIA CONVERTER</span> - [Alt + Shift + B]</li>
 					<hr>
 					<h4> 6 - Help submenu:</h4>
 					<li> <span class="SHCT_TEXT">OPEN ABOUT-INFO PANEL</span> - [Alt + Shift + .]</li>

@@ -1,3 +1,24 @@
+## 0.9.116 - 2026-12-16
+
+> Novo: um cofre de senhas, um visualizador office, um reprodutor de mídia mais completo e atualizações assinadas
+
+### New
+- Cofre de senhas (Ferramentas, Alt+Shift+V): logins, senhas, notas e imagens chave em um cofre cifrado aberto com uma frase mestra, com exportação e importação. Os campos de senha têm um botão para preenchê-los a partir dele.
+- Visualizador office (Ferramentas, Alt+Shift+F, ou como aba do editor): lê docx, odt, xlsx e ods, edita csv e tsv. Quebra de linha automática para documentos.
+- Reprodutor de mídia: fila, repetição, velocidade, controles em tela cheia, volume com a roda do mouse e exportação de um trecho escolhido com um controle de intervalo.
+- As atualizações automáticas só são instaladas se forem assinadas pelo autor do ScreepT.
+- Ajuda > Verificar se esta cópia é autêntica: compara os arquivos do programa com a lista assinada pelo autor, para notar arquivos alterados ou corrompidos.
+
+### Improved
+- O gerador de senhas aberto a partir do cofre, do editor de arquivos ou do Crypter tem um botão Inserir que preenche o campo.
+- Crypter: os arquivos decifrados temporários ficam na sua pasta de dados privada em vez da Área de Trabalho, e são sobrescritos antes de serem apagados.
+- Novos atalhos: Reprodutor de mídia Alt+Shift+A, Conversor de mídia Alt+Shift+B, Uso de disco Alt+Shift+G. Novos ícones para LogSearch, cofre de senhas e Key Image Vault.
+
+### Fixed
+- Crypter: uma operação com vários arquivos podia ser dada como concluída mesmo se alguns falhassem. Os arquivos com falha agora são listados.
+- A importação de uma imagem chave que não fosse PNG não funcionava.
+- As notas da versão podiam aparecer de novo para uma versão mais antiga que a última vista.
+
 ## 0.9.115 - 2026-12-16
 
 > Novo: uma nota de segurança para cada modo do Crypter, os arquivos gerados à mão e um uso de disco que se atualiza sozinho

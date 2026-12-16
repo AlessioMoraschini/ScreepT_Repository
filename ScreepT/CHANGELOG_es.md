@@ -1,3 +1,24 @@
+## 0.9.116 - 2026-12-16
+
+> Nuevo: una bóveda de contraseñas, un visor de documentos, un reproductor multimedia más completo y actualizaciones firmadas
+
+### New
+- Bóveda de contraseñas (Herramientas, Alt+Shift+V): accesos, contraseñas, notas e imágenes clave en una bóveda cifrada que se abre con una frase maestra, con exportación e importación. Los campos de contraseña tienen un botón para rellenarlos desde ella.
+- Visor office (Herramientas, Alt+Shift+F, o como pestaña del editor): lee docx, odt, xlsx y ods, edita csv y tsv. Ajuste de línea para los documentos.
+- Reproductor multimedia: cola, repetición, velocidad, controles en pantalla completa, volumen con la rueda del ratón y exportación de una sección elegida con un deslizador de rango.
+- Las actualizaciones automáticas se instalan solo si están firmadas por el autor de ScreepT.
+- Ayuda > Verificar que esta copia es auténtica: compara los archivos del programa con la lista firmada por el autor, para detectar archivos alterados o dañados.
+
+### Improved
+- El generador de contraseñas abierto desde la bóveda, el editor de archivos o el Crypter tiene un botón Insertar que rellena el campo.
+- Crypter: los archivos descifrados temporales se guardan en tu carpeta de datos privada y no en el Escritorio, y se sobrescriben antes de eliminarse.
+- Nuevos atajos: Reproductor multimedia Alt+Shift+A, Conversor multimedia Alt+Shift+B, Uso de disco Alt+Shift+G. Nuevos iconos para LogSearch, la bóveda de contraseñas y Key Image Vault.
+
+### Fixed
+- Crypter: una operación con varios archivos podía darse por correcta aunque algunos fallaran. Ahora se listan los archivos fallidos.
+- No funcionaba la importación de una imagen clave que no fuera PNG.
+- Las notas de la versión podían mostrarse de nuevo para una versión anterior a la última vista.
+
 ## 0.9.115 - 2026-12-16
 
 > Nuevo: una nota de seguridad para cada modo del Crypter, los archivos generados a mano y un uso de disco que se actualiza solo

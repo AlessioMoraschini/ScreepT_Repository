@@ -1,3 +1,24 @@
+## 0.9.116 - 2026-12-16
+
+> Novità: un vault per le password, un visualizzatore office, un media player più ricco e aggiornamenti firmati
+
+### New
+- Vault delle password (Strumenti > Vault, Alt+Shift+V): accessi, password, note e immagini chiave in un vault cifrato che si apre con una passphrase principale, con esportazione e importazione. I campi password hanno un pulsante Vault per compilarli da lì.
+- Visualizzatore office (Strumenti, Alt+Shift+F, o come tab dell'editor): legge file docx, odt, xlsx e ods, modifica csv e tsv. A capo automatico per i documenti.
+- Media player: coda, ripetizione, velocità, controlli a schermo intero, volume con la rotellina ed esportazione di una sezione del file scelta con uno slider.
+- Gli aggiornamenti automatici vengono installati solo se firmati dall'autore di ScreepT.
+- Aiuto > Verifica che questa copia sia autentica: confronta i file di programma con l'elenco firmato dall'autore, per accorgersi di file alterati o corrotti.
+
+### Improved
+- Il generatore di password aperto dal vault, dal File Editor o dal Crypter ha il pulsante Inserisci, che compila il campo.
+- Crypter: i file decifrati temporanei stanno nella tua cartella dati privata e non più sul Desktop, e vengono sovrascritti prima di essere eliminati.
+- Nuove scorciatoie per gli strumenti: Media player Alt+Shift+A, Convertitore multimediale Alt+Shift+B, Spazio su disco Alt+Shift+G. Nuove icone per LogSearch, Vault delle password e Key Image Vault.
+
+### Fixed
+- Crypter: un'operazione su più file poteva risultare riuscita anche se alcuni erano falliti. Ora i file falliti sono elencati.
+- L'importazione di un'immagine chiave non PNG non funzionava.
+- Le note di rilascio potevano ricomparire per una versione più vecchia dell'ultima vista.
+
 ## 0.9.115 - 2026-12-16
 
 > Novità: un voto di sicurezza per ogni modalità del Crypter, i file generati a portata di mano e lo spazio su disco che si aggiorna da solo

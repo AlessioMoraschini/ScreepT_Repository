@@ -6,6 +6,27 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.116 - 2026-12-16
+
+> New: a password vault, an office viewer, a richer media player and signed updates
+
+### New
+- Password vault (Tools > Password vault, Alt+Shift+V): logins, passwords, notes and key images in an encrypted vault opened with a master passphrase, with export and import. Password fields have a Vault button to fill them from it.
+- Office viewer (Tools, Alt+Shift+F, or as an editor tab): read docx, odt, xlsx and ods files, edit csv and tsv. Word wrap for documents.
+- Media player: queue, repeat, playback speed, full screen controls, volume with the mouse wheel, and export of a section of a file chosen with a range slider.
+- Automatic updates are installed only if they are signed by the author of ScreepT.
+- Help > Verify this copy is authentic: checks the program files against the list signed by the author, to notice files that were altered or corrupted.
+
+### Improved
+- The Password Generator opened from the vault, the File Editor or the Crypter has an Insert button that fills the field.
+- Crypter: temporary decrypted files are kept in your private data folder instead of the Desktop, and are overwritten before they are deleted.
+- New shortcuts for the tools: Media player Alt+Shift+A, Media converter Alt+Shift+B, Disk usage Alt+Shift+G. New icons for LogSearch, Password vault and Key Image Vault.
+
+### Fixed
+- Crypter: an operation on several files could be reported as successful even if some of them failed. The failed files are now listed.
+- Importing a key image that was not a PNG did not work.
+- The release notes could be shown again for a version older than the last one seen.
+
 ## 0.9.115 - 2026-12-16
 
 > New: a security rating for every Crypter mode, the output files at hand, and a disk usage view that updates by itself

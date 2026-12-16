@@ -1,3 +1,24 @@
+## 0.9.116 - 2026-12-16
+
+> Nouveau : un coffre de mots de passe, une visionneuse office, un lecteur multimédia enrichi et des mises à jour signées
+
+### New
+- Coffre de mots de passe (Outils, Alt+Shift+V) : identifiants, mots de passe, notes et images clés dans un coffre chiffré ouvert avec une phrase maîtresse, avec export et import. Les champs de mot de passe ont un bouton pour les remplir depuis le coffre.
+- Visionneuse office (Outils, Alt+Shift+F, ou en onglet de l'éditeur) : lecture de docx, odt, xlsx et ods, édition de csv et tsv. Retour à la ligne automatique pour les documents.
+- Lecteur multimédia : file d'attente, répétition, vitesse, commandes en plein écran, volume avec la molette et export d'une section choisie avec un curseur de plage.
+- Les mises à jour automatiques ne sont installées que si elles sont signées par l'auteur de ScreepT.
+- Aide > Vérifier que cette copie est authentique : compare les fichiers du programme à la liste signée par l'auteur, pour repérer des fichiers modifiés ou corrompus.
+
+### Improved
+- Le générateur de mots de passe ouvert depuis le coffre, l'éditeur de fichiers ou le Crypter a un bouton Insérer qui remplit le champ.
+- Crypter : les fichiers déchiffrés temporaires sont conservés dans votre dossier de données privé au lieu du Bureau, et sont écrasés avant d'être supprimés.
+- Nouveaux raccourcis : Lecteur multimédia Alt+Shift+A, Convertisseur multimédia Alt+Shift+B, Espace disque Alt+Shift+G. Nouvelles icônes pour LogSearch, le coffre de mots de passe et Key Image Vault.
+
+### Fixed
+- Crypter : une opération sur plusieurs fichiers pouvait être signalée comme réussie alors que certains avaient échoué. Les fichiers en échec sont maintenant listés.
+- L'import d'une image clé qui n'était pas un PNG ne fonctionnait pas.
+- Les notes de version pouvaient réapparaître pour une version plus ancienne que la dernière vue.
+
 ## 0.9.115 - 2026-12-16
 
 > Nouveau : une note de sécurité pour chaque mode du Crypter, les fichiers générés à portée de main et une vue de l'espace disque qui se met à jour seule

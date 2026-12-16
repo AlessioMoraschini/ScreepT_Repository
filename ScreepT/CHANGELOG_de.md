@@ -1,3 +1,24 @@
+## 0.9.116 - 2026-12-16
+
+> Neu: ein Passwort-Tresor, ein Office-Betrachter, ein erweiterter Mediaplayer und signierte Updates
+
+### New
+- Passwort-Tresor (Tools, Alt+Shift+V): Zugänge, Passwörter, Notizen und Schlüsselbilder in einem verschlüsselten Tresor mit Master-Passphrase, mit Export und Import. Passwortfelder haben eine Tresor-Schaltfläche zum Ausfüllen.
+- Office-Betrachter (Tools, Alt+Shift+F oder als Editor-Tab): docx, odt, xlsx und ods lesen, csv und tsv bearbeiten. Zeilenumbruch für Dokumente.
+- Mediaplayer: Warteschlange, Wiederholung, Geschwindigkeit, Bedienelemente im Vollbild, Lautstärke mit dem Mausrad und Export eines Abschnitts, der mit einem Bereichsregler gewählt wird.
+- Automatische Updates werden nur installiert, wenn sie vom Autor von ScreepT signiert sind.
+- Hilfe > Echtheit dieser Kopie prüfen: vergleicht die Programmdateien mit der vom Autor signierten Liste, um veränderte oder beschädigte Dateien zu erkennen.
+
+### Improved
+- Der Passwortgenerator, geöffnet aus Tresor, Datei-Editor oder Crypter, hat eine Schaltfläche zum Einfügen in das Feld.
+- Crypter: Temporäre entschlüsselte Dateien liegen im privaten Datenordner statt auf dem Desktop und werden vor dem Löschen überschrieben.
+- Neue Tastenkürzel: Mediaplayer Alt+Shift+A, Medienkonverter Alt+Shift+B, Speicherplatz Alt+Shift+G. Neue Symbole für LogSearch, Passwort-Tresor und Key Image Vault.
+
+### Fixed
+- Crypter: Ein Vorgang mit mehreren Dateien konnte als erfolgreich gelten, obwohl einige fehlgeschlagen waren. Diese Dateien werden jetzt aufgelistet.
+- Der Import eines Schlüsselbilds, das kein PNG war, funktionierte nicht.
+- Die Versionshinweise konnten für eine ältere als die zuletzt gesehene Version erneut erscheinen.
+
 ## 0.9.115 - 2026-12-16
 
 > Neu: eine Sicherheitsnote für jeden Crypter-Modus, die Ausgabedateien griffbereit und eine Speicherplatzansicht, die sich selbst aktualisiert
