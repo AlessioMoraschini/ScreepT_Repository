@@ -220,6 +220,14 @@ public final class CrypterOutputsPanel extends JPanel {
 		reload.addActionListener(e -> refresh());
 		JPanel buttonBox = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 6));
 		buttonBox.add(reload);
+		JButton tempFolder = new JButton(I18n.t("crypter.open_temp_folder"));
+		tempFolder.setToolTipText(resources.GeneralConfig.TEMP_DECRIPTED_ROOT_PATH);
+		tempFolder.addActionListener(e -> {
+			File dir = resources.GeneralConfig.TEMP_DECRIPTED_ROOT;
+			dir.mkdirs();
+			GuiUtilsExtended.openInFileSystem(dir);
+		});
+		buttonBox.add(tempFolder);
 		JPanel header = new JPanel(new BorderLayout());
 		header.add(hint, BorderLayout.CENTER);
 		header.add(buttonBox, BorderLayout.EAST);

@@ -59,7 +59,14 @@ public class ScreeptManagerFileOrFolder {
 	private static final String IO_HINT = "IO error, remember that the destination cannot be inside the source";
 
 	private String tempFolderInternalPath = null;
-	private String TEMP_DECRIPTED_ROOT_PATH = System.getProperty("user.home") + "/Desktop/ScreepT_decrypted_tempFiles";
+	private String TEMP_DECRIPTED_ROOT_PATH = defaultTempDecryptedPath();
+
+	/** Same place as GeneralConfig.TEMP_DECRIPTED_ROOT_PATH: never the Desktop, which may be synced to a cloud */
+	private static String defaultTempDecryptedPath() {
+		String local = System.getenv("LOCALAPPDATA");
+		File dir = local != null && !local.trim().isEmpty() ? new File(local, "ScreepT") : new File(System.getProperty("user.home"), ".screept");
+		return new File(dir, "decrypted_tempFiles").getAbsolutePath();
+	}
 
 	/** Legacy manager of the last operation (null for engine modes): the GUI stops its progress updater */
 	public ScreeptManager screepTManager;

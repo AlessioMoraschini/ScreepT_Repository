@@ -1219,7 +1219,7 @@ public class CrypterPanel extends ModulePanel {
 
 				if (dialogHelper.yesOrNo(I18n.t("crypter.delete_decripted_file_s_after_exiting"), I18n.t("crypter.delete_decripted_when_sw_will_be"))) {
 					appendMainTextArea(I18n.t("crypter.decripted_files_will_be_exported_to"));
-					// if temporary mode create temp folder ScreepT on desktop
+					// temporary mode: a folder of the user profile, wiped when ScreepT closes
 					destinationDir = new File(GeneralConfig.TEMP_DECRIPTED_ROOT_PATH);
 
 					if (fileMonitor == null) {
@@ -1252,7 +1252,7 @@ public class CrypterPanel extends ModulePanel {
 					destinationDir = new File(destinationDir.getAbsolutePath() + "/" + date);
 
 					if (!destinationDir.exists()) {
-						destinationDir.mkdir();
+						destinationDir.mkdirs();
 					}
 				}
 
@@ -1427,7 +1427,7 @@ public class CrypterPanel extends ModulePanel {
 					destinationDir = new File(destinationDir.getAbsolutePath() + "/" + date);
 
 					if (!destinationDir.exists()) {
-						destinationDir.mkdir();
+						destinationDir.mkdirs();
 					}
 				}
 

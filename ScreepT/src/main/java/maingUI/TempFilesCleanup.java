@@ -39,18 +39,13 @@ public final class TempFilesCleanup {
 
 			@Override
 			public void run() {
-				File[] decryptedList = GeneralConfig.TEMP_DECRIPTED_ROOT.listFiles();
-				if (decryptedList!= null && decryptedList.length!=0) {
-					// while there are temp decripted delete them
-					for (File temp : decryptedList) {
-						logger.info("Deleting current temp file: " + temp);
-						FileUtils.deleteQuietly(temp);
+				for (File root : new File[] { GeneralConfig.TEMP_DECRIPTED_ROOT, GeneralConfig.LEGACY_TEMP_DECRIPTED_ROOT }) {
+					int left = SecureWipe.wipe(root.toPath());
+					if (left > 0) {
+						// no names in the log: they belong to decrypted files
+						logger.warn(left + " temporary decrypted item(s) could not be deleted");
 					}
-				} else {
-					logger.info("Nothing to delete!");
 				}
-				// now delete temp folder, and retry if something has not been deleted
-				FileWorker.deleteDirContentInclRoot(GeneralConfig.TEMP_DECRIPTED_ROOT);
 			}
 		};
 	}
