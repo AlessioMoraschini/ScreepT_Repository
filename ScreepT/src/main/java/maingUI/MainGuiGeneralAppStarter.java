@@ -210,6 +210,7 @@ public class MainGuiGeneralAppStarter {
 		WindowIcons.register("GuideHelpDialog", () -> IconsPathConfigurator.ICON_ABOUT);
 		WindowIcons.register("KeysWindow", () -> IconsPathConfigurator.ICON_CONSOLE);
 		WindowIcons.register("LanguageDialog", () -> IconsPathConfigurator.ICON_GEN_OPT);
+		WindowIcons.register("VaultFrame", () -> IconsPathConfigurator.ICON_KEY_DICT);
 		WindowIcons.register("WhatsNewDialog", () -> IconsPathConfigurator.ICON_UPDATES);
 		WindowIcons.register("TreeFilterRulesDialog", () -> IconsPathConfigurator.ICON_SEARCH);
 		WindowIcons.register("LogSearchFrame", () -> IconsPathConfigurator.ICON_FILE_SEARCH);

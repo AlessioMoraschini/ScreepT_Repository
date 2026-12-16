@@ -187,6 +187,7 @@ public class MainMenuBar {
 	CustomJmenuItem mntmgenerateKeyPswSub;
 	CustomJmenuItem mntmgenerateKeyImageSub;
 	CustomJmenuItem mntmViewKeyDictionary;
+	CustomJmenuItem mntmPasswordVault;
 	static CustomJmenuItem mntmTextEditor;
 	static CustomJmenuItem mntmFileSearch;
 	public CustomJmenuItem mntmFileQuickSearch;
@@ -435,6 +436,7 @@ public class MainMenuBar {
 			mnCryptoSteg.add(mntmgenerateKeyPswSub);
 			mnCryptoSteg.add(mntmgenerateKeyImageSub);
 			mnCryptoSteg.add(mntmViewKeyDictionary);
+			mnCryptoSteg.add(mntmPasswordVault);
 
 			mnTextEditor.add(mntmTextEditor);
 			mnTextEditor.add(new JSeparator());
@@ -606,6 +608,7 @@ public class MainMenuBar {
 		mntmgenerateKeyPswSub.setFont(menuItemFont);
 		mntmgenerateKeyImageSub.setFont(menuItemFont);
 		mntmViewKeyDictionary.setFont(menuItemFont);
+		mntmPasswordVault.setFont(menuItemFont);
 
 		// TEXT EDITOR SECTION
 		mntmTextEditor.setFont(menuItemFont);
@@ -712,6 +715,7 @@ public class MainMenuBar {
 		mntmgenerateKeyPswSub.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN_PSW));
 		mntmgenerateKeyImageSub.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN));
 		mntmViewKeyDictionary.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEY_DICT));
+		mntmPasswordVault.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEY_DICT));
 
 		// TextEditor subMenu
 		mntmTextEditor.setIcon(new ImageIcon(IconsPathConfigurator.ICON_TEXT_EDITOR));
@@ -1578,6 +1582,7 @@ public class MainMenuBar {
 		mntmgenerateKeyImageSub = item(I18n.t("app.generate_key_image"), () -> gui.windowCreator.newKeyGenFrame());
 		mntmgenerateKeyPswSub = item(I18n.t("app.generate_password"), () -> gui.windowCreator.newGeneratePasswordFrame(null));
 		mntmViewKeyDictionary = item(I18n.t("app.view_key_dictionary"), () -> gui.windowCreator.newKeyDictionaryFrame());
+		mntmPasswordVault = item(I18n.t("vault.title"), () -> screept.gui.vault.VaultFrame.open(gui.getMainFrame()));
 		mntmTxtEditorImpExpCryptedWkspc = item(I18n.t("app.import_export_crypted_workspace"), () -> gui.windowCreator.newImportExportCryptWorkspace());
 
 		MainMenuBar.mntmFileSearch = item(I18n.t("app.search_text_into_files"), () -> gui.windowCreator.fileContentSearch());
