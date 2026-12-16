@@ -25,6 +25,7 @@ import java.awt.Font;
 import java.awt.Rectangle;
 import java.awt.Window;
 import java.io.File;
+import java.math.BigInteger;
 import java.util.List;
 import java.util.prefs.Preferences;
 
@@ -141,24 +142,53 @@ public class WhatsNewDialog extends JDialog {
 	 */
 	public static boolean alreadySeen(String version) {
 		try {
-			if (version.equals(Preferences.userRoot().node(PREFS_NODE).get(KEY_LAST_SEEN, null))) {
+			if (covers(Preferences.userRoot().node(PREFS_NODE).get(KEY_LAST_SEEN, null), version)) {
 				return true;
 			}
 		} catch (Exception e) {
 			logger.debug("Cannot read the preferences: " + e.getMessage());
 		}
 		try {
-			return version.equals(AppContext.live().config().readFromFile(INItializer.GEN_OPT, KEY_LAST_SEEN));
+			return covers(AppContext.live().config().readFromFile(INItializer.GEN_OPT, KEY_LAST_SEEN), version);
 		} catch (Exception e) {
 			return false;
 		}
 	}
 
+	/**
+	 * True if having seen the notes of {@code seen} means there is nothing to show for {@code version}: same version or an
+	 * older one. The preferences are shared by every copy of ScreepT of the user, so an older copy waiting for its update
+	 * finds here the number of a newer one.
+	 */
+	static boolean covers(String seen, String version) {
+		if (seen == null || seen.isEmpty()) {
+			return false;
+		}
+		if (seen.equals(version)) {
+			return true;
+		}
+		if (!seen.matches("\\d+(\\.\\d+)*") || !version.matches("\\d+(\\.\\d+)*")) {
+			return false;
+		}
+		String[] a = seen.split("\\.");
+		String[] b = version.split("\\.");
+		for (int i = 0; i < Math.max(a.length, b.length); i++) {
+			int diff = new BigInteger(i < a.length ? a[i] : "0").compareTo(new BigInteger(i < b.length ? b[i] : "0"));
+			if (diff != 0) {
+				return diff > 0;
+			}
+		}
+		return true;
+	}
+
 	public static void markSeen(String version) {
 		try {
 			Preferences prefs = Preferences.userRoot().node(PREFS_NODE);
-			prefs.put(KEY_LAST_SEEN, version);
-			prefs.flush();
+			// never goes back: an older copy must not make the newer one show its notes again
+			if (!covers(prefs.get(KEY_LAST_SEEN, null), version)) {
+				prefs.put(KEY_LAST_SEEN, version);
+				prefs.flush();
+			}
 		} catch (Exception e) {
 			logger.debug("Cannot store the preferences: " + e.getMessage());
 		}
