@@ -83,6 +83,16 @@ $link.Save()
 
 The full guide (section 1.4, also in *Help > Tutorial*) explains how to pin it to the taskbar.
 
+### Is my copy authentic?
+
+**Help > Verify this copy is authentic.** ScreepT hashes its program files and checks them against the list signed by the author, whose public keys are built into the app:
+
+- **Green**: every program file is exactly the one the author signed.
+- **Grey**: the copy is not signed (your own build, or a version older than this check).
+- **Red**: the signature is not the author's, or some program files were modified, removed or added. They are listed.
+
+Settings, your data and plugins are not part of the check. A heavily tampered program could also lie about itself: if in doubt, download it again from the official site.
+
 ### Command line: `scpt`
 
 ScreepT runs its main tools from any terminal, without opening the window: `scpt <tool> [options]` (`scpt --help` lists the tools, `scpt <tool> --help` explains one).
@@ -212,6 +222,28 @@ The starters in `ScreepT/ROOT_DIR_APP_FILES` (`ScreepT.exe`, `ScreepT_64.exe`, `
 About 1,600 JUnit 4 tests run with the normal build (`mvn clean install` without `-DskipTests`, about 5 minutes). Some open real windows, so they need a desktop session: don't use the PC while they run. The tiers for quick and scheduled runs (`run_tests.cmd quick | medium | full`) are described in [ScreepT-public/TESTING.md](https://github.com/AlessioMoraschini/ScreepT-public/blob/master/TESTING.md). A release is made only when the whole suite is green.
 
 Then start the app from `ScreepT_Build` and try the feature by hand, with the Dark theme and a light LAF. New logic should come with a test; for classes that use the main window, pass a fake `AppContext`.
+
+## Signing a release
+
+Updates are accepted by ScreepT only if their manifest is signed with one of the two keys whose public halves are in `UpdateTrust.java` (ECDSA P-256). Building and testing never need a key. A fork that publishes its own updates generates its own keys and puts its own public keys there.
+
+Private keys are `*.screept-key` files in `~/.screept-signing` (override: `-Dscreept.signing.dir=<folder>`). They never belong in the repository. All commands run with `java -cp updater.jar` and ask for the passphrase in a dialog.
+
+| What | Command |
+|---|---|
+| Create work + reserve key, once | `updater.signing.SigningKeyTool` |
+| Set or change their passphrases | `updater.signing.SigningKeyTool passphrase` |
+| Sign the program files of a build (before zipping the release) | `updater.signing.SigningKeyTool app <Application folder> <version>` |
+| Sign a manifest published by hand (e.g. the plugin list), then upload the `.sig` next to it | `updater.signing.SigningKeyTool sign <manifest.properties>` |
+
+Deploy, in order:
+
+1. Full build with tests.
+2. `SigningKeyTool app` on the `Application` folder that will be shipped. It writes `ScreepT_authenticity.txt` and its `.sig`: ship both. Any jar rebuilt afterwards needs signing again.
+3. Zip and upload as usual. The uploader signs `manifest.properties` by itself; if no key matching the last published release is available it stops before sending anything and offers Retry / Open key folder.
+4. Plugin list changed: `SigningKeyTool sign` on its manifest and upload the `.sig` beside it. Clients refuse an unsigned plugin list.
+
+To check a key and its passphrase without publishing anything, run `sign` on any throwaway file. To rotate keys, first ship a release that trusts the new public keys, still signed with an old one.
 
 ## Contributing and pull requests
 

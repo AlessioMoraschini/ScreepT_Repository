@@ -218,6 +218,7 @@ public class MainMenuBar {
 	CustomJmenuItem mntmCopyDirStructure;
 	CustomJmenuItem mntmReturnToWelcome;
 	CustomJmenuItem mntmAboutScreept;
+	CustomJmenuItem mntmAuthenticity;
 	CustomJmenuItem mntmLicenseScreept;
 	CustomJmenuItem mntmChangeLog;
 	CustomJmenuItem mntmExportLog;
@@ -483,6 +484,7 @@ public class MainMenuBar {
 			mnPlugins.add(new JSeparator());
 
 			mnHelp.add(mntmAboutScreept);
+			mnHelp.add(mntmAuthenticity);
 			mnHelp.add(mntmChangeLog);
 			mnHelp.add(mntmViewWebsite);
 			mnHelp.add(mntmLicenseScreept);
@@ -660,6 +662,7 @@ public class MainMenuBar {
 		mntmLookForPlugins.setFont(menuItemFont);
 		mntmUpdateAllPlugins.setFont(menuItemFont);
 		mntmAboutScreept.setFont(menuItemFont);
+		mntmAuthenticity.setFont(menuItemFont);
 		mntmLicenseScreept.setFont(menuItemFont);
 		mntmChangeLog.setFont(menuItemFont);
 		mntmExportLog.setFont(menuItemFont);
@@ -763,6 +766,7 @@ public class MainMenuBar {
 
 		// Help submenu
 		mntmAboutScreept.setIcon(new ImageIcon(IconsPathConfigurator.ICON_ABOUT));
+		mntmAuthenticity.setIcon(new ImageIcon(IconsPathConfigurator.ICON_AUTHENTICITY));
 		mntmLicenseScreept.setIcon(new ImageIcon(IconsPathConfigurator.ICON_LICENSE));
 		mntmChangeLog.setIcon(new ImageIcon(IconsPathConfigurator.ICON_DIFFERENCES));
 		mntmExportLog.setIcon(new ImageIcon(IconsPathConfigurator.ICON_EXPORT_LOG));
@@ -1619,6 +1623,7 @@ public class MainMenuBar {
 
 	private void createHelpAndUpdateEntries() {
 		mntmAboutScreept = item(I18n.t("app.about_screept"), () -> gui.windowCreator.newAboutSectionFrame());
+		mntmAuthenticity = item(I18n.t("auth.menu"), () -> screept.gui.frames.AuthenticityDialog.open(gui.getMainFrame()));
 		mntmLicenseScreept = item(I18n.t("app.license_screept"), () -> gui.windowCreator.newLicenseFrame(false, false));
 		mntmChangeLog = item(I18n.t("app.what_s_new_changelog"), () -> gui.windowCreator.newChangeLogFrame());
 		mntmUserDocumentation = item(I18n.t("app.user_guide"), () -> gui.windowCreator.newTutorialFrame(true));
