@@ -59,7 +59,7 @@ public final class TempFilesCleanup {
 				if (tempFilesList!= null && tempFilesList.length!=0) {
 					// while there are temp decripted delete them
 					for (File temp : tempFilesList) {
-						logger.info("Deleting current temp file: " + temp);
+						logger.info("Deleting a temp file"); // no names: the log travels with the ScreepT folder
 						FileUtils.deleteQuietly(temp);
 					}
 				} else {
