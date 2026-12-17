@@ -110,6 +110,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 	private JCheckBox chckbxExceptionAdvicesEnabled;
 	private JCheckBox chckbxStartupSound;
 	private JCheckBox chckbxAutomaticallyCheckFor;
+	private JCheckBox chckbxSkipSecurityChecks;
 	private JCheckBox chckbxAutomaticallyCheckPlugins;
 	private JCheckBox chckbxAutostart;
 
@@ -258,6 +259,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		chckbxHideLauncherAt.setSelected(readLauncherHidingOption());
 		chckbxAutomaticallyCheckFor = newCheckBox(I18n.t("app.auto_check_updates"), I18n.t("app.enable_disable_automatic_check_for_updates"));
 		chckbxAutomaticallyCheckPlugins = newCheckBox(I18n.t("app.auto_check_plugin_updates"), I18n.t("app.auto_check_plugin_updates_tip"));
+		chckbxSkipSecurityChecks = newSkipSecurityChecksBox();
 
 		lblLogLevelChosen = new JLabel(String.valueOf(MainGuiGeneralAppStarter.LOG_LEVEL_AT_START));
 		lblLogLevelChosen.setToolTipText(I18n.t("app.log_level_chosen_at_application_start"));
@@ -266,6 +268,30 @@ public class GeneralOptionsFrame extends ParentFrame{
 				comboSecurityLevels, btnNetworkConfig, buttonOpenAutostartDir }) {
 			control.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		}
+	}
+
+	/** Saved at once in its own file, read by the launcher and the updater too: it is not part of Save / Discard */
+	private JCheckBox newSkipSecurityChecksBox() {
+		JCheckBox box = newCheckBox(I18n.t("sec.option_skip"), I18n.t("sec.option_skip_tip"));
+		java.io.File appDir = new java.io.File("").getAbsoluteFile();
+		box.setSelected(updater.signing.SecurityPolicy.isSkipped(appDir));
+		box.addActionListener(e -> {
+			boolean skip = box.isSelected();
+			if (skip) {
+				Object[] answers = { I18n.t("sec.btn_close"), I18n.t("sec.btn_skip") };
+				int sure = javax.swing.JOptionPane.showOptionDialog(box, new JLabel(I18n.t("sec.skip_confirm")), I18n.t("sec.title"),
+						javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, answers, answers[0]);
+				skip = sure == 1;
+			}
+			try {
+				updater.signing.SecurityPolicy.setSkipped(appDir, skip);
+				box.setSelected(skip);
+			} catch (java.io.IOException ex) {
+				box.setSelected(updater.signing.SecurityPolicy.isSkipped(appDir));
+				javax.swing.JOptionPane.showMessageDialog(box, ex.toString(), I18n.t("sec.title"), javax.swing.JOptionPane.ERROR_MESSAGE);
+			}
+		});
+		return box;
 	}
 
 	private JCheckBox newCheckBox(String text, String toolTip) {
@@ -325,7 +351,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		optionsPanel.addSection(I18n.t("app.startup_and_updates"), I18n.t("app.autostart_launcher_and_updates_check"))
 				.addRow(I18n.t("app.autostart"), chckbxAutostart, buttonOpenAutostartDir)
 				.addRow(I18n.t("app.log_level"), lblLogLevelChosen)
-				.addCheckBoxes(chckbxHideLauncherAt, chckbxAutomaticallyCheckFor, chckbxAutomaticallyCheckPlugins);
+				.addCheckBoxes(chckbxHideLauncherAt, chckbxAutomaticallyCheckFor, chckbxAutomaticallyCheckPlugins, chckbxSkipSecurityChecks);
 
 		JScrollPane scroller = new JScrollPane(optionsPanel);
 		scroller.setBorder(BorderFactory.createEmptyBorder());

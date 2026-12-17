@@ -130,7 +130,7 @@ public class CrypterTortureTest {
 				for (int size : new int[] { 0, 1, CHUNK, 2 * CHUNK + 7 }) {
 					byte[] plain = data(size, size);
 					byte[] enc = CryptoEngine.encrypt(plain, PSW.clone(), p);
-					CryptoProfile read = CryptoEngine.readProfile(Arrays.copyOf(enc, 64));
+					CryptoProfile read = CryptoEngine.readProfile(Arrays.copyOf(enc, 128));
 					assertEquals(kdf, read.kdf);
 					assertEquals(p.kdfCost, read.kdfCost);
 					assertEquals(p.chunkLog2, read.chunkLog2);
@@ -478,7 +478,7 @@ public class CrypterTortureTest {
 	// ---------------------------------------------------------------- helpers
 
 	static int headerLength(CryptoProfile p) {
-		return 4 + 1 + 1 + 4 + 1 + 1 + p.getLayers().size() + 16 + 8;
+		return 4 + 1 + 1 + 4 + 1 + 1 + p.getLayers().size() + 16 + 8 + 1 + 32; // flags, commitment
 	}
 
 	private static List<byte[]> frames(byte[] enc, int h, int f) {

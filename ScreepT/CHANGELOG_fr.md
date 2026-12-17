@@ -1,3 +1,18 @@
+## 0.9.118 - unreleased
+
+> Crypter : six modes, key commitment, dossiers qui repèrent les fichiers renommés ou manquants
+
+### Improved
+- Six modes au choix : Sécurisé AES-256, Sécurisé AES-128, Maximum, Ultra, Clés publiques et Personnalisé. L'image clé est désormais une option des modes à mot de passe (« Avec une image clé »), et les modes Legacy n'apparaissent que lorsqu'il y a un ancien fichier à ouvrir. Ils servent uniquement à ouvrir d'anciens fichiers et le disent quand on les choisit.
+- Les fichiers chiffrés portent un key commitment : un fichier ne s'ouvre qu'avec une seule clé, et un mauvais mot de passe est refusé avant tout déchiffrement. Les fichiers chiffrés par cette version ne s'ouvrent pas dans la 0.9.117 ou antérieure ; ceux des versions précédentes continuent de s'ouvrir.
+- Les dossiers chiffrés fichier par fichier, et les zips de fichiers chiffrés, retiennent les noms et le nombre de fichiers : les fichiers renommés ou échangés reviennent sous leur nom d'origine, les fichiers manquants ou étrangers sont signalés.
+- Lors du chiffrement d'un dossier, un avertissement signale les liens qui mènent à l'extérieur : ce qu'ils désignent serait chiffré aussi.
+- Les fichiers du programme qui ne sont pas les fichiers signés, ou sans signature, arrêtent ScreepT au démarrage et l'installation d'une mise à jour, sans « continuer quand même ». Les builds de l'auteur démarrent avec la variable d'environnement SCREEPT_DEV.
+
+### Fixed
+- Un chiffrement interrompu pouvait laisser un fichier tronqué qui semblait chiffré. Le résultat ne reçoit désormais son nom qu'une fois complet.
+- Les données cachées dans une image laissaient des traces visibles en comparant plusieurs images faites avec le même mot de passe. Les images faites avec les versions précédentes s'ouvrent toujours.
+
 ## 0.9.117 - 2026-12-16
 
 > Corrections : notes de version après une mise à jour, plugins dans la vérification d'authenticité, le bouton Vault à sa place

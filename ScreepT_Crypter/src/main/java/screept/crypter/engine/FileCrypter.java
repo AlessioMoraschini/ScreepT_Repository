@@ -38,10 +38,15 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.security.SecureRandom;
+import java.util.List;
+import java.util.ArrayList;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.SecureRandom;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashSet;
@@ -99,6 +104,7 @@ public final class FileCrypter {
 		if (src == null || !src.exists()) {
 			throw new CryptoException("Source not found");
 		}
+		requireOutside(src, destDir);
 		if (!destDir.isDirectory() && !destDir.mkdirs()) {
 			throw new CryptoException("Cannot create the destination folder");
 		}
@@ -122,72 +128,127 @@ public final class FileCrypter {
 
 	private static void encryptFile(File in, File out, CryptoKey password, CryptoProfile profile)
 			throws CryptoException, IOException {
-		try (InputStream is = new BufferedInputStream(new FileInputStream(in));
-				OutputStream os = new BufferedOutputStream(new FileOutputStream(out))) {
-			CryptoEngine.encrypt(is, os, password, profile);
-		} catch (CryptoException | IOException | RuntimeException e) {
-			out.delete();
-			throw e;
+		encryptFile(in, out, password, profile, null);
+	}
+
+	private static void encryptFile(File in, File out, CryptoKey password, CryptoProfile profile, KdfSession session)
+			throws CryptoException, IOException {
+		// written aside and renamed only when complete: a killed process never leaves a truncated file that looks encrypted
+		File part = partFor(out);
+		try {
+			try (InputStream is = new BufferedInputStream(new FileInputStream(in));
+					OutputStream os = new BufferedOutputStream(new FileOutputStream(part))) {
+				CryptoEngine.encrypt(is, os, password, profile, session);
+			}
+			publish(part, out);
+		} finally {
+			part.delete(); // still there only if something failed
 		}
+	}
+
+	private static File partFor(File out) throws IOException {
+		return File.createTempFile(".screept-", ".part", out.getAbsoluteFile().getParentFile());
+	}
+
+	private static void publish(File part, File out) throws IOException {
+		try {
+			Files.move(part.toPath(), out.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		} catch (java.nio.file.AtomicMoveNotSupportedException e) {
+			Files.move(part.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		}
+	}
+
+	/** Lists a folder before encrypting it: every encrypted file records how many files its set has. */
+	private static void listTree(File dir, String prefix, FolderBranch branch, List<String> dirs, List<String> files)
+			throws IOException {
+		branch.enter(dir);
+		for (File child : childrenOf(dir)) {
+			if (child.isDirectory()) {
+				dirs.add(prefix + child.getName());
+				listTree(child, prefix + child.getName() + "/", branch, dirs, files);
+			} else {
+				files.add(prefix + child.getName());
+			}
+		}
+		branch.leave();
+	}
+
+	private static byte[] newSetId() {
+		byte[] id = new byte[SetEntry.ID_BYTES];
+		new SecureRandom().nextBytes(id);
+		return id;
 	}
 
 	private static void encryptTree(File srcDir, File destDir, CryptoKey password, CryptoProfile profile)
 			throws CryptoException, IOException {
-		if (!destDir.isDirectory() && !destDir.mkdirs()) {
+		List<String> dirs = new ArrayList<String>(), files = new ArrayList<String>();
+		listTree(srcDir, "", new FolderBranch(), dirs, files);
+		File staging = new File(destDir.getAbsoluteFile().getParentFile(), ".screept-" + System.nanoTime() + ".part");
+		if (!staging.mkdirs()) {
 			throw new IOException("Cannot create " + destDir.getName());
 		}
-		File[] children = srcDir.listFiles();
-		if (children == null) {
-			return;
-		}
-		for (File child : children) {
-			if (child.isDirectory()) {
-				encryptTree(child, new File(destDir, child.getName()), password, profile);
-			} else {
-				encryptFile(child, new File(destDir, child.getName() + EXT), password, profile);
+		KdfSession session = new KdfSession();
+		byte[] setId = newSetId();
+		try {
+			for (String dir : dirs) {
+				if (!new File(staging, dir).mkdirs()) {
+					throw new IOException("Cannot create " + dir);
+				}
 			}
+			for (String path : files) {
+				try (InputStream is = new BufferedInputStream(new FileInputStream(new File(srcDir, path)));
+						OutputStream os = new BufferedOutputStream(new FileOutputStream(new File(staging, path + EXT)))) {
+					CryptoEngine.encrypt(is, os, password, profile, session, new SetEntry(setId, files.size(), path));
+				}
+			}
+			// a tree that stopped halfway would look like a complete one: it gets its name only now
+			Files.move(staging.toPath(), destDir.toPath());
+		} finally {
+			session.clear();
+			deleteRecursive(staging);
 		}
 	}
 
 	private static File encryptToZip(File src, File destDir, CryptoKey password, CryptoProfile profile)
 			throws CryptoException, IOException {
 		File out = free(new File(destDir, stripExt(src.getName()) + ".zip"));
-		try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(out)))) {
-			zip.setLevel(0); // encrypted data does not compress
-			if (src.isFile()) {
-				zipEncryptedEntry(zip, src, src.getName() + EXT, password, profile);
-			} else {
-				zipEncryptedTree(zip, src, src.getName() + "/", password, profile);
+		File part = partFor(out);
+		KdfSession session = new KdfSession();
+		try {
+			try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(part)))) {
+				zip.setLevel(0); // encrypted data does not compress
+				if (src.isFile()) {
+					zipEncryptedEntry(zip, src, src.getName() + EXT, password, profile, session, null);
+				} else {
+					List<String> dirs = new ArrayList<String>(), files = new ArrayList<String>();
+					listTree(src, "", new FolderBranch(), dirs, files);
+					String top = src.getName() + "/";
+					zip.putNextEntry(new ZipEntry(top));
+					zip.closeEntry();
+					for (String dir : dirs) {
+						zip.putNextEntry(new ZipEntry(top + dir + "/")); // folder entry: empty folders survive too
+						zip.closeEntry();
+					}
+					byte[] setId = newSetId();
+					for (String path : files) {
+						zipEncryptedEntry(zip, new File(src, path), top + path + EXT, password, profile, session,
+								new SetEntry(setId, files.size(), path));
+					}
+				}
 			}
-		} catch (CryptoException | IOException | RuntimeException e) {
-			out.delete();
-			throw e;
+			publish(part, out);
+		} finally {
+			session.clear();
+			part.delete();
 		}
 		return out;
 	}
 
-	private static void zipEncryptedTree(ZipOutputStream zip, File dir, String prefix, CryptoKey password,
-			CryptoProfile profile) throws CryptoException, IOException {
-		zip.putNextEntry(new ZipEntry(prefix)); // folder entry: empty folders survive too
-		zip.closeEntry();
-		File[] children = dir.listFiles();
-		if (children == null) {
-			return;
-		}
-		for (File child : children) {
-			if (child.isDirectory()) {
-				zipEncryptedTree(zip, child, prefix + child.getName() + "/", password, profile);
-			} else {
-				zipEncryptedEntry(zip, child, prefix + child.getName() + EXT, password, profile);
-			}
-		}
-	}
-
 	private static void zipEncryptedEntry(ZipOutputStream zip, File file, String entryName, CryptoKey password,
-			CryptoProfile profile) throws CryptoException, IOException {
+			CryptoProfile profile, KdfSession session, SetEntry entry) throws CryptoException, IOException {
 		zip.putNextEntry(new ZipEntry(entryName));
 		try (InputStream is = new BufferedInputStream(new FileInputStream(file))) {
-			CryptoEngine.encrypt(is, new NoCloseOutputStream(zip), password, profile);
+			CryptoEngine.encrypt(is, new NoCloseOutputStream(zip), password, profile, session, entry);
 		}
 		zip.closeEntry();
 	}
@@ -201,7 +262,7 @@ public final class FileCrypter {
 			@Override
 			public void run() {
 				try (ZipOutputStream zip = new ZipOutputStream(pipeOut)) {
-					zipTree(zip, srcDir, srcDir.getName() + "/");
+					zipTree(zip, srcDir, srcDir.getName() + "/", new FolderBranch());
 				} catch (Throwable t) {
 					zipError.set(t);
 					try {
@@ -215,36 +276,43 @@ public final class FileCrypter {
 		zipper.setDaemon(true);
 		zipper.start();
 
-		try (OutputStream os = new BufferedOutputStream(new FileOutputStream(out))) {
+		File part = partFor(out);
+		try (OutputStream os = new BufferedOutputStream(new FileOutputStream(part))) {
 			CryptoEngine.encrypt(pipeIn, os, password, profile);
 			zipper.join();
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			out.delete();
+			part.delete();
 			throw new CryptoException("Interrupted");
 		} catch (CryptoException | IOException | RuntimeException e) {
-			out.delete();
+			part.delete();
 			throw e;
 		} finally {
 			pipeIn.close();
 		}
-		if (zipError.get() != null) {
-			out.delete();
+		if (zipError.get() == null) {
+			try {
+				publish(part, out);
+			} finally {
+				part.delete();
+			}
+		} else {
+			part.delete();
+			if (zipError.get() instanceof FolderBranch.LinkLoopException) {
+				throw (IOException) zipError.get();
+			}
 			throw new IOException("Cannot read the folder to encrypt", zipError.get());
 		}
 	}
 
-	private static void zipTree(ZipOutputStream zip, File dir, String prefix) throws IOException {
+	private static void zipTree(ZipOutputStream zip, File dir, String prefix, FolderBranch branch) throws IOException {
+		branch.enter(dir);
 		zip.putNextEntry(new ZipEntry(prefix));
 		zip.closeEntry();
-		File[] children = dir.listFiles();
-		if (children == null) {
-			return;
-		}
 		byte[] buf = new byte[1 << 16];
-		for (File child : children) {
+		for (File child : childrenOf(dir)) {
 			if (child.isDirectory()) {
-				zipTree(zip, child, prefix + child.getName() + "/");
+				zipTree(zip, child, prefix + child.getName() + "/", branch);
 			} else {
 				zip.putNextEntry(new ZipEntry(prefix + child.getName()));
 				try (InputStream is = new FileInputStream(child)) {
@@ -256,6 +324,7 @@ public final class FileCrypter {
 				zip.closeEntry();
 			}
 		}
+		branch.leave();
 	}
 
 	// ---------------------------------------------------------------- decrypt
@@ -265,8 +334,17 @@ public final class FileCrypter {
 	 * @return the produced file or folder
 	 */
 	public static File decrypt(File src, File destDir, CryptoKey password) throws CryptoException, IOException {
+		return decrypt(src, destDir, password, new FolderReport());
+	}
+
+	/** @param report filled with what does not match in a folder encrypted file by file (missing, renamed, foreign files) */
+	public static File decrypt(File src, File destDir, CryptoKey password, FolderReport report)
+			throws CryptoException, IOException {
 		if (src == null || !src.exists()) {
 			throw new CryptoException("Source not found");
+		}
+		if (!isPictureFolder(src)) {
+			requireOutside(src, destDir);
 		}
 		if (!destDir.isDirectory() && !destDir.mkdirs()) {
 			throw new CryptoException("Cannot create the destination folder");
@@ -275,12 +353,10 @@ public final class FileCrypter {
 			return decryptPictureFolder(src, destDir, password);
 		}
 		if (src.isDirectory()) {
-			File root = free(new File(destDir, src.getName()));
-			decryptTree(src, root, password);
-			return root;
+			return decryptTree(src, destDir, password, report);
 		}
 		if (isPlainZip(src)) {
-			decryptZip(src, destDir, password); // entries already carry their top folder name
+			decryptZip(src, destDir, password, report); // entries already carry their top folder name
 			return destDir;
 		}
 		if (src.getName().endsWith(DIR_EXT)) {
@@ -291,9 +367,7 @@ public final class FileCrypter {
 		if (isPicture(src) && inspect(src) == null) {
 			return decryptPicture(src, destDir, password, new HashSet<File>());
 		}
-		File out = free(new File(destDir, originalName(src.getName())));
-		decryptFile(src, out, password);
-		return out;
+		return decryptSingle(src, destDir, password, report);
 	}
 
 	// ---------------------------------------------------------------- steganography
@@ -368,6 +442,7 @@ public final class FileCrypter {
 		if (src == null || !src.exists()) {
 			throw new CryptoException("Source not found");
 		}
+		requireOutside(src, destDir);
 		if (!profile.kdf.passwordBased()) {
 			throw new CryptoException("Hiding in a picture needs a password mode (public key files cannot be hidden)");
 		}
@@ -622,7 +697,7 @@ public final class FileCrypter {
 			throw new CryptoException("The hidden data is damaged");
 		}
 		String name = new String(nameBytes, StandardCharsets.UTF_8);
-		if (flag > 1 || name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals("..") || name.equals(".")) {
+		if (flag > 1 || name.isEmpty() || name.contains("/") || name.contains("\\") || (File.separatorChar == '\\' && name.contains(":")) || name.equals("..") || name.equals(".")) {
 			throw new CryptoException("The hidden data is damaged");
 		}
 		File tmpDir = new File(destDir, ".scpt_reveal_" + System.nanoTime());
@@ -660,7 +735,11 @@ public final class FileCrypter {
 
 	/** True if the source is something this engine produced (engine file, folder of them, or zip of them). */
 	public static boolean isEngineInput(File src) {
-		if (src == null || !src.exists()) {
+		return isEngineInput(src, 0);
+	}
+
+	private static boolean isEngineInput(File src, int depth) {
+		if (src == null || !src.exists() || depth > FolderBranch.MAX_FOLDERS) {
 			return false;
 		}
 		if (src.isFile()) {
@@ -685,7 +764,7 @@ public final class FileCrypter {
 		File[] children = src.listFiles();
 		if (children != null) {
 			for (File c : children) {
-				if (isEngineInput(c)) {
+				if (isEngineInput(c, depth + 1)) {
 					return true;
 				}
 			}
@@ -693,73 +772,131 @@ public final class FileCrypter {
 		return false;
 	}
 
-	private static void decryptFile(File in, File out, CryptoKey password) throws CryptoException, IOException {
+	/** A file of a set decrypted on its own gets its authenticated name back, whatever the file is called now. */
+	private static File decryptSingle(File in, File destDir, CryptoKey password, FolderReport report)
+			throws CryptoException, IOException {
+		File out = free(new File(destDir, originalName(in.getName())));
+		// written aside and renamed only when complete: a killed process never leaves a truncated file under the real name
+		File part = partFor(out);
+		try {
+			SetEntry entry = decryptTo(in, part, password, null);
+			if (entry != null) {
+				String name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
+				if (name.isEmpty() || name.equals("..") || name.equals(".") || name.contains("\\")
+						|| (File.separatorChar == '\\' && name.contains(":"))) {
+					throw new CryptoException("Invalid or damaged file entry");
+				}
+				if (!name.equals(out.getName()) && !name.equals(originalName(in.getName()))) {
+					out = free(new File(destDir, name));
+					report.renamed++;
+				}
+			}
+			publish(part, out);
+			return out;
+		} finally {
+			part.delete();
+		}
+	}
+
+	private static SetEntry decryptTo(File in, File out, CryptoKey password, KdfSession session)
+			throws CryptoException, IOException {
+		SetEntry[] found = new SetEntry[1];
 		try (InputStream is = new BufferedInputStream(new FileInputStream(in));
 				OutputStream os = new BufferedOutputStream(new FileOutputStream(out))) {
-			CryptoEngine.decrypt(is, os, password);
-		} catch (CryptoException | IOException | RuntimeException e) {
-			out.delete(); // never leave partial or garbage plaintext behind
-			throw e;
+			CryptoEngine.decrypt(is, os, password, session, found);
+		}
+		return found[0];
+	}
+
+	/**
+	 * Decrypts into a temporary folder and gives every file the place recorded inside it. The folder gets its real name
+	 * only when everything worked.
+	 */
+	private static File decryptTree(File srcDir, File destDir, CryptoKey password, FolderReport report)
+			throws CryptoException, IOException {
+		File tmp = newExtractionFolder(destDir);
+		KdfSession session = new KdfSession();
+		try {
+			List<String> dirs = new ArrayList<String>(), files = new ArrayList<String>();
+			listTree(srcDir, "", new FolderBranch(), dirs, files);
+			SetReceiver receiver = new SetReceiver(tmp);
+			for (String dir : dirs) {
+				receiver.folder(dir);
+			}
+			for (String path : files) {
+				if (path.endsWith(EXT)) {
+					File staged = receiver.newFile();
+					receiver.add(path.substring(0, path.length() - EXT.length()), staged,
+							decryptTo(new File(srcDir, path), staged, password, session));
+				}
+			}
+			File tree = receiver.assemble(report);
+			File root = free(new File(destDir, srcDir.getName()));
+			Files.move(tree.toPath(), root.toPath());
+			return root;
+		} finally {
+			session.clear();
+			deleteRecursive(tmp);
 		}
 	}
 
-	private static void decryptTree(File srcDir, File destDir, CryptoKey password) throws CryptoException, IOException {
-		if (!destDir.isDirectory() && !destDir.mkdirs()) {
-			throw new IOException("Cannot create " + destDir.getName());
-		}
-		File[] children = srcDir.listFiles();
-		if (children == null) {
-			return;
-		}
-		for (File child : children) {
-			if (child.isDirectory()) {
-				decryptTree(child, new File(destDir, child.getName()), password);
-			} else if (child.getName().endsWith(EXT)) {
-				decryptFile(child, new File(destDir, originalName(child.getName())), password);
-			}
-		}
-	}
-
-	private static void decryptZip(File zipFile, File destRoot, CryptoKey password) throws CryptoException, IOException {
-		destRoot.mkdirs();
-		try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile)))) {
-			ZipEntry e;
-			while ((e = zip.getNextEntry()) != null) {
-				if (e.isDirectory()) {
-					safeTarget(destRoot, e.getName()).mkdirs();
-					continue;
-				}
-				File target = safeTarget(destRoot, originalName(e.getName()));
-				target.getParentFile().mkdirs();
-				try (OutputStream os = new BufferedOutputStream(new FileOutputStream(target))) {
-					CryptoEngine.decrypt(new NoCloseInputStream(zip), os, password);
-				} catch (CryptoException | IOException | RuntimeException ex) {
-					target.delete();
-					throw ex;
+	/**
+	 * Extracts into a temporary folder first and moves the result next to what is already there: a wrong password
+	 * or a damaged zip never touches the files of the destination, and nothing is overwritten.
+	 */
+	private static void decryptZip(File zipFile, File destDir, CryptoKey password, FolderReport report)
+			throws CryptoException, IOException {
+		File tmp = newExtractionFolder(destDir);
+		KdfSession session = new KdfSession();
+		try {
+			SetReceiver receiver = new SetReceiver(tmp);
+			try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile)))) {
+				ZipEntry e;
+				while ((e = zip.getNextEntry()) != null) {
+					if (e.isDirectory()) {
+						receiver.folder(e.getName());
+						continue;
+					}
+					File staged = receiver.newFile();
+					SetEntry[] found = new SetEntry[1];
+					try (OutputStream os = new BufferedOutputStream(new FileOutputStream(staged))) {
+						CryptoEngine.decrypt(new NoCloseInputStream(zip), os, password, session, found);
+					}
+					receiver.add(originalName(e.getName()), staged, found[0]);
 				}
 			}
+			moveContents(receiver.assemble(report), destDir);
+		} finally {
+			session.clear();
+			deleteRecursive(tmp);
 		}
 	}
 
 	/** Extracts into a temporary folder first: a damaged or truncated archive leaves nothing behind. */
 	private static void decryptArchiveToFolder(File archive, File destDir, CryptoKey password)
 			throws CryptoException, IOException {
+		File tmp = newExtractionFolder(destDir);
+		try {
+			decryptArchiveInto(archive, tmp, password);
+			moveContents(tmp, destDir);
+		} finally {
+			deleteRecursive(tmp);
+		}
+	}
+
+	private static File newExtractionFolder(File destDir) throws IOException {
 		File tmp = new File(destDir, ".scpt_extract_" + System.nanoTime());
 		if (!tmp.mkdirs()) {
 			throw new IOException("Cannot create a temporary folder in the destination");
 		}
-		try {
-			decryptArchiveInto(archive, tmp, password);
-			File[] top = tmp.listFiles();
-			if (top != null) {
-				for (File f : top) {
-					if (!f.renameTo(free(new File(destDir, f.getName())))) {
-						throw new IOException("Cannot move " + f.getName());
-					}
-				}
+		return tmp;
+	}
+
+	private static void moveContents(File from, File destDir) throws IOException {
+		for (File f : childrenOf(from)) {
+			if (!f.renameTo(free(new File(destDir, f.getName())))) {
+				throw new IOException("Cannot move " + f.getName());
 			}
-		} finally {
-			deleteRecursive(tmp);
 		}
 	}
 
@@ -842,6 +979,67 @@ public final class FileCrypter {
 
 	// ---------------------------------------------------------------- helpers
 
+	/** An unreadable folder must stop the run: skipping it would give a result that looks complete and is not. */
+	/** Most links listed to the user */
+	private static final int LINKS_LISTED = 8;
+
+	/**
+	 * Links (symbolic links, junctions) inside the folders that lead outside of them. Encrypting follows them, so what
+	 * they point to is encrypted as if it were part of the folder, and it comes back as plain files, not as links.
+	 *
+	 * @return "folder/link -> target", at most a few; empty if there is none
+	 */
+	public static List<String> linksOutside(File... sources) {
+		List<String> found = new ArrayList<String>();
+		for (File src : sources == null ? new File[0] : sources) {
+			if (src != null && src.isDirectory()) {
+				try {
+					Path root = src.toPath().toRealPath();
+					scanLinks(root, root, src.getName(), found);
+				} catch (IOException e) {
+					// unreadable folder: the encryption reports it
+				}
+			}
+		}
+		return found;
+	}
+
+	private static void scanLinks(Path root, Path dir, String shown, List<String> found) {
+		File[] children = dir.toFile().listFiles();
+		for (File child : children == null ? new File[0] : children) {
+			if (found.size() >= LINKS_LISTED) {
+				return;
+			}
+			try {
+				Path real = child.toPath().toRealPath();
+				if (!real.equals(dir.resolve(child.getName()))) { // reached through a link
+					if (!real.startsWith(root)) {
+						found.add(shown + "/" + child.getName() + " -> " + real);
+					}
+				} else if (child.isDirectory()) {
+					scanLinks(root, real, shown + "/" + child.getName(), found);
+				}
+			} catch (IOException e) {
+				// unreadable entry: the encryption reports it
+			}
+		}
+	}
+
+	private static File[] childrenOf(File dir) throws IOException {
+		File[] children = dir.listFiles();
+		if (children == null) {
+			throw new IOException("Cannot read the folder " + dir.getName());
+		}
+		return children;
+	}
+
+	/** A folder written into itself would read its own output and grow until the disk is full. */
+	private static void requireOutside(File src, File destDir) throws CryptoException, IOException {
+		if (src.isDirectory() && (destDir.getCanonicalFile().toPath()).startsWith(src.getCanonicalFile().toPath())) {
+			throw new CryptoException("The destination cannot be inside the folder to process: choose another folder");
+		}
+	}
+
 	private static boolean isPlainZip(File f) {
 		if (!f.getName().toLowerCase().endsWith(".zip")) {
 			return false;
@@ -865,7 +1063,7 @@ public final class FileCrypter {
 	}
 
 	/** Zip-slip protection: the entry must stay inside the destination. */
-	private static File safeTarget(File root, String entryName) throws IOException {
+	static File safeTarget(File root, String entryName) throws IOException {
 		File target = new File(root, entryName);
 		String rootPath = root.getCanonicalPath() + File.separator;
 		if (!(target.getCanonicalPath() + File.separator).startsWith(rootPath)) {
@@ -875,7 +1073,7 @@ public final class FileCrypter {
 	}
 
 	/** Never overwrite: name, name (1), name (2)... */
-	private static File free(File f) {
+	static File free(File f) {
 		if (!f.exists()) {
 			return f;
 		}

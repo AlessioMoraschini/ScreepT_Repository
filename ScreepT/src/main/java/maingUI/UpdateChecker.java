@@ -290,6 +290,10 @@ public final class UpdateChecker {
 							dialogs().error(message, I18n.t("common.an_error_occurred"));
 							logger.error(message, e2);
 
+						} else if(e2 instanceof updater.signing.UpdateSignatureException) {
+							dialogs().error(e2.getMessage(), I18n.t("sec.title"));
+							logger.error(e2.getMessage(), e2);
+
 						} else if(e2 instanceof UpdatesUnavailableException) {
 							dialogs().warn(e2.getMessage(), "An error occurred");
 							logger.error(e2.getMessage(), e2);
@@ -350,15 +354,22 @@ public final class UpdateChecker {
 		try {
 			File newLicense = DownloadUtils.downloadFile(false, new URL(GeneralConfig.WEB_UPDATES_LICENSE_URL), GeneralConfig.TEMP_DIRECTORY+"tempNewLicense.html", null);
 
+			// nothing from the server is shown in our window unless the author signed it
+			MainGuiGeneralAppStarter.updatesManager.requireSignedLicense(newLicense);
 			if (!ChecksumHasher.equalsFilesChecksum(newLicense, GeneralConfig.LICENSE_FILE, HashingFunction.SHA512)) {
 				LightLicenseViewer licenseViewer = ctx.app().windowCreator.newLicenseFrame(newLicense, true, false, new boolean[] {true, false, false});
 				return UserLicenseChoice.ACCEPTED.equals(licenseViewer.userChoice);
 			} else {
 				return true;
 			}
+		} catch (updater.signing.UpdateSignatureException e) {
+			logger.error("The license offered by the server is not the signed one", e);
+			dialogs().error(e.getMessage(), I18n.t("sec.title"));
+			return false;
 		} catch (Throwable e) {
-			logger.error("An error occurred while comparing license!", e);
-			return true;
+			logger.error("An error occurred while checking the license, the update is not started", e);
+			dialogs().error(I18n.t("msg.cannot_download_updates"), I18n.t("sec.title"));
+			return false;
 		}
 	}
 }

@@ -90,7 +90,7 @@ public class StegoPictureTest {
 					}
 				}
 			}
-			long bits = (size + 8) * 8;
+			long bits = (size + 8) * 8 + StegoPicture.SALT_BITS;
 			assertTrue("changed " + changed + " of " + bits + " bits", changed <= bits);
 			if (size == cap) {
 				// about half of the bits already match: far less than a full LSB replacement
@@ -298,6 +298,99 @@ public class StegoPictureTest {
 			// ok
 		}
 		assertEquals(0, stopped.list().length);
+	}
+
+	/**
+	 * The weakness of the v1 format: with the same password and size, the header bits of every picture were in the same
+	 * places and never changed, so comparing enough pictures revealed them without the password.
+	 */
+	@Test(timeout = 120000)
+	public void picturesWithTheSamePasswordAndSizeShareNoFixedBits() throws Exception {
+		int w = 200, h = 150, pictures = 28;
+		Random random = new Random(7);
+		boolean[] constant = new boolean[w * h * 3];
+		int[] first = new int[w * h * 3];
+		java.util.Arrays.fill(constant, true);
+		for (int n = 0; n < pictures; n++) {
+			BufferedImage cover = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+			for (int y = 0; y < h; y++) {
+				for (int x = 0; x < w; x++) {
+					cover.setRGB(x, y, random.nextInt());
+				}
+			}
+			byte[] data = new byte[600];
+			random.nextBytes(data);
+			System.arraycopy("SCP2".getBytes("US-ASCII"), 0, data, 0, 4);
+			int[] rgb = StegoPicture.hide(cover, data, PSW.clone()).getRGB(0, 0, w, h, null, 0, w);
+			for (int s = 0; s < first.length; s++) {
+				int bit = (rgb[s / 3] >>> (16 - 8 * (s % 3))) & 1;
+				if (n == 0) {
+					first[s] = bit;
+				} else if (bit != first[s]) {
+					constant[s] = false;
+				}
+			}
+		}
+		int fixed = 0;
+		for (boolean b : constant) {
+			if (b) {
+				fixed++;
+			}
+		}
+		// v1 gave 96; chance alone gives about 0.001
+		assertTrue(fixed + " bits are the same in all the pictures", fixed < 4);
+	}
+
+	@Test(timeout = 60000)
+	public void theSameCoverDataAndPasswordGiveADifferentSaltEveryTime() throws Exception {
+		BufferedImage cover = photo(160, 120, BufferedImage.TYPE_INT_RGB, 11);
+		java.util.Set<String> salts = new java.util.HashSet<String>();
+		for (int n = 0; n < 8; n++) {
+			int[] rgb = StegoPicture.hide(cover, CrypterTortureTest.data(200, 9), PSW.clone()).getRGB(0, 0, 160, 120, null, 0, 160);
+			int[] parity = new int[StegoPicture.SALT_BITS];
+			for (int s = 0; s < rgb.length * 3; s++) {
+				parity[s % StegoPicture.SALT_BITS] ^= (rgb[s / 3] >>> (16 - 8 * (s % 3))) & 1;
+			}
+			String bits = java.util.Arrays.toString(parity);
+			salts.add(bits);
+		}
+		assertEquals(8, salts.size());
+	}
+
+	/** Regression: the salt used to fill the first 128 values, a patch anyone could see on a flat cover. */
+	@Test(timeout = 120000)
+	public void aFlatCoverShowsNoAlteredPatchWhereAFixedSaltWouldBe() throws Exception {
+		int w = 640, h = 480, altered = 0, runs = 12;
+		for (int run = 0; run < runs; run++) {
+			BufferedImage cover = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+			int[] white = new int[w * h];
+			java.util.Arrays.fill(white, 0xffffff);
+			cover.setRGB(0, 0, w, h, white, 0, w);
+			BufferedImage out = StegoPicture.hide(cover, new byte[1500], PSW);
+			for (int slot = 0; slot < 128; slot++) {
+				int px = slot / 3;
+				if (((out.getRGB(px % w, px / w) >>> (16 - 8 * (slot % 3))) & 0xff) != 255) {
+					altered++;
+				}
+			}
+		}
+		// about 1 per picture with the data alone, about 64 per picture with a salt written there
+		assertTrue("altered values in the first 128: " + altered, altered < runs * 8);
+	}
+
+	/** Pictures made before the salt existed: the fixtures were written by the code of ScreepT 0.9.117 */
+	@Test(timeout = 120000)
+	public void picturesMadeWithTheFirstFormatStillOpen() throws Exception {
+		File fixtures = new File("src/test/resources/stego-v1");
+		File single = FileCrypter.decrypt(new File(fixtures, "single.png"), tmp.newFolder(), CryptoKey.of("v1-password".toCharArray()));
+		assertEquals("note.txt", single.getName());
+		assertEquals("hidden with v1", new String(Files.readAllBytes(single.toPath()), "UTF-8"));
+		File split = FileCrypter.decrypt(new File(fixtures, "split"), tmp.newFolder(), CryptoKey.of("v1-password".toCharArray()));
+		byte[] expected = new byte[2400];
+		for (int i = 0; i < expected.length; i++) {
+			expected[i] = (byte) i;
+		}
+		assertArrayEquals(expected, Files.readAllBytes(split.toPath()));
 	}
 
 	@Test(timeout = 60000)

@@ -85,4 +85,18 @@ public class CrypterBatchOutcomeTest {
 		}
 		assertTrue(outcome.failureReport().contains("+25"));
 	}
+
+	/** Files made by the old key image modes are folders of PNG files: their mode must be selectable to open them. */
+	@org.junit.Test
+	public void oldFilesBringTheLegacyModesBack() {
+		java.io.File fixtures = new java.io.File("../ScreepT_Crypter/src/test/resources/compat/0.9.102/encrypted");
+		for (String name : new String[] { "ONLY_STEG_file/note.txt", "COMPLETE_file/note.txt" }) {
+			java.io.File old = new java.io.File(fixtures, name);
+			org.junit.Assert.assertTrue(old.getPath(), old.isDirectory());
+			org.junit.Assert.assertTrue(name, CrypterPanel.needsLegacyModes(new java.io.File[] { old }));
+		}
+		java.io.File[] current = new java.io.File(fixtures, "SECURE_256_file").listFiles();
+		org.junit.Assert.assertFalse(CrypterPanel.needsLegacyModes(current));
+		org.junit.Assert.assertFalse(CrypterPanel.needsLegacyModes(null));
+	}
 }

@@ -42,6 +42,18 @@ public class GuideAnchorsTest {
 		}
 	}
 
+	/** The Research tab of the crypter shows only this section: it must come out whole */
+	@Test
+	public void theResearchPaperComesOutWholeWithItsFigures() throws IOException {
+		Document paper = section(GuideAnchors.CREEPT_RESEARCH);
+		assertEquals(4, paper.select("img").size());
+		paper.select("img").forEach(img -> assertTrue(img.attr("src"), new File("ROOT_DIR_APP_FILES/Readme", img.attr("src")).isFile()));
+		String text = paper.body().text();
+		assertTrue(text.contains("Abstract"));
+		assertTrue(text.contains("Break it: open beta for researchers"));
+		assertTrue(text.contains("Partitioning oracle attacks"));
+	}
+
 	@Test
 	public void theCommandLineSectionHasEveryTool() throws IOException {
 		String all = section(GuideAnchors.CLI).body().text();

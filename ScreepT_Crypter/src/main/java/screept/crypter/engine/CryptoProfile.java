@@ -109,6 +109,16 @@ public final class CryptoProfile {
 				Arrays.asList(CipherAlgorithm.AES_256_GCM, CipherAlgorithm.STEGA_CREEPT));
 	}
 
+	/** The same protection with a key image as second factor: unchanged if it already asks for one. */
+	public CryptoProfile withKeyImageLayer() {
+		if (needsKeyImage()) {
+			return this;
+		}
+		java.util.List<CipherLayer> more = new java.util.ArrayList<CipherLayer>(getLayers());
+		more.add(CipherAlgorithm.STEGA_CREEPT);
+		return new CryptoProfile(kdf, kdfCost, chunkLog2, more);
+	}
+
 	/** AES-128-GCM only (smaller and faster, still strong). */
 	public static CryptoProfile aes128() {
 		return new CryptoProfile(KdfAlgorithm.ARGON2ID, KdfAlgorithm.ARGON2ID.defaultCost,

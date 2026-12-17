@@ -107,6 +107,7 @@
 									<Built-By>${developer.name}</Built-By>
 									<Build-number>${buildNumber}</Build-number>
 									<Build-git-hash>${git.commit.id}</Build-git-hash>
+									<Implementation-Version>${screept.version}</Implementation-Version>
 								</manifestEntries>
 							</archive>
 							<!-- same descriptor as the application: jar-with-dependencies minus unused files -->

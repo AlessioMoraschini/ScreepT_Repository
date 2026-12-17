@@ -240,6 +240,7 @@ public class CrypterPanel extends ModulePanel {
 	private boolean styled = false;
 	private JPanel pictureRow;
 	private JCheckBox chckbxHidePicture;
+	private JCheckBox chckbxKeyImage;
 	private JLabel lblPicture;
 	private File coverPicture;
 	private long coverCapacity = -1;
@@ -484,7 +485,7 @@ public class CrypterPanel extends ModulePanel {
 			public void actionPerformed(ActionEvent e) {
 				CryptoMode current = (CryptoMode) comboModeCrypto.getSelectedItem();
 				if (current != null && current != CryptoMode.CUSTOM && current.profile != null) {
-					settings.loadFrom(current.profile);
+					settings.loadFrom(settings.profileFor(current));
 				}
 				if (CrypterAdvancedDialog.show(thisPanel, settings)) {
 					chckbxHidePicture.setSelected(settings.hideInPicture);
@@ -512,8 +513,24 @@ public class CrypterPanel extends ModulePanel {
 		securityBadge = new SecurityBadge();
 		panelStatus.add(securityBadge, "wmin 0");
 
-		pictureRow = new JPanel(new MigLayout("insets 0, gapx 8, hidemode 3", "[][][grow]"));
+		pictureRow = new JPanel(new MigLayout("insets 0, gapx 8, hidemode 3", "[][][][grow]"));
 		pictureRow.setOpaque(false);
+		chckbxKeyImage = new JCheckBox("With a key image");
+		chckbxKeyImage.setOpaque(false);
+		chckbxKeyImage.setForeground(Color.WHITE);
+		chckbxKeyImage.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		chckbxKeyImage.setToolTipText(encapsulateInHtml(OptionDescriptions.crypterOption("StegaCREEPT key image")));
+		chckbxKeyImage.addActionListener(e -> {
+			settings.keyImage = chckbxKeyImage.isSelected();
+			saveKeyImageChoice();
+			refreshSecurityBadge();
+			checkIfReadyToCode();
+			updateModeInfoTooltip();
+			if (settings.keyImage && srcKeyImageFile == null) {
+				showDictionaryTab();
+			}
+		});
+		pictureRow.add(chckbxKeyImage);
 		chckbxHidePicture = new JCheckBox("Hide in a picture");
 		chckbxHidePicture.setOpaque(false);
 		chckbxHidePicture.setForeground(Color.WHITE);
@@ -1002,6 +1019,10 @@ public class CrypterPanel extends ModulePanel {
 					}
 					cover = coverPicture;
 				}
+				java.util.List<String> links = screept.crypter.engine.FileCrypter.linksOutside(panelVDragNDropPane.getTreeNodes());
+				if (!links.isEmpty() && !dialogHelper.yesOrNo(I18n.fmt("crypter.links_outside", String.join("\n", links)), I18n.t("crypter.warning_title"))) {
+					return;
+				}
 				// public keys need no password to encrypt (each recipient opens the file with its own)
 				if (publicKeys || ScreeptUtils.checkPasswordStrengthDynamic(currentConf.getAesOpt().getSecurityLevel(), AESKEYtext, 10)) {
 					try {
@@ -1056,6 +1077,7 @@ public class CrypterPanel extends ModulePanel {
 				chckbxHashKey.setVisible(!engineMode);
 				btnProtectionOptions.setVisible(engineMode);
 				pictureRow.setVisible(engineMode && modality != CryptoMode.SECURE_PUBLIC);
+				chckbxKeyImage.setVisible(modality != CryptoMode.CUSTOM);
 				if (modality == CryptoMode.CUSTOM && !customChosen) {
 					customChosen = CrypterAdvancedDialog.show(thisPanel, settings);
 				}
@@ -1074,6 +1096,9 @@ public class CrypterPanel extends ModulePanel {
 				currentConf.getSteganOpt().setFlagSteg(modality.STEG);
 				mode = modality;
 				updateModeInfoTooltip();
+				if (modeListenerArmed && !engineMode && thisPanel.isShowing()) {
+					warnLegacyMode();
+				}
 				if (modeListenerArmed && needsKeyImage(modality)) {
 					showDictionaryTab(); // the mode asks for a key image: the dictionary to choose it from
 				}
@@ -1081,7 +1106,16 @@ public class CrypterPanel extends ModulePanel {
 		});
 		CryptoMode mode = CryptoMode.getModeFromBoolean(currentConf.getAesOpt().isFlagAes(), currentConf.getSteganOpt().isFlagSteg());
 		mode = restoreProtectionChoice(mode);
+		if (mode == CryptoMode.SECURE_KEYIMAGE) { // saved by a version where the key image was a mode of its own
+			mode = CryptoMode.SECURE_256;
+			settings.keyImage = true;
+		}
+		chckbxKeyImage.setSelected(settings.keyImage);
+		if (((DefaultComboBoxModel<CryptoMode>) comboModeCrypto.getModel()).getIndexOf(mode) < 0) {
+			mode = CryptoMode.SECURE_256;
+		}
 		comboModeCrypto.setSelectedItem(mode);
+		mode = (CryptoMode) comboModeCrypto.getSelectedItem();
 		modeListenerArmed = true; // from now on only the choices of the user
 
 		// ULTRA-SECURE - CHECKBOX LISTENER
@@ -1316,6 +1350,11 @@ public class CrypterPanel extends ModulePanel {
 				if (generalProgress != null) {
 					generalProgress.update(100, null, true);
 				}
+				if (!outcome.report.clean()) {
+					String warning = I18n.fmt("crypter.folder_check", outcome.report.missing, outcome.report.renamed, outcome.report.foreign);
+					dialogHelper.warn(warning, (String) null);
+					appendLogTextArea("\n" + warning);
+				}
 				// INFORM USER ABOUT ESIT OF DECRYPT OPERATION
 				if (result.resultOK) {
 					String msg = I18n.t("crypter.operation_completed_succesfully_do_you_want");
@@ -1475,7 +1514,7 @@ public class CrypterPanel extends ModulePanel {
 						CrypterResultDTO result = null;
 						try {
 							screeptManagerFoF.setOutputMode(settings.outputMode);
-							screeptManagerFoF.setProfileOverride(mode == CryptoMode.CUSTOM ? settings.buildProfile() : null);
+							screeptManagerFoF.setProfileOverride(settings.profileFor(mode));
 							result = screeptManagerFoF.crYpt(mode, currentFile, destinationDir, AESKEYtext.getPassword(), srcKeyImageFile, shuffle);
 							if (result.resultOK) {
 								saveProtectionChoice(mode);
@@ -1650,6 +1689,7 @@ public class CrypterPanel extends ModulePanel {
 		centerTabs.addTab(I18n.t("crypter.img_preview"), scrollPanelTabImagePreview);
 		centerTabs.addTab(I18n.t("crypter.screept_log"), scrollPaneLog);
 		centerTabs.addTab(I18n.t("crypter.tab_generated"), outputsPanel);
+		centerTabs.addTab(I18n.t("crypter.tab_research"), buildResearchTab());
 		mainSplitTextAreaMain.setRightComponent(centerTabs);
 //		panelMainContainer.add(scrollPaneText, "cell 2 2 1 4,grow");
 
@@ -1658,6 +1698,21 @@ public class CrypterPanel extends ModulePanel {
 		guideShown = true;
 		textAreaMain.revalidate();
 		textAreaMain.repaint();
+	}
+
+	/** The research paper, a section of the guide. Loaded the first time the tab is opened: most sessions never do. */
+	private JPanel buildResearchTab() {
+		final JPanel holder = new JPanel(new java.awt.BorderLayout());
+		centerTabs.addChangeListener(e -> {
+			if (centerTabs.getSelectedComponent() == holder && holder.getComponentCount() == 0) {
+				gui.commons.frameutils.html.HtmlViewerPanel viewer = new gui.commons.frameutils.html.HtmlViewerPanel(true);
+				viewer.loadSection(gui.commons.help.GuideAnchors.CREEPT_RESEARCH, screept.gui.frames.TutorialFrame.guideFile(),
+						new File(resources.GeneralConfig.SCREEPT_TUTORIAL_HTML_PATH));
+				holder.add(viewer, java.awt.BorderLayout.CENTER);
+				holder.revalidate();
+			}
+		});
+		return holder;
 	}
 
 	/** The instructions, as a rendered page in the selected language (text in the i18n packs: crypter.guide_html). */
@@ -1884,6 +1939,7 @@ public class CrypterPanel extends ModulePanel {
 			settings.load(currentConf.getSafeStringConf(INItializer.AES_OPT, "crypterLayers", ""),
 					currentConf.getSafeStringConf(INItializer.AES_OPT, "crypterKdf", ""),
 					currentConf.getSafeStringConf(INItializer.AES_OPT, "crypterFolders", ""));
+			settings.keyImage = Boolean.parseBoolean(currentConf.getSafeStringConf(INItializer.AES_OPT, "crypterKeyImage", "false"));
 			customChosen = true; // the saved custom layers are the user's choice: do not ask again
 			return m;
 		} catch (Exception e) {
@@ -1903,14 +1959,71 @@ public class CrypterPanel extends ModulePanel {
 	}
 
 	private boolean needsKeyImage(CryptoMode m) {
-		if (m == CryptoMode.CUSTOM) {
+		if (m.profile != null) {
 			try {
-				return settings.buildProfile().needsKeyImage();
+				return settings.profileFor(m).needsKeyImage();
 			} catch (IllegalArgumentException e) {
 				return false;
 			}
 		}
 		return m.isSTEG();
+	}
+
+	/**
+	 * The legacy modes are in the list only while the files to decrypt include something this version does not
+	 * recognise by itself: files made by old versions need their mode chosen to be opened.
+	 */
+	private void syncLegacyModes() {
+		DefaultComboBoxModel<CryptoMode> model = (DefaultComboBoxModel<CryptoMode>) comboModeCrypto.getModel();
+		boolean wanted = needsLegacyModes(panelVDragNDropPaneDecreept == null ? null : panelVDragNDropPaneDecreept.getTreeNodes());
+		for (CryptoMode legacy : new CryptoMode[] { CryptoMode.COMPLETE, CryptoMode.ONLY_AES, CryptoMode.ONLY_STEG }) {
+			int at = model.getIndexOf(legacy);
+			if (wanted && at < 0) {
+				model.addElement(legacy);
+			} else if (!wanted && at >= 0) {
+				if (model.getSelectedItem() == legacy) {
+					comboModeCrypto.setSelectedItem(CryptoMode.SECURE_256);
+				}
+				model.removeElement(legacy);
+			}
+		}
+	}
+
+	/** Pictures count too: the old key image modes wrote folders of PNG files, which look like data hidden in pictures. */
+	static boolean needsLegacyModes(File[] sources) {
+		if (sources != null) {
+			for (File f : sources) {
+				if (f != null && f.exists() && !screept.crypter.engine.FileCrypter.isEngineInput(f)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** The old modes only open old files: said once, unless the user asks not to be told again */
+	private void warnLegacyMode() {
+		if (Boolean.parseBoolean(currentConf.getSafeStringConf(INItializer.AES_OPT, "crypterLegacyNotice", "false"))) {
+			return;
+		}
+		javax.swing.JCheckBox never = new javax.swing.JCheckBox(I18n.t("crypter.dont_show_again"));
+		javax.swing.JOptionPane.showMessageDialog(thisPanel, new Object[] { new javax.swing.JLabel("<html><body style='width:360px'>" + I18n.t("crypter.legacy_notice") + "</body></html>"), never },
+				I18n.t("crypter.warning_title"), javax.swing.JOptionPane.WARNING_MESSAGE);
+		if (never.isSelected()) {
+			try {
+				currentConf.writeSingleValue(INItializer.AES_OPT, "crypterLegacyNotice", "true");
+			} catch (Exception e) {
+				logger.warn("Cannot save the legacy notice choice");
+			}
+		}
+	}
+
+	private void saveKeyImageChoice() {
+		try {
+			currentConf.writeSingleValue(INItializer.AES_OPT, "crypterKeyImage", String.valueOf(settings.keyImage));
+		} catch (Exception e) {
+			logger.warn("Cannot save the key image choice");
+		}
 	}
 
 	/** A line that is barely visible, under the controls: drawn for the theme in use */
@@ -1960,7 +2073,7 @@ public class CrypterPanel extends ModulePanel {
 		screept.crypter.engine.CryptoProfile profile = null;
 		if (m != null && m.profile != null) {
 			try {
-				profile = m == CryptoMode.CUSTOM ? settings.buildProfile() : m.profile;
+				profile = settings.profileFor(m);
 			} catch (IllegalArgumentException e) {
 				profile = null;
 			}
@@ -2060,6 +2173,7 @@ public class CrypterPanel extends ModulePanel {
 	}
 
 	private synchronized boolean checkIfReadyToCode() {
+		syncLegacyModes();
 		CryptoMode selectedMode = (CryptoMode)comboModeCrypto.getSelectedItem();
 
 		// check the operation requested according to combo box value
@@ -2089,7 +2203,7 @@ public class CrypterPanel extends ModulePanel {
 			ready = false;
 		}
 
-		creeptFilesReady = ready && creeptFiles > 0;
+		creeptFilesReady = ready && creeptFiles > 0 && selectedMode.profile != null; // legacy modes only decrypt
 		decreeptFilesReady = ready && decreeptFiles > 0;
 		ready &= !noFiles;
 		if(ready) {
@@ -2114,7 +2228,9 @@ public class CrypterPanel extends ModulePanel {
 		SwingUtilities.invokeLater(new Runnable() {
 			@Override
 			public void run() {
-				btnCreept.setToolTipText(btnCreept.isEnabled()? I18n.t("crypter.ready_to_encrypt_files") : labelFlagCodeReady.getText());				btnDeCreept.setToolTipText(btnDeCreept.isEnabled()? I18n.t("crypter.ready_to_decrypt_files") : labelFlagCodeReady.getText());			}
+				btnCreept.setToolTipText(btnCreept.isEnabled()? I18n.t("crypter.ready_to_encrypt_files") : labelFlagCodeReady.getText());
+				btnDeCreept.setToolTipText(btnDeCreept.isEnabled()? I18n.t("crypter.ready_to_decrypt_files") : labelFlagCodeReady.getText());
+			}
 		});
 		return ready;
 	}
@@ -2538,7 +2654,7 @@ public class CrypterPanel extends ModulePanel {
 		String tooltip = I18n.t("crypter.no_info_available");
 
 		if (mode.profile != null) {
-			tooltip = encapsulateInHtml(engineModeTooltip + " Current: " + mode.profile.describe() + ".");
+			tooltip = encapsulateInHtml(engineModeTooltip + (mode == CryptoMode.CUSTOM ? "" : " Current: " + settings.profileFor(mode).describe() + "."));
 
 		} else if (mode.equals(CryptoMode.ONLY_AES)) {
 			tooltip = encapsulateInHtml(onlyAesTooltip);

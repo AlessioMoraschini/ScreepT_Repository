@@ -210,7 +210,7 @@ public class ScreeptManagerFileOrFolder {
 					rebuiltCopies.put(copy, destinationDir);
 				}
 			} else {
-				out = FileCrypter.decrypt(src, destinationDir, key);
+				out = FileCrypter.decrypt(src, destinationDir, key, result.report);
 			}
 			engineStats = "Decrypted " + src.getName() + " -> " + out.getName() + (found != null ? "  [" + found.describe() + "]" : "") + "\n";
 			result.resultOK = true;

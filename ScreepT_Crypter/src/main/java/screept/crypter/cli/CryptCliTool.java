@@ -66,8 +66,8 @@ public class CryptCliTool implements CliTool {
 			"",
 			"ENCRYPT",
 			"  -p, --profile NAME         standard (default: AES-256-GCM, Argon2id 64 MiB), aes128, maximum (AES-128+256, scrypt),",
-			"                             ultra (AES-256+ChaCha20, Argon2id 256 MiB), keyimage (needs --key-image), public (needs --to)",
-			"      --key-image IMG        secret key image: password and image are both needed to open (also for decrypt)",
+			"                             ultra (AES-256+ChaCha20, Argon2id 256 MiB), public (needs --to)",
+			"      --key-image IMG        optional, any password profile: password and image are both needed to open (also for decrypt)",
 			"      --to KEY               profile public: public key of a recipient (repeatable); no password, the file opens with the private key",
 			"      --cover PNG            hide the result in a copy of this lossless picture (PNG/BMP); the output is a normal looking PNG",
 			"      --tree                 folder: same tree with every file encrypted (instead of one archive)",
@@ -202,8 +202,10 @@ public class CryptCliTool implements CliTool {
 		File keyImage = o.keyImage == null ? null : new File(o.keyImage);
 		if (profile.needsKeyImage() && (keyImage == null || !keyImage.isFile()))
 			return fail(err, "this profile needs --key-image IMAGE");
-		if (!profile.needsKeyImage() && keyImage != null)
-			return fail(err, "--key-image is for the profile keyimage (a different image would make the file unreadable without it)");
+		if (keyImage != null && !profile.kdf.passwordBased())
+			return fail(err, "--key-image needs a password profile");
+		if (keyImage != null)
+			profile = profile.withKeyImageLayer();
 		if (o.tree && o.zip)
 			return fail(err, "choose --tree or --zip, not both");
 		if (o.cover != null && (o.tree || o.zip || !profile.kdf.passwordBased()))

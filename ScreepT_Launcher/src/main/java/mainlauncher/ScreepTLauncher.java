@@ -209,6 +209,10 @@ public class ScreepTLauncher {
 
 		applyInterfaceLanguage();
 
+		if (!settingsOnly) {
+			StartupIntegrityDialog.checkOrExit();
+		}
+
 		// FAST START: with "hide launcher at start" the starter written by the last clean launch is reused, without building the launcher.
 		// The full launcher (below) runs when the starter is missing or outdated, or the application does not come up.
 		if (!settingsOnly && ARGS.length == 0 && GeneralConfig.LICENSE_ACCEPTED) {
@@ -684,12 +688,21 @@ public class ScreepTLauncher {
 				if(toUpdate.contains(dto.getName())) {
 					logger.info("Installing " + dto.getName() + " - Version " + dto.lastVersion);
 					PluginDTO downloadedDto = manager.downloadPlugin(dto);
-					manager.installPlugin(downloadedDto, true);
+					try {
+						manager.installPlugin(downloadedDto);
+					} catch (updater.module.plugins.PluginVerificationException e) {
+						// only this plugin is refused: the other pending updates go on
+						logger.error(e.getMessage());
+						new JOptionHelper(null).error(e.getMessage());
+						continue;
+					}
 					manager.updateCache(downloadedDto);
 					updatedList.add(downloadedDto.getName());
 				}
 			}
-			new JOptionHelper(null).info(I18n.t("launcher.pending_plugin_updates_have_been_installed") + Arrays.deepToString(updatedList.toArray(new String[0])));
+			if (!updatedList.isEmpty()) {
+				new JOptionHelper(null).info(I18n.t("launcher.pending_plugin_updates_have_been_installed") + Arrays.deepToString(updatedList.toArray(new String[0])));
+			}
 		} catch (Throwable e) {
 			logger.error("Cannot update pending plugins installations! Try to launch Application and manually reinstall them", e);
 			new JOptionHelper(null).error(I18n.t("launcher.cannot_update_pending_plugins_installations"));

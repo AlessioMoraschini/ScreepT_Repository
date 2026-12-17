@@ -150,9 +150,38 @@ public final class KeysDialog {
 	}
 
 	private static void keepOldKey(File key) throws IOException {
-		File old = new File(folder(), "my_private_key_" + new SimpleDateFormat("yyyyMMdd_HHmmss_SSS").format(new Date()) + ".scptkey");
-		if (!key.renameTo(old)) {
+		if (!key.renameTo(datedKeyFile())) {
 			throw new IOException("Cannot keep a copy of the old private key");
+		}
+	}
+
+	private static File datedKeyFile() {
+		return new File(folder(), "my_private_key_" + new SimpleDateFormat("yyyyMMdd_HHmmss_SSS").format(new Date()) + ".scptkey");
+	}
+
+	/**
+	 * Adds the post-quantum half to keys made by an older version: the X25519 key stays, so what was sent before still
+	 * opens. The private key file as it was is kept with the date in its name.
+	 */
+	static void addPostQuantum(char[] password) throws CryptoException, IOException {
+		File mine = identityFile();
+		Identity old = Identity.load(mine, password);
+		Identity upgraded = null;
+		try {
+			if (!old.isPostQuantum()) {
+				upgraded = old.upgraded();
+				java.nio.file.Files.copy(mine.toPath(), datedKeyFile().toPath());
+				upgraded.save(mine, password);
+			}
+			String pub = (upgraded != null ? upgraded : old).publicKeyText();
+			Properties p = loadStore();
+			p.setProperty(MY_PUBLIC, pub);
+			saveStore(p);
+		} finally {
+			old.clear();
+			if (upgraded != null) {
+				upgraded.clear();
+			}
 		}
 	}
 
@@ -279,7 +308,7 @@ public final class KeysDialog {
 		root.add(state);
 		if (haveKeys) {
 			root.add(hint(I18n.t("pubkeys.pub_hint")));
-			JTextField pub = new JTextField(mine);
+			JTextField pub = new JTextField(mine, 20); // a post-quantum key is 1600 characters long
 			pub.setEditable(false);
 			pub.setCaretPosition(0);
 			JButton copy = ToolStyle.accent(new JButton(I18n.t("pubkeys.copy_pub")), ToolStyle.BLUE);
@@ -291,6 +320,16 @@ public final class KeysDialog {
 			row.add(pub, "wmin 0");
 			row.add(copy);
 			root.add(row);
+			if (!isPostQuantum(mine)) {
+				root.add(hint(I18n.t("pubkeys.pq_upgrade_hint")));
+				JButton upgrade = new JButton(I18n.t("pubkeys.pq_upgrade"));
+				upgrade.addActionListener(e -> {
+					if (askAndAddPostQuantum(parent)) {
+						refresh.run();
+					}
+				});
+				root.add(upgrade, "growx 0");
+			}
 		} else {
 			ToolStyle.accent(create, ToolStyle.GREEN);
 		}
@@ -311,17 +350,26 @@ public final class KeysDialog {
 		Runnable summary = () -> {
 			Properties now = loadStore();
 			StringBuilder names = new StringBuilder(I18n.t("pubkeys.you"));
-			for (String n : contacts(now).keySet()) {
-				if (Boolean.parseBoolean(now.getProperty(USE + n, "false"))) {
-					names.append(", ").append(n.replace("&", "&amp;").replace("<", "&lt;"));
+			List<String> classic = new ArrayList<String>();
+			if (mine != null && !isPostQuantum(now.getProperty(MY_PUBLIC, mine))) {
+				classic.add(I18n.t("pubkeys.you"));
+			}
+			for (Map.Entry<String, String> c : contacts(now).entrySet()) {
+				if (Boolean.parseBoolean(now.getProperty(USE + c.getKey(), "false"))) {
+					String n = c.getKey().replace("&", "&amp;").replace("<", "&lt;");
+					names.append(", ").append(n);
+					if (!isPostQuantum(c.getValue())) {
+						classic.add(n);
+					}
 				}
 			}
-			opensFor.setText(hint("<b>" + I18n.t("pubkeys.opens_for") + "</b> " + names).getText());
+			String quantum = classic.isEmpty() ? I18n.t("pubkeys.pq_on") : I18n.fmt("pubkeys.pq_off", String.join(", ", classic));
+			opensFor.setText(hint("<b>" + I18n.t("pubkeys.opens_for") + "</b> " + names + "<br>" + quantum).getText());
 		};
 		for (Map.Entry<String, String> c : contacts.entrySet()) {
 			final String name = c.getKey();
 			JCheckBox use = new JCheckBox(name, Boolean.parseBoolean(p.getProperty(USE + name, "false")));
-			use.setToolTipText(c.getValue());
+			use.setToolTipText(c.getValue().length() > 60 ? c.getValue().substring(0, 48) + "\u2026" : c.getValue());
 			use.addActionListener(e -> {
 				update(parent, s -> s.setProperty(USE + name, String.valueOf(use.isSelected())));
 				summary.run();
@@ -458,6 +506,33 @@ public final class KeysDialog {
 			if (pb != null) {
 				Arrays.fill(pb, '\0');
 			}
+		}
+	}
+
+	private static boolean isPostQuantum(String publicKeyText) {
+		return publicKeyText.startsWith("scpt2");
+	}
+
+	private static boolean askAndAddPostQuantum(Component parent) {
+		JPasswordField field = new JPasswordField(24);
+		various.common.light.gui.PasswordPicker.install(field);
+		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+		form.add(new JLabel(I18n.t("pubkeys.pq_password")));
+		form.add(field);
+		if (JOptionPane.showConfirmDialog(parent, form, I18n.t("pubkeys.pq_upgrade"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+			return false; // cancelled by user
+		}
+		char[] password = field.getPassword();
+		try {
+			addPostQuantum(password);
+			JOptionPane.showMessageDialog(parent, "<html><body style='width:340px'>" + I18n.t("pubkeys.pq_done") + "</body></html>");
+			return true;
+		} catch (CryptoException | IOException ex) {
+			JOptionPane.showMessageDialog(parent, I18n.fmt("pubkeys.pq_failed", ex.getMessage()), I18n.t("pubkeys.pq_upgrade"), JOptionPane.ERROR_MESSAGE);
+			return false;
+		} finally {
+			field.setText("");
+			Arrays.fill(password, '\0');
 		}
 	}
 

@@ -40,7 +40,9 @@ public enum KdfAlgorithm {
 	/** RFC 9106 Argon2id; default 64 MiB, 3 passes, 4 lanes (the RFC second recommendation). Ultra uses 256 MiB. */
 	ARGON2ID(4, null, Argon2.cost(16, 3, 4), "Argon2id (memory-hard, modern)"),
 	/** Not a password: the file key is sealed for each recipient with X25519 (cost = number of recipients). */
-	X25519(5, null, 1, "X25519 public keys");
+	X25519(5, null, 1, "X25519 public keys"),
+	/** As above, with every file key sealed by X25519 and ML-KEM-768 together: opening it takes breaking both. */
+	X25519_MLKEM768(6, null, 1, "X25519 + ML-KEM-768 public keys (post-quantum)");
 
 	/** Most recipients of one file. */
 	public static final int MAX_RECIPIENTS = 32;
@@ -68,7 +70,7 @@ public enum KdfAlgorithm {
 
 	/** Bounds, so that a tampered header cannot make the program burn CPU or memory. */
 	public boolean isCostAcceptable(int cost) {
-		if (this == X25519) {
+		if (!passwordBased()) {
 			return cost >= 1 && cost <= MAX_RECIPIENTS;
 		}
 		if (this == ARGON2ID) {
@@ -80,7 +82,7 @@ public enum KdfAlgorithm {
 
 	/** False for public key files (no password is turned into the key). */
 	public boolean passwordBased() {
-		return this != X25519;
+		return this != X25519 && this != X25519_MLKEM768;
 	}
 
 	/** Bytes of memory the derivation needs (0 for PBKDF2). */
@@ -98,7 +100,7 @@ public enum KdfAlgorithm {
 			if (needed > Runtime.getRuntime().maxMemory() / 2) {
 				throw new CryptoException("Not enough memory for this key derivation (" + (needed >> 20) + " MB needed)");
 			}
-			if (this == X25519) {
+			if (!passwordBased()) {
 				throw new CryptoException("Public key files are opened with a private key, not a password");
 			}
 			if (this == SCRYPT) {

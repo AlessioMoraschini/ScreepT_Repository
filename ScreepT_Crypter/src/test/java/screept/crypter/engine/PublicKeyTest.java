@@ -95,7 +95,7 @@ public class PublicKeyTest {
 		for (byte[] bad : new byte[][] { new byte[32], unhex("0100000000000000000000000000000000000000000000000000000000000000"),
 				unhex("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800") }) {
 			try {
-				Recipients.seal(new byte[64], bad, new byte[16]);
+				Recipients.seal(new byte[64], bad, new byte[16], KdfAlgorithm.X25519);
 				fail("low order key accepted: " + hex(bad));
 			} catch (CryptoException expected) {
 				// ok
@@ -108,7 +108,7 @@ public class PublicKeyTest {
 	private static List<Identity> people(int n) {
 		List<Identity> l = new ArrayList<Identity>();
 		for (int i = 0; i < n; i++) {
-			l.add(Identity.generate());
+			l.add(Identity.generateClassic());
 		}
 		return l;
 	}
@@ -137,7 +137,7 @@ public class PublicKeyTest {
 			for (Identity id : ids) {
 				assertArrayEquals(plain, CryptoEngine.decrypt(enc, keyOf(id)));
 			}
-			expectReject(enc, keyOf(Identity.generate()), "a stranger");
+			expectReject(enc, keyOf(Identity.generateClassic()), "a stranger");
 			expectReject(enc, CryptoKey.of("password".toCharArray()), "a password");
 		}
 	}
@@ -197,7 +197,7 @@ public class PublicKeyTest {
 	public void publicKeysCombineWithTheKeyImageLayer() throws Exception {
 		File img = keyImage(tmp.newFolder(), 1);
 		File other = keyImage(tmp.newFolder(), 2);
-		Identity me = Identity.generate();
+		Identity me = Identity.generateClassic();
 		CryptoProfile p = new CryptoProfile(KdfAlgorithm.X25519, 1, 10, Arrays.asList(CipherAlgorithm.AES_256_GCM, CipherAlgorithm.STEGA_CREEPT));
 		byte[] plain = CrypterTortureTest.data(2000, 3);
 		byte[] enc = CryptoEngine.encrypt(plain, CryptoKey.of(new char[0], img).withRecipients(Arrays.asList(me.publicKey())), p);
@@ -230,7 +230,7 @@ public class PublicKeyTest {
 
 	@Test(timeout = 60000)
 	public void identityFileRoundTripsAndRefusesWrongPasswordsAndDamage() throws Exception {
-		Identity id = Identity.generate();
+		Identity id = Identity.generateClassic();
 		File f = new File(tmp.newFolder(), "me.scptkey");
 		id.save(f, "identity-password".toCharArray());
 		Identity back = Identity.load(f, "identity-password".toCharArray());
@@ -266,7 +266,7 @@ public class PublicKeyTest {
 
 	@Test
 	public void publicKeyTextSurvivesCopyAndCatchesTypos() throws Exception {
-		Identity id = Identity.generate();
+		Identity id = Identity.generateClassic();
 		String text = id.publicKeyText();
 		assertTrue(text.startsWith("scpt1"));
 		assertArrayEquals(id.publicKey(), Identity.parsePublicKey(text));
@@ -301,7 +301,7 @@ public class PublicKeyTest {
 
 	@Test(timeout = 120000)
 	public void managerEncryptsForPeopleAndOpensWithThePrivateKeyFile() throws Exception {
-		Identity me = Identity.generate(), friend = Identity.generate();
+		Identity me = Identity.generateClassic(), friend = Identity.generateClassic();
 		File myKey = new File(tmp.newFolder(), "me.scptkey"), friendKey = new File(tmp.getRoot(), "friend.scptkey");
 		me.save(myKey, "my-password-1".toCharArray());
 		friend.save(friendKey, "friend-password".toCharArray());
@@ -329,6 +329,86 @@ public class PublicKeyTest {
 		assertFalse(m.decrYpt(CryptoMode.SECURE_256, enc, tmp.newFolder(), "friend-password".toCharArray(), null, false).resultOK);
 		m.setRecipients(null);
 		assertFalse(m.crYpt(CryptoMode.SECURE_PUBLIC, src, tmp.newFolder(), new char[0], null, false).resultOK);
+	}
+
+	@Test(timeout = 120000)
+	public void postQuantumRecipientsAndOnlyThemCanOpen() throws Exception {
+		Identity anna = Identity.generate(), bob = Identity.generate(), eve = Identity.generate();
+		byte[] plain = "harvest now, decrypt never".getBytes("UTF-8");
+		byte[] enc = CryptoEngine.encrypt(plain, CryptoKey.of(new char[0]).withRecipients(Arrays.asList(anna.publicKey(), bob.publicKey())), PUB);
+		assertEquals(KdfAlgorithm.X25519_MLKEM768.id, enc[5]);
+		assertArrayEquals(plain, CryptoEngine.decrypt(enc, keyOf(anna)));
+		assertArrayEquals(plain, CryptoEngine.decrypt(enc, keyOf(bob)));
+		expectReject(enc, keyOf(eve), "a stranger");
+		expectReject(enc, keyOf(Identity.generateClassic()), "a classic key");
+	}
+
+	@Test(timeout = 120000)
+	public void bothHalvesAreNeeded() throws Exception {
+		Identity me = Identity.generate(), other = Identity.generate();
+		byte[] salt = new byte[16], fileKey = new byte[Recipients.FILE_KEY_BYTES];
+		byte[][] stanzas = { Recipients.seal(fileKey, me.publicKey(), salt, KdfAlgorithm.X25519_MLKEM768) };
+		byte[] mine = me.privateKey(), theirs = other.privateKey();
+		byte[] onlyX25519 = Recipients.concat(Arrays.copyOf(mine, 32), Arrays.copyOfRange(theirs, 32, 96));
+		byte[] onlyMlKem = Recipients.concat(Arrays.copyOf(theirs, 32), Arrays.copyOfRange(mine, 32, 96));
+		assertArrayEquals(fileKey, Recipients.open(stanzas, mine, salt, KdfAlgorithm.X25519_MLKEM768));
+		for (byte[] half : new byte[][] { onlyX25519, onlyMlKem }) {
+			try {
+				Recipients.open(stanzas, half, salt, KdfAlgorithm.X25519_MLKEM768);
+				org.junit.Assert.fail("opened with half a key");
+			} catch (CryptoException expected) {
+				// ok
+			}
+		}
+	}
+
+	@Test(timeout = 120000)
+	public void everyPartOfAPostQuantumEnvelopeIsProtected() throws Exception {
+		Identity me = Identity.generate();
+		byte[] enc = CryptoEngine.encrypt(new byte[100], CryptoKey.of(new char[0]).withRecipients(Arrays.asList(me.publicKey())), PUB);
+		int start = 12 + 2 + 16 + 8;
+		for (int at : new int[] { 5, start, start + 31, start + 32, start + 600, start + 32 + 1087, start + 32 + 1088,
+				start + Recipients.HYBRID_STANZA_BYTES - 1 }) {
+			byte[] bad = enc.clone();
+			bad[at] ^= 1;
+			expectReject(bad, keyOf(me), "bit flip at " + at);
+		}
+	}
+
+	@Test(timeout = 120000)
+	public void oneClassicRecipientMakesTheFileClassic() throws Exception {
+		Identity me = Identity.generate(), old = Identity.generateClassic();
+		byte[] enc = CryptoEngine.encrypt(new byte[10], CryptoKey.of(new char[0]).withRecipients(Arrays.asList(me.publicKey(), old.publicKey())), PUB);
+		assertEquals(KdfAlgorithm.X25519.id, enc[5]);
+		assertEquals(10, CryptoEngine.decrypt(enc, keyOf(me)).length);
+		assertEquals(10, CryptoEngine.decrypt(enc, keyOf(old)).length);
+	}
+
+	@Test(timeout = 120000)
+	public void anOldKeyUpgradedKeepsOpeningItsOldFiles() throws Exception {
+		Identity old = Identity.generateClassic();
+		byte[] before = CryptoEngine.encrypt(new byte[10], CryptoKey.of(new char[0]).withRecipients(Arrays.asList(old.publicKey())), PUB);
+		Identity now = old.upgraded();
+		assertTrue(now.isPostQuantum());
+		assertEquals(10, CryptoEngine.decrypt(before, keyOf(now)).length);
+		java.io.File file = java.io.File.createTempFile("identity", ".scptkey");
+		try {
+			now.save(file, "a long password".toCharArray());
+			Identity loaded = Identity.load(file, "a long password".toCharArray());
+			assertArrayEquals(now.publicKey(), loaded.publicKey());
+			String text = loaded.publicKeyText();
+			assertTrue(text.startsWith("scpt2"));
+			assertArrayEquals(now.publicKey(), Identity.parsePublicKey(text.substring(0, 700) + "\n  " + text.substring(700)));
+			char wrong = text.charAt(900) == 'A' ? 'B' : 'A';
+			try {
+				Identity.parsePublicKey(text.substring(0, 900) + wrong + text.substring(901));
+				org.junit.Assert.fail("typo accepted");
+			} catch (CryptoException expected) {
+				// ok
+			}
+		} finally {
+			file.delete();
+		}
 	}
 
 	private static void expectReject(byte[] enc, CryptoKey key, String what) {

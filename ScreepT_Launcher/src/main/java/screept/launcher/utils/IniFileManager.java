@@ -80,6 +80,16 @@ public class IniFileManager {
 		DEFAULT_INI_PATH = INI_PATH;
 	}
 
+	/** The jar a start would launch, read without loading (or migrating) the rest of the configuration */
+	public String configuredJar() {
+		try {
+			String jar = new Wini(new File(DEFAULT_INI_PATH)).get(INI_APP_OPT, "jarToLaunch");
+			return jar != null ? jar : MAIN_JAR_FILE;
+		} catch (IOException e) {
+			return MAIN_JAR_FILE;
+		}
+	}
+
 	private static String atLeastSupportedMax(String fromIni) {
 		try {
 			return StringWorker.compareVersions(fromIni, SUPPORTED_MAX_JRE_VERSION) < 0 ? SUPPORTED_MAX_JRE_VERSION : fromIni;

@@ -35,8 +35,14 @@ final class CrypterBatchOutcome {
 	private boolean interrupted;
 
 	/** @param result null when the file could not even be tried */
+	/** Missing, renamed or foreign files, summed over the folders and zips of this run. */
+	final screept.crypter.engine.FolderReport report = new screept.crypter.engine.FolderReport();
+
 	void record(File file, CrypterResultDTO result) {
 		total++;
+		if (result != null) {
+			report.add(result.report);
+		}
 		if (result != null && result.interrupted) {
 			interrupted = true;
 		}

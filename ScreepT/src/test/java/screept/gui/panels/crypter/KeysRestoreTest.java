@@ -25,6 +25,9 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import screept.crypter.engine.CryptoException;
+import screept.crypter.engine.CryptoEngine;
+import screept.crypter.engine.CryptoKey;
+import screept.crypter.engine.CryptoProfile;
 import screept.crypter.engine.Identity;
 
 public class KeysRestoreTest {
@@ -76,6 +79,29 @@ public class KeysRestoreTest {
 		assertEquals(old.publicKeyText(), KeysDialog.loadStore().getProperty("my.public"));
 		assertEquals(1, KeysDialog.selectedCount());
 		assertEquals("the key that was there is kept", 2, KeysDialog.folder().list((d, n) -> n.endsWith(".scptkey")).length);
+	}
+
+	@Test
+	public void addingPostQuantumKeepsTheOldFilesOpening() throws Exception {
+		char[] password = "old-password".toCharArray();
+		KeysDialog.folder().mkdirs();
+		byte[] head = "SCREEPT-IDENTITY-1\n".getBytes("US-ASCII");
+		byte[] plain = java.util.Arrays.copyOf(head, head.length + 32);
+		new java.util.Random(5).nextBytes(java.util.Arrays.copyOfRange(plain, head.length, plain.length));
+		plain[head.length + 3] = 77;
+		Files.write(KeysDialog.identityFile().toPath(), CryptoEngine.encrypt(plain, CryptoKey.of(password), CryptoProfile.standard()));
+		Identity classic = Identity.load(KeysDialog.identityFile(), password);
+		assertTrue(classic.publicKeyText().startsWith("scpt1"));
+		byte[] sentBefore = CryptoEngine.encrypt(new byte[9], CryptoKey.of(new char[0]).withRecipients(java.util.Collections.singletonList(classic.publicKey())),
+				CryptoProfile.forRecipients());
+
+		KeysDialog.addPostQuantum(password);
+
+		Identity now = Identity.load(KeysDialog.identityFile(), password);
+		assertTrue(now.isPostQuantum());
+		assertEquals(now.publicKeyText(), KeysDialog.loadStore().getProperty("my.public"));
+		assertEquals(9, CryptoEngine.decrypt(sentBefore, CryptoKey.of(new char[0]).withIdentity(now)).length);
+		assertEquals("the previous file is kept", 2, KeysDialog.folder().list((d, n) -> n.endsWith(".scptkey")).length);
 	}
 
 	@Test

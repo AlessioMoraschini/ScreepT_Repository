@@ -52,6 +52,7 @@ public class CryptoEngineEdgeCasesTest {
 	/** Fixed part of the header: magic, version, kdf, cost(4), chunkLog2, layer count */
 	private static final int FIXED_HEADER = 12;
 	private static final int SALT_PLUS_PREFIX = 16 + 8;
+	private static final int FLAGS_AND_COMMITMENT = 1 + 32;
 	private static final int COST_OFFSET = 6;
 
 	private static byte[] data(int n) {
@@ -69,7 +70,7 @@ public class CryptoEngineEdgeCasesTest {
 	}
 
 	private static int headerLength(CryptoProfile p) {
-		return FIXED_HEADER + p.getLayers().size() + SALT_PLUS_PREFIX;
+		return FIXED_HEADER + p.getLayers().size() + SALT_PLUS_PREFIX + FLAGS_AND_COMMITMENT;
 	}
 
 	private static void assertRejected(byte[] enc, String what) {
@@ -269,7 +270,7 @@ public class CryptoEngineEdgeCasesTest {
 		badKdf[5] = 99;
 		assertRejected(badKdf, "unknown kdf id");
 		byte[] badVersion = enc.clone();
-		badVersion[4] = 2;
+		badVersion[4] = 3;
 		assertRejected(badVersion, "unknown version");
 	}
 

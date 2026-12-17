@@ -143,6 +143,7 @@ public final class OptionDescriptions {
 		m.put("Log level", "Verbosity of the application log, chosen when the application starts. A more detailed level helps to investigate problems but writes more.");
 		m.put("Hide launcher at start", "The launcher window (loading progress) is not shown while ScreepT starts.");
 		m.put("Auto-check updates", "At start ScreepT checks whether a new version is available.");
+		m.put("Skip security checks", "Highly discouraged. ScreepT stops checking at start that its program files are the ones signed by the author, and a downloaded update that fails the check before installing becomes a question instead of a stop. Signatures of downloads are always checked.");
 		m.put("Auto-check plugin updates", "At start ScreepT checks whether the installed plugins have a newer version and proposes to update them all.");
 		return m;
 	}

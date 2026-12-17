@@ -26,6 +26,7 @@ import screept.crypter.engine.CipherLayer;
 import screept.crypter.engine.CryptoProfile;
 import screept.crypter.engine.FileCrypter;
 import screept.crypter.engine.KdfAlgorithm;
+import screept.crypter.impl.manager.CryptoMode;
 
 /** The choices of the "Custom protection" dialog: which layers, which key derivation, how folders are exported. */
 public final class CrypterSettings {
@@ -38,6 +39,22 @@ public final class CrypterSettings {
 	public FileCrypter.OutputMode outputMode = FileCrypter.OutputMode.SINGLE_ENCRYPTED_ARCHIVE;
 	/** Steganography: hide the encrypted data in a picture chosen at every encryption (not saved). */
 	public boolean hideInPicture;
+	/** Second factor for the ready made password modes (Custom has it among its layers). */
+	public boolean keyImage;
+
+	/**
+	 * What a mode encrypts with, given these choices; null for the legacy modes.
+	 * @throws IllegalArgumentException if the custom layers are not a valid combination
+	 */
+	public CryptoProfile profileFor(CryptoMode mode) {
+		if (mode.profile == null) {
+			return null;
+		}
+		if (mode == CryptoMode.CUSTOM) {
+			return buildProfile();
+		}
+		return keyImage && mode.profile.kdf.passwordBased() ? mode.profile.withKeyImageLayer() : mode.profile;
+	}
 
 	/** @throws IllegalArgumentException if the combination is not valid (for example no authenticated layer) */
 	public CryptoProfile buildProfile() {

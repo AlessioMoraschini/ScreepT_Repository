@@ -1,3 +1,18 @@
+## 0.9.118 - unreleased
+
+> Crypter: seis modos, key commitment, pastas que notam arquivos renomeados ou ausentes
+
+### Improved
+- Seis modos à escolha: Seguro AES-256, Seguro AES-128, Maximum, Ultra, Chaves públicas e Personalizado. A imagem-chave agora é uma opção dos modos com senha («Com imagem-chave»), e os modos Legacy só aparecem quando há um arquivo antigo para abrir. Servem apenas para abrir arquivos antigos e avisam isso ao serem escolhidos.
+- Os arquivos criptografados trazem um key commitment: um arquivo abre com uma única chave, e uma senha errada é recusada antes de descriptografar qualquer coisa. Arquivos criptografados por esta versão não abrem na 0.9.117 ou anterior; os de versões anteriores continuam a abrir.
+- Pastas criptografadas arquivo a arquivo, e zips de arquivos criptografados, lembram nomes e número de arquivos: arquivos renomeados ou trocados voltam com o nome original, e os ausentes ou estranhos são apontados.
+- Ao criptografar uma pasta, um aviso aponta os links que levam para fora dela: o que eles apontam também seria criptografado.
+- Arquivos do programa que não são os assinados, ou sem assinatura, impedem o ScreepT de iniciar e a instalação de uma atualização, sem «continuar mesmo assim». As compilações do autor iniciam com a variável de ambiente SCREEPT_DEV.
+
+### Fixed
+- Uma criptografia interrompida podia deixar um arquivo truncado que parecia criptografado. Agora o resultado só recebe o nome quando está completo.
+- Os dados ocultos numa imagem deixavam marcas visíveis ao comparar várias imagens feitas com a mesma senha. As imagens feitas por versões anteriores continuam a abrir.
+
 ## 0.9.117 - 2026-12-16
 
 > Correções: notas de versão após uma atualização, plugins na verificação de autenticidade, o botão Vault no seu lugar

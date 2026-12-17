@@ -1,3 +1,18 @@
+## 0.9.118 - unreleased
+
+> Crypter: sechs Modi, Key Commitment, Ordner, die umbenannte oder fehlende Dateien bemerken
+
+### Improved
+- Sechs Modi zur Auswahl: Sicher AES-256, Sicher AES-128, Maximum, Ultra, Öffentliche Schlüssel und Benutzerdefiniert. Das Schlüsselbild ist jetzt eine Option der Passwort-Modi („Mit Schlüsselbild“), und die Legacy-Modi erscheinen nur, wenn eine alte Datei zu öffnen ist. Sie öffnen nur alte Dateien und sagen das, wenn man sie wählt.
+- Verschlüsselte Dateien enthalten ein Key Commitment: Eine Datei öffnet sich nur mit einem Schlüssel, und ein falsches Passwort wird abgelehnt, bevor etwas entschlüsselt wird. Mit dieser Version verschlüsselte Dateien lassen sich in 0.9.117 oder älter nicht öffnen; Dateien älterer Versionen lassen sich weiterhin öffnen.
+- Dateiweise verschlüsselte Ordner und Zips verschlüsselter Dateien merken sich Namen und Anzahl der Dateien: Umbenannte oder vertauschte Dateien kommen unter ihrem ursprünglichen Namen zurück, fehlende und fremde Dateien werden gemeldet.
+- Beim Verschlüsseln eines Ordners warnt ein Hinweis vor Links, die aus ihm hinausführen: Auch das, worauf sie zeigen, würde verschlüsselt.
+- Programmdateien, die nicht die signierten oder unsigniert sind, stoppen ScreepT beim Start und die Installation eines Updates, ohne „Trotzdem fortfahren“. Die eigenen Builds des Autors starten mit der Umgebungsvariable SCREEPT_DEV.
+
+### Fixed
+- Eine unterbrochene Verschlüsselung konnte eine abgeschnittene Datei hinterlassen, die verschlüsselt aussah. Das Ergebnis erhält seinen Namen jetzt erst, wenn es vollständig ist.
+- In einem Bild versteckte Daten hinterließen Spuren, die beim Vergleich mehrerer Bilder mit demselben Passwort sichtbar wurden. Mit älteren Versionen erstellte Bilder lassen sich weiterhin öffnen.
+
 ## 0.9.117 - 2026-12-16
 
 > Korrekturen: Versionshinweise nach einem Update, Plugins in der Echtheitsprüfung, die Vault-Schaltfläche an ihrem Platz

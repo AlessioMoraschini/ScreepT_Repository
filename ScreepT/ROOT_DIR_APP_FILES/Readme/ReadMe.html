@@ -208,6 +208,9 @@
 									<a href="#funcMedia">Media player and converter</a>
 								</div></li>
 								<li><div class="subIndex2">		
+									<a href="#funcCreeptResearch">CreepT: research paper</a>
+								</div></li>
+								<li><div class="subIndex2">		
 									<a href="#funcOptionHelp">Option descriptions</a>
 								</div></li>
 								<li><div class="subIndex2">		
@@ -488,7 +491,7 @@ $link.Save()</code></pre>
 						<br><br>
 						<span class="highlightBoldedGrey">Beta:</span> the Crypter is experimental and not yet extensively tested (see the notice at the top of this guide). Keep an independent copy of your originals and of your keys.
 						<br><br>
-						CreepT uses AES-128 and an experimental algorithm called STEG_CRYPT, which can be combined in different modes and with different options.
+						CreepT encrypts with AES-256-GCM and ChaCha20-Poly1305, turns your password into a key with Argon2id, and can add a secret key image as a second key. How it works, what we measured and what its limits are: read the <a href="#funcCreeptResearch">CreepT research paper</a>.
 						You can find information about how it works in the CreepT section below :)
 					</p>
 					<span class="highlightBolded">IMPORTANT: </span>your source files will NOT be deleted or modified. Instead, a unique named folder will be created in the destination folder you choose, and result files will be created in this folder.<br><br>
@@ -514,9 +517,9 @@ Please be sure to use the right mode for your needs, and remember that you need 
 					<h2 class="subList2">SECURE MODES (recommended)</h2>
 					<p>
 						<ul>
-							<li><span class="highlightBolded">Secure: AES-256-GCM, AES-128-GCM, Maximum, Ultra, Secure + key image, Custom.</span>
+							<li><span class="highlightBolded">Six modes: Secure AES-256-GCM, Secure AES-128-GCM, Maximum, Ultra, Public keys, Custom.</span> With the password modes you can also tick <b>With a key image</b> (the image becomes a second key) and <b>Hide in a picture</b>. The Legacy modes of old versions appear in the list only while the files to decrypt include one made that way. Files encrypted by this version do not open in ScreepT 0.9.117 or older; files made by older versions keep opening.
 							The Secure modes turn the password into the key with <b>Argon2id</b> (64 MB of memory: much harder to attack with graphic cards than PBKDF2, and faster to open); files made with PBKDF2 by older versions open as before.<br>
-							<span class="highlightBoldedGrey">Public keys:</span> to send files without sharing a password. <b>Keys...</b> (shown with this mode) creates your key pair once (the private key stays in <i>ScreepT_keys</i> in your user folder, protected by your password: back it up) and shows your public key, to give to whoever wants to send you files; add the public keys of the people you send files to and tick them. Files are encrypted for you and for the ticked people (X25519 + AES-256-GCM + ChaCha20-Poly1305, like the <i>age</i> tool); each of them decrypts with their own password. Nothing in the file tells for whom it is.<br>
+							<span class="highlightBoldedGrey">Public keys:</span> to send files without sharing a password. <b>Keys...</b> (shown with this mode) creates your key pair once (the private key stays in <i>ScreepT_keys</i> in your user folder, protected by your password: back it up) and shows your public key, to give to whoever wants to send you files; add the public keys of the people you send files to and tick them. Files are encrypted for you and for the ticked people (X25519 + the post-quantum ML-KEM-768, then AES-256-GCM + ChaCha20-Poly1305). Keys created with an older version get the post-quantum part with <b>Add post-quantum protection</b>, without losing the files already received; each of them decrypts with their own password. Nothing in the file tells for whom it is.<br>
 							<span class="highlightBoldedGrey">What is needed:</span> the two lines under the controls (<b>CRYPT</b> and <b>DECRYPT</b>) always tell what the operation needs and what is still missing (&#10007;): files, password, key image, picture, your keys. For decryption they read the selected files, so they tell which file needs the key image or your private key.<br>
 							<span class="highlightBoldedGrey">Hide in a picture:</span> tick <b>Hide in a picture</b> under the <b>Creept</b> button and press <b>Picture...</b> to choose a colour photo (the name and how much it can hold are shown; the choice is remembered): the encrypted file or folder is hidden in a copy of it (PNG, same name as the photo). The picture looks normal and, without the password, nobody can find or extract the data. A picture holds little data (the limit is shown); never resize it or save it as JPEG. To get the data back, decrypt the PNG with a Secure mode selected. If the data does not fit, ScreepT tells how many copies of the picture it needs (and how much disk space they take) and asks: the data is then spread over those copies, in a new folder named like the picture followed by <i>_hidden</i>. Every copy is needed to get the data back: decrypt any one of them and the others are found in the same folder, whatever their names. Whoever has two copies can see that they differ, so that something is hidden (not what).<br>
 							The <b>Legacy</b> modes only decrypt files made by old versions.
@@ -524,9 +527,9 @@ Please be sure to use the right mode for your needs, and remember that you need 
 							You only need the password to decrypt (and the key image, for the mode that uses one): the algorithms are written in the file header and recognised automatically, whatever mode is selected.<br>
 							<span class="highlightBoldedGrey">Ultra:</span> Argon2id (256 MB of memory while deriving the key) and two ciphers of different families, AES-256-GCM and ChaCha20-Poly1305, each with its own key: password guessing costs much more and breaking one cipher is not enough. Opening needs a little more memory and time; files made with Ultra are not readable by older ScreepT versions.<br>
 							<span class="highlightBoldedGrey">Layers:</span> AES-128, AES-256, ChaCha20-Poly1305, StegaCREEPT (a secret key image becomes a second key) and Shuffle (scrambles the position of the encrypted bytes: an obfuscation, the other layers keep protecting the data) can be combined with <b>Options...</b> (Custom). The key derivation can be PBKDF2-SHA256, PBKDF2-SHA512, scrypt or Argon2id (the last two need memory: much more expensive to attack with graphic cards and special hardware).<br>
-							<span class="highlightBoldedGrey">Folders:</span> by default a folder becomes <b>one encrypted archive</b> (<i>name.dir.scpt</i>, names and structure are hidden too). In Options... you can choose file by file (structure kept) or a zip of encrypted files. A file becomes <i>name.scpt</i>. Decrypting recognises all of them, also zips.<br>
+							<span class="highlightBoldedGrey">Folders:</span> by default a folder becomes <b>one encrypted archive</b> (<i>name.dir.scpt</i>, names and structure are hidden too). In Options... you can choose file by file (structure kept) or a zip of encrypted files. A file becomes <i>name.scpt</i>. Decrypting recognises all of them, also zips. File by file and in a zip, every file remembers its name and how many files were with it: renamed or swapped files come back under their original name, and you are told if some are missing or do not belong to the folder.<br>
 							Under the controls, one line each tells the security rating, how the current choice protects your data, how good the password is and whether a key image is missing. The icon next to the password field opens the Password Generator.<br>
-							<span class="highlightBoldedGrey">Security rating, from 1 to 10:</span> it is shown next to every mode (the list goes from the strongest to the weakest) and it is the sum of: cipher (AES-128 = 3, AES-256 = 4), a second cipher family such as ChaCha20-Poly1305 (+2), every extra AES layer (+1), a secret key image (+2), password hashing (PBKDF2 = 1, scrypt or Argon2id 64 MB = 2, Argon2id 256 MB = 3) and hiding in a picture (+1), cut at 10. For example Secure AES-256 is 6, Maximum 7, Secure + key image 8, Ultra 9, Ultra hidden in a picture 10; the Legacy modes are between 1 and 3. A weak password caps the rating at 3, a fair one at 5, a good one at 7. It compares the options of ScreepT with each other: it is not a certification. Hover the info icon next to the mode to see where the points come from.</li>
+							<span class="highlightBoldedGrey">Security rating, from 1 to 10:</span> it is shown next to every mode (the list goes from the strongest to the weakest) and it is the sum of: cipher (AES-128 = 3, AES-256 = 4), a second cipher family such as ChaCha20-Poly1305 (+2), every extra AES layer (+1), a secret key image (+2), password hashing (PBKDF2 = 1, scrypt or Argon2id 64 MB = 2, Argon2id 256 MB = 3) and hiding in a picture (+1), cut at 10. For example Secure AES-256 is 6, Maximum 7, Secure with a key image 8, Ultra 9, Ultra hidden in a picture 10; the Legacy modes are between 1 and 3. A weak password caps the rating at 3, a fair one at 5, a good one at 7. It compares the options of ScreepT with each other: it is not a certification. Hover the info icon next to the mode to see where the points come from.</li>
 						</ul>
 					</p>
 					<h2 class="subList2">LEGACY MODES: Description</h2>
@@ -1172,6 +1175,126 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				</ul></p>
 
 				<hr>
+				<h2 id="funcCreeptResearch" class="sectionSubTitle"> 2.21 - CREEPT: RESEARCH PAPER</h2>
+				<hr>
+
+				<p><b>CreepT and the SCP2 format: design, measurements and known limits</b><br>
+				A.M. Design and Development. SCP2 version 2, analysed on ScreepT 0.9.118, December 2026.</p>
+
+				<p><span class="highlightBoldedGrey">Status:</span> beta. This paper is written by the developers of the program. It has not been peer reviewed, the code has not been independently audited and the design has not been formally verified. Read it as a description you can check and try to disprove, not as a promise of security.</p>
+
+				<h3>Abstract</h3>
+				<p>CreepT is the encryption module of ScreepT, a portable desktop application written in Java 8 with no native code for its cryptography. Its file format, SCP2, combines a memory-hard password hash (Argon2id or scrypt), a per-layer key schedule, a key commitment and chunked authenticated encryption (AES-GCM, optionally cascaded with ChaCha20-Poly1305). It also offers a public key mode that combines X25519 with the post-quantum ML-KEM-768, and a mode that hides the encrypted data in a picture. We describe the construction, report what we measured, and list the weaknesses we know of, including two in the picture mode that we found while writing this paper and fixed before publishing it. The last section is an invitation to break it.</p>
+
+				<h3>1. Threat model</h3>
+				<p>SCP2 is meant for <b>data at rest and data in transit as a file</b>: the attacker obtains the encrypted file, may read it, modify it, truncate it or replace parts of it, and can run unlimited offline computations. The goals are:</p>
+				<ul>
+					<li><b>Confidentiality</b> of the content without the password, or without a recipient's private key.</li>
+					<li><b>Integrity</b>: a modified, truncated, extended or reordered file must not decrypt successfully.</li>
+					<li><b>Costly guessing</b>: every password guess should cost the attacker time and, in the recommended profiles, memory.</li>
+				</ul>
+				<p>Out of scope: a compromised computer (keyloggers, malware, memory dumps), a weak or reused password, hiding the size of the data, and deniability.</p>
+
+				<h3>2. Modes</h3>
+				<table border="1" cellpadding="6" cellspacing="0">
+					<tr><th>Mode</th><th>Key derivation</th><th>Encryption</th><th>Needed to open</th></tr>
+					<tr><td>Standard</td><td>Argon2id, 64 MiB, t=3, p=4</td><td>AES-256-GCM</td><td>password</td></tr>
+					<tr><td>AES-128</td><td>Argon2id, 64 MiB, t=3, p=4</td><td>AES-128-GCM</td><td>password</td></tr>
+					<tr><td>Maximum</td><td>scrypt, N=2^17, r=8, p=1</td><td>AES-128-GCM, then AES-256-GCM</td><td>password</td></tr>
+					<tr><td>Ultra</td><td>Argon2id, 256 MiB, t=3, p=4</td><td>AES-256-GCM, then ChaCha20-Poly1305</td><td>password</td></tr>
+					<tr><td>Public keys</td><td>X25519 + ML-KEM-768, HKDF-SHA256, random file key</td><td>AES-256-GCM, then ChaCha20-Poly1305</td><td>a recipient's private key</td></tr>
+				</table>
+				<p>A secret <b>key image</b> can be added to any of the password modes as a second factor: it appends one more AES-256-GCM layer, keyed also by the image. Hiding the result in a picture (section 7) is a separate option of the same modes. The cascades of Maximum and Ultra are a hedge against a break of one cipher or of its implementation; they do not make a password harder to guess.</p>
+				<p>A Custom mode lets the user order up to six layers. At least one must be authenticated. The Shuffle layer permutes bytes under a key and is an obfuscation only: no security is attributed to it. The Legacy modes of old ScreepT versions are decrypt-only and are <b>not</b> covered by anything in this paper.</p>
+
+				<h3>3. The file format</h3>
+				<p><img src="Images/creept-format.png" alt="Layout of an SCP2 file: header fields followed by authenticated chunks" width="640"/></p>
+				<p>The header names the algorithms and their parameters, and carries the salt, a random 64-bit nonce prefix, a flags byte and a 256-bit key commitment (section 4); the last two exist since version 2, the one described here. It is not secret, and it is included in the associated data of <i>every</i> chunk of <i>every</i> layer, together with the layer index and a flag that is set only on the last chunk. The 96-bit nonce of a chunk is the prefix followed by a 32-bit chunk counter. From this:</p>
+				<ul>
+					<li>changing any header field invalidates the file;</li>
+					<li>a wrong password or key image fails the commitment check, before any chunk is decrypted;</li>
+					<li>moving or duplicating a chunk changes the nonce under which it is verified;</li>
+					<li>cutting the file leaves no chunk marked as last, and appending to it leaves one too early;</li>
+					<li>chunks are independent, so they are encrypted and verified in parallel.</li>
+				</ul>
+				<p>A folder encrypted file by file, or into a zip of encrypted files, is a set of independent SCP2 files. The plaintext of each begins with a random identifier of the set, the number of files in it and the relative path of that file, so all three are encrypted and authenticated with the data. On decryption every file is put back under its recorded path, whatever it is called now, and the program reports files that are missing or that come from another set.</p>
+				<p>Cost parameters read from a header are bounded before they are used, and a derivation that would need more than half of the available heap is refused, to limit denial of service by crafted files.</p>
+
+				<h3>4. Key schedule</h3>
+				<p><img src="Images/creept-keys.png" alt="Key schedule: password, salt and cost into Argon2id, then one HMAC-derived key per cipher layer" width="640"/></p>
+				<p>The password (normalised to NFC) and a 128-bit salt produce a 512-bit master secret. Each layer receives its own key as HMAC-SHA256 of a label that contains the layer position and algorithm. With a key image, the key of that layer is additionally bound to a digest of the image. The commitment is HMAC-SHA256 of the header under a key that is the SHA-256 of a label and of all the final layer keys, so it covers the password, the salt and, when used, the image. It is compared in constant time before the first chunk is read.</p>
+				<p>When many files are encrypted in one operation (a folder, file by file), the current version derives the master secret once and shares the salt across those files. Every file still gets a different nonce prefix, checked for uniqueness within the operation. Two consequences: an observer can tell that the files were encrypted together, and nonce safety within that operation rests on the uniqueness of the prefixes.</p>
+
+				<h3>5. Password guessing</h3>
+				<p><img src="Images/creept-kdf.png" alt="Bar chart of the time of one key derivation for PBKDF2, scrypt and two Argon2id profiles" width="640"/></p>
+				<p>Time alone is a poor measure. PBKDF2 is the slowest bar here and the weakest choice, because it needs almost no memory and parallelises very well on GPUs. Argon2id and scrypt force every parallel guess to own its 64 to 256 MiB. None of this saves a short or common password.</p>
+
+				<h3>6. Public key mode</h3>
+				<p>A random 512-bit file key is sealed separately for each recipient (up to 32). Every envelope is hybrid: it contains an ephemeral X25519 key and an ML-KEM-768 ciphertext (NIST FIPS 203), and the wrapping key is HKDF-SHA256 over <i>both</i> shared secrets, with both ciphertexts and both public keys of the recipient in the context. ChaCha20-Poly1305 does the wrapping. Opening an envelope takes breaking X25519 <i>and</i> ML-KEM-768, so a future quantum computer is not enough, and neither is a mistake in our young ML-KEM code.</p>
+				<p>Keys made by older versions have only the X25519 half. They keep working, and can be upgraded without losing access to what was received. A file is hybrid only if <i>all</i> its recipients have a post-quantum key; otherwise it uses X25519 alone, and the interface says so before encrypting. Envelopes carry no recipient identifier. Private keys are stored encrypted with the Standard profile. The design is close in spirit to <i>age</i>, without claiming its maturity.</p>
+
+				<h3>7. Hiding in a picture</h3>
+				<p>The data is first encrypted as a normal SCP2 file. Every picture then gets its own 128-bit salt, computed from a walk over the cover pixels and fresh random bytes, and stored as 128 parities: bit <i>n</i> is the XOR of the least significant bits of all the colour values whose index is <i>n</i> modulo 128. Setting a bit moves at most one value, anywhere in the picture, and the receiver never needs the original photo. Password and salt give, through Argon2id, a ChaCha20 keystream that whitens the data and a keyed permutation that chooses the colour values it is written into, by LSB matching (a value is moved by +1 or -1). The output is a PNG. Any lossy re-encoding (JPEG, most messengers and social networks) destroys the hidden data. We make no claim of resistance to modern or machine-learning steganalysis, and section 9 describes what can still be noticed.</p>
+
+				<h3>8. Evaluation</h3>
+				<p><b>Primitives.</b> Argon2, BLAKE2b, ChaCha20-Poly1305 and X25519 are implemented in Java inside the project, because Java 8 does not provide them. The test suite checks them against known answers, among them the Argon2d, Argon2i and Argon2id vectors of RFC 9106, BLAKE2b (RFC 7693) and the Poly1305 and AEAD vectors of RFC 8439. ML-KEM-768 and the SHA-3 functions it needs are also implemented in the project and checked against the official NIST ACVP vectors for FIPS 203, including modified ciphertexts and malformed public keys. AES-GCM comes from the JDK. Passing test vectors shows functional correctness and says nothing about side channels.</p>
+				<p><b>Tampering.</b> We encrypted a 3000-byte message in three chunks with two layers (AES-256-GCM and ChaCha20-Poly1305, low test cost) and then attacked the result exhaustively:</p>
+				<table border="1" cellpadding="6" cellspacing="0">
+					<tr><th>Modification</th><th>Variants tried</th><th>Accepted as valid</th></tr>
+					<tr><td>One bit flipped, at every bit position of the file, header included</td><td>25,336</td><td>0</td></tr>
+					<tr><td>File cut, at every possible length</td><td>3,167</td><td>0</td></tr>
+					<tr><td>1 to 2048 bytes appended</td><td>2,048</td><td>0</td></tr>
+					<tr><td>Two chunks swapped</td><td>1</td><td>0</td></tr>
+					<tr><td>A chunk replaced by a copy of another</td><td>1</td><td>0</td></tr>
+				</table>
+				<p>This is what authenticated encryption is supposed to do. The experiment checks that the framing around it does not give the property away.</p>
+				<p><b>Throughput.</b> Intel Core i7-11800H (8 cores, 16 threads), Windows 11. In memory, 128 MiB of different random data at every run, two warm-up runs, median of seven, chunks in parallel, key derivation excluded.</p>
+				<table border="1" cellpadding="6" cellspacing="0">
+					<tr><th>Mode</th><th>Java 8u162, encrypt / decrypt</th><th>Java 17.0.12, encrypt / decrypt</th><th>Key derivation, once (Java 8)</th></tr>
+					<tr><td>AES-128</td><td>237 / 221 MB/s</td><td>1587 / 1411 MB/s</td><td>0.13 s</td></tr>
+					<tr><td>Standard</td><td>237 / 218 MB/s</td><td>1812 / 1506 MB/s</td><td>0.13 s</td></tr>
+					<tr><td>Maximum</td><td>125 / 118 MB/s</td><td>1401 / 1224 MB/s</td><td>0.47 s</td></tr>
+					<tr><td>Ultra</td><td>157 / 142 MB/s</td><td>491 / 437 MB/s</td><td>0.43 s</td></tr>
+				</table>
+				<p>The gap between the two columns is the runtime: newer JVMs accelerate GCM with processor instructions that Java 8u162 does not use for it, while our ChaCha20 stays in plain Java. From file to file on Java 8, with a new 256 MiB file at every run alternating between two drives (median of six, operating system cache not controlled), Standard reached 189 MB/s encrypting and 163 MB/s decrypting.</p>
+
+				<h3>9. Known weaknesses and limits</h3>
+				<p><b>9.1 Picture hiding: two weaknesses we found and fixed.</b> In the first version of the picture format, positions and keystream depended only on the password and on the width and height of the picture. Pictures made with the same password and size carried their constant header bits in the same places, and comparing about twenty of them revealed it, without the password. The per-picture salt described in section 7 removes this. We repeated the same measurement on both versions:</p>
+				<p><img src="Images/creept-stego.png" alt="Line chart: with the old format 96 bits stay identical across pictures made with the same password, with the new format none do" width="640"/></p>
+				<p>We then tested the fix itself, and the first way we stored the salt was wrong: it filled the first 128 colour values. On a white screenshot or a smooth gradient about 64 of them were altered, against fewer than one in an average window of the same size, and a one-line detector without the password flagged 80 pictures out of 80. That layout was never released. With the salt stored as parities the same detector flagged 0 out of 400 (0.8 to 0.9 altered values where the salt used to be, 0.85 elsewhere). This rules out that detector, not better ones.</p>
+				<p>Pictures made by ScreepT up to 0.9.117 still open, and remain detectable: hide the data again if that matters. One limit is inherent and stays: the copies made by the split mode come from the same cover photo, so comparing two of them shows that they were modified, as does comparing any picture with its original. <b>The content stays encrypted</b> in all these cases. Never publish the original cover.</p>
+				<p><b>9.2 Key commitment: young, and only in version 2.</b> AES-GCM and ChaCha20-Poly1305 do not bind a ciphertext to a single key. Version 2 adds the commitment of section 4, a common construction which, as used here, nobody outside the project has reviewed. Files of version 1, written up to ScreepT 0.9.117, have no commitment, and the reader still opens them: a malicious author can therefore still hand over a version 1 file that opens to different content with different keys.</p>
+				<p><b>9.3 No sender authentication.</b> Anyone who knows your public key can encrypt a file for you. Anyone who can open a file knows its file key, so a recipient of a multi-recipient file could forge a modified version for the others. There are no signatures.</p>
+				<p><b>9.4 Post-quantum, with conditions.</b> A public key file resists a quantum adversary only if it was encrypted for post-quantum keys alone (section 6); files made with older keys rely on X25519. The password modes use only symmetric cryptography and hashing, where Grover's algorithm roughly halves the key length: comfortable for AES-256 and ChaCha20, less so for the AES-128 mode.</p>
+				<p><b>9.5 Metadata and sets of files.</b> Sizes are not padded. In the file-by-file and zip modes, names and folder structure are visible; the default single-archive mode hides both. The set information of section 3 detects renamed, swapped, missing and foreign files, within limits: it cannot notice that a whole folder was deleted or replaced by an older complete copy of itself, it does not cover empty folders, and folders encrypted by version 1 have none.</p>
+				<p><b>9.6 The runtime.</b> Constant-time behaviour of the Java implementations and other side channels were not evaluated. Wiping of secrets from memory is best effort: the JVM may copy data and the operating system may swap it to disk. Output is written aside and gets its name only when complete, so a process killed halfway leaves no truncated file under the real name, but it can leave a <i>.screept-*.part</i> or <i>.scpt_extract_*</i> item behind, and during a decryption that one holds plaintext.</p>
+				<p><b>9.7 The rating.</b> The 1 to 10 score shown in the interface is a heuristic to help choosing between modes. It is not a measurement of security.</p>
+
+				<h3>10. Break it: open beta for researchers</h3>
+				<p><b>If you are a researcher, a student, a CTF player or simply stubborn: we want you.</b> Attack CreepT, in any of its modes, and tell us what you find. The source code is public: <a href="https://github.com/AlessioMoraschini/ScreepT_Repository">github.com/AlessioMoraschini/ScreepT_Repository</a>, module <i>ScreepT_Crypter</i>. Places where we would start:</p>
+				<ul>
+					<li>fuzz the header parser and the archive and folder extraction;</li>
+					<li>look for any path to nonce reuse, especially in multi-file operations, interrupted runs and parallel encryption;</li>
+					<li>find a modified file that decrypts, or plaintext that is released before it is authenticated;</li>
+					<li>break the key commitment (9.2): one version 2 file that opens with two different keys;</li>
+					<li>detect or extract hidden data from a single picture, without the original;</li>
+					<li>find a mistake in our ML-KEM-768 code, or a way to make a file fall back to X25519 alone without the sender noticing;</li>
+					<li>measure timing leaks in our Argon2, ChaCha20-Poly1305, X25519 or ML-KEM code;</li>
+					<li>find secrets left behind in memory, temporary files or logs.</li>
+				</ul>
+				<p>If you found something exploitable, please write to <i>${developer.bugs.mail}</i> first and give us time to fix it before publishing. Ideas, doubts and "this paragraph is wrong" are just as welcome. A useful report says which version, which mode, and how to reproduce it. Please test only on your own files and computers.</p>
+
+				<h3>References</h3>
+				<ul>
+					<li>RFC 9106, Argon2 memory-hard function. RFC 7914, scrypt. RFC 8018, PBKDF2.</li>
+					<li>RFC 8439, ChaCha20 and Poly1305. NIST SP 800-38D, Galois/Counter Mode.</li>
+					<li>RFC 7748, X25519. RFC 5869, HKDF. RFC 7693, BLAKE2.</li>
+					<li>NIST FIPS 203, Module-Lattice-Based Key-Encapsulation Mechanism. NIST FIPS 202, SHA-3.</li>
+					<li>Hoang, Reyhanitabar, Rogaway, Vizar. Online authenticated-encryption and its nonce-reuse misuse-resistance. CRYPTO 2015 (the STREAM construction, which the chunk framing resembles).</li>
+					<li>Len, Grubbs, Ristenpart. Partitioning oracle attacks. USENIX Security 2021 (on non-committing AEAD).</li>
+				</ul>
+				<br><hr>
+
 				<h2 id="funcEasterEggs" class="sectionSubTitle"> 2.11 - EASTER EGGS</h2>
 				<hr>
 				<p><ul>

@@ -22,6 +22,8 @@ public class CrypterResultDTO {
 	
 	public boolean resultOK;
 	public boolean interrupted;
+	/** Missing, renamed or foreign files found while opening a folder encrypted file by file. */
+	public final screept.crypter.engine.FolderReport report = new screept.crypter.engine.FolderReport();
 	
 	public CrypterResultDTO() {
 		resultOK = false;    

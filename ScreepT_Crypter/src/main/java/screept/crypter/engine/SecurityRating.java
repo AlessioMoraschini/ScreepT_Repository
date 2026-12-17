@@ -120,6 +120,8 @@ public final class SecurityRating {
 			return new Item(Factor.PASSWORD_HASHING, p.kdfCost >= 20 ? 3 : p.kdfCost >= 17 ? 2 : 1, "scrypt");
 		case X25519:
 			return new Item(Factor.PASSWORD_HASHING, 2, "X25519");
+		case X25519_MLKEM768:
+			return new Item(Factor.PASSWORD_HASHING, 3, "X25519 + ML-KEM-768");
 		default:
 			return new Item(Factor.PASSWORD_HASHING, 1, "PBKDF2");
 		}

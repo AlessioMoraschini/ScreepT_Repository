@@ -46,17 +46,24 @@ public final class CrypterScore {
 			return SecurityRating.legacy(mode.isAES(), mode.isSTEG());
 		}
 		try {
-			CryptoProfile profile = mode == CryptoMode.CUSTOM ? settings.buildProfile() : mode.profile;
+			CryptoProfile profile = settings.profileFor(mode);
 			return SecurityRating.of(profile, pictureChosen && mode != CryptoMode.SECURE_PUBLIC);
 		} catch (IllegalArgumentException e) {
 			return null;
 		}
 	}
 
-	/** The modes from the strongest to the weakest ready made one; Custom (it depends on the choices) after the Secure ones. */
+	/**
+	 * The modes offered to encrypt, from the strongest to the weakest ready made one, Custom last. The key image is an
+	 * option of these modes, and the legacy modes only appear when there is something old to open.
+	 */
 	public static List<CryptoMode> sortedModes() {
 		List<CryptoMode> modes = new ArrayList<CryptoMode>();
-		Collections.addAll(modes, CryptoMode.values());
+		for (CryptoMode m : CryptoMode.values()) {
+			if (m.profile != null && m != CryptoMode.SECURE_KEYIMAGE) {
+				modes.add(m);
+			}
+		}
 		final CrypterSettings none = new CrypterSettings();
 		Collections.sort(modes, new Comparator<CryptoMode>() {
 			@Override

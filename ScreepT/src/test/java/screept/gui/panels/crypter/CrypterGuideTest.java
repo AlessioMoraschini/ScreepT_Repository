@@ -49,9 +49,11 @@ public class CrypterGuideTest {
 	@Test
 	public void modesAreListedFromTheStrongestToTheWeakest() {
 		List<CryptoMode> modes = CrypterScore.sortedModes();
-		assertEquals(CryptoMode.values().length, modes.size());
+		assertEquals(6, modes.size());
 		assertEquals(CryptoMode.SECURE_ULTRA, modes.get(0));
-		assertEquals(CryptoMode.ONLY_STEG, modes.get(modes.size() - 1));
+		for (CryptoMode m : modes) {
+			assertTrue(m + " cannot encrypt, it must not be offered", m.profile != null && m != CryptoMode.SECURE_KEYIMAGE);
+		}
 		int previous = 11;
 		for (CryptoMode m : modes) {
 			if (m == CryptoMode.CUSTOM) {
@@ -79,6 +81,18 @@ public class CrypterGuideTest {
 	}
 
 	@Test
+	public void theKeyImageIsAnOptionOfThePasswordModes() {
+		CrypterSettings s = new CrypterSettings();
+		assertFalse(s.profileFor(CryptoMode.SECURE_ULTRA).needsKeyImage());
+		s.keyImage = true;
+		assertTrue(s.profileFor(CryptoMode.SECURE_256).needsKeyImage());
+		assertTrue(s.profileFor(CryptoMode.SECURE_ULTRA).needsKeyImage());
+		assertEquals(CryptoMode.SECURE_ULTRA.profile.kdfCost, s.profileFor(CryptoMode.SECURE_ULTRA).kdfCost);
+		assertFalse(s.profileFor(CryptoMode.SECURE_PUBLIC).needsKeyImage());
+		assertFalse("Custom has the key image among its own layers", s.profileFor(CryptoMode.CUSTOM).needsKeyImage());
+	}
+
+	@Test
 	public void everyLanguageExplainsEveryMode() {
 		for (String lang : new String[] { "en", "it", "de", "es", "fr", "pt", "zh" }) {
 			I18n.setLanguage(lang);
@@ -91,7 +105,7 @@ public class CrypterGuideTest {
 			String html = CrypterGuide.html(p);
 			int at = Math.max(html.indexOf("crypter.note_"), html.indexOf("crypter.guide_"));
 			assertFalse(lang + ": an id has no text: " + (at < 0 ? "" : html.substring(Math.max(0, at - 40), Math.min(html.length(), at + 60))), at >= 0);
-			for (CryptoMode m : CryptoMode.values()) {
+			for (CryptoMode m : CrypterScore.sortedModes()) {
 				SecurityRating r = CrypterScore.of(m, new CrypterSettings(), false);
 				if (m != CryptoMode.CUSTOM) {
 					assertTrue(lang + ": " + m + " missing", html.contains(r.score + "/10"));

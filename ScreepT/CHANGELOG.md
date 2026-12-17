@@ -6,6 +6,21 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.118 - unreleased
+
+> Crypter: six modes, key commitment, folders that notice renamed or missing files
+
+### Improved
+- Six modes to choose from: Secure AES-256, Secure AES-128, Maximum, Ultra, Public keys and Custom. The key image is now an option of the password modes ("With a key image"), and the Legacy modes appear only when there is an old file to open. They only open old files, and say so when chosen.
+- Encrypted files carry a key commitment: a file opens with one key only, and a wrong password is refused before anything is decrypted. Files encrypted by this version do not open in 0.9.117 or older; files made by older versions keep opening.
+- Folders encrypted file by file, and zips of encrypted files, remember names and number of files: renamed or swapped files come back under their original name, missing and foreign files are reported.
+- Encrypting a folder warns when it holds links that lead outside of it: what they point to would be encrypted too.
+- Program files that are not the signed ones, or that are unsigned, stop ScreepT at start and stop the installation of an update, with no "continue anyway". The author's own builds start with the environment variable SCREEPT_DEV.
+
+### Fixed
+- An interrupted encryption could leave a truncated file that looked encrypted. The output now gets its name only when it is complete.
+- Data hidden in a picture left marks that showed up when several pictures made with the same password were compared. Pictures made by older versions still open.
+
 ## 0.9.117 - 2026-12-16
 
 > Fixes: release notes after an update, plugins in the authenticity check, the Vault button in its place

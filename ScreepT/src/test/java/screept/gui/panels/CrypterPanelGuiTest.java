@@ -177,6 +177,10 @@ public class CrypterPanelGuiTest {
 		edt(new Callable<Void>() {
 			@Override
 			public Void call() throws Exception {
+				javax.swing.DefaultComboBoxModel<CryptoMode> model = (javax.swing.DefaultComboBoxModel<CryptoMode>) (Object) combo().getModel();
+				if (model.getIndexOf(mode) < 0) {
+					model.addElement(mode); // legacy modes are listed only when there is an old file to open
+				}
 				combo().setSelectedItem(mode);
 				return null;
 			}
@@ -303,7 +307,11 @@ public class CrypterPanelGuiTest {
 		assertNotNull(panel.panelVDragNDropPane);
 		assertTrue(panel.btnCreept.isEnabled());
 		assertTrue(panel.btnDeCreept.isEnabled());
-		assertEquals(CryptoMode.values().length, combo().getItemCount());
+		javax.swing.DefaultComboBoxModel<?> offered = (javax.swing.DefaultComboBoxModel<?>) (Object) combo().getModel();
+		for (CryptoMode m : screept.gui.panels.crypter.CrypterScore.sortedModes()) {
+			assertTrue(m + " is not offered", offered.getIndexOf(m) >= 0);
+		}
+		assertTrue("no old file to open: no legacy mode", offered.getIndexOf(CryptoMode.COMPLETE) < 0);
 		assertEquals(0, psw().getPassword().length);
 	}
 
