@@ -16,6 +16,7 @@
 - Folders encrypted file by file, and zips of encrypted files, remember names and number of files: renamed or swapped files come back under their original name, missing and foreign files are reported.
 - Encrypting a folder warns when it holds links that lead outside of it: what they point to would be encrypted too.
 - Program files that are not the signed ones, or that are unsigned, stop ScreepT at start and stop the installation of an update, with no "continue anyway". The author's own builds start with the environment variable SCREEPT_DEV.
+- Public keys mode is now post-quantum: new key pairs combine X25519 with ML-KEM-768 (the NIST post-quantum standard, FIPS 203), then AES-256-GCM and ChaCha20-Poly1305 as before. Where: Crypter, mode Public keys, button Keys... New keys are hybrid on their own. Keys made by older versions show "Post-quantum protection: off" and an Add post-quantum protection button: it creates a new public key to give to the people who send you files; files already received keep opening and a dated copy of the old key file stays in the same folder. A file is hybrid only if all its recipients have a post-quantum key (the window says so before encrypting). Files and keys with the post-quantum part do not open in 0.9.117 or older. The password modes need nothing: they only use symmetric cryptography.
 
 ### Fixed
 - An interrupted encryption could leave a truncated file that looked encrypted. The output now gets its name only when it is complete.

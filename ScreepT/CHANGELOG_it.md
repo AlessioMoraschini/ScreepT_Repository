@@ -8,6 +8,7 @@
 - Le cartelle cifrate file per file, e gli zip di file cifrati, ricordano nomi e numero dei file: i file rinominati o scambiati tornano col nome originale, quelli mancanti o estranei vengono segnalati.
 - Cifrando una cartella, un avviso segnala i link che portano fuori da essa: anche ciò a cui puntano verrebbe cifrato.
 - I file del programma non firmati, o diversi da quelli firmati, fermano ScreepT all'avvio e l'installazione di un aggiornamento, senza "continua comunque". Le build dell'autore partono con la variabile d'ambiente SCREEPT_DEV.
+- La modalità Chiavi pubbliche ora è post-quantum: le nuove coppie di chiavi uniscono X25519 e ML-KEM-768 (lo standard post-quantum NIST, FIPS 203), poi AES-256-GCM e ChaCha20-Poly1305 come prima. Dove: Crypter, modalità Chiavi pubbliche, pulsante Keys... Le chiavi nuove sono ibride da sole. Le chiavi fatte da versioni precedenti mostrano "Post-quantum protection: off" e un pulsante Add post-quantum protection: crea una nuova chiave pubblica da dare a chi ti manda file; i file già ricevuti si aprono ancora e una copia datata del vecchio file di chiavi resta nella stessa cartella. Un file è ibrido solo se tutti i destinatari hanno una chiave post-quantum (la finestra lo dice prima di cifrare). File e chiavi con la parte post-quantum non si aprono nella 0.9.117 o precedenti. Le modalità con password non richiedono nulla: usano solo crittografia simmetrica.
 
 ### Fixed
 - Una cifratura interrotta poteva lasciare un file troncato che sembrava cifrato. Ora il risultato prende il suo nome solo quando è completo.

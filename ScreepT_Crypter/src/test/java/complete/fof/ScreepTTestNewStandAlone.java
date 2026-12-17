@@ -4,6 +4,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 
+import org.junit.AfterClass;
 import org.junit.Test;
 
 import screept.crypter.impl.manager.CryptoMode;
@@ -238,6 +239,29 @@ public class ScreepTTestNewStandAlone {
 			}
 		} catch (Exception e) {
 			e.printStackTrace();
+		}
+	}
+
+	/**
+	 * The tests hand files over to each other in TEST_FILES: when the class is done, only the tracked sources stay.
+	 * AesCrypted_Source_medium.txt is kept (and git-ignored): testOnlyAESdecrypt may run before testOnlyAEScrypt and opens the one left by the previous run.
+	 */
+	@AfterClass
+	public static void removeLeftovers() {
+		java.util.List<String> keep = java.util.Arrays.asList("PROVA_1.png", "Source_medium.txt", "aesDecrypted.txt", "AesCrypted_Source_medium.txt");
+		File[] files = new File("TEST_FILES").listFiles();
+		if (files == null) {
+			return;
+		}
+		for (File f : files) {
+			if (keep.contains(f.getName())) {
+				continue;
+			}
+			if (f.isDirectory()) {
+				ScreeptUtils.deleteDirContentInclRoot(f, new SafeLogger(ScreepTTestNewStandAlone.class));
+			} else {
+				f.delete();
+			}
 		}
 	}
 }
