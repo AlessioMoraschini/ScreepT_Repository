@@ -1,0 +1,185 @@
+/**
+ *
+ * =========================================================================================
+ *  Copyright (C) 2019-2020
+ *
+ *  AM-Design-Development - (Alessio Moraschini)
+ * =========================================================================================
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the
+ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+package screept.gui.chat;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import java.awt.GraphicsEnvironment;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.lang.reflect.Constructor;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+
+import javax.imageio.ImageIO;
+import javax.swing.DefaultListModel;
+import javax.swing.JFrame;
+import javax.swing.JPasswordField;
+import javax.swing.JTextArea;
+import javax.swing.JTextPane;
+
+import org.junit.Assume;
+import org.junit.Test;
+
+import screept.crypter.engine.Identity;
+import screept.crypter.link.LinkContact;
+import screept.crypter.link.LinkInvite;
+import screept.crypter.link.LinkSessionManager;
+import screept.gui.GuiTestSupport;
+import screept.gui.panels.crypter.KeysDialog;
+
+/** The chat window with a real manager and a second one playing the contact, over 127.0.0.1; no window is shown. */
+public class LinkChatFrameTest {
+
+	private static void waitFor(String what, Callable<Boolean> condition) throws Exception {
+		long end = System.currentTimeMillis() + 20000;
+		while (System.currentTimeMillis() < end) {
+			if (GuiTestSupport.edt(condition)) {
+				return;
+			}
+			Thread.sleep(50);
+		}
+		throw new AssertionError("Timed out waiting for " + what);
+	}
+
+	@Test
+	public void markdownKnowsBoldItalicAndCodeAndLeavesTheRestAlone() {
+		List<ChatMarkdown.Run> runs = ChatMarkdown.parse("a **b** *c* `d` 2*3 <b>x</b> **");
+		StringBuilder plain = new StringBuilder();
+		for (ChatMarkdown.Run r : runs) {
+			plain.append(r.text);
+		}
+		assertEquals("a b c d 2*3 <b>x</b> **", plain.toString());
+		assertTrue(runs.get(1).bold && runs.get(3).italic && runs.get(5).code);
+		assertEquals(1, ChatMarkdown.parse("no markup here").size());
+		assertEquals("*", ChatMarkdown.parse("*").get(0).text);
+	}
+
+	@Test(timeout = 120000)
+	public void unlockInviteReceiveAndSend() throws Exception {
+		Assume.assumeFalse("needs a display server (windows are never shown)", GraphicsEnvironment.isHeadless());
+		File dir = Files.createTempDirectory("chatframe").toFile();
+		String old = System.getProperty(KeysDialog.FOLDER_PROPERTY);
+		System.setProperty(KeysDialog.FOLDER_PROPERTY, dir.getPath());
+		LinkSessionManager bob = null;
+		JFrame frame = null;
+		try {
+			Identity me = Identity.generate();
+			me.save(KeysDialog.identityFile(), "correct horse".toCharArray());
+
+			Constructor<?> ctor = Class.forName("screept.gui.chat.LinkChatFrame").getDeclaredConstructor();
+			ctor.setAccessible(true);
+			final JFrame f = (JFrame) GuiTestSupport.edt(() -> ctor.newInstance());
+			frame = f;
+			GuiTestSupport.edt(() -> {
+				f.pack();
+				return null;
+			});
+			// wrong password first: nothing starts
+			GuiTestSupport.edt(() -> {
+				((JPasswordField) GuiTestSupport.get(f, "password")).setText("wrong");
+				return null;
+			});
+			GuiTestSupport.call(f, "unlock");
+			assertEquals(null, GuiTestSupport.get(f, "manager"));
+			// right one
+			GuiTestSupport.edt(() -> {
+				((JPasswordField) GuiTestSupport.get(f, "password")).setText("correct horse");
+				return null;
+			});
+			GuiTestSupport.call(f, "unlock");
+			final LinkSessionManager mine = (LinkSessionManager) GuiTestSupport.get(f, "manager");
+			assertNotNull(mine);
+			GuiTestSupport.set(f, "requestPrompt", (Function<LinkSessionManager.ContactRequest, String>) r -> "Bob");
+
+			final BlockingQueue<String> bobTexts = new LinkedBlockingQueue<String>();
+			bob = new LinkSessionManager(Identity.generate(), new File(dir, "bob.state"), "127.0.0.1", 0, new LinkSessionManager.Events() {
+				@Override
+				public void messageReceived(LinkContact contact, String text, long timeMillis) {
+					bobTexts.add(text);
+				}
+			});
+			LinkInvite invite = mine.createInvite(false, Arrays.asList("127.0.0.1:" + mine.listenPort()), 10);
+			final LinkContact bobSide = bob.acceptInvite(invite.toText());
+
+			@SuppressWarnings("unchecked")
+			final DefaultListModel<LinkContact> model = (DefaultListModel<LinkContact>) GuiTestSupport.get(f, "model");
+			waitFor("contact in the list", () -> model.size() == 1 && model.get(0).state() == LinkContact.State.ONLINE);
+			assertEquals("Bob", model.get(0).name());
+
+			bob.send(bobSide, "hello **world** `code`");
+			final JTextPane conversation = (JTextPane) GuiTestSupport.get(f, "conversation");
+			waitFor("the message on screen", () -> conversation.getText().contains("hello world code"));
+			assertTrue(conversation.getText().contains("Bob"));
+			assertFalse(conversation.getText().contains("**"));
+
+			GuiTestSupport.edt(() -> {
+				((JTextArea) GuiTestSupport.get(f, "input")).setText("pong from the window");
+				return null;
+			});
+			GuiTestSupport.call(f, "sendInput");
+			assertEquals("pong from the window", bobTexts.poll(10, TimeUnit.SECONDS));
+
+			String png = System.getProperty("chat.png");
+			if (png != null) {
+				GuiTestSupport.edt(() -> {
+					f.setSize(900, 600);
+					f.validate();
+					return null;
+				});
+				BufferedImage image = new BufferedImage(900, 600, BufferedImage.TYPE_INT_RGB);
+				GuiTestSupport.edt(() -> {
+					f.getRootPane().paint(image.getGraphics());
+					return null;
+				});
+				ImageIO.write(image, "png", new File(png));
+			}
+		} finally {
+			if (frame != null) {
+				GuiTestSupport.call(frame, "shutdown");
+				final JFrame f = frame;
+				GuiTestSupport.edt(() -> {
+					f.dispose();
+					return null;
+				});
+			}
+			if (bob != null) {
+				bob.close();
+			}
+			if (old == null) {
+				System.clearProperty(KeysDialog.FOLDER_PROPERTY);
+			} else {
+				System.setProperty(KeysDialog.FOLDER_PROPERTY, old);
+			}
+			for (File x : dir.listFiles()) {
+				x.delete();
+			}
+			dir.delete();
+		}
+	}
+}

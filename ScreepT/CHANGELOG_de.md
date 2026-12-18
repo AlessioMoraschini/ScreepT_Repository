@@ -1,6 +1,10 @@
-## 0.9.118 - unreleased
+## 0.9.118 - 2026-12-18
 
-> Crypter: sechs Modi, Key Commitment, Ordner, die umbenannte oder fehlende Dateien bemerken
+> Neu: sicherer Peer-to-Peer-Chat (post-quantum), Formen und Tempo der Animationen im Image Studio, ein Crypter mit sechs Modi
+
+### New
+- Sicherer Chat (Beta), unter Various: Zwei Personen sprechen direkt, Ende-zu-Ende, ohne Server dazwischen. Der erste Kontakt ist eine Einladung (Text oder QR-Code) mit einer Sicherheitsnummer zum Vergleichen; danach wird der Kontakt gemerkt und verbindet sich selbst wieder. Der Handshake verbindet X25519 und ML-KEM-768 (post-quantum). Texte können **fett**, *kursiv* und `Code` enthalten, und ein Text, der geschrieben wird, während die Gegenseite offline ist, wird bei ihrer Rückkehr gesendet. Es funktioniert im selben Netz, über IPv6, mit UPnP oder über ein eigenes Relay (`scpt crypt relay`) und optional einen SOCKS5-Proxy. Die Kontakte liegen mit deinem Schlüssel versiegelt im Schlüsselordner; Unterhaltungen nur im Speicher. Es wurde nicht unabhängig geprüft.
+- CreepT > Keys... öffnet das Fenster mit deinem Schlüsselpaar und den Kontakten auch allein, nicht nur im Crypter.
 
 ### Improved
 - Sechs Modi zur Auswahl: Sicher AES-256, Sicher AES-128, Maximum, Ultra, Öffentliche Schlüssel und Benutzerdefiniert. Das Schlüsselbild ist jetzt eine Option der Passwort-Modi („Mit Schlüsselbild“), und die Legacy-Modi erscheinen nur, wenn eine alte Datei zu öffnen ist. Sie öffnen nur alte Dateien und sagen das, wenn man sie wählt.
@@ -9,10 +13,15 @@
 - Beim Verschlüsseln eines Ordners warnt ein Hinweis vor Links, die aus ihm hinausführen: Auch das, worauf sie zeigen, würde verschlüsselt.
 - Programmdateien, die nicht die signierten oder unsigniert sind, stoppen ScreepT beim Start und die Installation eines Updates, ohne „Trotzdem fortfahren“. Die eigenen Builds des Autors starten mit der Umgebungsvariable SCREEPT_DEV.
 - Der Modus Öffentliche Schlüssel ist jetzt post-quantum: neue Schlüsselpaare verbinden X25519 mit ML-KEM-768 (der Post-Quanten-Standard des NIST, FIPS 203), danach wie bisher AES-256-GCM und ChaCha20-Poly1305. Wo: Crypter, Modus Öffentliche Schlüssel, Schaltfläche Keys... Neue Schlüssel sind von selbst hybrid. Schlüssel älterer Versionen zeigen "Post-quantum protection: off" und eine Schaltfläche Add post-quantum protection: Sie erzeugt einen neuen öffentlichen Schlüssel für alle, die dir Dateien schicken; bereits empfangene Dateien lassen sich weiter öffnen, und eine datierte Kopie der alten Schlüsseldatei bleibt im selben Ordner. Eine Datei ist nur dann hybrid, wenn alle Empfänger einen Post-Quanten-Schlüssel haben (das Fenster sagt es vor dem Verschlüsseln). Dateien und Schlüssel mit dem Post-Quanten-Teil lassen sich in 0.9.117 oder älter nicht öffnen. Die Passwort-Modi brauchen nichts: Sie nutzen nur symmetrische Kryptografie.
+- Image Studio, Animationen: Jeder Bereich kann eine eigene Form (Kosinus, Sinus, linear, Stufen, Hyperbel, Wurzel, Quadrat, Sägezahn) und ein eigenes Tempo (von x 1/4 bis x 4) haben, mit einer kleinen Grafik, wie sich der Effekt über den Zyklus bewegt. In Psychedelia ist die Form die Drehgeschwindigkeit.
+- Image Studio, Export: Neben Exportieren wählt eine Liste Bild oder Animation. Das Animationsfenster zeigt ein Kästchen je Bereich, angehakt wo etwas eingestellt ist, mit der geschätzten Dateigröße. Die Schaltfläche Animation exportieren entfällt: Eine Animation muss nicht mehr laufen, um sie zu exportieren.
+- Image Studio, Psychedelia: Der alte Regler Strength heißt jetzt Opacity, und ein neuer Regler Distortion verringert jede Verzerrung (Form, Krümmung, Drehung, Wellen, Zoom, RGB-Versatz) vom Maximum aus: Bei 10 % haben sie ein Zehntel ihrer Größe.
+- Image Studio, Vorschau: Eine Liste Schnell / Ausgewogen / Scharf legt fest, wie früh und wie grob der erste Blick ist. Bei großen Bildern zeigt jede Änderung sofort einen Entwurf und danach das volle Bild; die Dateigröße wird erst geschätzt, wenn das Bild fertig ist.
 
 ### Fixed
 - Eine unterbrochene Verschlüsselung konnte eine abgeschnittene Datei hinterlassen, die verschlüsselt aussah. Das Ergebnis erhält seinen Namen jetzt erst, wenn es vollständig ist.
 - In einem Bild versteckte Daten hinterließen Spuren, die beim Vergleich mehrerer Bilder mit demselben Passwort sichtbar wurden. Mit älteren Versionen erstellte Bilder lassen sich weiterhin öffnen.
+- Im Image Studio blieb die Animation stehen, wenn das Bild im Vollbild gezeigt wurde. Sie läuft jetzt weiter.
 
 ## 0.9.117 - 2026-12-16
 

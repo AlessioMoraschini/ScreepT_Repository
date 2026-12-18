@@ -1,0 +1,886 @@
+/**
+ *
+ * =========================================================================================
+ *  Copyright (C) 2019-2020
+ *
+ *  AM-Design-Development - (Alessio Moraschini)
+ * =========================================================================================
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the
+ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+package screept.crypter.link;
+
+import java.io.Closeable;
+import java.io.File;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+
+import screept.crypter.engine.CryptoException;
+import screept.crypter.engine.Identity;
+import screept.crypter.engine.SecureLink;
+
+/**
+ * Everything the chat window needs, without any Swing: contacts, invites, the listener, the connections and the rules of
+ * SPEC section 7 (an invite is used once; the previous continuity key stays valid until the new one is confirmed by the
+ * READY frame; any decryption error closes the link; a TCP close without CLOSE is "connection lost"; a ping every 30 s).
+ * Listens only while it is open. Callbacks arrive on background threads.
+ */
+public final class LinkSessionManager implements Closeable {
+
+	public static final int DEFAULT_PORT = 47650;
+	static final int PING_SECONDS = 30;
+	static final int RECONNECT_SECONDS = 30;
+	static final int DEFAULT_INVITE_MINUTES = 30;
+	/** One frame carries at most 16381 bytes; longer texts are split. */
+	static final int MAX_CHUNK_BYTES = 16000;
+	static final int REQUEST_TIMEOUT_SECONDS = 120;
+
+	/** What the window listens to. */
+	public interface Events {
+		/** Connection state of a contact (or its queue) changed. */
+		default void stateChanged(LinkContact contact) {
+		}
+
+		/** The list of contacts, or a name, an address or the verified mark changed. */
+		default void contactsChanged() {
+		}
+
+		default void messageReceived(LinkContact contact, String text, long timeMillis) {
+		}
+
+		/** Someone used an invite of ours: accept or reject it (rejecting burns the invite). */
+		default void contactRequest(ContactRequest request) {
+		}
+
+		/** The router was asked to open the port: {@code publicAddress} may be null (opened, address unknown); {@code ok} false = failed. */
+		default void upnpResult(boolean ok, String publicAddress) {
+		}
+
+		/** Something the user should know (connection lost, listener problem...). */
+		default void problem(String message) {
+		}
+	}
+
+	/** A person who used one of our invites and waits to be accepted; compare the safety number first. */
+	public final class ContactRequest {
+		private final LinkConnection connection;
+		private final CountDownLatch answered = new CountDownLatch(1);
+		private volatile boolean accepted;
+		private volatile String name = "";
+
+		ContactRequest(LinkConnection connection) {
+			this.connection = connection;
+		}
+
+		public String safetyNumber() {
+			return LinkSessionManager.this.safetyNumber(SecureLink.fingerprint(connection.session().peerStatic()));
+		}
+
+		public String remoteAddress() {
+			return connection.remoteAddress();
+		}
+
+		public void accept(String contactName) {
+			name = contactName == null ? "" : contactName.trim();
+			accepted = true;
+			answered.countDown();
+		}
+
+		public void reject() {
+			answered.countDown();
+		}
+	}
+
+	private static final class PendingInvite {
+		final LinkInvite invite;
+
+		PendingInvite(LinkInvite invite) {
+			this.invite = invite;
+		}
+	}
+
+	/** What a listener candidate stands for. */
+	private static final class Tag {
+		final PendingInvite invite;
+		final LinkContact contact;
+		final boolean previous;
+
+		Tag(PendingInvite invite, LinkContact contact, boolean previous) {
+			this.invite = invite;
+			this.contact = contact;
+			this.previous = previous;
+		}
+	}
+
+	private final class Session {
+		final LinkContact contact;
+		final LinkConnection connection;
+		volatile boolean closing;
+
+		Session(LinkContact contact, LinkConnection connection) {
+			this.contact = contact;
+			this.connection = connection;
+		}
+
+		void close(boolean notifyPeer) {
+			closing = true;
+			if (notifyPeer) {
+				try {
+					connection.send(SecureLink.TYPE_CLOSE, new byte[0]);
+				} catch (IOException | CryptoException ignored) {
+					// the peer will see the connection drop
+				}
+			}
+			try {
+				connection.close();
+			} catch (IOException ignored) {
+				// already closed
+			}
+		}
+	}
+
+	private static final SecureRandom RANDOM = new SecureRandom();
+
+	private final Identity me;
+	private final byte[] myFingerprint;
+	private final LinkStore store;
+	private final LinkStore.State state;
+	private final Events events;
+	private final LinkListener listener;
+	private final Object lock = new Object();
+	private final Map<String, PendingInvite> invites = new LinkedHashMap<String, PendingInvite>();
+	private final Map<String, Session> sessions = new LinkedHashMap<String, Session>();
+	private final Set<String> dialing = new HashSet<String>();
+	private final ExecutorService executor = Executors.newCachedThreadPool(daemons("SCPT-Link worker"));
+	private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(daemons("SCPT-Link timer"));
+	private volatile boolean closed;
+	private volatile LinkUpnp upnp;
+
+	/**
+	 * Loads the contacts, starts listening and connecting.
+	 *
+	 * @param bindAddress null = every interface; tests use 127.0.0.1
+	 * @param port        -1 = the saved port, 0 = any free one (tests)
+	 */
+	public LinkSessionManager(Identity me, File storeFile, String bindAddress, int port, Events events)
+			throws IOException, CryptoException {
+		this.me = me;
+		this.myFingerprint = SecureLink.fingerprint(SecureLink.staticKey(me));
+		this.events = events;
+		this.store = new LinkStore(storeFile, me);
+		this.state = store.load();
+		this.listener = new LinkListener(me, new LinkListener.Candidates() {
+			@Override
+			public List<SecureLink.Candidate> current() {
+				return candidates();
+			}
+		}, bindAddress, port < 0 ? state.listenPort : port, new LinkListener.Handler() {
+			@Override
+			public void accepted(final LinkConnection connection, final SecureLink.Candidate matched) {
+				executor.execute(() -> onAccepted(connection, matched));
+			}
+		});
+		listener.start();
+		scheduler.scheduleWithFixedDelay(this::pingAll, PING_SECONDS, PING_SECONDS, TimeUnit.SECONDS);
+		scheduler.scheduleWithFixedDelay(this::reconnectAll, 1, RECONNECT_SECONDS, TimeUnit.SECONDS);
+		if (state.upnp) {
+			startUpnp();
+		}
+	}
+
+	private static ThreadFactory daemons(final String name) {
+		return new ThreadFactory() {
+			@Override
+			public Thread newThread(Runnable r) {
+				Thread t = new Thread(r, name);
+				t.setDaemon(true);
+				return t;
+			}
+		};
+	}
+
+	// ------------------------------------------------------------------------------------------- queries
+
+	public int listenPort() {
+		return listener.port();
+	}
+
+	public List<LinkContact> contacts() {
+		synchronized (lock) {
+			return new ArrayList<LinkContact>(state.contacts);
+		}
+	}
+
+	public String myFingerprintHex() {
+		return LinkContact.hex(myFingerprint);
+	}
+
+	public String safetyNumber(LinkContact contact) {
+		return safetyNumber(contact.fingerprint());
+	}
+
+	private String safetyNumber(byte[] peerFingerprint) {
+		return SecureLink.safetyNumber(myFingerprint, peerFingerprint);
+	}
+
+	public String relay() {
+		synchronized (lock) {
+			return state.relay;
+		}
+	}
+
+	public String socksProxy() {
+		synchronized (lock) {
+			return state.socksProxy;
+		}
+	}
+
+	public boolean upnpEnabled() {
+		synchronized (lock) {
+			return state.upnp;
+		}
+	}
+
+	/** The public address of the router when UPnP opened the port and it told it, else null. */
+	public String publicAddress() {
+		LinkUpnp u = upnp;
+		return u == null || u.externalAddress() == null ? null : u.externalAddress() + ":" + u.externalPort();
+	}
+
+	/** Asks the router to open the listening port (in the background), then keeps the lease alive. */
+	private void startUpnp() {
+		executor.execute(() -> {
+			try {
+				LinkUpnp opened = LinkUpnp.open(listener.port());
+				upnp = opened;
+				events.upnpResult(true, opened.externalAddress());
+				scheduler.scheduleWithFixedDelay(() -> {
+					try {
+						opened.renew(listener.port());
+					} catch (IOException e) {
+						events.upnpResult(false, null);
+					}
+				}, 30, 30, TimeUnit.MINUTES);
+			} catch (IOException e) {
+				events.upnpResult(false, null);
+			}
+		});
+	}
+
+	public int savedPort() {
+		synchronized (lock) {
+			return state.listenPort;
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------ settings
+
+	/** Saved for the next time the window opens; a changed relay or proxy applies at once. */
+	public void saveSettings(int listenPort, String relay, String socksProxy, boolean useUpnp) {
+		boolean start;
+		synchronized (lock) {
+			start = useUpnp && !state.upnp && upnp == null;
+			state.upnp = useUpnp;
+			state.listenPort = listenPort;
+			state.relay = relay == null ? "" : relay.trim();
+			state.socksProxy = socksProxy == null ? "" : socksProxy.trim();
+		}
+		persist();
+		if (start) {
+			startUpnp();
+		} else if (!useUpnp && upnp != null) {
+			LinkUpnp old = upnp;
+			upnp = null;
+			executor.execute(old::close);
+		}
+	}
+
+	private Proxy proxy() {
+		String text;
+		synchronized (lock) {
+			text = state.socksProxy;
+		}
+		Object[] hp = LinkNet.splitAddress(text);
+		return hp == null ? null : new Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved((String) hp[0], (Integer) hp[1]));
+	}
+
+	// ------------------------------------------------------------------------------------------- invites
+
+	/**
+	 * A new invite. With {@code viaRelay} (needs a relay in the settings) it names the relay and both sides connect out to
+	 * it, for when this PC cannot be reached; otherwise it lists {@code extraHints} (what the user typed, such as the
+	 * public address) and the addresses found on this PC.
+	 */
+	public LinkInvite createInvite(boolean viaRelay, List<String> extraHints, int validMinutes) {
+		List<String> hints = new ArrayList<String>();
+		boolean behindNat = viaRelay && !relay().isEmpty();
+		if (behindNat) {
+			hints.add(relay());
+		} else {
+			hints.addAll(extraHints);
+			String mapped = publicAddress();
+			if (mapped != null && !hints.contains(mapped)) {
+				hints.add(mapped);
+			}
+			for (String local : LinkNet.localHints(listener.port())) {
+				if (!hints.contains(local)) {
+					hints.add(local);
+				}
+			}
+		}
+		while (hints.size() > 8) {
+			hints.remove(hints.size() - 1);
+		}
+		byte[] secret = new byte[LinkInvite.SECRET_BYTES];
+		RANDOM.nextBytes(secret);
+		long expires = System.currentTimeMillis() / 1000 + 60L * Math.max(1, validMinutes);
+		final PendingInvite pending = new PendingInvite(new LinkInvite(behindNat, expires, myFingerprint, secret, hints));
+		synchronized (lock) {
+			invites.put(LinkContact.hex(secret), pending);
+		}
+		if (behindNat) {
+			executor.execute(() -> waitAtRelay(pending));
+		}
+		return pending.invite;
+	}
+
+	public void cancelInvite(LinkInvite invite) {
+		synchronized (lock) {
+			invites.remove(LinkContact.hex(invite.secret()));
+		}
+	}
+
+	/** True while nobody has used the invite and it has not expired. */
+	public boolean isPending(LinkInvite invite) {
+		synchronized (lock) {
+			PendingInvite p = invites.get(LinkContact.hex(invite.secret()));
+			return p != null && !p.invite.isExpired(System.currentTimeMillis() / 1000);
+		}
+	}
+
+	private boolean consume(PendingInvite pending) {
+		synchronized (lock) {
+			return invites.remove(LinkContact.hex(pending.invite.secret())) != null
+					&& !pending.invite.isExpired(System.currentTimeMillis() / 1000);
+		}
+	}
+
+	private List<SecureLink.Candidate> candidates() {
+		List<SecureLink.Candidate> list = new ArrayList<SecureLink.Candidate>();
+		long now = System.currentTimeMillis() / 1000;
+		synchronized (lock) {
+			for (PendingInvite p : invites.values()) {
+				if (!p.invite.isExpired(now)) {
+					list.add(new SecureLink.Candidate(p.invite.secret(), null, new Tag(p, null, false)));
+				}
+			}
+			for (LinkContact c : state.contacts) {
+				byte[] latest = c.latestKeyCopy();
+				byte[] previous = c.previousKeyCopy();
+				if (latest != null) {
+					list.add(new SecureLink.Candidate(latest, c.peerStatic(), new Tag(null, c, false)));
+				}
+				if (previous != null) {
+					list.add(new SecureLink.Candidate(previous, c.peerStatic(), new Tag(null, c, true)));
+				}
+			}
+		}
+		return list;
+	}
+
+	/** The inviter behind a NAT: waits at the relay until somebody comes with the same token, or the invite is gone. */
+	private void waitAtRelay(PendingInvite pending) {
+		Object[] hp = LinkNet.splitAddress(pending.invite.hints().isEmpty() ? "" : pending.invite.hints().get(0));
+		while (hp != null && !closed && isPending(pending.invite)) {
+			try {
+				SecureLink link = SecureLink.responder(me, candidates());
+				LinkConnection connection = LinkDialer.meetViaRelay((String) hp[0], (Integer) hp[1], pending.invite.relayToken(),
+						link, proxy());
+				onAccepted(connection, link.matched());
+			} catch (IOException | CryptoException e) {
+				sleep(5000);
+			}
+		}
+	}
+
+	// -------------------------------------------------------------------------- joining and incoming calls
+
+	/**
+	 * Uses an invite somebody sent: connects (blocking, run it off the UI thread), checks the key against the fingerprint in
+	 * the invite and adds the contact. Compare the safety number with them afterwards.
+	 */
+	public LinkContact acceptInvite(String text) throws IOException, CryptoException {
+		LinkInvite invite = LinkInvite.parse(text);
+		if (invite.isExpired(System.currentTimeMillis() / 1000)) {
+			throw new CryptoException("The invite has expired");
+		}
+		if (Arrays.equals(invite.fingerprint(), myFingerprint)) {
+			throw new CryptoException("This is your own invite");
+		}
+		if (invite.hints().isEmpty()) {
+			throw new CryptoException("The invite has no address to connect to");
+		}
+		Exception last = null;
+		for (String hint : invite.hints()) {
+			Object[] hp = LinkNet.splitAddress(hint);
+			if (hp == null) {
+				continue;
+			}
+			SecureLink link = SecureLink.firstContact(me, invite.secret(), invite.fingerprint());
+			LinkConnection connection;
+			try {
+				connection = invite.isBehindNat()
+						? LinkDialer.meetViaRelay((String) hp[0], (Integer) hp[1], invite.relayToken(), link, proxy())
+						: LinkDialer.connect((String) hp[0], (Integer) hp[1], link, proxy());
+			} catch (IOException | CryptoException e) {
+				last = e;
+				continue;
+			}
+			final LinkContact contact = contactFor(connection.session().peerStatic(), null);
+			contact.setAddresses(invite.isBehindNat() ? Collections.<String>emptyList() : Arrays.asList(hint));
+			contact.setRelay(invite.isBehindNat() ? hint : "");
+			persist();
+			events.contactsChanged();
+			final LinkConnection ready = connection;
+			executor.execute(() -> runSession(contact, ready, true, null));
+			return contact;
+		}
+		throw new IOException("Could not connect to the inviter" + (last == null ? "" : ": " + last.getMessage()), last);
+	}
+
+	/** The contact with that key, created (named after the key) when new. */
+	private LinkContact contactFor(byte[] peerStatic, String name) {
+		LinkContact fresh = new LinkContact(name == null || name.isEmpty() ? "?" : name, peerStatic, null);
+		synchronized (lock) {
+			for (LinkContact c : state.contacts) {
+				if (c.id().equals(fresh.id())) {
+					if (name != null && !name.isEmpty()) {
+						c.setName(name);
+					}
+					return c;
+				}
+			}
+			if (name == null || name.isEmpty()) {
+				fresh.setName("Contact " + fresh.id().substring(0, 6));
+			}
+			state.contacts.add(fresh);
+			return fresh;
+		}
+	}
+
+	private void onAccepted(LinkConnection connection, SecureLink.Candidate matched) {
+		if (closed || matched == null || !(matched.tag instanceof Tag)) {
+			closeQuietly(connection);
+			return;
+		}
+		Tag tag = (Tag) matched.tag;
+		if (tag.invite != null) {
+			onInviteUsed(connection, tag.invite);
+			return;
+		}
+		byte[] matchedKey = tag.previous ? tag.contact.previousKeyCopy() : tag.contact.latestKeyCopy();
+		runSession(tag.contact, connection, false, matchedKey);
+	}
+
+	private void onInviteUsed(LinkConnection connection, PendingInvite pending) {
+		if (!consume(pending)) {
+			closeQuietly(connection); // another connection got there first, or it expired
+			return;
+		}
+		ContactRequest request = new ContactRequest(connection);
+		events.contactRequest(request);
+		try {
+			request.answered.await(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		if (!request.accepted || closed) {
+			closeQuietly(connection);
+			return;
+		}
+		LinkContact contact = contactFor(connection.session().peerStatic(), request.name);
+		persist();
+		events.contactsChanged();
+		runSession(contact, connection, false, null);
+	}
+
+	// ------------------------------------------------------------------------------------ the connection
+
+	/**
+	 * Lives as long as the connection. The responder stores the new continuity key (keeping the one that opened this
+	 * session as a second candidate) and sends READY first; the initiator stores it when READY arrives.
+	 */
+	private void runSession(LinkContact contact, LinkConnection connection, boolean initiator, byte[] matchedKey) {
+		Session session = new Session(contact, connection);
+		Session old;
+		synchronized (lock) {
+			old = sessions.put(contact.id(), session);
+		}
+		if (old != null) {
+			old.close(false);
+		}
+		boolean clean = false;
+		try {
+			if (!initiator) {
+				byte[] next = connection.session().continuityKey();
+				synchronized (contact) {
+					contact.previousKey = matchedKey;
+					contact.latestKey = next;
+				}
+				persist();
+				connection.send(SecureLink.TYPE_READY, new byte[0]);
+			}
+			contact.setState(LinkContact.State.ONLINE);
+			events.stateChanged(contact);
+			flushQueue(session);
+			clean = receiveLoop(session, initiator);
+		} catch (IOException | CryptoException e) {
+			if (!session.closing) {
+				events.problem(contact.name() + ": " + e.getMessage());
+			}
+		} finally {
+			session.close(false);
+			synchronized (lock) {
+				if (sessions.get(contact.id()) == session) {
+					sessions.remove(contact.id());
+					contact.setState(LinkContact.State.OFFLINE);
+				}
+			}
+			if (!clean && !session.closing && !closed) {
+				events.problem(contact.name() + ": connection lost");
+			}
+			events.stateChanged(contact);
+		}
+	}
+
+	/** @return true when the other side said goodbye with CLOSE */
+	private boolean receiveLoop(Session session, boolean initiator) throws IOException, CryptoException {
+		LinkContact contact = session.contact;
+		while (true) {
+			SecureLink.Frame frame;
+			try {
+				frame = session.connection.receive();
+			} catch (CryptoException e) {
+				throw new CryptoException("a message could not be verified: the link was closed"); // never go on after a bad frame
+			}
+			if (frame == null) {
+				return false;
+			}
+			switch (frame.type) {
+			case SecureLink.TYPE_TEXT:
+				events.messageReceived(contact, clean(new String(frame.data, StandardCharsets.UTF_8)), System.currentTimeMillis());
+				break;
+			case SecureLink.TYPE_READY:
+				if (initiator) {
+					byte[] next = session.connection.session().continuityKey();
+					synchronized (contact) {
+						contact.previousKey = null;
+						contact.latestKey = next;
+					}
+					persist();
+				}
+				break;
+			case SecureLink.TYPE_CLOSE:
+				return true;
+			default:
+				break; // PING and anything unknown: nothing to do
+			}
+		}
+	}
+
+	/** Control characters and the bidirectional overrides that can make a line read differently from what it says. */
+	static String clean(String text) {
+		StringBuilder sb = new StringBuilder(text.length());
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			boolean bidi = (c >= '‪' && c <= '‮') || (c >= '⁦' && c <= '⁩');
+			if (!bidi && (c >= ' ' || c == '\n' || c == '\t') && c != '\u007f') {
+				sb.append(c);
+			}
+		}
+		return sb.toString();
+	}
+
+	// ------------------------------------------------------------------------------------------ sending
+
+	/** @return true when it left now; false when the contact is offline and it waits in the queue */
+	public boolean send(LinkContact contact, String text) {
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session != null && transmit(session, text)) {
+			return true;
+		}
+		contact.queue.add(text);
+		events.stateChanged(contact);
+		return false;
+	}
+
+	private boolean transmit(Session session, String text) {
+		try {
+			for (String part : split(text)) {
+				session.connection.sendText(part);
+			}
+			return true;
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+			return false;
+		}
+	}
+
+	static List<String> split(String text) {
+		List<String> parts = new ArrayList<String>();
+		StringBuilder current = new StringBuilder();
+		int bytes = 0;
+		for (int i = 0; i < text.length(); ) {
+			int cp = text.codePointAt(i);
+			int n = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8).length;
+			if (bytes + n > MAX_CHUNK_BYTES) {
+				parts.add(current.toString());
+				current.setLength(0);
+				bytes = 0;
+			}
+			current.appendCodePoint(cp);
+			bytes += n;
+			i += Character.charCount(cp);
+		}
+		if (current.length() > 0 || parts.isEmpty()) {
+			parts.add(current.toString());
+		}
+		return parts;
+	}
+
+	private void flushQueue(Session session) {
+		while (!session.contact.queue.isEmpty()) {
+			String text = session.contact.queue.remove(0);
+			if (!transmit(session, text)) {
+				session.contact.queue.add(0, text);
+				return;
+			}
+		}
+		events.stateChanged(session.contact);
+	}
+
+	private void pingAll() {
+		List<Session> all;
+		synchronized (lock) {
+			all = new ArrayList<Session>(sessions.values());
+		}
+		for (final Session s : all) {
+			executor.execute(() -> {
+				try {
+					s.connection.send(SecureLink.TYPE_PING, new byte[0]);
+				} catch (IOException | CryptoException e) {
+					s.close(false);
+				}
+			});
+		}
+	}
+
+	// ---------------------------------------------------------------------------------------- connecting
+
+	private void reconnectAll() {
+		if (!closed) {
+			for (LinkContact c : contacts()) {
+				connectNow(c);
+			}
+		}
+	}
+
+	/** Calls the contact (its addresses in order, then through the relay) unless already connected or calling. */
+	public void connectNow(final LinkContact contact) {
+		if (closed || !contact.hasKey() || (contact.addresses().isEmpty() && contact.relay().isEmpty())) {
+			return;
+		}
+		synchronized (lock) {
+			if (sessions.containsKey(contact.id()) || !dialing.add(contact.id())) {
+				return;
+			}
+		}
+		contact.setState(LinkContact.State.CONNECTING);
+		events.stateChanged(contact);
+		executor.execute(() -> {
+			try {
+				dial(contact);
+			} finally {
+				synchronized (lock) {
+					dialing.remove(contact.id());
+					if (!sessions.containsKey(contact.id())) {
+						contact.setState(LinkContact.State.OFFLINE);
+					}
+				}
+				events.stateChanged(contact);
+			}
+		});
+	}
+
+	private void dial(LinkContact contact) {
+		for (String address : contact.addresses()) {
+			Object[] hp = LinkNet.splitAddress(address);
+			byte[] key = contact.latestKeyCopy();
+			if (hp == null || key == null || closed) {
+				continue;
+			}
+			try {
+				SecureLink link = SecureLink.knownContact(me, key, contact.peerStatic());
+				LinkConnection connection = LinkDialer.connect((String) hp[0], (Integer) hp[1], link, proxy());
+				runSession(contact, connection, true, null);
+				return;
+			} catch (IOException | CryptoException e) {
+				// next address
+			}
+		}
+		Object[] relay = LinkNet.splitAddress(contact.relay());
+		byte[] key = contact.latestKeyCopy();
+		if (relay == null || key == null || closed) {
+			return;
+		}
+		// both sides arrive at the same relay with a token made from their shared key; the smaller fingerprint calls
+		boolean initiator = compare(myFingerprint, contact.fingerprint()) < 0;
+		try {
+			SecureLink link;
+			if (initiator) {
+				link = SecureLink.knownContact(me, key, contact.peerStatic());
+			} else {
+				link = SecureLink.responder(me, candidates());
+			}
+			LinkConnection connection = LinkDialer.meetViaRelay((String) relay[0], (Integer) relay[1], LinkRelay.token(key), link,
+					proxy());
+			if (initiator) {
+				runSession(contact, connection, true, null);
+			} else {
+				onAccepted(connection, link.matched());
+			}
+		} catch (IOException | CryptoException e) {
+			// nobody arrived: the next round tries again
+		}
+	}
+
+	private static int compare(byte[] a, byte[] b) {
+		for (int i = 0; i < a.length && i < b.length; i++) {
+			int d = (a[i] & 0xff) - (b[i] & 0xff);
+			if (d != 0) {
+				return d;
+			}
+		}
+		return a.length - b.length;
+	}
+
+	// ------------------------------------------------------------------------------- contact housekeeping
+
+	public void rename(LinkContact contact, String name) {
+		contact.setName(name.trim().isEmpty() ? contact.name() : name.trim());
+		persist();
+		events.contactsChanged();
+	}
+
+	public void setAddresses(LinkContact contact, List<String> addresses, String relay) {
+		contact.setAddresses(addresses);
+		contact.setRelay(relay);
+		persist();
+		events.contactsChanged();
+	}
+
+	public void setVerified(LinkContact contact, boolean verified) {
+		contact.setVerified(verified);
+		persist();
+		events.contactsChanged();
+	}
+
+	public void remove(LinkContact contact) {
+		Session session;
+		synchronized (lock) {
+			state.contacts.remove(contact);
+			session = sessions.remove(contact.id());
+		}
+		if (session != null) {
+			session.close(true);
+		}
+		persist();
+		events.contactsChanged();
+	}
+
+	/** Ends the connection with a goodbye; it is not called again until {@link #connectNow}. */
+	public void disconnect(LinkContact contact) {
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session != null) {
+			session.close(true);
+		}
+	}
+
+	private void persist() {
+		try {
+			synchronized (lock) {
+				store.save(state);
+			}
+		} catch (IOException | CryptoException e) {
+			events.problem("Could not save the chat contacts: " + e.getMessage());
+		}
+	}
+
+	private static void sleep(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private static void closeQuietly(Closeable c) {
+		try {
+			c.close();
+		} catch (IOException ignored) {
+			// nothing to do
+		}
+	}
+
+	/** Says goodbye to everyone and stops listening. The identity belongs to the caller. */
+	@Override
+	public void close() {
+		closed = true;
+		List<Session> all;
+		synchronized (lock) {
+			all = new ArrayList<Session>(sessions.values());
+			invites.clear();
+		}
+		for (Session s : all) {
+			s.close(true);
+		}
+		closeQuietly(listener);
+		LinkUpnp mapped = upnp;
+		if (mapped != null) {
+			mapped.close(); // a few seconds at most; the lease would expire anyway
+		}
+		scheduler.shutdownNow();
+		executor.shutdownNow();
+	}
+}

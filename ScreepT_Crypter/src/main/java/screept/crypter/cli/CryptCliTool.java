@@ -57,6 +57,8 @@ public class CryptCliTool implements CliTool {
 			"  scpt crypt keygen FILE                 new key pair: the private key is saved in FILE (protected by a password),",
 			"                                         the public key is printed to give to who will encrypt for you",
 			"  scpt crypt pubkey FILE                 prints the public key of a key file (asks its password)",
+			"  scpt crypt relay [--port N] [--bind ADDR]   meeting point for chat contacts that cannot reach each other (default port 47651);",
+			"                                         it pairs two connections and copies bytes: it sees addresses and volume, never the content. Ctrl+C stops it",
 			"",
 			"PASSWORD (never typed in the command: other programs and the shell history could see it)",
 			"  (default)                  you type it when asked, nothing is shown (twice to encrypt). This is the normal way.",
@@ -125,6 +127,9 @@ public class CryptCliTool implements CliTool {
 	}
 
 	private static int execute(String[] args, PrintStream out, PrintStream err) {
+		if (args.length > 0 && "relay".equals(args[0])) {
+			return relay(args, out, err);
+		}
 		Options o = new Options();
 		try {
 			for (int i = 0; i < args.length; i++) {
@@ -192,6 +197,45 @@ public class CryptCliTool implements CliTool {
 	}
 
 	// ---------------------------------------------------------------- commands
+
+	/** {@code scpt crypt relay}: runs a chat relay until the process is stopped. */
+	private static int relay(String[] args, PrintStream out, PrintStream err) {
+		int port = 47651;
+		String bind = null;
+		try {
+			for (int i = 1; i < args.length; i++) {
+				if ("--port".equals(args[i]) && i + 1 < args.length) {
+					port = Integer.parseInt(args[++i]);
+				} else if ("--bind".equals(args[i]) && i + 1 < args.length) {
+					bind = args[++i];
+				} else if ("-h".equals(args[i]) || "--help".equals(args[i])) {
+					out.print(USAGE);
+					return 0;
+				} else {
+					return fail(err, "relay: unknown option \"" + args[i] + "\" (--port N, --bind ADDR)");
+				}
+			}
+			if (port < 0 || port > 65535) {
+				return fail(err, "relay: the port must be 0..65535");
+			}
+			screept.crypter.link.LinkRelay relay = new screept.crypter.link.LinkRelay(bind, port).start();
+			out.println("scpt relay listening on " + (bind == null ? "all interfaces" : bind) + " port " + relay.port()
+					+ " (Ctrl+C to stop). Put host:port in the chat Settings.");
+			out.flush();
+			try {
+				Thread.currentThread().join();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			relay.close();
+			return 0;
+		} catch (NumberFormatException e) {
+			return fail(err, "relay: the port must be a number");
+		} catch (IOException e) {
+			err.println("scpt crypt: relay: " + e.getMessage());
+			return 2;
+		}
+	}
 
 	private static int encrypt(Options o, File src, PrintStream out, PrintStream err) throws CryptoException, IOException {
 		if (!src.exists())

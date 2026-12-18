@@ -203,6 +203,8 @@ public class MainMenuBar {
 	CustomJmenuItem mntmClipboardStandalone;
 	CustomJmenuItem mntmCalculator;
 	CustomJmenuItem mntmQuickNotes;
+	CustomJmenuItem mntmLinkChat;
+	CustomJmenuItem mntmKeys;
 	CustomJmenuItem mntmShellStandalone;
 	CustomJmenuItem mntmFileContentSearch;
 	CustomJmenuItem mntmLogSearch;
@@ -440,6 +442,7 @@ public class MainMenuBar {
 			mnCryptoSteg.add(mntmgenerateKeyPswSub);
 			mnCryptoSteg.add(mntmgenerateKeyImageSub);
 			mnCryptoSteg.add(mntmViewKeyDictionary);
+			mnCryptoSteg.add(mntmKeys);
 			mnCryptoSteg.add(mntmPasswordVault);
 
 			mnTextEditor.add(mntmTextEditor);
@@ -462,6 +465,7 @@ public class MainMenuBar {
 			mnVarious.add(mntmClipboardStandalone);
 			mnVarious.add(mntmCalculator);
 			mnVarious.add(mntmQuickNotes);
+			mnVarious.add(mntmLinkChat);
 			mnVarious.add(mntmShellStandalone);
 			mnVarious.add(mntmFileContentSearch);
 			mnVarious.add(mntmLogSearch);
@@ -637,6 +641,8 @@ public class MainMenuBar {
 		mntmClipboardStandalone.setFont(menuItemFont);
 		mntmCalculator.setFont(menuItemFont);
 		mntmQuickNotes.setFont(menuItemFont);
+		mntmLinkChat.setFont(menuItemFont);
+		mntmKeys.setFont(menuItemFont);
 		mntmShellStandalone.setFont(menuItemFont);
 		mntmFileContentSearch.setFont(menuItemFont);
 		mntmLogSearch.setFont(menuItemFont);
@@ -747,6 +753,8 @@ public class MainMenuBar {
 		mntmClipboardStandalone.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CLIPBOARD));
 		mntmCalculator.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CALCULATOR));
 		mntmQuickNotes.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CHECKMARK));
+		mntmLinkChat.setIcon(screept.gui.chat.ChatIcon.icon(24));
+		mntmKeys.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN_PSW));
 		mntmShellStandalone.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CONSOLE));
 		mntmFileContentSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FILE_SEARCH));
 		mntmLogSearch.setIcon(new ImageIcon(IconsPathConfigurator.ICON_LOOK_INFO));
@@ -1619,6 +1627,8 @@ public class MainMenuBar {
 		mntmImageViewer = item(I18n.t("common.image_studio"), actions::openImageStudio);
 		// right-side drawer: to-do list with autosave
 		mntmQuickNotes = item(I18n.t("app.quick_notes"), () -> QuickNotesDrawer.getInstance(gui.getMainFrame()).toggle());
+		mntmKeys = item(I18n.t("app.keys_menu"), () -> screept.gui.panels.crypter.KeysDialog.showStandalone(gui.getMainFrame()));
+		mntmLinkChat = item(I18n.t("app.link_chat"), () -> screept.gui.chat.LinkChatFrame.open(gui.getMainFrame()));
 	}
 
 	private void createHelpAndUpdateEntries() {

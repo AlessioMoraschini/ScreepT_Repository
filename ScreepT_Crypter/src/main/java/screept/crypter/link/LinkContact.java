@@ -1,0 +1,141 @@
+/**
+ *
+ * =========================================================================================
+ *  Copyright (C) 2019-2020
+ *
+ *  AM-Design-Development - (Alessio Moraschini)
+ * =========================================================================================
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the
+ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+package screept.crypter.link;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import screept.crypter.engine.SecureLink;
+
+/**
+ * Someone the user chats with: the static key that was pinned at the first contact, where to call, and the continuity
+ * keys (secret) that authenticate the next session. Changed only by {@link LinkSessionManager}.
+ */
+public final class LinkContact {
+
+	/** Where the connection with this contact stands. */
+	public enum State {
+		OFFLINE, CONNECTING, ONLINE
+	}
+
+	private final byte[] peerStatic;
+	private final String id;
+	private String name;
+	private List<String> addresses = new ArrayList<String>();
+	private String relay = "";
+	private boolean verified;
+	byte[] latestKey;
+	byte[] previousKey;
+	private volatile State state = State.OFFLINE;
+	/** Texts typed while offline, sent when the contact is back. Memory only. */
+	final List<String> queue = Collections.synchronizedList(new ArrayList<String>());
+
+	LinkContact(String name, byte[] peerStatic, byte[] latestKey) {
+		this.name = name;
+		this.peerStatic = peerStatic.clone();
+		this.latestKey = latestKey == null ? null : latestKey.clone();
+		this.id = hex(SecureLink.fingerprint(peerStatic));
+	}
+
+	static String hex(byte[] b) {
+		StringBuilder sb = new StringBuilder();
+		for (byte x : b) {
+			sb.append(String.format("%02x", x & 0xff));
+		}
+		return sb.toString();
+	}
+
+	/** Fingerprint of the pinned key, in hex: stable name of the contact. */
+	public String id() {
+		return id;
+	}
+
+	public synchronized String name() {
+		return name;
+	}
+
+	synchronized void setName(String name) {
+		this.name = name;
+	}
+
+	public byte[] peerStatic() {
+		return peerStatic.clone();
+	}
+
+	public byte[] fingerprint() {
+		return SecureLink.fingerprint(peerStatic);
+	}
+
+	/** {@code host:port} to call directly, in order. */
+	public synchronized List<String> addresses() {
+		return new ArrayList<String>(addresses);
+	}
+
+	synchronized void setAddresses(List<String> list) {
+		this.addresses = new ArrayList<String>(list);
+	}
+
+	/** {@code host:port} of a relay both sides can reach, or empty. */
+	public synchronized String relay() {
+		return relay;
+	}
+
+	synchronized void setRelay(String relay) {
+		this.relay = relay == null ? "" : relay;
+	}
+
+	/** True once the user compared the safety number with the contact by voice or in person. */
+	public synchronized boolean isVerified() {
+		return verified;
+	}
+
+	synchronized void setVerified(boolean verified) {
+		this.verified = verified;
+	}
+
+	public State state() {
+		return state;
+	}
+
+	void setState(State state) {
+		this.state = state;
+	}
+
+	public int queued() {
+		return queue.size();
+	}
+
+	synchronized boolean hasKey() {
+		return latestKey != null;
+	}
+
+	synchronized byte[] latestKeyCopy() {
+		return latestKey == null ? null : latestKey.clone();
+	}
+
+	synchronized byte[] previousKeyCopy() {
+		return previousKey == null ? null : previousKey.clone();
+	}
+
+	@Override
+	public String toString() {
+		return name();
+	}
+}

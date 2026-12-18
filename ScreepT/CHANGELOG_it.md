@@ -1,6 +1,10 @@
-## 0.9.118 - unreleased
+## 0.9.118 - 2026-12-18
 
-> Crypter: sei modalità, key commitment, cartelle che si accorgono dei file rinominati o mancanti
+> Novità: chat P2P sicura (post-quantum), forme e velocità delle animazioni in Image Studio, un Crypter a sei modalità
+
+### New
+- Chat sicura (beta), in Various: due persone parlano direttamente, end to end, senza alcun server in mezzo. Il primo contatto è un invito (testo o codice QR) con un numero di sicurezza da confrontare; poi il contatto viene ricordato e si riconnette da solo. L'handshake unisce X25519 e ML-KEM-768 (post-quantum). I testi possono avere **grassetto**, *corsivo* e `codice`, e un testo scritto mentre l'altro è offline parte quando torna. Funziona nella stessa rete, via IPv6, con UPnP, o tramite un relay tuo (`scpt crypt relay`) e un proxy SOCKS5 facoltativo. I contatti restano cifrati con la tua chiave nella cartella delle chiavi; le conversazioni solo in memoria. Non è stata rivista da terzi.
+- CreepT > Keys... apre da solo la finestra della tua coppia di chiavi e dei contatti, non solo dal Crypter.
 
 ### Improved
 - Sei modalità tra cui scegliere: Sicura AES-256, Sicura AES-128, Maximum, Ultra, Chiavi pubbliche e Personalizzata. L'immagine chiave ora è un'opzione delle modalità con password ("Con immagine chiave"), e le modalità Legacy compaiono solo quando c'è un file vecchio da aprire. Servono solo ad aprire file vecchi, e lo dicono quando le scegli.
@@ -9,10 +13,15 @@
 - Cifrando una cartella, un avviso segnala i link che portano fuori da essa: anche ciò a cui puntano verrebbe cifrato.
 - I file del programma non firmati, o diversi da quelli firmati, fermano ScreepT all'avvio e l'installazione di un aggiornamento, senza "continua comunque". Le build dell'autore partono con la variabile d'ambiente SCREEPT_DEV.
 - La modalità Chiavi pubbliche ora è post-quantum: le nuove coppie di chiavi uniscono X25519 e ML-KEM-768 (lo standard post-quantum NIST, FIPS 203), poi AES-256-GCM e ChaCha20-Poly1305 come prima. Dove: Crypter, modalità Chiavi pubbliche, pulsante Keys... Le chiavi nuove sono ibride da sole. Le chiavi fatte da versioni precedenti mostrano "Post-quantum protection: off" e un pulsante Add post-quantum protection: crea una nuova chiave pubblica da dare a chi ti manda file; i file già ricevuti si aprono ancora e una copia datata del vecchio file di chiavi resta nella stessa cartella. Un file è ibrido solo se tutti i destinatari hanno una chiave post-quantum (la finestra lo dice prima di cifrare). File e chiavi con la parte post-quantum non si aprono nella 0.9.117 o precedenti. Le modalità con password non richiedono nulla: usano solo crittografia simmetrica.
+- Image Studio, animazioni: ogni sezione può avere la sua forma (coseno, seno, lineare, scalini, iperbole, radice, quadrato, dente di sega) e la sua velocità (da x 1/4 a x 4), con un piccolo grafico di come l'effetto si muove lungo il ciclo. In Psichedelia la forma è la velocità della rotazione.
+- Image Studio, esportazione: accanto a Esporta una lista sceglie Immagine o Animazione. La finestra dell'animazione mostra una casella per sezione, spuntata dove c'è qualcosa di impostato, con la dimensione stimata del file. Il pulsante Esporta animazione non c'è più: non serve più avere un'animazione attiva per esportarla.
+- Image Studio, Psichedelia: lo slider Strength ora si chiama Opacity e un nuovo slider Distortion riduce ogni distorsione (forma, curvatura, torsione, onde, zoom, RGB split) rispetto al massimo: al 10% hanno un decimo della loro ampiezza.
+- Image Studio, anteprima: una lista Veloce / Bilanciata / Nitida decide quanto presto e quanto grezzo è il primo sguardo. Con immagini grandi ogni modifica mostra subito una bozza e poi l'immagine completa; la dimensione del file viene stimata solo a immagine pronta.
 
 ### Fixed
 - Una cifratura interrotta poteva lasciare un file troncato che sembrava cifrato. Ora il risultato prende il suo nome solo quando è completo.
 - I dati nascosti in un'immagine lasciavano tracce visibili confrontando più immagini fatte con la stessa password. Le immagini fatte con le versioni precedenti si aprono ancora.
+- In Image Studio l'animazione si bloccava mostrando l'immagine a schermo intero. Ora continua a muoversi.
 
 ## 0.9.117 - 2026-12-16
 

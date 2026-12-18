@@ -1,6 +1,10 @@
-## 0.9.118 - unreleased
+## 0.9.118 - 2026-12-18
 
-> Crypter: seis modos, key commitment, carpetas que detectan archivos renombrados o faltantes
+> Novedades: chat seguro punto a punto (post-cuántico), formas y velocidades de animación en Image Studio, un Crypter con seis modos
+
+### New
+- Chat seguro (beta), en Various: dos personas hablan directamente, de extremo a extremo, sin ningún servidor en medio. El primer contacto es una invitación (texto o código QR) con un número de seguridad que comparar; después el contacto se recuerda y se reconecta solo. El handshake combina X25519 y ML-KEM-768 (post-cuántico). Los textos pueden llevar **negrita**, *cursiva* y `código`, y un texto escrito mientras el otro está desconectado se envía cuando vuelve. Funciona en la misma red, por IPv6, con UPnP, o a través de un relay propio (`scpt crypt relay`) y un proxy SOCKS5 opcional. Los contactos se guardan sellados con tu clave en la carpeta de claves; las conversaciones solo en memoria. No ha sido revisado por terceros.
+- CreepT > Keys... abre por sí sola la ventana de tu par de claves y contactos, no solo desde el Crypter.
 
 ### Improved
 - Seis modos para elegir: Seguro AES-256, Seguro AES-128, Maximum, Ultra, Claves públicas y Personalizado. La imagen clave es ahora una opción de los modos con contraseña («Con imagen clave»), y los modos Legacy aparecen solo cuando hay un archivo antiguo que abrir. Solo abren archivos antiguos y lo avisan al elegirlos.
@@ -9,10 +13,15 @@
 - Al cifrar una carpeta, un aviso señala los enlaces que llevan fuera de ella: lo que apuntan también se cifraría.
 - Los archivos del programa que no son los firmados, o sin firma, detienen ScreepT al iniciar y detienen la instalación de una actualización, sin «continuar de todos modos». Las compilaciones del autor arrancan con la variable de entorno SCREEPT_DEV.
 - El modo Claves públicas ahora es post-cuántico: los nuevos pares de claves combinan X25519 con ML-KEM-768 (el estándar post-cuántico del NIST, FIPS 203), y después AES-256-GCM y ChaCha20-Poly1305 como antes. Dónde: Crypter, modo Claves públicas, botón Keys... Las claves nuevas son híbridas por sí solas. Las claves hechas por versiones anteriores muestran "Post-quantum protection: off" y un botón Add post-quantum protection: crea una nueva clave pública para dar a quien te envía archivos; los archivos ya recibidos se siguen abriendo y una copia con fecha del archivo de claves anterior queda en la misma carpeta. Un archivo es híbrido solo si todos sus destinatarios tienen una clave post-cuántica (la ventana lo avisa antes de cifrar). Los archivos y claves con la parte post-cuántica no se abren en la 0.9.117 ni anteriores. Los modos con contraseña no necesitan nada: solo usan criptografía simétrica.
+- Image Studio, animaciones: cada sección puede tener su propia forma (coseno, seno, lineal, escalones, hipérbola, raíz, cuadrado, diente de sierra) y velocidad (de x 1/4 a x 4), con un pequeño gráfico de cómo se mueve el efecto a lo largo del ciclo. En Psicodelia la forma es la velocidad del giro.
+- Image Studio, exportar: junto a Exportar, una lista elige Imagen o Animación. La ventana de animación muestra una casilla por sección, marcada donde hay algo configurado, con el tamaño estimado del archivo. El botón Exportar animación ya no está: no hace falta tener una animación activa para exportarla.
+- Image Studio, Psicodelia: el antiguo control Strength ahora se llama Opacity, y un nuevo control Distortion reduce cada distorsión (forma, curvatura, torsión, ondas, zoom, RGB split) desde su máximo: al 10 % tienen una décima parte de su tamaño.
+- Image Studio, vista previa: una lista Rápida / Equilibrada / Nítida decide cuándo y con qué detalle llega el primer vistazo. Con imágenes grandes cada cambio muestra enseguida un borrador y luego la imagen completa; el tamaño del archivo se estima solo cuando la imagen está lista.
 
 ### Fixed
 - Un cifrado interrumpido podía dejar un archivo truncado que parecía cifrado. Ahora el resultado recibe su nombre solo cuando está completo.
 - Los datos ocultos en una imagen dejaban marcas visibles al comparar varias imágenes hechas con la misma contraseña. Las imágenes hechas con versiones anteriores siguen abriéndose.
+- En Image Studio la animación se detenía al mostrar la imagen a pantalla completa. Ahora sigue moviéndose.
 
 ## 0.9.117 - 2026-12-16
 

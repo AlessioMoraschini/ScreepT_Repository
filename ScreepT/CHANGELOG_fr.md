@@ -1,6 +1,10 @@
-## 0.9.118 - unreleased
+## 0.9.118 - 2026-12-18
 
-> Crypter : six modes, key commitment, dossiers qui repèrent les fichiers renommés ou manquants
+> Nouveautés : chat sécurisé de pair à pair (post-quantique), formes et vitesses d'animation dans Image Studio, un Crypter à six modes
+
+### New
+- Chat sécurisé (bêta), dans Various : deux personnes parlent directement, de bout en bout, sans serveur au milieu. Le premier contact est une invitation (texte ou code QR) avec un numéro de sécurité à comparer ; ensuite le contact est mémorisé et se reconnecte tout seul. La poignée de main associe X25519 et ML-KEM-768 (post-quantique). Les textes peuvent avoir du **gras**, de l'*italique* et du `code`, et un texte écrit pendant que l'autre est hors ligne part à son retour. Cela fonctionne sur le même réseau, en IPv6, avec UPnP, ou via un relais à vous (`scpt crypt relay`) et un proxy SOCKS5 facultatif. Les contacts sont gardés scellés sous votre clé dans le dossier des clés ; les conversations restent en mémoire seulement. Il n'a pas été relu par des tiers.
+- CreepT > Keys... ouvre seule la fenêtre de votre paire de clés et des contacts, pas seulement depuis le Crypter.
 
 ### Improved
 - Six modes au choix : Sécurisé AES-256, Sécurisé AES-128, Maximum, Ultra, Clés publiques et Personnalisé. L'image clé est désormais une option des modes à mot de passe (« Avec une image clé »), et les modes Legacy n'apparaissent que lorsqu'il y a un ancien fichier à ouvrir. Ils servent uniquement à ouvrir d'anciens fichiers et le disent quand on les choisit.
@@ -9,10 +13,15 @@
 - Lors du chiffrement d'un dossier, un avertissement signale les liens qui mènent à l'extérieur : ce qu'ils désignent serait chiffré aussi.
 - Les fichiers du programme qui ne sont pas les fichiers signés, ou sans signature, arrêtent ScreepT au démarrage et l'installation d'une mise à jour, sans « continuer quand même ». Les builds de l'auteur démarrent avec la variable d'environnement SCREEPT_DEV.
 - Le mode Clés publiques est désormais post-quantique : les nouvelles paires de clés associent X25519 et ML-KEM-768 (le standard post-quantique du NIST, FIPS 203), puis AES-256-GCM et ChaCha20-Poly1305 comme avant. Où : Crypter, mode Clés publiques, bouton Keys... Les nouvelles clés sont hybrides d'office. Les clés faites par les versions précédentes affichent « Post-quantum protection: off » et un bouton Add post-quantum protection : il crée une nouvelle clé publique à donner à ceux qui vous envoient des fichiers ; les fichiers déjà reçus s'ouvrent toujours et une copie datée de l'ancien fichier de clés reste dans le même dossier. Un fichier n'est hybride que si tous ses destinataires ont une clé post-quantique (la fenêtre le dit avant de chiffrer). Les fichiers et clés avec la partie post-quantique ne s'ouvrent pas en 0.9.117 ou avant. Les modes avec mot de passe n'ont besoin de rien : ils n'utilisent que de la cryptographie symétrique.
+- Image Studio, animations : chaque section peut avoir sa forme (cosinus, sinus, linéaire, paliers, hyperbole, racine, carré, dent de scie) et sa vitesse (de x 1/4 à x 4), avec un petit graphique de la façon dont l'effet évolue sur le cycle. En Psychédélie, la forme est la vitesse de rotation.
+- Image Studio, exportation : à côté d'Exporter, une liste choisit Image ou Animation. La fenêtre d'animation montre une case par section, cochée là où quelque chose est réglé, avec la taille estimée du fichier. Le bouton Exporter l'animation disparaît : il n'est plus nécessaire d'avoir une animation active pour l'exporter.
+- Image Studio, Psychédélie : l'ancien curseur Strength s'appelle maintenant Opacity, et un nouveau curseur Distortion réduit chaque distorsion (forme, courbure, torsion, vagues, zoom, décalage RVB) à partir de son maximum : à 10 %, elles ont un dixième de leur taille.
+- Image Studio, aperçu : une liste Rapide / Équilibrée / Nette décide de la rapidité et de la finesse du premier coup d'œil. Avec de grandes images, chaque modification montre aussitôt un brouillon puis l'image complète ; la taille du fichier n'est estimée que lorsque l'image est prête.
 
 ### Fixed
 - Un chiffrement interrompu pouvait laisser un fichier tronqué qui semblait chiffré. Le résultat ne reçoit désormais son nom qu'une fois complet.
 - Les données cachées dans une image laissaient des traces visibles en comparant plusieurs images faites avec le même mot de passe. Les images faites avec les versions précédentes s'ouvrent toujours.
+- Dans Image Studio, l'animation se figeait quand l'image était affichée en plein écran. Elle continue maintenant de bouger.
 
 ## 0.9.117 - 2026-12-16
 

@@ -215,4 +215,36 @@ public class CryptCliToolTest {
 		assertEquals(0, run("--help").code);
 		assertFalse(new File(work, "plain.txt.scpt").exists());
 	}
+
+	@Test(timeout = 60000)
+	public void relayCommandPairsTwoConnectionsAndStopsWhenInterrupted() throws Exception {
+		assertEquals(2, run("relay", "--port", "x").code);
+		assertEquals(2, run("relay", "--bogus").code);
+		assertEquals(2, run("relay", "--port", "70000").code);
+		final ByteArrayOutputStream out = new ByteArrayOutputStream();
+		final int[] code = { -1 };
+		Thread t = new Thread(() -> code[0] = new CryptCliTool().run(new String[] { "relay", "--port", "0", "--bind", "127.0.0.1" }, out, new PrintStream(new ByteArrayOutputStream(), true)));
+		t.start();
+		java.util.regex.Matcher m = null;
+		for (int i = 0; i < 200 && (m == null || !m.find()); i++) {
+			Thread.sleep(50);
+			m = java.util.regex.Pattern.compile("port (\\d+) ").matcher(new String(out.toByteArray(), StandardCharsets.UTF_8));
+		}
+		assertTrue(m != null && m.find(0));
+		int port = Integer.parseInt(m.group(1));
+		byte[] hello = new byte[36];
+		System.arraycopy("SCR1".getBytes(StandardCharsets.US_ASCII), 0, hello, 0, 4);
+		hello[10] = 7;
+		try (java.net.Socket a = new java.net.Socket("127.0.0.1", port); java.net.Socket b = new java.net.Socket("127.0.0.1", port)) {
+			a.setSoTimeout(10000);
+			b.setSoTimeout(10000);
+			a.getOutputStream().write(hello);
+			b.getOutputStream().write(hello);
+			assertEquals(1, a.getInputStream().read());
+			assertEquals(1, b.getInputStream().read());
+		}
+		t.interrupt();
+		t.join(10000);
+		assertEquals(0, code[0]);
+	}
 }

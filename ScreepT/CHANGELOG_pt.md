@@ -1,6 +1,10 @@
-## 0.9.118 - unreleased
+## 0.9.118 - 2026-12-18
 
-> Crypter: seis modos, key commitment, pastas que notam arquivos renomeados ou ausentes
+> Novidades: chat seguro ponto a ponto (pós-quântico), formas e velocidades de animação no Image Studio, um Crypter com seis modos
+
+### New
+- Chat seguro (beta), em Various: duas pessoas falam diretamente, de ponta a ponta, sem nenhum servidor no meio. O primeiro contacto é um convite (texto ou código QR) com um número de segurança para comparar; depois o contacto é lembrado e volta a ligar-se sozinho. O handshake combina X25519 e ML-KEM-768 (pós-quântico). Os textos podem ter **negrito**, *itálico* e `código`, e um texto escrito enquanto o outro está offline é enviado quando ele volta. Funciona na mesma rede, por IPv6, com UPnP, ou através de um relay seu (`scpt crypt relay`) e um proxy SOCKS5 opcional. Os contactos ficam selados com a sua chave na pasta das chaves; as conversas só em memória. Não foi revisto por terceiros.
+- CreepT > Keys... abre sozinho a janela do seu par de chaves e dos contactos, não só a partir do Crypter.
 
 ### Improved
 - Seis modos à escolha: Seguro AES-256, Seguro AES-128, Maximum, Ultra, Chaves públicas e Personalizado. A imagem-chave agora é uma opção dos modos com senha («Com imagem-chave»), e os modos Legacy só aparecem quando há um arquivo antigo para abrir. Servem apenas para abrir arquivos antigos e avisam isso ao serem escolhidos.
@@ -9,10 +13,15 @@
 - Ao criptografar uma pasta, um aviso aponta os links que levam para fora dela: o que eles apontam também seria criptografado.
 - Arquivos do programa que não são os assinados, ou sem assinatura, impedem o ScreepT de iniciar e a instalação de uma atualização, sem «continuar mesmo assim». As compilações do autor iniciam com a variável de ambiente SCREEPT_DEV.
 - O modo Chaves públicas agora é pós-quântico: os novos pares de chaves combinam X25519 com ML-KEM-768 (o padrão pós-quântico do NIST, FIPS 203), e depois AES-256-GCM e ChaCha20-Poly1305 como antes. Onde: Crypter, modo Chaves públicas, botão Keys... As chaves novas são híbridas por si. As chaves feitas por versões anteriores mostram "Post-quantum protection: off" e um botão Add post-quantum protection: ele cria uma nova chave pública para dar a quem lhe envia arquivos; os arquivos já recebidos continuam a abrir e uma cópia datada do arquivo de chaves antigo fica na mesma pasta. Um arquivo só é híbrido se todos os destinatários tiverem uma chave pós-quântica (a janela avisa antes de criptografar). Arquivos e chaves com a parte pós-quântica não abrem na 0.9.117 ou anteriores. Os modos com senha não precisam de nada: usam apenas criptografia simétrica.
+- Image Studio, animações: cada secção pode ter a sua forma (cosseno, seno, linear, degraus, hipérbole, raiz, quadrado, dente de serra) e velocidade (de x 1/4 a x 4), com um pequeno gráfico de como o efeito se move ao longo do ciclo. Em Psicodelia a forma é a velocidade da rotação.
+- Image Studio, exportar: ao lado de Exportar, uma lista escolhe Imagem ou Animação. A janela da animação mostra uma caixa por secção, marcada onde há algo definido, com o tamanho estimado do ficheiro. O botão Exportar animação deixou de existir: já não é preciso ter uma animação ativa para a exportar.
+- Image Studio, Psicodelia: o antigo controlo Strength chama-se agora Opacity, e um novo controlo Distortion reduz cada distorção (forma, curvatura, torção, ondas, zoom, RGB split) a partir do máximo: a 10 % têm um décimo do seu tamanho.
+- Image Studio, pré-visualização: uma lista Rápida / Equilibrada / Nítida decide quando e com que detalhe chega a primeira vista. Com imagens grandes cada alteração mostra logo um rascunho e depois a imagem completa; o tamanho do ficheiro só é estimado quando a imagem está pronta.
 
 ### Fixed
 - Uma criptografia interrompida podia deixar um arquivo truncado que parecia criptografado. Agora o resultado só recebe o nome quando está completo.
 - Os dados ocultos numa imagem deixavam marcas visíveis ao comparar várias imagens feitas com a mesma senha. As imagens feitas por versões anteriores continuam a abrir.
+- No Image Studio a animação parava ao mostrar a imagem em ecrã inteiro. Agora continua a mexer-se.
 
 ## 0.9.117 - 2026-12-16
 

@@ -6,9 +6,13 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
-## 0.9.118 - unreleased
+## 0.9.118 - 2026-12-18
 
-> Crypter: six modes, key commitment, folders that notice renamed or missing files
+> New: secure peer-to-peer chat (post-quantum), Image Studio animation shapes and speeds, a Crypter with six modes
+
+### New
+- Secure chat (beta), in Various: two people talk directly, end to end, with no server in between. The first contact is an invite (text or QR code) and a safety number to compare; after that the contact is remembered and reconnects by itself. The handshake combines X25519 and ML-KEM-768 (post-quantum). Texts can have **bold**, *italic* and `code`, and a text written while the other side is offline is sent when it comes back. It works on the same network, over IPv6, through UPnP, or through a relay of your own (`scpt crypt relay`) and an optional SOCKS5 proxy. The contacts are kept sealed under your key in the keys folder; conversations stay in memory only. It has not been independently reviewed.
+- CreepT > Keys... opens the window of your key pair and contacts on its own, not only from the Crypter.
 
 ### Improved
 - Six modes to choose from: Secure AES-256, Secure AES-128, Maximum, Ultra, Public keys and Custom. The key image is now an option of the password modes ("With a key image"), and the Legacy modes appear only when there is an old file to open. They only open old files, and say so when chosen.
@@ -17,10 +21,15 @@
 - Encrypting a folder warns when it holds links that lead outside of it: what they point to would be encrypted too.
 - Program files that are not the signed ones, or that are unsigned, stop ScreepT at start and stop the installation of an update, with no "continue anyway". The author's own builds start with the environment variable SCREEPT_DEV.
 - Public keys mode is now post-quantum: new key pairs combine X25519 with ML-KEM-768 (the NIST post-quantum standard, FIPS 203), then AES-256-GCM and ChaCha20-Poly1305 as before. Where: Crypter, mode Public keys, button Keys... New keys are hybrid on their own. Keys made by older versions show "Post-quantum protection: off" and an Add post-quantum protection button: it creates a new public key to give to the people who send you files; files already received keep opening and a dated copy of the old key file stays in the same folder. A file is hybrid only if all its recipients have a post-quantum key (the window says so before encrypting). Files and keys with the post-quantum part do not open in 0.9.117 or older. The password modes need nothing: they only use symmetric cryptography.
+- Image Studio, animations: every section can have its own shape (cosine, sine, linear, steps, hyperbola, root, square, sawtooth) and speed (from x 1/4 to x 4), with a small graph of how the effect moves along the cycle. In Psychedelia the shape is the speed of the turn.
+- Image Studio, export: next to Export a list chooses Image or Animation. The animation window shows one box per section, ticked where something is set, with the estimated size of the file. The Export animation button is gone: an animation no longer has to be on to export it.
+- Image Studio, Psychedelia: the old Strength slider is now called Opacity, and a new Distortion slider reduces every distortion (shape, curvature, twist, waves, zoom, RGB split) from its maximum: at 10% they have a tenth of their size.
+- Image Studio, preview: a Fast / Balanced / Sharp list sets how soon and how coarse the first look is. With big pictures every change shows a quick draft at once and the full picture after it; the file size is estimated only when the picture is ready.
 
 ### Fixed
 - An interrupted encryption could leave a truncated file that looked encrypted. The output now gets its name only when it is complete.
 - Data hidden in a picture left marks that showed up when several pictures made with the same password were compared. Pictures made by older versions still open.
+- In Image Studio the animation froze when the picture was shown full screen. It keeps moving now.
 
 ## 0.9.117 - 2026-12-16
 

@@ -256,15 +256,27 @@ public final class KeysDialog {
 
 	public static void show(Component parent) {
 		Window owner = parent == null || parent instanceof Window ? (Window) parent : SwingUtilities.getWindowAncestor(parent);
-		new KeysWindow(owner).setVisible(true);
+		new KeysWindow(owner, Dialog.ModalityType.DOCUMENT_MODAL).setVisible(true);
+	}
+
+	private static KeysWindow standalone;
+
+	/** The same window opened from the menu: it does not block the main window, and there is only one. */
+	public static void showStandalone(Component parent) {
+		if (standalone == null || !standalone.isDisplayable()) {
+			Window owner = parent == null || parent instanceof Window ? (Window) parent : SwingUtilities.getWindowAncestor(parent);
+			standalone = new KeysWindow(owner, Dialog.ModalityType.MODELESS);
+		}
+		standalone.setVisible(true);
+		standalone.toFront();
 	}
 
 	/** The window: three steps (my keys, people, how to use them) and how to keep the private key safe */
 	static final class KeysWindow extends JDialog {
 		private static final long serialVersionUID = 1L;
 
-		KeysWindow(Window owner) {
-			super(owner, I18n.t("pubkeys.title"), Dialog.ModalityType.DOCUMENT_MODAL);
+		KeysWindow(Window owner, Dialog.ModalityType modality) {
+			super(owner, I18n.t("pubkeys.title"), modality);
 			setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 			rebuild();
 			ToolStyle.bindKey(this, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "closeKeys", this::dispose); // closed by user
@@ -451,7 +463,8 @@ public final class KeysDialog {
 		}
 	}
 
-	private static boolean createKeys(Component parent, boolean replacing) {
+	/** Asks for a password and makes the key pair; also used by the chat when there is no key yet. */
+	public static boolean createKeys(Component parent, boolean replacing) {
 		if (replacing && JOptionPane.showConfirmDialog(parent,
 				"<html><body style='width:340px'>" + I18n.tr("New keys replace the current ones. Files already sent to you need the old private key: it is kept in the same folder with the date in its name.") + "</body></html>",
 				"Keys", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
