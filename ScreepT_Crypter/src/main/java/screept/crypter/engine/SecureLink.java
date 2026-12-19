@@ -57,6 +57,14 @@ public final class SecureLink {
 	public static final int TYPE_FILE_CHUNK = 8;
 	/** Group chat data (see {@code screept.crypter.group.GroupSync}); a peer that does not know it ignores it */
 	public static final int TYPE_GROUP = 9;
+	/** Who the sender is: version (2), name length (2), name in UTF-8, then the SHA-256 of the picture if there is one; old peers ignore it. */
+	public static final int TYPE_PROFILE = 10;
+	/** "Send me your profile picture" (empty): answered with {@link #TYPE_PROFILE_PIC} frames. */
+	public static final int TYPE_PROFILE_GET = 12;
+	/** A piece of the profile picture: offset (4), total size (4), then the bytes. */
+	public static final int TYPE_PROFILE_PIC = 13;
+	/** "Delete a text of mine": version (1), the first 8 bytes of the SHA-256 of the text; old peers ignore it. */
+	public static final int TYPE_DELETE = 11;
 
 	/** Frames are padded to these plaintext sizes, so the length shows only the bucket. */
 	private static final int[] BUCKETS = { 256, 512, 1024, 2048, 4096, 8192, 16384 };

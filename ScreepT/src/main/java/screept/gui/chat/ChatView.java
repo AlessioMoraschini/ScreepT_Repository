@@ -80,6 +80,19 @@ final class ChatView extends JPanel implements Scrollable {
 		void save(ChatMessage message);
 
 		void copy(ChatMessage message);
+
+		/** True when the user may delete this line (his own, in a conversation that supports it). */
+		default boolean canDelete(ChatMessage message) {
+			return false;
+		}
+
+		/** True when the contact can be asked to delete it too (now). */
+		default boolean canDeleteEveryone(ChatMessage message) {
+			return false;
+		}
+
+		default void delete(ChatMessage message, boolean everyone) {
+		}
 	}
 
 	private final Actions actions;
@@ -597,6 +610,20 @@ final class ChatView extends JPanel implements Scrollable {
 					menu.add(item(I18n.t("chat.menu_copy_image"), () -> actions.copy(m)));
 				} else {
 					menu.add(item(I18n.t("chat.menu_save_file"), () -> actions.save(m)));
+				}
+			}
+			if (m.mine && actions.canDelete(m)) {
+				if (menu.getComponentCount() > 0) {
+					menu.addSeparator();
+				}
+				menu.add(item(I18n.t("chat.menu_delete_me"), () -> actions.delete(m, false)));
+				if (!m.isFile()) {
+					JMenuItem all = item(I18n.t("chat.menu_delete_all"), () -> actions.delete(m, true));
+					if (!actions.canDeleteEveryone(m)) {
+						all.setEnabled(false);
+						all.setToolTipText(I18n.t("chat.delete_all_offline"));
+					}
+					menu.add(all);
 				}
 			}
 			if (menu.getComponentCount() > 0) {

@@ -66,6 +66,56 @@ final class ChatImages {
 		}
 	}
 
+	/**
+	 * The profile picture to send: the file itself when it is a picture of at most {@code maxBytes}, else a JPEG made smaller
+	 * (size, then quality) until it fits.
+	 *
+	 * @return the bytes, or null when the file is not a picture or cannot be made to fit
+	 */
+	static byte[] profilePicture(byte[] file, int maxBytes) {
+		BufferedImage src = decode(file);
+		if (src == null) {
+			return null;
+		}
+		if (file.length <= maxBytes) {
+			return file;
+		}
+		for (int dim : new int[] { 2048, 1536, 1024, 768, 512, 256 }) {
+			BufferedImage scaled = fit(src, dim, dim);
+			BufferedImage rgb = new BufferedImage(scaled.getWidth(), scaled.getHeight(), BufferedImage.TYPE_INT_RGB);
+			Graphics2D g = rgb.createGraphics();
+			g.setColor(java.awt.Color.WHITE);
+			g.fillRect(0, 0, rgb.getWidth(), rgb.getHeight());
+			g.drawImage(scaled, 0, 0, null);
+			g.dispose();
+			for (float q : new float[] { 0.88f, 0.72f, 0.55f, 0.4f }) {
+				byte[] out = jpeg(rgb, q);
+				if (out != null && out.length <= maxBytes) {
+					return out;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static byte[] jpeg(BufferedImage img, float quality) {
+		javax.imageio.ImageWriter w = ImageIO.getImageWritersByFormatName("jpeg").next();
+		try (java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+				javax.imageio.stream.ImageOutputStream out = ImageIO.createImageOutputStream(bytes)) {
+			javax.imageio.ImageWriteParam p = w.getDefaultWriteParam();
+			p.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
+			p.setCompressionQuality(quality);
+			w.setOutput(out);
+			w.write(null, new javax.imageio.IIOImage(img, null, null), p);
+			out.flush();
+			return bytes.toByteArray();
+		} catch (IOException | RuntimeException e) {
+			return null;
+		} finally {
+			w.dispose();
+		}
+	}
+
 	/** The picture shrunk to fit the box (never enlarged), in steps so it stays sharp. */
 	static BufferedImage fit(BufferedImage src, int maxW, int maxH) {
 		double scale = Math.min(1.0, Math.min((double) maxW / src.getWidth(), (double) maxH / src.getHeight()));

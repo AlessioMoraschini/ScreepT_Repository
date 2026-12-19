@@ -47,6 +47,11 @@ final class LinkStore {
 		String relay = "";
 		String socksProxy = "";
 		boolean upnp;
+		/** How the user presents himself to the contacts, and the small picture (may be null). */
+		String profileName = "";
+		byte[] profileAvatar;
+		boolean notify = true;
+		boolean alwaysOnTop;
 	}
 
 	private final File file;
@@ -69,6 +74,10 @@ final class LinkStore {
 		state.relay = p.getProperty("relay", "");
 		state.socksProxy = p.getProperty("socks", "");
 		state.upnp = "true".equals(p.getProperty("upnp"));
+		state.profileName = p.getProperty("profileName", "");
+		state.notify = !"false".equals(p.getProperty("notify"));
+		state.alwaysOnTop = "true".equals(p.getProperty("onTop"));
+		state.profileAvatar = readAvatar("me");
 		int count = intOf(p.getProperty("contacts"), 0);
 		for (int i = 0; i < count; i++) {
 			String c = "c" + i + ".";
@@ -82,6 +91,9 @@ final class LinkStore {
 			contact.setRelay(p.getProperty(c + "relay", ""));
 			contact.setVerified("true".equals(p.getProperty(c + "verified")));
 			contact.setPersistent("true".equals(p.getProperty(c + "persist")));
+			contact.setNameCustom(!"false".equals(p.getProperty(c + "nameCustom")));
+			contact.setAvatar(readAvatar(contact.id()));
+			contact.setAnnouncedName(p.getProperty(c + "announced", ""));
 			state.contacts.add(contact);
 		}
 		return state;
@@ -93,6 +105,9 @@ final class LinkStore {
 		p.setProperty("relay", state.relay);
 		p.setProperty("socks", state.socksProxy);
 		p.setProperty("upnp", String.valueOf(state.upnp));
+		p.setProperty("profileName", state.profileName);
+		p.setProperty("notify", String.valueOf(state.notify));
+		p.setProperty("onTop", String.valueOf(state.alwaysOnTop));
 		p.setProperty("contacts", String.valueOf(state.contacts.size()));
 		int i = 0;
 		for (LinkContact contact : state.contacts) {
@@ -103,6 +118,8 @@ final class LinkStore {
 			p.setProperty(c + "relay", contact.relay());
 			p.setProperty(c + "verified", String.valueOf(contact.isVerified()));
 			p.setProperty(c + "persist", String.valueOf(contact.isPersistent()));
+			p.setProperty(c + "nameCustom", String.valueOf(contact.isNameCustom()));
+			p.setProperty(c + "announced", contact.announcedName());
 			byte[] latest = contact.latestKeyCopy();
 			if (latest != null) {
 				p.setProperty(c + "latest", b64(latest));
@@ -121,6 +138,65 @@ final class LinkStore {
 		File tmp = new File(dir, file.getName() + ".tmp");
 		Files.write(tmp.toPath(), SecureLink.sealLocal(key, out.toByteArray()));
 		Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+		syncAvatars(state);
+	}
+
+	// The pictures are kept apart (up to 1 MB each), sealed like the state, and written only when they change.
+	private final java.util.Map<String, Integer> written = new java.util.HashMap<String, Integer>();
+
+	private File avatarFile(String id) {
+		return new File(file.getAbsoluteFile().getParentFile(), file.getName() + ".avatar." + id);
+	}
+
+	private byte[] readAvatar(String id) {
+		File f = avatarFile(id);
+		if (!f.isFile()) {
+			return null;
+		}
+		try {
+			byte[] pic = SecureLink.openLocal(key, Files.readAllBytes(f.toPath()));
+			written.put(id, java.util.Arrays.hashCode(pic));
+			return pic;
+		} catch (IOException | CryptoException e) {
+			return null; // a picture is not worth failing the unlock
+		}
+	}
+
+	private void syncAvatars(State state) throws IOException, CryptoException {
+		java.util.Set<String> keep = new java.util.HashSet<String>();
+		keep.add("me");
+		writeAvatar("me", state.profileAvatar);
+		for (LinkContact contact : state.contacts) {
+			keep.add(contact.id());
+			writeAvatar(contact.id(), contact.avatar());
+		}
+		File[] all = file.getAbsoluteFile().getParentFile().listFiles();
+		String prefix = file.getName() + ".avatar.";
+		for (File f : all == null ? new File[0] : all) {
+			if (f.getName().startsWith(prefix) && !keep.contains(f.getName().substring(prefix.length()))) {
+				f.delete();
+				written.remove(f.getName().substring(prefix.length()));
+			}
+		}
+	}
+
+	private void writeAvatar(String id, byte[] pic) throws IOException, CryptoException {
+		Integer last = written.get(id);
+		if (pic == null) {
+			if (last != null || avatarFile(id).isFile()) {
+				avatarFile(id).delete();
+				written.remove(id);
+			}
+			return;
+		}
+		int now = java.util.Arrays.hashCode(pic);
+		if (last != null && last == now) {
+			return;
+		}
+		File tmp = new File(avatarFile(id).getPath() + ".tmp");
+		Files.write(tmp.toPath(), SecureLink.sealLocal(key, pic));
+		Files.move(tmp.toPath(), avatarFile(id).toPath(), StandardCopyOption.REPLACE_EXISTING);
+		written.put(id, now);
 	}
 
 	private static int intOf(String s, int fallback) {

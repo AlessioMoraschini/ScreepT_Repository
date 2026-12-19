@@ -153,6 +153,65 @@ final class ChatStyle {
 		g.drawString(letter, x + (d - fm.stringWidth(letter)) / 2, y + (d - fm.getHeight()) / 2 + fm.getAscent());
 	}
 
+	private static final java.util.Map<String, java.awt.image.BufferedImage> PICTURES = new java.util.HashMap<String, java.awt.image.BufferedImage>();
+
+	/** The decoded avatar picture a contact announced (cached), or null when there is none or it is not a picture. */
+	static java.awt.image.BufferedImage picture(byte[] pic) {
+		if (pic == null || pic.length == 0) {
+			return null;
+		}
+		String key = pic.length + ":" + java.util.Arrays.hashCode(pic);
+		synchronized (PICTURES) {
+			if (!PICTURES.containsKey(key)) {
+				if (PICTURES.size() > 64) {
+					PICTURES.clear();
+				}
+				java.awt.image.BufferedImage full = ChatImages.decode(pic);
+				PICTURES.put(key, full == null ? null : ChatImages.fit(full, 192, 192)); // the list needs little
+			}
+			return PICTURES.get(key);
+		}
+	}
+
+	/** Like the letter avatar, but with the picture of the contact when it has one. */
+	static void avatar(Graphics2D g, int x, int y, int d, String name, String id, byte[] pic) {
+		java.awt.image.BufferedImage img = picture(pic);
+		if (img == null) {
+			avatar(g, x, y, d, name, id);
+			return;
+		}
+		java.awt.Shape old = g.getClip();
+		g.clip(new java.awt.geom.RoundRectangle2D.Double(x, y, d, d, d * 0.34, d * 0.34));
+		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+		int side = Math.min(img.getWidth(), img.getHeight());
+		int sx = (img.getWidth() - side) / 2;
+		int sy = (img.getHeight() - side) / 2;
+		g.drawImage(img, x, y, x + d, y + d, sx, sy, sx + side, sy + side, null);
+		g.setClip(old);
+	}
+
+	static Icon avatarIcon(final String name, final String id, final int d, final byte[] pic) {
+		return new Icon() {
+			@Override
+			public void paintIcon(Component c, java.awt.Graphics g, int x, int y) {
+				Graphics2D g2 = (Graphics2D) g.create();
+				quality(g2);
+				avatar(g2, x, y, d, name, id, pic);
+				g2.dispose();
+			}
+
+			@Override
+			public int getIconWidth() {
+				return d;
+			}
+
+			@Override
+			public int getIconHeight() {
+				return d;
+			}
+		};
+	}
+
 	static Icon avatarIcon(final String name, final String id, final int d) {
 		return new Icon() {
 			@Override

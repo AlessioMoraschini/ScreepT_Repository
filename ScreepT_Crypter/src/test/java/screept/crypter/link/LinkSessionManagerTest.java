@@ -52,7 +52,13 @@ public class LinkSessionManagerTest {
 	private static final class Recorder implements LinkSessionManager.Events {
 		final BlockingQueue<String> texts = new LinkedBlockingQueue<String>();
 		final BlockingQueue<String> safety = new LinkedBlockingQueue<String>();
+		final BlockingQueue<byte[]> deleted = new LinkedBlockingQueue<byte[]>();
 		volatile String answer = "accept:Friend";
+
+		@Override
+		public void messageDeleted(LinkContact contact, byte[] tag) {
+			deleted.add(tag);
+		}
 
 		@Override
 		public void messageReceived(LinkContact contact, String text, long timeMillis) {
@@ -140,6 +146,48 @@ public class LinkSessionManagerTest {
 		assertEquals("ciao Alice 😀", aliceEvents.texts.poll(10, TimeUnit.SECONDS));
 		assertTrue(alice.send(a, "hello Bob"));
 		assertEquals("hello Bob", bobEvents.texts.poll(10, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 120000)
+	public void profileNameAndPictureSyncUnlessRenamedByHand() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0], b = c[1];
+		byte[] pic = new byte[70000]; // several frames
+		new java.util.Random(7).nextBytes(pic);
+		alice.setProfile("  Ali\nce ", pic);
+		waitFor("bob sees the name", () -> "Ali ce".equals(b.name()));
+		waitFor("bob has the picture", () -> b.avatar() != null);
+		assertArrayEquals(pic, b.avatar());
+		bob.setProfile("Bobby", null);
+		waitFor("alice gets the announced name", () -> "Bobby".equals(a.announcedName()));
+		assertEquals("Friend", a.name()); // chosen by hand: not replaced
+		alice.rename(a, "");
+		assertEquals("Bobby", a.name());
+		bob.setProfile("Robert", null);
+		waitFor("the name follows now", () -> "Robert".equals(a.name()));
+		alice.rename(a, "Bob the guitarist");
+		bob.setProfile("Roberto", null);
+		waitFor("announced again", () -> "Roberto".equals(a.announcedName()));
+		assertEquals("Bob the guitarist", a.name());
+		alice.close();
+		alice = new LinkSessionManager(aliceId, new File(dir, "alice.state"), LOCAL, 0, aliceEvents);
+		assertEquals("Bob the guitarist", alice.contacts().get(0).name());
+		assertEquals("Roberto", alice.contacts().get(0).announcedName());
+		assertEquals("Ali ce", alice.profileName());
+		assertArrayEquals(pic, alice.profileAvatar());
+	}
+
+	@Test(timeout = 120000)
+	public void deleteForEveryoneNeedsTheContactOnline() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0];
+		assertTrue(alice.send(a, "secret"));
+		assertEquals("secret", bobEvents.texts.poll(10, TimeUnit.SECONDS));
+		assertTrue(alice.sendDelete(a, "secret"));
+		assertArrayEquals(LinkSessionManager.textTag("secret"), bobEvents.deleted.poll(10, TimeUnit.SECONDS));
+		alice.disconnect(a);
+		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
+		assertFalse(alice.sendDelete(a, "secret"));
 	}
 
 	@Test(timeout = 120000)

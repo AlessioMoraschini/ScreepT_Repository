@@ -93,6 +93,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 import gui.commons.dialogutils.NativeFileChooser;
+import gui.commons.handlers.AlwaysOnTopManager;
 import gui.commons.help.GuideAnchors;
 import gui.commons.help.GuideHelp;
 import gui.commons.imagestudio.DialogFit;
@@ -151,6 +152,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final JCheckBox persistBox = new JCheckBox(I18n.t("chat.persist"));
 	private final Map<String, List<ChatMessage>> chats = new HashMap<String, List<ChatMessage>>();
 	private final Map<String, Integer> unread = new HashMap<String, Integer>();
+	private final JCheckBox onTopBox = new JCheckBox(I18n.t("chat.always_on_top"));
+	/** Something arrived while the window was not in front; cleared when it comes forward. */
+	private boolean attention;
+	private boolean badged;
 	private final Map<String, Long> typingUntil = new HashMap<String, Long>();
 	private final Map<String, ChatMessage> incomingFiles = new HashMap<String, ChatMessage>();
 	/** Contacts whose "Save this chat" was turned off in this session while a saved copy exists. */
@@ -236,6 +241,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			@Override
 			public void windowClosing(WindowEvent e) {
 				requestClose();
+			}
+
+			@Override
+			public void windowActivated(WindowEvent e) {
+				attention = false;
+				ChatAttention.hideToast();
+				updateBadge();
 			}
 
 			@Override
@@ -383,6 +395,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		loadSavedChats();
 		refreshContacts();
 		updateHeader();
+		syncingUi = true;
+		onTopBox.setSelected(manager.alwaysOnTop());
+		syncingUi = false;
+		AlwaysOnTopManager.keepOnTop(this, manager.alwaysOnTop());
 		if (status.getText().trim().isEmpty()) {
 			status.setText(I18n.fmt("chat.listening", manager.listenPort()));
 		}
@@ -720,7 +736,16 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		leftButtons.add(button("chat.invite", this::inviteDialog));
 		leftButtons.add(button("chat.join", this::joinDialog));
 		leftButtons.add(button("chat.groups", this::openGroups), "span 2");
+		leftButtons.add(button("chat.profile_title", this::profileDialog), "span 2");
 		leftButtons.add(button("chat.settings", this::settingsDialog), "span 2");
+		onTopBox.setOpaque(false);
+		onTopBox.addActionListener(e -> {
+			if (manager != null && !syncingUi) {
+				manager.setWindowPrefs(manager.notifyEnabled(), onTopBox.isSelected());
+				AlwaysOnTopManager.keepOnTop(this, onTopBox.isSelected());
+			}
+		});
+		leftButtons.add(onTopBox, "span 2");
 		left.add(leftButtons, BorderLayout.SOUTH);
 
 		input.setLineWrap(true);
@@ -784,6 +809,24 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		subtitle.setFont(subtitle.getFont().deriveFont(Font.PLAIN, 12f));
 		JPanel top = new JPanel(new MigLayout("insets 8 14 8 10, gapx 10", "[][grow][][][][]", "[]0[]"));
 		top.setBackground(ChatStyle.panel());
+		avatar.addMouseListener(new java.awt.event.MouseAdapter() {
+			@Override
+			public void mouseClicked(java.awt.event.MouseEvent e) {
+				LinkContact c = list.getSelectedValue();
+				final byte[] pic = c == null ? null : c.avatar();
+				if (pic != null) {
+					final String title = c.name();
+					decoder.execute(() -> {
+						final BufferedImage img = ChatImages.decode(pic);
+						SwingUtilities.invokeLater(() -> {
+							if (img != null) {
+								ImageViewer.show(LinkChatFrame.this, title, img, null);
+							}
+						});
+					});
+				}
+			}
+		});
 		top.add(avatar, "span 1 2");
 		top.add(header, "growx, aligny bottom");
 		top.add(persistBox, "span 1 2");
@@ -897,6 +940,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		LinkContact c = list.getSelectedValue();
 		if (c != null) {
 			unread.remove(c.id());
+			updateBadge();
 		}
 		updateHeader();
 		renderConversation();
@@ -920,7 +964,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			subtitle.setText(" ");
 			return;
 		}
-		avatar.setIcon(ChatStyle.avatarIcon(c.name(), c.id(), 40));
+		avatar.setIcon(ChatStyle.avatarIcon(c.name(), c.id(), 40, c.avatar()));
 		header.setText(c.name() + (c.isVerified() ? "  \u2713" : ""));
 		syncingUi = true;
 		persistBox.setSelected(c.isPersistent());
@@ -1350,14 +1394,126 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			} else {
 				countUnread(contact);
 			}
+			notifyIncoming(contact, text);
 			maybeAutosave(contact);
 		});
+	}
+
+	@Override
+	public void messageDeleted(final LinkContact contact, final byte[] tag) {
+		SwingUtilities.invokeLater(() -> {
+			List<ChatMessage> lines = chats.get(contact.id());
+			for (int i = lines == null ? -1 : lines.size() - 1; i >= 0; i--) {
+				ChatMessage m = lines.get(i);
+				if (!m.mine && !m.isFile() && java.util.Arrays.equals(LinkSessionManager.textTag(m.text), tag)) {
+					removeLine(contact, m);
+					return;
+				}
+			}
+		});
+	}
+
+	@Override
+	public boolean canDelete(ChatMessage m) {
+		return m.mine && manager != null;
+	}
+
+	@Override
+	public boolean canDeleteEveryone(ChatMessage m) {
+		LinkContact c = list.getSelectedValue();
+		return m.mine && !m.isFile() && !m.queued && c != null && c.state() == LinkContact.State.ONLINE;
+	}
+
+	@Override
+	public void delete(ChatMessage m, boolean everyone) {
+		final LinkContact c = list.getSelectedValue();
+		if (c == null || manager == null) {
+			return;
+		}
+		if (everyone) {
+			final String text = m.text;
+			final LinkSessionManager mgr = manager;
+			sender.execute(() -> mgr.sendDelete(c, text));
+		}
+		removeLine(c, m);
+	}
+
+	/** Takes a line out of a conversation; a saved conversation is written again without it. */
+	private void removeLine(LinkContact c, ChatMessage m) {
+		List<ChatMessage> lines = chats.get(c.id());
+		if (lines == null || !lines.remove(m)) {
+			return;
+		}
+		if (c.isPersistent() && history != null && history.exists(c.id())) {
+			final List<ChatMessage> keep = new ArrayList<ChatMessage>();
+			for (ChatMessage x : lines) {
+				if (!x.transferring && x.error == null && (!x.isFile() || x.data != null)) {
+					x.saving = true;
+					keep.add(x);
+				}
+			}
+			final List<LinkHistory.Entry> entries = entries(keep);
+			final LinkHistory h = history;
+			final String id = c.id();
+			saver.execute(() -> {
+				String error = null;
+				try {
+					h.delete(id);
+					h.append(id, entries, null);
+				} catch (IOException | CryptoException e) {
+					error = e.getMessage();
+				}
+				final String failure = error;
+				SwingUtilities.invokeLater(() -> {
+					for (ChatMessage x : keep) {
+						x.saving = false;
+						x.persisted = failure == null;
+					}
+					if (failure != null) {
+						status.error(I18n.fmt("chat.save_failed", failure));
+					}
+				});
+			});
+		}
+		if (c == list.getSelectedValue()) {
+			renderConversation();
+		}
+		list.repaint();
 	}
 
 	private void countUnread(LinkContact contact) {
 		Integer n = unread.get(contact.id());
 		unread.put(contact.id(), n == null ? 1 : n + 1);
 		list.repaint();
+		updateBadge();
+	}
+
+	/** The window icon (so the taskbar button) carries a red dot while something is unread. */
+	private void updateBadge() {
+		boolean badge = attention || !unread.isEmpty();
+		if (badge == badged) {
+			return;
+		}
+		badged = badge;
+		setIconImages(java.util.Arrays.asList(badge ? ChatIcon.imageWithBadge(16) : ChatIcon.image(16), badge ? ChatIcon.imageWithBadge(32) : ChatIcon.image(32),
+				badge ? ChatIcon.imageWithBadge(64) : ChatIcon.image(64)));
+	}
+
+	/** A new line arrived: when the window is not in front, the button flashes and a pop-up shows who wrote. */
+	private void notifyIncoming(final LinkContact contact, String preview) {
+		if (manager == null || isActive()) {
+			return;
+		}
+		attention = true;
+		updateBadge();
+		if (manager.notifyEnabled()) {
+			ChatAttention.flash(this);
+			ChatAttention.toast(this, contact.name(), preview, () -> {
+				setExtendedState(getExtendedState() & ~java.awt.Frame.ICONIFIED);
+				toFront();
+				list.setSelectedValue(contact, true);
+			});
+		}
 	}
 
 	@Override
@@ -1417,6 +1573,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				m.error = error == null ? "error" : error;
 			}
 			chatView.changed(m);
+			if (data != null && incoming) {
+				notifyIncoming(contact, "\uD83D\uDCCE " + name);
+			}
 			maybeAutosave(contact);
 		});
 	}
@@ -1520,6 +1679,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			return;
 		}
 		JTextField name = new JTextField(c.name(), 24);
+		name.setToolTipText(I18n.t("chat.details_name_tip"));
 		StringBuilder addresses = new StringBuilder();
 		for (String a : c.addresses()) {
 			addresses.append(addresses.length() == 0 ? "" : ", ").append(a);
@@ -1579,13 +1739,65 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		return out;
 	}
 
+	/** My name and picture, as my contacts see them. */
+	private void profileDialog() {
+		if (manager == null) {
+			return;
+		}
+		final JTextField myName = new JTextField(manager.profileName(), 24);
+		final byte[][] pic = { manager.profileAvatar() };
+		final JLabel preview = new JLabel();
+		final Runnable showPic = () -> preview.setIcon(ChatStyle.avatarIcon(myName.getText().trim().isEmpty() ? "?" : myName.getText().trim(), "me", 64, pic[0]));
+		showPic.run();
+		JButton choose = new JButton(I18n.t("chat.profile_choose"));
+		choose.addActionListener(e -> {
+			JFileChooser chooser = new NativeFileChooser();
+			chooser.setDialogTitle(I18n.t("chat.profile_pic"));
+			if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+				try {
+					byte[] ready = ChatImages.profilePicture(java.nio.file.Files.readAllBytes(chooser.getSelectedFile().toPath()), LinkSessionManager.MAX_AVATAR_BYTES);
+					if (ready != null) {
+						pic[0] = ready;
+						showPic.run();
+					} else {
+						status.warn(I18n.t("chat.profile_pic_bad"));
+					}
+				} catch (IOException ex) {
+					status.warn(String.valueOf(ex.getMessage()));
+				}
+			} // else cancelled by user
+		});
+		JButton clear = new JButton(I18n.t("chat.profile_remove"));
+		clear.addActionListener(e -> {
+			pic[0] = null;
+			showPic.run();
+		});
+		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+		form.add(new JLabel(I18n.t("chat.profile_name")));
+		form.add(myName);
+		JPanel picRow = new JPanel(new MigLayout("insets 0", "[][][]"));
+		picRow.setOpaque(false);
+		picRow.add(preview);
+		picRow.add(choose);
+		picRow.add(clear);
+		form.add(picRow, "gaptop 8");
+		form.add(new JLabel("<html><body style='width:380px'>" + I18n.t("chat.profile_hint") + "</body></html>"), "gaptop 6");
+		ChatStyle.cursors(form);
+		if (JOptionPane.showConfirmDialog(this, form, I18n.t("chat.profile_title"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+			return; // cancelled by user
+		}
+		manager.setProfile(myName.getText(), pic[0]);
+	}
+
 	private void settingsDialog() {
 		JTextField port = new JTextField(String.valueOf(manager.savedPort()), 8);
 		JTextField relay = new JTextField(manager.relay(), 24);
 		JTextField socks = new JTextField(manager.socksProxy(), 24);
 		JCheckBox upnp = new JCheckBox(I18n.t("chat.settings_upnp"), manager.upnpEnabled());
+		final JCheckBox notify = new JCheckBox(I18n.t("chat.settings_notify"), manager.notifyEnabled());
 		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
-		form.add(new JLabel(I18n.t("chat.settings_port")));
+		form.add(notify);
+		form.add(new JLabel(I18n.t("chat.settings_port")), "gaptop 6");
 		form.add(port, "w 100!");
 		form.add(new JLabel(I18n.t("chat.settings_relay")), "gaptop 6");
 		form.add(relay);
@@ -1607,6 +1819,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			p = manager.savedPort();
 		}
 		manager.saveSettings(p, relay.getText(), socks.getText(), upnp.isSelected());
+		manager.setWindowPrefs(notify.isSelected(), manager.alwaysOnTop());
 	}
 
 	private void openGroups() {
@@ -1649,7 +1862,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				String created = null;
 				if (name != null && !name.trim().isEmpty()) {
 					try {
-						created = manager.groups().create(name.trim(), System.getProperty("user.name", "me"));
+						created = manager.groups().create(name.trim(), manager.profileName().isEmpty() ? System.getProperty("user.name", "me") : manager.profileName());
 					} catch (java.io.IOException | CryptoException ex) {
 						JOptionPane.showMessageDialog(d, String.valueOf(ex.getMessage()), I18n.t("chat.group_title"), JOptionPane.WARNING_MESSAGE);
 					}
@@ -1823,7 +2036,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			int d = 44;
 			int y = (h - d) / 2;
-			ChatStyle.avatar(g2, 14, y, d, contact.name(), contact.id());
+			ChatStyle.avatar(g2, 14, y, d, contact.name(), contact.id(), contact.avatar());
 			Color dot = contact.state() == LinkContact.State.ONLINE ? GREEN : contact.state() == LinkContact.State.CONNECTING ? ORANGE : GREY;
 			g2.setColor(selected ? selectedBg : ChatStyle.panel());
 			g2.fill(new Ellipse2D.Double(14 + d - 14, y + d - 14, 14, 14));

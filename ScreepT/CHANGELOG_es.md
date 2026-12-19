@@ -1,3 +1,14 @@
+## 0.9.120 - 2026-12-19
+
+> Novedades: nombre e imagen en el chat, notificaciones, borrar mensajes, varios plugins a la vez
+
+### New
+- Chat seguro, Mi perfil: elige el nombre y la imagen que ven tus contactos. La imagen puede pesar hasta 1 MB; una más grande se comprime sola a JPEG y se usa la comprimida. Tus contactos se actualizan solos, salvo que los hayas renombrado (deja vacío el nombre en Detalles para volver a seguir el suyo).
+- Chat seguro, notificaciones: con la ventana en segundo plano el botón de la barra parpadea y una pequeña ventana muestra quién escribió; un punto rojo en el icono marca los mensajes sin leer. Se desactivan en Ajustes.
+- Chat seguro: la casilla “Siempre visible” mantiene la ventana sobre las demás.
+- Chat seguro: puedes borrar tus mensajes, solo para ti o para todos (en textos, y solo mientras el contacto está en línea).
+- Gestor de plugins: una casilla en cada fila y “Aplicar seleccionados” instalan, actualizan y quitan varios plugins a la vez. Cada plugin se hace por separado: el que falle se avisa y los demás continúan. Los cambios valen desde el próximo inicio.
+
 ## 0.9.119 - 2026-12-19
 
 > Novedades: chat de grupo, un chat que se explica solo y se parece a ScreepT, una parada de emergencia, un inicio más rápido y sólido

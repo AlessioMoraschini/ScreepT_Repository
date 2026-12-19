@@ -77,6 +77,10 @@ public final class LinkSessionManager implements Closeable {
 		default void messageReceived(LinkContact contact, String text, long timeMillis) {
 		}
 
+		/** The contact deleted a text of theirs: {@code tag} is {@link LinkSessionManager#textTag}. */
+		default void messageDeleted(LinkContact contact, byte[] tag) {
+		}
+
 		/** The contact started or stopped typing. */
 		default void typing(LinkContact contact, boolean typing) {
 		}
@@ -181,6 +185,10 @@ public final class LinkSessionManager implements Closeable {
 		final LinkConnection connection;
 		volatile boolean closing;
 		final Map<Integer, Incoming> incoming = new HashMap<Integer, Incoming>();
+		/** The profile picture on its way: the hash the contact announced, the bytes so far. */
+		byte[] picHash;
+		byte[] picBuf;
+		int picGot;
 
 		Session(LinkContact contact, LinkConnection connection) {
 			this.contact = contact;
@@ -556,12 +564,15 @@ public final class LinkSessionManager implements Closeable {
 				if (c.id().equals(fresh.id())) {
 					if (name != null && !name.isEmpty()) {
 						c.setName(name);
+						c.setNameCustom(true);
 					}
 					return c;
 				}
 			}
 			if (name == null || name.isEmpty()) {
 				fresh.setName("Contact " + fresh.id().substring(0, 6));
+			} else {
+				fresh.setNameCustom(true);
 			}
 			state.contacts.add(fresh);
 			return fresh;
@@ -658,6 +669,7 @@ public final class LinkSessionManager implements Closeable {
 			contact.setState(LinkContact.State.ONLINE);
 			events.stateChanged(contact);
 			connection.send(SecureLink.TYPE_CAPS, new byte[] { (byte) LinkFiles.LEVEL });
+			sendProfile(session);
 			flushQueue(session);
 			groups.sessionStarted(contact);
 			clean = receiveLoop(session, initiator);
@@ -706,6 +718,20 @@ public final class LinkSessionManager implements Closeable {
 				break;
 			case SecureLink.TYPE_TYPING:
 				events.typing(contact, frame.data.length > 0 && frame.data[0] == 1);
+				break;
+			case SecureLink.TYPE_PROFILE:
+				onProfile(session, frame.data);
+				break;
+			case SecureLink.TYPE_PROFILE_GET:
+				executor.execute(() -> sendPicture(session));
+				break;
+			case SecureLink.TYPE_PROFILE_PIC:
+				onPicturePiece(session, frame.data);
+				break;
+			case SecureLink.TYPE_DELETE:
+				if (frame.data.length == 9 && frame.data[0] == 1) {
+					events.messageDeleted(contact, Arrays.copyOfRange(frame.data, 1, 9));
+				}
 				break;
 			case SecureLink.TYPE_GROUP:
 				groups.onFrame(contact, frame.data);
@@ -815,6 +841,32 @@ public final class LinkSessionManager implements Closeable {
 			return MessageDigest.getInstance("SHA-256").digest(data);
 		} catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
+		}
+	}
+
+	/** Names a text in a "delete" request: the same on both sides, whatever the sender typed (it is cleaned like on arrival). */
+	public static byte[] textTag(String text) {
+		return Arrays.copyOf(sha256(clean(text).getBytes(StandardCharsets.UTF_8)), 8);
+	}
+
+	/** Asks an online contact to delete a text we sent. @return false when the contact is not online (nothing is queued) */
+	public boolean sendDelete(LinkContact contact, String text) {
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session == null) {
+			return false;
+		}
+		byte[] frame = new byte[9];
+		frame[0] = 1;
+		System.arraycopy(textTag(text), 0, frame, 1, 8);
+		try {
+			session.connection.send(SecureLink.TYPE_DELETE, frame);
+			return true;
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+			return false;
 		}
 	}
 
@@ -1061,10 +1113,221 @@ public final class LinkSessionManager implements Closeable {
 
 	// ------------------------------------------------------------------------------- contact housekeeping
 
+	/** Names the contact by hand; an empty name gives it back the name the contact announces itself. */
 	public void rename(LinkContact contact, String name) {
-		contact.setName(name.trim().isEmpty() ? contact.name() : name.trim());
+		String wanted = name.trim();
+		if (wanted.isEmpty()) {
+			String own = contact.announcedName();
+			if (own.isEmpty()) {
+				return;
+			}
+			contact.setName(own);
+			contact.setNameCustom(false);
+		} else if (!wanted.equals(contact.name())) {
+			contact.setName(wanted);
+			contact.setNameCustom(true);
+		}
 		persist();
 		events.contactsChanged();
+	}
+
+	// ------------------------------------------------------------------------------------------- own profile
+
+	static final int MAX_PROFILE_NAME = 40;
+	/** Largest profile picture: it travels in pieces, and only when the contact does not have it yet. */
+	public static final int MAX_AVATAR_BYTES = 1024 * 1024;
+
+	/** How we present ourselves to the contacts (empty = not set). */
+	public String profileName() {
+		synchronized (lock) {
+			return state.profileName;
+		}
+	}
+
+	public boolean notifyEnabled() {
+		synchronized (lock) {
+			return state.notify;
+		}
+	}
+
+	public boolean alwaysOnTop() {
+		synchronized (lock) {
+			return state.alwaysOnTop;
+		}
+	}
+
+	/** Window preferences, kept with the rest of the chat state. */
+	public void setWindowPrefs(boolean notify, boolean onTop) {
+		synchronized (lock) {
+			state.notify = notify;
+			state.alwaysOnTop = onTop;
+		}
+		persist();
+	}
+
+	/** Our profile picture (JPEG/PNG bytes, at most {@link #MAX_AVATAR_BYTES}), or null. */
+	public byte[] profileAvatar() {
+		synchronized (lock) {
+			return state.profileAvatar == null ? null : state.profileAvatar.clone();
+		}
+	}
+
+	/** Saves our name and picture and tells every contact that is online; the others get it at the next session. */
+	public void setProfile(String name, byte[] avatar) {
+		String clean = cleanName(name);
+		byte[] pic = avatar == null || avatar.length == 0 || avatar.length > MAX_AVATAR_BYTES ? null : avatar.clone();
+		List<Session> online;
+		synchronized (lock) {
+			state.profileName = clean;
+			state.profileAvatar = pic;
+			online = new ArrayList<Session>(sessions.values());
+		}
+		persist();
+		for (Session s : online) {
+			sendProfile(s);
+		}
+	}
+
+	private void sendProfile(Session session) {
+		String name;
+		byte[] pic;
+		synchronized (lock) {
+			name = state.profileName;
+			pic = state.profileAvatar;
+		}
+		if (name.isEmpty() && pic == null) {
+			return;
+		}
+		try {
+			session.connection.send(SecureLink.TYPE_PROFILE, profileFrame(name, pic));
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+		}
+	}
+
+	static byte[] profileFrame(String name, byte[] pic) {
+		byte[] n = name.getBytes(StandardCharsets.UTF_8);
+		int h = pic == null ? 0 : 32;
+		byte[] out = new byte[3 + n.length + h];
+		out[0] = 2;
+		out[1] = (byte) (n.length >> 8);
+		out[2] = (byte) n.length;
+		System.arraycopy(n, 0, out, 3, n.length);
+		if (pic != null) {
+			System.arraycopy(sha256(pic), 0, out, 3 + n.length, 32);
+		}
+		return out;
+	}
+
+	private void onProfile(Session session, byte[] data) {
+		LinkContact contact = session.contact;
+		if (data.length < 3 || data[0] != 2) {
+			return; // another format: ignored
+		}
+		int n = ((data[1] & 0xff) << 8) | (data[2] & 0xff);
+		int rest = data.length - 3 - n;
+		if (n > data.length - 3 || (rest != 0 && rest != 32)) {
+			return;
+		}
+		String name = cleanName(new String(data, 3, n, StandardCharsets.UTF_8));
+		contact.setAnnouncedName(name);
+		if (!name.isEmpty() && !contact.isNameCustom()) {
+			contact.setName(name);
+		}
+		boolean ask = false;
+		if (rest == 0) {
+			contact.setAvatar(null);
+		} else {
+			byte[] hash = Arrays.copyOfRange(data, 3 + n, data.length);
+			byte[] have = contact.avatar();
+			if (have == null || !Arrays.equals(sha256(have), hash)) {
+				session.picHash = hash;
+				session.picBuf = null;
+				session.picGot = 0;
+				ask = true;
+			}
+		}
+		persist();
+		events.contactsChanged();
+		if (ask) {
+			try {
+				session.connection.send(SecureLink.TYPE_PROFILE_GET, new byte[0]);
+			} catch (IOException | CryptoException e) {
+				session.close(false);
+			}
+		}
+	}
+
+	/** The contact wants our picture: sent in pieces (a frame holds about 16 KB). */
+	private void sendPicture(Session session) {
+		byte[] pic = profileAvatar();
+		if (pic == null) {
+			return;
+		}
+		try {
+			for (int off = 0; off < pic.length; off += MAX_CHUNK_BYTES) {
+				int len = Math.min(MAX_CHUNK_BYTES, pic.length - off);
+				byte[] frame = new byte[8 + len];
+				putInt(frame, 0, off);
+				putInt(frame, 4, pic.length);
+				System.arraycopy(pic, off, frame, 8, len);
+				session.connection.send(SecureLink.TYPE_PROFILE_PIC, frame);
+			}
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+		}
+	}
+
+	private void onPicturePiece(Session session, byte[] data) {
+		if (data.length < 9 || session.picHash == null) {
+			return; // nobody asked for it
+		}
+		int off = getInt(data, 0);
+		int total = getInt(data, 4);
+		if (total <= 0 || total > MAX_AVATAR_BYTES || off < 0) {
+			session.picHash = null;
+			return;
+		}
+		if (off == 0) {
+			session.picBuf = new byte[total];
+			session.picGot = 0;
+		}
+		int len = data.length - 8;
+		if (session.picBuf == null || session.picBuf.length != total || off != session.picGot || off + len > total) {
+			session.picHash = null;
+			session.picBuf = null;
+			return;
+		}
+		System.arraycopy(data, 8, session.picBuf, off, len);
+		session.picGot += len;
+		if (session.picGot == total) {
+			byte[] pic = session.picBuf;
+			boolean ok = Arrays.equals(sha256(pic), session.picHash);
+			session.picHash = null;
+			session.picBuf = null;
+			if (ok) {
+				session.contact.setAvatar(pic);
+				persist();
+				events.contactsChanged();
+			}
+		}
+	}
+
+	private static void putInt(byte[] b, int at, int v) {
+		b[at] = (byte) (v >>> 24);
+		b[at + 1] = (byte) (v >>> 16);
+		b[at + 2] = (byte) (v >>> 8);
+		b[at + 3] = (byte) v;
+	}
+
+	private static int getInt(byte[] b, int at) {
+		return ((b[at] & 0xff) << 24) | ((b[at + 1] & 0xff) << 16) | ((b[at + 2] & 0xff) << 8) | (b[at + 3] & 0xff);
+	}
+
+	/** One line, no control characters, at most {@link #MAX_PROFILE_NAME} characters. */
+	static String cleanName(String name) {
+		String s = name == null ? "" : name.replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
+		return s.length() > MAX_PROFILE_NAME ? s.substring(0, MAX_PROFILE_NAME).trim() : s;
 	}
 
 	public void setAddresses(LinkContact contact, List<String> addresses, String relay) {

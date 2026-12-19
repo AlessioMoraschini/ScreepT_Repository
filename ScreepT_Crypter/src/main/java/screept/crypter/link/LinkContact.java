@@ -42,6 +42,12 @@ public final class LinkContact {
 	private String relay = "";
 	private boolean verified;
 	private boolean persistent;
+	/** True once the user chose the name by hand: the name the contact announces no longer replaces it. */
+	private boolean nameCustom;
+	/** The small picture the contact announced (JPEG/PNG bytes), or null. */
+	private volatile byte[] avatar;
+	/** The name the contact announced for itself (empty when it never did). */
+	private String announcedName = "";
 	private volatile int peerLevel;
 	byte[] latestKey;
 	byte[] previousKey;
@@ -75,6 +81,31 @@ public final class LinkContact {
 
 	synchronized void setName(String name) {
 		this.name = name;
+	}
+
+	public synchronized String announcedName() {
+		return announcedName;
+	}
+
+	synchronized void setAnnouncedName(String name) {
+		this.announcedName = name == null ? "" : name;
+	}
+
+	public synchronized boolean isNameCustom() {
+		return nameCustom;
+	}
+
+	synchronized void setNameCustom(boolean custom) {
+		this.nameCustom = custom;
+	}
+
+	/** The picture the contact announced, or null. */
+	public byte[] avatar() {
+		return avatar;
+	}
+
+	void setAvatar(byte[] avatar) {
+		this.avatar = avatar == null || avatar.length == 0 ? null : avatar.clone();
 	}
 
 	public byte[] peerStatic() {

@@ -1,3 +1,14 @@
+## 0.9.120 - 2026-12-19
+
+> Nouveau : nom et image dans le chat, notifications, suppression de messages, plusieurs plugins d'un coup
+
+### New
+- Chat sécurisé, Mon profil : choisissez le nom et l'image que voient vos contacts. L'image peut peser jusqu'à 1 Mo ; une plus grande est compressée en JPEG automatiquement et la version compressée est utilisée. Vos contacts se mettent à jour seuls, sauf si vous les avez renommés (laissez le nom vide dans Détails pour suivre à nouveau le leur).
+- Chat sécurisé, notifications : quand la fenêtre n'est pas au premier plan, le bouton de la barre clignote et une petite fenêtre montre qui a écrit ; un point rouge sur l'icône signale les messages non lus. Désactivables dans Paramètres.
+- Chat sécurisé : la case « Toujours au premier plan » garde la fenêtre au-dessus des autres.
+- Chat sécurisé : vous pouvez supprimer vos messages, pour vous seul ou pour tous (pour les textes, et seulement si le contact est en ligne).
+- Gestionnaire de plugins : une case sur chaque ligne et « Appliquer la sélection » installent, mettent à jour et retirent plusieurs plugins d'un coup. Chaque plugin est traité à part : un échec est signalé par un avertissement et les autres continuent. Les changements valent au prochain démarrage.
+
 ## 0.9.119 - 2026-12-19
 
 > Nouveautés : chat de groupe, un chat qui s'explique tout seul et ressemble à ScreepT, un arrêt d'urgence, un démarrage plus rapide et plus solide

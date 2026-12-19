@@ -40,6 +40,20 @@ public final class ChatIcon {
 		return new ImageIcon(image(size));
 	}
 
+	/** The icon with a red dot in the corner: something unread. */
+	public static BufferedImage imageWithBadge(int size) {
+		BufferedImage out = image(size);
+		Graphics2D g = out.createGraphics();
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		double d = size * 0.46;
+		g.setColor(Color.WHITE);
+		g.fill(new Ellipse2D.Double(size - d - 0.5, 0.5, d, d));
+		g.setColor(new Color(0xe5352b));
+		g.fill(new Ellipse2D.Double(size - d + d * 0.12 - 0.5, 0.5 + d * 0.12, d * 0.76, d * 0.76));
+		g.dispose();
+		return out;
+	}
+
 	/** A square image of the given size; the disc is blue on any theme */
 	public static BufferedImage image(int size) {
 		BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);

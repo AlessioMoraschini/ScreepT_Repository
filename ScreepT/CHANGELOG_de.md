@@ -1,3 +1,14 @@
+## 0.9.120 - 2026-12-19
+
+> Neu: Name und Bild im Chat, Benachrichtigungen, Nachrichten löschen, mehrere Plugins auf einmal
+
+### New
+- Sicherer Chat, Mein Profil: Name und Bild wählen, die deine Kontakte sehen. Das Bild darf bis 1 MB groß sein; ein größeres wird automatisch als JPEG komprimiert und das komprimierte verwendet. Die Kontakte aktualisieren sich selbst, außer du hast sie umbenannt (Namen in den Details leer lassen, um wieder ihrem zu folgen).
+- Sicherer Chat, Benachrichtigungen: Ist das Fenster nicht im Vordergrund, blinkt die Taskleistenschaltfläche und ein kleines Pop-up zeigt, wer geschrieben hat; ein roter Punkt am Symbol markiert ungelesene Nachrichten. In den Einstellungen abschaltbar.
+- Sicherer Chat: Das Kontrollkästchen „Immer im Vordergrund“ hält das Fenster über den anderen.
+- Sicherer Chat: Eigene Nachrichten können gelöscht werden, nur für dich oder für alle (bei Texten, und nur solange der Kontakt online ist).
+- Plugin-Verwaltung: Ein Kontrollkästchen pro Zeile und „Auswahl anwenden“ installieren, aktualisieren und entfernen mehrere Plugins auf einmal. Jedes Plugin wird einzeln behandelt: Ein fehlgeschlagenes wird mit Warnung gemeldet, die anderen laufen weiter. Die Änderungen gelten ab dem nächsten Start.
+
 ## 0.9.119 - 2026-12-19
 
 > Neu: Gruppenchat, ein Chat, der sich selbst erklärt und wie ScreepT aussieht, ein Notfall-Stopp, ein schnellerer und robusterer Start

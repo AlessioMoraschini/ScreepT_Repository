@@ -6,6 +6,17 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.120 - 2026-12-19
+
+> New: name and picture in the chat, notifications, deleting messages, several plugins at once
+
+### New
+- Secure chat, My profile: choose the name and the picture your contacts see. The picture can be up to 1 MB; a bigger one is compressed to JPEG by itself and the compressed one is used. Your contacts update by themselves, unless you renamed them (leave the name empty in their Details to follow theirs again).
+- Secure chat, notifications: when the window is not in front the taskbar button flashes and a small pop-up shows who wrote; a red dot on the icon marks unread messages. They can be turned off in Settings.
+- Secure chat: an “Always on top” checkbox keeps the window above the others.
+- Secure chat: you can delete your own messages, for you only or for everyone (for texts, and only while the contact is online).
+- Plugin manager: a checkbox on every row and “Apply selected” install, update and remove several plugins at once. Each plugin is done on its own: one that fails is reported with a warning and the others go on. The changes take effect at the next start.
+
 ## 0.9.119 - 2026-12-19
 
 > New: group chat, a chat that explains itself and looks like ScreepT, an emergency kill, a quicker and sturdier start
