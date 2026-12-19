@@ -81,6 +81,7 @@ final class LinkStore {
 			contact.setAddresses(split(p.getProperty(c + "addresses", "")));
 			contact.setRelay(p.getProperty(c + "relay", ""));
 			contact.setVerified("true".equals(p.getProperty(c + "verified")));
+			contact.setPersistent("true".equals(p.getProperty(c + "persist")));
 			state.contacts.add(contact);
 		}
 		return state;
@@ -101,6 +102,7 @@ final class LinkStore {
 			p.setProperty(c + "addresses", join(contact.addresses()));
 			p.setProperty(c + "relay", contact.relay());
 			p.setProperty(c + "verified", String.valueOf(contact.isVerified()));
+			p.setProperty(c + "persist", String.valueOf(contact.isPersistent()));
 			byte[] latest = contact.latestKeyCopy();
 			if (latest != null) {
 				p.setProperty(c + "latest", b64(latest));

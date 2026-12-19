@@ -309,13 +309,16 @@ public class MainGUI {
 	private static void restoreLastPanel() {
 		File[] arguments = MainGuiGeneralAppStarter.argumentsFiles;
 		Class<?> lastOpened = currentConfiguration.getGenOpt().getLastPanelOpened();
-		if ((arguments != null && arguments.length != 0) || lastOpened.equals(TextEditor.class)) {
-			mainGuiUtils.startTextEditor(true);
-		} else if (lastOpened.equals(CrypterPanel.class)) {
-			mainGuiUtils.startCrypterPanel(true);
-		} else if (lastOpened.equals(ConfigurationManagerPanel.class)) {
-			mainGuiUtils.startConfigManagerPanel(true);
-		}
+		// built before the window is shown (showReady comes after): the home page does not flash up and freeze
+		mainGuiUtils.startInline(() -> {
+			if ((arguments != null && arguments.length != 0) || lastOpened.equals(TextEditor.class)) {
+				mainGuiUtils.startTextEditor(true);
+			} else if (lastOpened.equals(CrypterPanel.class)) {
+				mainGuiUtils.startCrypterPanel(true);
+			} else if (lastOpened.equals(ConfigurationManagerPanel.class)) {
+				mainGuiUtils.startConfigManagerPanel(true);
+			}
+		});
 	}
 
 	private static volatile boolean startCompleted;
@@ -336,6 +339,8 @@ public class MainGUI {
 		loader.update("Welcome to ScreepT", 100, 0);
 		window.menu.startTitleUpdater();
 		GuiUtils.forceToFront(mainFrameScreept, mainFrameScreept);
+		// separate process: Ctrl+Shift+Alt+F4 x4 kills ScreepT even when it is frozen (started with the look and feel in use)
+		screept.watchdog.KillWatchdogLauncher.start();
 
 		firstStartEver = currentConfiguration.getGenOpt().isFirstAccess();
 		try {

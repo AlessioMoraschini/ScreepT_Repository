@@ -134,10 +134,15 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 		TextEditorOption txtOpt = textEditor.currentConfiguration.getTextEditorOpt();
 		TabTextEditorObject loadedTabObj = textEditor.getCurrentTabEditor().loadedTabObj;
 		
+		// a viewer (pdf, image...) shows no text: the settings of the text area are not applied for it (they are, when a text tab comes back)
+		boolean textTab = loadedTabObj == null || !loadedTabObj.isEmbeddedViewer();
+
 		if (!textEditor.isPreloading) {
 			
 			// Most heavy operation, reloads current textarea based on current settings
-			txtUtils.applyCurrentGraphicsTextArea(loadedTabObj.textArea, false);
+			if (textTab) {
+				txtUtils.applyCurrentGraphicsTextArea(loadedTabObj.textArea, false);
+			}
 			
 			// Update load target textArea into search/replace/gotoline dialogs eventually opened
 			txtUtils.refreshTxtAreaReference();
@@ -164,9 +169,11 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 			}
 			
 			// Refresh current style from combo only if different from current actually applied to loaded text area tab
-			txtUtils.findRightSyntaxFromComboNSelect(loadedTabObj.loadedFile, textEditor.currentConfiguration.getTextEditorOpt().defaultAutoSyntaxSync);
-			
-			txtUtils.applySelectedTheme(false);
+			if (textTab) {
+				txtUtils.findRightSyntaxFromComboNSelect(loadedTabObj.loadedFile, textEditor.currentConfiguration.getTextEditorOpt().defaultAutoSyntaxSync);
+				
+				txtUtils.applySelectedTheme(false);
+			}
 		}
 		
 		

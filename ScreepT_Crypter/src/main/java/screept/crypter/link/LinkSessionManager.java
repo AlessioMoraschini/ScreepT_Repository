@@ -18,16 +18,20 @@
  */
 package screept.crypter.link;
 
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,12 +77,36 @@ public final class LinkSessionManager implements Closeable {
 		default void messageReceived(LinkContact contact, String text, long timeMillis) {
 		}
 
+		/** The contact started or stopped typing. */
+		default void typing(LinkContact contact, boolean typing) {
+		}
+
+		/** Bytes moved of a file (done 0 = it starts); {@code incoming} false for a file we send. */
+		default void fileProgress(LinkContact contact, int id, boolean incoming, String name, long done, long total) {
+		}
+
+		/** A file ended: {@code data} is it, or null with {@code error} one of the {@code LinkFiles.ERR_*} codes. */
+		default void fileFinished(LinkContact contact, int id, boolean incoming, String name, byte[] data, String error, long timeMillis) {
+		}
+
 		/** Someone used an invite of ours: accept or reject it (rejecting burns the invite). */
 		default void contactRequest(ContactRequest request) {
 		}
 
 		/** The router was asked to open the port: {@code publicAddress} may be null (opened, address unknown); {@code ok} false = failed. */
 		default void upnpResult(boolean ok, String publicAddress) {
+		}
+
+		/** The list of group chats changed (one was added or removed). */
+		default void groupsChanged() {
+		}
+
+		/** A group has news ({@code added} events, 0 when only our own action changed it). */
+		default void groupUpdated(String groupIdHex, int added) {
+		}
+
+		/** Somebody asks a member of ours to let them into a group: the user decides ({@link LinkGroups#acceptJoin}). */
+		default void groupJoinOffer(LinkGroups.JoinOffer offer) {
 		}
 
 		/** Something the user should know (connection lost, listener problem...). */
@@ -137,10 +165,22 @@ public final class LinkSessionManager implements Closeable {
 		}
 	}
 
+	/** A file arriving: the bytes so far, checked against the SHA-256 of the header at the end. */
+	private static final class Incoming {
+		final LinkFiles.Meta meta;
+		final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		long reported;
+
+		Incoming(LinkFiles.Meta meta) {
+			this.meta = meta;
+		}
+	}
+
 	private final class Session {
 		final LinkContact contact;
 		final LinkConnection connection;
 		volatile boolean closing;
+		final Map<Integer, Incoming> incoming = new HashMap<Integer, Incoming>();
 
 		Session(LinkContact contact, LinkConnection connection) {
 			this.contact = contact;
@@ -171,6 +211,7 @@ public final class LinkSessionManager implements Closeable {
 	private final LinkStore store;
 	private final LinkStore.State state;
 	private final Events events;
+	private final LinkGroups groups;
 	private final LinkListener listener;
 	private final Object lock = new Object();
 	private final Map<String, PendingInvite> invites = new LinkedHashMap<String, PendingInvite>();
@@ -206,6 +247,7 @@ public final class LinkSessionManager implements Closeable {
 			}
 		});
 		listener.start();
+		this.groups = new LinkGroups(me, new File(storeFile.getAbsoluteFile().getParentFile(), "link-groups.scpt"), this, events);
 		scheduler.scheduleWithFixedDelay(this::pingAll, PING_SECONDS, PING_SECONDS, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(this::reconnectAll, 1, RECONNECT_SECONDS, TimeUnit.SECONDS);
 		if (state.upnp) {
@@ -225,6 +267,39 @@ public final class LinkSessionManager implements Closeable {
 	}
 
 	// ------------------------------------------------------------------------------------------- queries
+
+	/** The group chats of this installation. */
+	public LinkGroups groups() {
+		return groups;
+	}
+
+	ExecutorService executor() {
+		return executor;
+	}
+
+	ScheduledExecutorService scheduler() {
+		return scheduler;
+	}
+
+	Proxy proxyOrNull() {
+		return proxy();
+	}
+
+	/** Sends one frame on the live session of a contact; fails if it is not connected. */
+	void sendFrame(LinkContact contact, int type, byte[] data) throws IOException {
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session == null) {
+			throw new IOException("Not connected");
+		}
+		try {
+			session.connection.send(type, data);
+		} catch (CryptoException e) {
+			throw new IOException(e.getMessage(), e);
+		}
+	}
 
 	public int listenPort() {
 		return listener.port();
@@ -504,7 +579,32 @@ public final class LinkSessionManager implements Closeable {
 			return;
 		}
 		byte[] matchedKey = tag.previous ? tag.contact.previousKeyCopy() : tag.contact.latestKeyCopy();
+		learnAddress(tag.contact, connection);
 		runSession(tag.contact, connection, false, matchedKey);
+	}
+
+	/**
+	 * A known contact connected to us: the keys of the handshake prove who it is, wherever it comes from. If it reaches us from another
+	 * IP than the one we have for it (it moved, its provider changed the address), we dial that one from now on: no new invite is needed.
+	 * Only for a contact reached directly (a relay contact has no address), IPv4, never loopback.
+	 */
+	private void learnAddress(LinkContact contact, LinkConnection connection) {
+		try {
+			List<String> known = contact.addresses();
+			String host = connection.remoteHost();
+			if (known.isEmpty() || !contact.relay().isEmpty() || host == null || host.indexOf(':') >= 0 || host.startsWith("127.")) {
+				return;
+			}
+			Object[] first = LinkNet.splitAddress(known.get(0));
+			if (first == null || host.equals(first[0])) {
+				return;
+			}
+			List<String> updated = new ArrayList<String>(known);
+			updated.set(0, host + ":" + first[1]); // their listening port stays the one of the invite
+			setAddresses(contact, updated, contact.relay());
+		} catch (RuntimeException e) {
+			// a convenience only: never a reason to refuse the connection
+		}
 	}
 
 	private void onInviteUsed(LinkConnection connection, PendingInvite pending) {
@@ -557,14 +657,19 @@ public final class LinkSessionManager implements Closeable {
 			}
 			contact.setState(LinkContact.State.ONLINE);
 			events.stateChanged(contact);
+			connection.send(SecureLink.TYPE_CAPS, new byte[] { (byte) LinkFiles.LEVEL });
 			flushQueue(session);
+			groups.sessionStarted(contact);
 			clean = receiveLoop(session, initiator);
 		} catch (IOException | CryptoException e) {
 			if (!session.closing) {
 				events.problem(contact.name() + ": " + e.getMessage());
 			}
 		} finally {
+			groups.sessionEnded(contact);
 			session.close(false);
+			abortIncoming(session);
+			contact.setPeerLevel(0);
 			synchronized (lock) {
 				if (sessions.get(contact.id()) == session) {
 					sessions.remove(contact.id());
@@ -595,6 +700,22 @@ public final class LinkSessionManager implements Closeable {
 			case SecureLink.TYPE_TEXT:
 				events.messageReceived(contact, clean(new String(frame.data, StandardCharsets.UTF_8)), System.currentTimeMillis());
 				break;
+			case SecureLink.TYPE_CAPS:
+				contact.setPeerLevel(frame.data.length > 0 ? frame.data[0] & 0xff : 0);
+				events.stateChanged(contact);
+				break;
+			case SecureLink.TYPE_TYPING:
+				events.typing(contact, frame.data.length > 0 && frame.data[0] == 1);
+				break;
+			case SecureLink.TYPE_GROUP:
+				groups.onFrame(contact, frame.data);
+				break;
+			case SecureLink.TYPE_FILE_META:
+				onFileMeta(session, frame.data);
+				break;
+			case SecureLink.TYPE_FILE_CHUNK:
+				onFileChunk(session, frame.data);
+				break;
 			case SecureLink.TYPE_READY:
 				if (initiator) {
 					byte[] next = session.connection.session().continuityKey();
@@ -610,6 +731,90 @@ public final class LinkSessionManager implements Closeable {
 			default:
 				break; // PING and anything unknown: nothing to do
 			}
+		}
+	}
+
+	private void onFileMeta(Session session, byte[] data) {
+		LinkContact contact = session.contact;
+		LinkFiles.Meta meta;
+		try {
+			meta = LinkFiles.parseMeta(data);
+		} catch (IOException e) {
+			events.problem(contact.name() + ": " + e.getMessage());
+			return;
+		}
+		String error = null;
+		Incoming started = null;
+		synchronized (session.incoming) {
+			if (meta.size < 0 || meta.size > LinkFiles.MAX_FILE_BYTES) {
+				error = LinkFiles.ERR_TOO_BIG;
+			} else if (session.incoming.size() >= LinkFiles.MAX_INCOMING || session.incoming.containsKey(meta.id)) {
+				error = LinkFiles.ERR_BUSY;
+			} else {
+				started = new Incoming(meta);
+				session.incoming.put(meta.id, started);
+			}
+		}
+		if (error != null) {
+			events.fileFinished(contact, meta.id, true, meta.name, null, error, System.currentTimeMillis());
+			return;
+		}
+		events.fileProgress(contact, meta.id, true, meta.name, 0, meta.size);
+		if (meta.size == 0) {
+			finishFile(session, started);
+		}
+	}
+
+	private void onFileChunk(Session session, byte[] data) {
+		int id = LinkFiles.chunkId(data);
+		Incoming in;
+		synchronized (session.incoming) {
+			in = session.incoming.get(id);
+		}
+		if (in == null) {
+			return; // unknown or already failed: ignored
+		}
+		in.bytes.write(data, 4, data.length - 4);
+		long done = in.bytes.size();
+		if (done > in.meta.size) {
+			synchronized (session.incoming) {
+				session.incoming.remove(id);
+			}
+			events.fileFinished(session.contact, id, true, in.meta.name, null, LinkFiles.ERR_DAMAGED, System.currentTimeMillis());
+		} else if (done == in.meta.size) {
+			finishFile(session, in);
+		} else if (done - in.reported >= 64 * 1024) {
+			in.reported = done;
+			events.fileProgress(session.contact, id, true, in.meta.name, done, in.meta.size);
+		}
+	}
+
+	private void finishFile(Session session, Incoming in) {
+		synchronized (session.incoming) {
+			session.incoming.remove(in.meta.id);
+		}
+		byte[] bytes = in.bytes.toByteArray();
+		boolean ok = MessageDigest.isEqual(sha256(bytes), in.meta.sha256);
+		events.fileFinished(session.contact, in.meta.id, true, in.meta.name, ok ? bytes : null, ok ? null : LinkFiles.ERR_DAMAGED,
+				System.currentTimeMillis());
+	}
+
+	private void abortIncoming(Session session) {
+		List<Incoming> open;
+		synchronized (session.incoming) {
+			open = new ArrayList<Incoming>(session.incoming.values());
+			session.incoming.clear();
+		}
+		for (Incoming in : open) {
+			events.fileFinished(session.contact, in.meta.id, true, in.meta.name, null, LinkFiles.ERR_INTERRUPTED, System.currentTimeMillis());
+		}
+	}
+
+	private static byte[] sha256(byte[] data) {
+		try {
+			return MessageDigest.getInstance("SHA-256").digest(data);
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
 		}
 	}
 
@@ -640,6 +845,68 @@ public final class LinkSessionManager implements Closeable {
 		contact.queue.add(text);
 		events.stateChanged(contact);
 		return false;
+	}
+
+	/** Tells the contact that we are typing (or stopped). Nothing is queued: it matters only now. */
+	public void sendTyping(LinkContact contact, boolean typing) {
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session == null || contact.peerLevel() < 1) {
+			return;
+		}
+		try {
+			session.connection.send(SecureLink.TYPE_TYPING, new byte[] { (byte) (typing ? 1 : 0) });
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+		}
+	}
+
+	/**
+	 * Sends a file now, in the calling thread (the frames of texts and pings go out between its pieces). Files are never
+	 * queued: the contact must be online and know this feature.
+	 *
+	 * @param progress called with the bytes sent so far; may be null
+	 * @throws IOException with a {@code LinkFiles.ERR_*} code as message when it cannot start, or the cause when it breaks
+	 */
+	public void sendFile(LinkContact contact, String name, byte[] data, java.util.function.LongConsumer progress) throws IOException {
+		if (data.length > LinkFiles.MAX_FILE_BYTES) {
+			throw new IOException(LinkFiles.ERR_TOO_BIG);
+		}
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session == null) {
+			throw new IOException(LinkFiles.ERR_OFFLINE);
+		}
+		if (contact.peerLevel() < 1) {
+			throw new IOException(LinkFiles.ERR_OLD_PEER);
+		}
+		int id = RANDOM.nextInt();
+		try {
+			session.connection.send(SecureLink.TYPE_FILE_META, LinkFiles.meta(id, data.length, sha256(data), LinkFiles.safeName(name)));
+			int sent = 0;
+			while (sent < data.length) {
+				int n = Math.min(LinkFiles.CHUNK, data.length - sent);
+				session.connection.send(SecureLink.TYPE_FILE_CHUNK, LinkFiles.chunk(id, data, sent, n));
+				sent += n;
+				if (progress != null) {
+					progress.accept(sent);
+				}
+			}
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+			throw new IOException(e.getMessage(), e);
+		}
+	}
+
+	/** Keeps (or stops keeping) the conversation with this contact on disk; the window does the saving. */
+	public void setPersistent(LinkContact contact, boolean persistent) {
+		contact.setPersistent(persistent);
+		persist();
+		events.contactsChanged();
 	}
 
 	private boolean transmit(Session session, String text) {

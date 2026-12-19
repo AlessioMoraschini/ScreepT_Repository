@@ -251,6 +251,10 @@ public class TabTextEditorObject {
 	}
 
 	/** Not null while the content of the tab (text of the file or its viewer) is still to be loaded: it is loaded when the tab is first shown */
+	/** True once theme, syntax and options were applied for this tab: its first display applies them before showing it */
+	public boolean styledOnce;
+	/** Size and date of the file of an embedded viewer when it was last loaded (-1: unknown): a different value means it changed on disk */
+	public long viewerFileSize = -1, viewerFileTime = -1;
 	public volatile Runnable lazyLoader;
 
 	public boolean isLazyPending() {

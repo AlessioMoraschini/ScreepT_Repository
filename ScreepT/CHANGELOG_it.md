@@ -1,3 +1,26 @@
+## 0.9.119 - 2026-12-19
+
+> Novità: chat di gruppo, una chat che si spiega da sola e somiglia a ScreepT, un arresto d'emergenza, un avvio più rapido e solido
+
+### New
+- Chat sicura, gruppi (beta): fino a 8 persone, end to end, senza server di mezzo. Il pulsante "Gruppi..." della chat crea un gruppo, invita tramite testo o codice QR e ci si unisce tramite un qualsiasi membro. Ogni modifica del gruppo (chi entra, chi esce, cambi di chiave) è un evento firmato, quindi ogni membro vede lo stesso gruppo. Chi entra può chiedere i messaggi precedenti: serve l'accordo di metà dei membri; le richieste successive richiedono fino a 4 approvazioni. Chi toglie la spunta a "Conserva questa chat" esce dal gruppo e perde i messaggi, e per rientrare servono metà dei membri. Un gruppo può usare un relay (Dettagli > relay) per raggiungere membri che non sono mai online insieme: conserva solo eventi firmati, mai chiavi, ma è TCP semplice, quindi vede chi gli parla.
+- Le firme di gruppo sono post-quantistiche: ECDSA P-256 e ML-DSA-65 (FIPS 204) insieme, entrambe devono essere valide. ML-DSA è scritto dentro ScreepT, senza nuove librerie, e verificato con i vettori di test ufficiali NIST; non è stato revisionato da nessun altro.
+- Un pulsante "?" nella chat apre la nuova sezione della guida "Chat sicura: come funziona la cifratura e come usarla", anche nella guida e nel README.
+- Arresto d'emergenza: tieni premuto Ctrl+Shift+Alt e premi F4 quattro volte entro 3 secondi per chiedere a ScreepT di terminare. Un piccolo watcher separato mostra la domanda nello stile dell'app e termina il processo se confermi.
+
+### Improved
+- La chat ha un aspetto proprio, più vicino alla home page: schede piatte con una striscia laterale per chi ha scritto, accento menta, avatar in quadrati arrotondati, meno simile a un messenger.
+- I messaggi come "bisogna essere online per ricevere file" compaiono come una fascia colorata in basso (rosso per errori, ambra per avvisi, verde per operazioni completate) che scompare da sola o con la sua croce, con colori mescolati al tema così si legge con ogni aspetto.
+- Allegati: se il contatto non è online, ScreepT lo dice prima che si apra il selettore di file, non dopo che hai scelto un file.
+- Contatti chat: menu del tasto destro con Dettagli e Rimuovi contatto, cursore a mano sui pulsanti e cursore di testo nei campi, e un contatto che cambia IP si riconnette da solo.
+- Lo strumento scelto per l'avvio (Editor di file e simili) si carica prima che compaia la home page; le finestre non appaiono più senza stile per un istante quando si aprono.
+- L'avvio su Linux e Mac è più solido: un controllo accessorio che fallisce non blocca più l'avvio.
+- LogSearch: i campi data mostrano il formato con ore, minuti e secondi, e il filtro li rispetta.
+- Editor di file: le schede con PDF o immagini si ricaricano quando il file cambia su disco, e l'editor è più veloce con molti file aperti.
+
+### Fixed
+- Il cursore "caricamento" poteva restare sullo schermo dopo aver aperto il Crypter.
+
 ## 0.9.118 - 2026-12-18
 
 > Novità: chat P2P sicura (post-quantum), forme e velocità delle animazioni in Image Studio, un Crypter a sei modalità

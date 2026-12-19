@@ -51,6 +51,7 @@ A dark look and feel with a dark title bar, interface size presets (Mini to XXL)
 - **Changes at a glance**: marks next to the line numbers show what changed since the last save (modified, new, removed lines); *Compare with saved file* opens the two versions side by side; `Ctrl+Shift+F` formats JSON, XML, HTML, SQL, Java, JavaScript, C-like languages and more.
 - **Search in files**: fast content search with filters, also from the command line with `scpt search` (see below).
 - **Crypter**: encrypt/decrypt text and files, optionally combined with a *key image* (steganographic second factor).
+- **Secure chat (beta)**: talk PC to PC with no account and no server in the middle, one to one or in groups of up to 8. The link mixes X25519 and ML-KEM-768 (post-quantum), messages use ChaCha20-Poly1305, and group events are signed with ECDSA and ML-DSA-65 together. Files and pictures, conversations kept encrypted on your PC, a safety number to check who you talk to, and an optional relay (a separate background process that only stores data it cannot read) so group members who are never online together still receive everything. The **?** button of the chat window explains how it works and how to use it; it has not been independently reviewed.
 - **LogSearch**: read-only viewer and searcher for huge files.
 - **Quick notes**: auto-saving to-do drawer in Markdown.
 - **Image Studio**: viewer and editor with 54 filters, batch conversion, Photoshop/Lightroom presets, PSD reading and a metadata cleaner that does not re-encode the image.

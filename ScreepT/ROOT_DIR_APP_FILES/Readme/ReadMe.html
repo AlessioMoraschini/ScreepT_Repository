@@ -194,6 +194,9 @@
 									<a href="#funcLogSearch">LogSearch (big files)</a>
 								</div></li>
 								<li><div class="subIndex2">		
+									<a href="#funcSecureChat">Secure chat: how it works and groups</a>
+								</div></li>
+								<li><div class="subIndex2">		
 									<a href="#funcShellInteractive">Shell: interactive mode</a>
 								</div></li>
 								<li><div class="subIndex2">		
@@ -636,7 +639,7 @@ Please be sure to use the right mode for your needs, and remember that you need 
 						<p>
 						<b>Various &gt; Secure chat (beta)</b>. Two people talk directly, end to end, with no server in between. It uses the key pair of the Crypter (<b>CreepT &gt; Keys...</b>); with no key yet, the window offers to make one. The password asked is the one of that key file, and it never leaves the PC. If it is forgotten, <em>Start fresh</em> makes a new key and an empty chat: the old key file and contacts stay in the same folder with the date in their name.</p>
 						<p><span class="highlightBoldedGrey">First contact. </span>One side presses <em>Invite...</em> and sends the text, or shows the QR code, to the other, who presses <em>Join...</em> and pastes it. Both then see a <b>safety number</b>: compare it by voice or in person before accepting. The invite works once and expires. After that the contact is remembered and the two reconnect by themselves; a text written while the other side is offline is sent when it comes back. Texts can have **bold**, *italic* and `code`.</p>
-						<p><span class="highlightBoldedGrey">Reaching each other. </span>On the same network it works at once (the first time Windows may ask to allow the connection). Over the internet: IPv6, UPnP (<em>Settings</em>), a relay that you run with <code>scpt crypt relay</code> on a PC both can reach, or a SOCKS5 proxy. The handshake combines X25519 and ML-KEM-768 (post-quantum). Contacts are kept sealed under your key in the keys folder; conversations stay in memory only. This is a beta and has not been independently reviewed.</p>
+						<p><span class="highlightBoldedGrey">Reaching each other. </span>On the same network it works at once (the first time Windows may ask to allow the connection). Over the internet: IPv6, UPnP (<em>Settings</em>), a relay that you run with <code>scpt crypt relay</code> on a PC both can reach, or a SOCKS5 proxy. The handshake combines X25519 and ML-KEM-768 (post-quantum). Contacts are kept sealed under your key in the keys folder; conversations can be kept encrypted too (<i>Save this chat</i>). There are also group chats. All of it, with the details of the encryption, is explained in <a href="#funcSecureChat">Secure chat: how the encryption works and how to use it</a> (the <b>?</b> button of the chat window opens it). This is a beta and has not been independently reviewed.</p>
 				</ul>
 
 				<hr>
@@ -1306,6 +1309,54 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				</ul>
 				<br><hr>
 
+				<h2 id="funcSecureChat" class="sectionSubTitle"> 2.22 - SECURE CHAT: HOW THE ENCRYPTION WORKS AND HOW TO USE IT</h2>
+				<hr>
+				<p>The Secure chat (<b>Various &gt; Secure chat (beta)</b>) lets you talk with other people who have ScreepT, directly from PC to PC: no account, no phone number and no server that reads or keeps your messages. This page explains what happens to a message, what stays visible to others, and how to use the chat alone (one to one) or in a group. It is a beta: it is built only from standard, public parts, but nobody outside ScreepT has reviewed it, so do not rely on it for anything critical.</p>
+
+				<h3 id="chatHowTo">Using the chat</h3>
+				<ul>
+					<li><b>Unlock.</b> The chat uses the key file of the Crypter (<b>CreepT &gt; Keys...</b>). The password asked is the one of that key file: it never leaves your PC. It also opens your contacts and your saved conversations.</li>
+					<li><b>First contact.</b> One person presses <b>Invite...</b>, chooses <i>A single contact</i> and sends the text (or shows the QR code) to the other, who presses <b>Join...</b> and pastes it. Both then see a <b>safety number</b>: compare it by voice or in person before accepting. An invite works once and expires. After that the two reconnect by themselves, even if one of them changes IP address.</li>
+					<li><b>Writing.</b> Texts can have emoji, <code>**bold**</code>, <code>*italic*</code> and <code>`code`</code>. Drag files or pictures into the window (a confirmation and a progress bar are shown); pictures open full screen and can be saved decrypted with the right click. A text written while the other person is offline is sent when they are back. You see when the other person is typing.</li>
+					<li><b>Conversations.</b> They can be kept on your PC, encrypted: tick <i>Save this chat</i> for a contact. They are saved when you close the chat and every N messages (N is set in <b>Generic options</b>). When you close the chat you are asked whether to save, discard, or go back.</li>
+					<li><b>Reaching each other.</b> On the same network it works at once (the first time the system may ask to allow the connection). Over the internet you need one of: IPv6; UPnP (<i>Settings</i>), which opens the port on the router; a relay (see below); a SOCKS5 proxy (for example Tor).</li>
+				</ul>
+
+				<h3 id="chatHowItWorks">How a message is protected</h3>
+				<ul>
+					<li><b>The connection (SCPT-Link).</b> Two ScreepT programs open an encrypted link with a Noise handshake that mixes two key agreements: X25519 (today's standard) and ML-KEM-768 (NIST FIPS 203, designed to resist quantum computers). An attacker would have to break both. The first contact uses the one-time secret of the invite, later contacts use the keys they remember (and renew them at every connection). The text is encrypted and authenticated with ChaCha20-Poly1305; keys are renewed every 1000 messages and a message that fails the check closes the link at once.</li>
+					<li><b>Who you are talking to.</b> There are no accounts: a contact <i>is</i> its public key. The <b>safety number</b> is made from the keys of both sides; if it is the same on both screens, nobody is in the middle. Compare it in a different channel (voice, in person). The <i>Verified</i> mark is yours: ScreepT does not set it.</li>
+					<li><b>What is kept on your PC.</b> Contacts, groups and conversations are encrypted with a key derived from your private key (ChaCha20-Poly1305), in the folder of the keys, never in the application folder. Without the key file and its password they are unreadable.</li>
+					<li><b>What others can still see.</b> The content stays private, but not that you are talking: your IP address and the other's, the times, and roughly how big the messages are (they are padded to fixed sizes from 256 bytes to 16 KB). A relay or a proxy you use sees the same.</li>
+				</ul>
+
+				<h3 id="chatGroups">Group chats</h3>
+				<p>Press <b>Groups...</b> in the chat window. A group has up to <b>8 members</b>, and there is no server: every member keeps a copy of the group, made of small signed events (somebody joined, a message, a vote...). When two members are connected they swap what the other lacks, and each one passes on what it learns, so news reach members who never met the author. A member who is offline gets everything when they meet anyone who has it, or a relay.</p>
+				<ul>
+					<li><b>Creating and inviting.</b> <b>New group...</b> creates it. To bring somebody in, a member presses <b>Invite...</b> (in the group, or in the main invite window choosing <i>Group: name</i>) and gives them the text or the QR code. The new person presses <b>Join...</b> in the Groups window and pastes it: their PC connects to the member and sends a request, which the member sees as a question to accept. If they cannot connect, the Join window shows a <b>request text</b> that can be sent by message to any member, who uses <b>Add member...</b>: since the text does not travel on a secure link, the member must read the <b>code</b> shown with it to the person and check it is identical on both screens. The new person then receives the group only when they can reach a member or the relay of the group: this way works best with a group that has a relay.</li>
+					<li><b>Keys.</b> Every message is encrypted with a group key. Whenever somebody joins or leaves, a new key is made and given only to the current members: who left cannot read what follows, who joined cannot read what came before.</li>
+					<li><b>Reading the past.</b> Who joins can ask, <i>only when joining</i>, to read the earlier messages: at least <b>half of the members</b> must approve. Later they can still ask (<b>Details &gt; Ask for the earlier messages</b>) and <b>4 members</b> must approve (all the others if the group is smaller). A member sees a small window with the question and presses <b>Approve</b>; not answering means no. Votes accumulate over time and travel like every other event, so the members need not be online together. When the last needed vote arrives, a member who approved sends the old keys to the one who asked.</li>
+					<li><b>Leaving and coming back.</b> The checkbox <b>Keep this chat</b>: unchecking it makes you leave the group, deletes the chat from your PC and you cannot read it again. The others note that you left. If everybody unchecks it, the history is lost for good. To come back you need a new invitation <i>and</i> the approval of at least half of the members.</li>
+					<li><b>Signatures.</b> Every event is signed with two keys of the author together: ECDSA P-256 and ML-DSA-65 (NIST FIPS 204, post-quantum). An event is valid only if both signatures are, so it holds even if one of the two algorithms is broken. ML-DSA was written for ScreepT and checked against the official NIST test vectors; like the rest it has not been reviewed by others.</li>
+				</ul>
+
+				<h3 id="chatRelay">The relay for groups</h3>
+				<p>Without a relay the news of a group travel only when two members are connected (directly, or through a third one that is online). With a <b>relay</b>, a small program that stays on a PC that is always on, every member leaves and collects the group's events there, even if the others are offline. The relay <b>never decrypts anything</b>: it has no key. It only stores the events of the groups (texts are encrypted inside them) and checks that they are valid. It does see which groups exist, how many events and when, and the IP addresses that connect.</p>
+				<ul>
+					<li><b>Starting one.</b> In <b>Groups &gt; Details</b> press <i>Start a relay on this PC</i>: it runs as a separate background process (default port 47652), so you can keep using ScreepT and the chat, or close them. Stop it from the same window. On a server you can start it by hand: <code>java -cp ScreepT_&lt;version&gt;.jar screept.crypter.group.relay.GroupRelayMain 47652 /path/to/data</code>. The data are only events that nobody can read.</li>
+					<li><b>Telling the others.</b> Write its address (<code>host:port</code>, reachable by every member: open the port on the router if needed) in the <i>Relay of the group</i> field and press <i>Save for all members</i>: the setting is a normal event of the group, so all the members receive it. It is recommended that one member always keeps a relay running.</li>
+					<li>Do not mix it up with the relay of the one-to-one chat (<code>scpt crypt relay</code>, port 47651), which only pairs two connections.</li>
+				</ul>
+
+				<h3 id="chatLimits">Limits, honestly</h3>
+				<ul>
+					<li>Not independently reviewed (beta). The pieces are standard (Noise, X25519, ML-KEM-768, ChaCha20-Poly1305, ECDSA, ML-DSA-65) but the way they are put together, and the in-house implementations of ML-KEM and ML-DSA, are checked only by ScreepT's own tests and the NIST test vectors.</li>
+					<li>The rules of the group (8 members, how many approvals) are applied by every ScreepT client, not forced by cryptography: a modified client could ignore them. Only invite people you trust.</li>
+					<li>Without a relay, an event exists only on the PCs that received it: if the only one that had it disappears, it is lost. A member who is offline for a long time catches up when they meet.</li>
+					<li>Pictures and files are available in one-to-one chats; in groups only text for now.</li>
+				</ul>
+				<br><hr>
+
 				<h2 id="funcEasterEggs" class="sectionSubTitle"> 2.11 - EASTER EGGS</h2>
 				<hr>
 				<p><ul>
@@ -1375,6 +1426,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li> <span class="SHCT_TEXT">SAVE CURRENT CONFIGURATION AS DEFAULT ONE</span> - [Ctrl + Alt + Shift + W]</li>
 					<li> <span class="SHCT_TEXT">LOAD SCREEPT BUILT IN DEFAULTS</span> - [Ctrl + Alt + Shift + D]</li>
 					<li> <span class="SHCT_TEXT">EXIT APPLICATION</span> - [Alt + F4]</li>
+					<li> <span class="SHCT_TEXT">EMERGENCY KILL</span> - hold [Ctrl + Shift + Alt] and press [F4] 4 times within 3 seconds: a small separate watcher (it keeps working if ScreepT is frozen) asks for confirmation in the style of the application and, if you confirm, ends the ScreepT process. It also works on Linux and macOS.</li>
 					<hr>
 					<h4> 2 - Preferences submenu:</h4>
 					<li> <span class="SHCT_TEXT">OPEN GENERAL OPTIONS</span> - [Alt + Shift + 2]</li>

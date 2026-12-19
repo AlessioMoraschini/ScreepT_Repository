@@ -91,7 +91,7 @@ final class DatePickerField extends JPanel {
 		text.putClientProperty("JTextField.placeholderText", placeholder);
 		text.putClientProperty("JTextField.showClearButton", Boolean.TRUE);
 		text.putClientProperty("JTextField.clearCallback", (Runnable) this::clear);
-		text.setPreferredSize(new Dimension(168, 28));
+		text.setPreferredSize(new Dimension(200, 28));
 		text.addActionListener(e -> commit());
 		text.addFocusListener(new FocusAdapter() {
 			@Override

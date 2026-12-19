@@ -41,6 +41,8 @@ public final class LinkContact {
 	private List<String> addresses = new ArrayList<String>();
 	private String relay = "";
 	private boolean verified;
+	private boolean persistent;
+	private volatile int peerLevel;
 	byte[] latestKey;
 	byte[] previousKey;
 	private volatile State state = State.OFFLINE;
@@ -108,6 +110,24 @@ public final class LinkContact {
 
 	synchronized void setVerified(boolean verified) {
 		this.verified = verified;
+	}
+
+	/** True when the user asked to keep this conversation on disk (sealed with the key of the identity). */
+	public synchronized boolean isPersistent() {
+		return persistent;
+	}
+
+	synchronized void setPersistent(boolean persistent) {
+		this.persistent = persistent;
+	}
+
+	/** Feature level the contact announced in this session (0 = an old version: no files, no typing). */
+	public int peerLevel() {
+		return peerLevel;
+	}
+
+	void setPeerLevel(int level) {
+		this.peerLevel = level;
 	}
 
 	public State state() {

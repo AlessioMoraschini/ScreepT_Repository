@@ -1,3 +1,26 @@
+## 0.9.119 - 2026-12-19
+
+> Novidades: chat de grupo, um chat que se explica a si próprio e parece o ScreepT, uma paragem de emergência, um arranque mais rápido e robusto
+
+### New
+- Chat seguro, grupos (beta): até 8 pessoas, ponta a ponta, sem servidor pelo meio. O botão "Grupos..." do chat cria um grupo, convida por texto ou código QR, e entra-se através de qualquer membro. Cada alteração do grupo (quem entra, quem sai, mudanças de chave) é um evento assinado, por isso todos os membros veem o mesmo grupo. Quem entra pode pedir as mensagens anteriores: metade dos membros tem de concordar; os pedidos seguintes precisam de até 4 aprovações. Quem desmarcar "Manter este chat" sai do grupo e perde as mensagens, e voltar requer metade dos membros. Um grupo pode usar um relay (Detalhes > relay) para chegar a membros que nunca estão online ao mesmo tempo: guarda apenas eventos assinados, nunca chaves, mas é TCP simples, por isso vê quem lhe fala.
+- As assinaturas de grupo são pós-quânticas: ECDSA P-256 e ML-DSA-65 (FIPS 204) em conjunto, ambas têm de ser válidas. O ML-DSA está escrito dentro do ScreepT, sem bibliotecas novas, e verificado com os vetores de teste oficiais do NIST; ninguém mais o reviu.
+- Um botão "?" no chat abre a nova secção do guia "Chat seguro: como funciona a cifragem e como a usar", também no guia e no README.
+- Paragem de emergência: mantenha Ctrl+Shift+Alt premido e carregue em F4 quatro vezes em 3 segundos para pedir ao ScreepT que termine. Um pequeno vigilante separado mostra a pergunta no estilo da aplicação e termina o processo se confirmar.
+
+### Improved
+- O chat tem um aspeto próprio, mais próximo da página inicial: cartões planos com uma faixa lateral do lado de quem escreveu, acento menta, avatares em quadrados arredondados, menos semelhante a um messenger.
+- Mensagens como "é preciso estar online para receber ficheiros" aparecem como uma faixa colorida em baixo (vermelho para erros, âmbar para avisos, verde para concluído), que desaparece sozinha ou com a sua cruz, com cores misturadas no tema para se lerem em qualquer aspeto.
+- Anexos: se o contacto não estiver online, o ScreepT avisa antes de abrir o seletor de ficheiros, e não depois de escolher um ficheiro.
+- Contactos do chat: menu com botão direito com Detalhes e Remover contacto, cursor de mão nos botões e cursor de texto nos campos, e um contacto que muda de IP volta a ligar-se sozinho.
+- A ferramenta escolhida para o arranque (Editor de ficheiros e afins) carrega antes de aparecer a página inicial; as janelas deixam de aparecer sem estilo por um instante ao abrir.
+- O arranque em Linux e Mac é mais robusto: uma verificação acessória que falha deixa de bloquear o arranque.
+- LogSearch: os campos de data mostram o formato com horas, minutos e segundos, e o filtro respeita-os.
+- Editor de ficheiros: os separadores com PDF ou imagens recarregam quando o ficheiro muda no disco, e o editor é mais rápido com muitos ficheiros abertos.
+
+### Fixed
+- O cursor de "a carregar" podia ficar no ecrã depois de abrir o Crypter.
+
 ## 0.9.118 - 2026-12-18
 
 > Novidades: chat seguro ponto a ponto (pós-quântico), formas e velocidades de animação no Image Studio, um Crypter com seis modos

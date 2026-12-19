@@ -516,6 +516,9 @@ public class TextEditorUtils {
 		TextEditorOption options = currentTextEditor.currentConfiguration.getTextEditorOpt();
 		folder = (folder.isDirectory())? folder : folder.getParentFile();
 		File workspaceRoot = folder;
+		if (forceRefresh && currentTextEditor.leftFileTree.getModel() instanceof FileTreeNamedModel) {
+			((FileTreeNamedModel) currentTextEditor.leftFileTree.getModel()).checkDiskAgain();
+		}
 
 		// refresh only if tree is not locked
 		if (!options.treeLocked) {
@@ -538,9 +541,18 @@ public class TextEditorUtils {
 	public void refreshInfoAfterTreeRefresh() {
 		// Validate dir string length
 		currentTextEditor.dynLblCurrentDir.setText(getFooterPanelAdaptedDirString(currentTextEditor.dynLblCurrentDir.getText()));
-		currentTextEditor.leftFileTree.setCellRenderer(new FileNameCellRenderer());
-		resetAllDIviderColors();
+		// at every tab switch: a new renderer repaints the whole tree, and the colors only change with the look and feel
+		boolean lafChanged = dividerColorsFor != javax.swing.UIManager.getLookAndFeel();
+		if (lafChanged || !(currentTextEditor.leftFileTree.getCellRenderer() instanceof FileNameCellRenderer)) {
+			currentTextEditor.leftFileTree.setCellRenderer(new FileNameCellRenderer());
+		}
+		if (lafChanged) {
+			dividerColorsFor = javax.swing.UIManager.getLookAndFeel();
+			resetAllDIviderColors();
+		}
 	}
+
+	private Object dividerColorsFor;
 
 	public void resetAllDIviderColors() {
 		// Reset all divider colors

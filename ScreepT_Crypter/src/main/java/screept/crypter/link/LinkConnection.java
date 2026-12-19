@@ -94,6 +94,12 @@ public final class LinkConnection implements Closeable {
 		return link;
 	}
 
+	/** IP of the other side as the socket sees it (the relay's, for a connection made through a relay), or null */
+	public String remoteHost() {
+		java.net.InetAddress address = socket.getInetAddress();
+		return address == null ? null : address.getHostAddress();
+	}
+
 	public String remoteAddress() {
 		return String.valueOf(socket.getRemoteSocketAddress());
 	}

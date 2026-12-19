@@ -222,8 +222,8 @@ public class LogSearchFrame extends JFrame {
 
 	/** Date filter: off by default; typing or picking a date turns it on, turning it off keeps the dates (they are just not used) */
 	private final javax.swing.JCheckBox chkDates = new javax.swing.JCheckBox(I18n.t("log.dates"));
-	private final DatePickerField dateFrom = new DatePickerField(I18n.t("log.date_from"), I18n.t("log.date_from_tip"));
-	private final DatePickerField dateTo = new DatePickerField(I18n.t("log.date_to"), I18n.t("log.date_to_tip"));
+	private final DatePickerField dateFrom = new DatePickerField(I18n.t("log.date_from_ph"), I18n.t("log.date_from_tip"));
+	private final DatePickerField dateTo = new DatePickerField(I18n.t("log.date_to_ph"), I18n.t("log.date_to_tip"));
 	private final javax.swing.JButton btnClearDates = new javax.swing.JButton("\u2715");
 	private final JPanel dateBox = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0));
 	private JPanel filters;

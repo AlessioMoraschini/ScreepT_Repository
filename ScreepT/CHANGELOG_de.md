@@ -1,3 +1,26 @@
+## 0.9.119 - 2026-12-19
+
+> Neu: Gruppenchat, ein Chat, der sich selbst erklärt und wie ScreepT aussieht, ein Notfall-Stopp, ein schnellerer und robusterer Start
+
+### New
+- Sicherer Chat, Gruppen (Beta): bis zu 8 Personen, Ende-zu-Ende, ohne Server dazwischen. Die Schaltfläche "Gruppen..." im Chat erstellt eine Gruppe, lädt per Text oder QR-Code ein, und man tritt über ein beliebiges Mitglied bei. Jede Änderung der Gruppe (wer beitritt, wer austritt, Schlüsseländerungen) ist ein signiertes Ereignis, daher sieht jedes Mitglied dieselbe Gruppe. Wer beitritt, kann die früheren Nachrichten anfordern: die Hälfte der Mitglieder muss zustimmen; spätere Anfragen brauchen bis zu 4 Freigaben. Wer das Häkchen bei "Diesen Chat behalten" entfernt, verlässt die Gruppe und verliert die Nachrichten, und für die Rückkehr braucht es die Hälfte der Mitglieder. Eine Gruppe kann ein Relay nutzen (Details > Relay), um Mitglieder zu erreichen, die nie gleichzeitig online sind: Es speichert nur signierte Ereignisse, nie Schlüssel, ist aber einfaches TCP und sieht daher, wer mit ihm spricht.
+- Die Gruppensignaturen sind post-quantensicher: ECDSA P-256 und ML-DSA-65 (FIPS 204) zusammen, beide müssen gültig sein. ML-DSA ist in ScreepT selbst geschrieben, ohne neue Bibliothek, und gegen die offiziellen NIST-Testvektoren geprüft; bisher hat es niemand sonst überprüft.
+- Eine "?"-Schaltfläche im Chat öffnet den neuen Abschnitt der Anleitung "Sicherer Chat: wie die Verschlüsselung funktioniert und wie man sie benutzt", ebenfalls in der Anleitung und im README.
+- Notfall-Stopp: Ctrl+Shift+Alt gedrückt halten und innerhalb von 3 Sekunden viermal F4 drücken, um ScreepT zum Beenden aufzufordern. Ein kleiner separater Wächter zeigt die Frage im Stil der App und beendet den Prozess, wenn du bestätigst.
+
+### Improved
+- Der Chat hat ein eigenes Aussehen, näher an der Startseite: flache Karten mit einem Streifen an der Seite des Absenders, Mint-Akzent, abgerundete Quadrate für Avatare, weniger wie ein Messenger.
+- Meldungen wie "Zum Empfangen von Dateien muss man online sein" erscheinen als farbiges Band unten (rot für Fehler, Bernstein für Warnungen, grün für Erledigtes), das von selbst oder mit seinem Kreuz verschwindet; die Farben sind in das Theme gemischt, damit sie in jedem Look lesbar sind.
+- Anhänge: Ist der Kontakt nicht online, sagt ScreepT es, bevor sich der Dateiauswahldialog öffnet, nicht erst nachdem du eine Datei gewählt hast.
+- Chat-Kontakte: Rechtsklick-Menü mit Details und Kontakt entfernen, Handcursor auf Schaltflächen und Textcursor in Feldern, und ein Kontakt, dessen IP wechselt, verbindet sich von selbst neu.
+- Das Werkzeug, das du für den Start gewählt hast (Dateieditor usw.), lädt, bevor die Startseite erscheint; Fenster zeigen sich beim Öffnen nicht mehr kurz ungestylt.
+- Der Start unter Linux und Mac ist robuster: Eine fehlgeschlagene Zusatzprüfung blockiert den Start nicht mehr.
+- LogSearch: Die Datumsfelder zeigen das Format mit Stunden, Minuten und Sekunden, und der Filter berücksichtigt sie.
+- Dateieditor: Tabs mit PDF oder Bildern laden neu, wenn sich die Datei auf der Festplatte ändert, und der Editor ist bei vielen offenen Dateien schneller.
+
+### Fixed
+- Der "Lade"-Cursor konnte nach dem Öffnen des Crypters auf dem Bildschirm bleiben.
+
 ## 0.9.118 - 2026-12-18
 
 > Neu: sicherer Peer-to-Peer-Chat (post-quantum), Formen und Tempo der Animationen im Image Studio, ein Crypter mit sechs Modi

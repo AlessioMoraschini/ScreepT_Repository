@@ -274,6 +274,13 @@ public class MainGuiManager {
 		// if controls are passed then start real application closing routine
 		mainFrameScreept.setAlwaysOnTop(true);
 
+		// the secure chats the user chose to keep are written (encrypted) before anything closes
+		try {
+			screept.gui.chat.LinkChatFrame.saveOnAppExit();
+		} catch (RuntimeException e) {
+			logger.error("Cannot save the secure chat", e);
+		}
+
 		MainGuiManager.closeOpenBlockingFrames();
 
 		MainGUI.now = new Date();

@@ -6,6 +6,29 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.119 - 2026-12-19
+
+> New: group chat, a chat that explains itself and looks like ScreepT, an emergency kill, a quicker and sturdier start
+
+### New
+- Secure chat, groups (beta): up to 8 people, end to end, with no server in between. The Groups... button of the chat creates a group, invites by text or QR code, and joins through any member. Every change of the group (who joins, who leaves, key changes) is a signed event, so every member sees the same group. Who joins can ask for the earlier messages: half of the members must agree; later requests need up to 4 approvals. Whoever unticks "Keep this chat" leaves the group and loses the messages, and coming back needs half of the members. A group can use a relay (Details > relay) to reach members who are never online together: it keeps only signed events, never keys, but it is plain TCP, so it sees who talks to it.
+- Group signatures are post-quantum: ECDSA P-256 and ML-DSA-65 (FIPS 204) together, both must be valid. ML-DSA is written inside ScreepT, with no new library, and checked against the official NIST test vectors; it has not been reviewed by anyone else.
+- A "?" button in the chat opens the new guide section "Secure chat: how the encryption works and how to use it", also in the guide and in README.
+- Emergency kill: hold Ctrl+Shift+Alt and press F4 four times within 3 seconds to ask ScreepT to terminate. A small separate watcher shows the question in the app's own style and ends the process if you confirm.
+
+### Improved
+- The chat has its own look, closer to the home page: flat cards with a stripe on the side of who wrote, mint accent, rounded squares for avatars, less like a messenger.
+- Messages like "must be online to receive files" appear as a coloured band at the bottom (red for errors, amber for warnings, green for done) that goes away by itself or with its cross, with colours mixed into the theme so it reads in every look.
+- Attachments: if the contact is not online, ScreepT says so before the file chooser opens, not after you have chosen a file.
+- Chat contacts: a right-click menu with Details and Remove contact, hand cursors on buttons and text cursors in fields, and a contact that changes IP reconnects by itself.
+- The tool you chose for the start (File Editor and so on) loads before the home page appears; windows no longer show unstyled for an instant when they open.
+- Start on Linux and Mac is sturdier: a failing accessory check never blocks the start any more.
+- LogSearch: the date fields show the format with hours, minutes and seconds, and the filter honours them.
+- File Editor: tabs with PDF or images reload when the file changes on disk, and the editor is faster with many files open.
+
+### Fixed
+- The "loading" cursor could stay on screen after opening the Crypter.
+
 ## 0.9.118 - 2026-12-18
 
 > New: secure peer-to-peer chat (post-quantum), Image Studio animation shapes and speeds, a Crypter with six modes

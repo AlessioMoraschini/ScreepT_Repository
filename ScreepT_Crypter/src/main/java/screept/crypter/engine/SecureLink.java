@@ -47,6 +47,16 @@ public final class SecureLink {
 	public static final int TYPE_PING = 2;
 	public static final int TYPE_CLOSE = 3;
 	public static final int TYPE_READY = 4;
+	/** What the other side can do (one byte: the feature level), sent once per session; old peers ignore it. */
+	public static final int TYPE_CAPS = 5;
+	/** "I am typing": one byte, 1 = typing, 0 = stopped. */
+	public static final int TYPE_TYPING = 6;
+	/** Start of a file: id (4), size (8), SHA-256 (32), then the name in UTF-8. */
+	public static final int TYPE_FILE_META = 7;
+	/** A piece of a file: id (4), then the bytes. */
+	public static final int TYPE_FILE_CHUNK = 8;
+	/** Group chat data (see {@code screept.crypter.group.GroupSync}); a peer that does not know it ignores it */
+	public static final int TYPE_GROUP = 9;
 
 	/** Frames are padded to these plaintext sizes, so the length shows only the bucket. */
 	private static final int[] BUCKETS = { 256, 512, 1024, 2048, 4096, 8192, 16384 };
@@ -341,6 +351,11 @@ public final class SecureLink {
 	/** The key that seals the app's local link state (contacts and their continuity keys) for this identity. */
 	public static byte[] storageKey(Identity id) {
 		return Noise.hkdf(id.privateKey(), "SCPT-Link/store/v1".getBytes(StandardCharsets.US_ASCII), 1)[0];
+	}
+
+	/** The key that seals the saved conversations: independent from {@link #storageKey} (another label). */
+	public static byte[] historyKey(Identity id) {
+		return Noise.hkdf(id.privateKey(), "SCPT-Link/history/v1".getBytes(StandardCharsets.US_ASCII), 1)[0];
 	}
 
 	/** {@code SLS1 | nonce(12) | ciphertext+tag}; the nonce is random, the file is rewritten whole. */

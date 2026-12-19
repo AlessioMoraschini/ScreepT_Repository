@@ -222,14 +222,40 @@ public class MainGuiUtils {
 		frame.setTitle(title.append(newSuffix).toString());
 	}
 
+	/** True while the window is being prepared at start: the module is built at once, before the window is shown. */
+	private volatile boolean inlineStart;
+
+	/** Runs now when the start is in progress (already on the event thread), else a moment later. */
+	private void onEdt(Runnable r) {
+		if (inlineStart && SwingUtilities.isEventDispatchThread()) {
+			r.run();
+		} else {
+			SwingUtilities.invokeLater(r);
+		}
+	}
+
+	/**
+	 * At start the module chosen for it (text editor, crypter...) must be complete before the window appears, so the home
+	 * page is never shown, frozen and half drawn, while the module loads. Call on the event thread.
+	 */
+	public void startInline(Runnable start) {
+		inlineStart = true;
+		try {
+			start.run();
+		} finally {
+			inlineStart = false;
+		}
+	}
+
 	public void startCrypterPanel(final boolean forceStart) {
 
 		mainAppReference.isOnHomePage.set(false);
 
-		SwingUtilities.invokeLater(new Runnable() {
+		onEdt(new Runnable() {
 			@Override
 			public void run() {
 				ctx.frame().setCursor(GuiUtilsExtended.CURSOR_WAIT);
+				try {
 
 				// reset all listeners
 				if (forceStart) {
@@ -258,7 +284,10 @@ public class MainGuiUtils {
 				ctx.config().writeSingleValue(INItializer.GEN_OPT, "lastPanelOpened", CrypterPanel.class.getCanonicalName());
 				ctx.crypter().initGuiFromConfig();
 
-				resetMainAppCursor();
+				} finally {
+					// whatever happened while loading, the pointer must not stay a "loading" one
+					resetMainAppCursor();
+				}
 
 				// beta warning, unless the user asked not to see it again (not on a restart of the panel)
 				if (!forceStart) {
@@ -292,7 +321,7 @@ public class MainGuiUtils {
 
 		mainAppReference.isOnHomePage.set(false);
 
-		SwingUtilities.invokeLater(new Runnable() {
+		onEdt(new Runnable() {
 			@Override
 			public void run() {
 				ctx.frame().setCursor(GuiUtilsExtended.CURSOR_WAIT);
@@ -312,7 +341,7 @@ public class MainGuiUtils {
 					}
 					ctx.setTextEditor(new TextEditor(mainAppReference, ctx.config(), () -> isTextEditorActive(true)));
 				}
-				SwingUtilities.invokeLater(new Runnable() {
+				onEdt(new Runnable() {
 					@Override
 					public void run() {
 						replaceMainPanel(ctx.textEditor());
@@ -457,8 +486,21 @@ public class MainGuiUtils {
 			@Override
 			public void run() {
 				ctx.frame().setCursor(GuiUtilsExtended.CURSOR_DEFAULT);
+				clearStuckWaitCursors(ctx.frame());
 			}
 		});
+	}
+
+	/** A component left with a "loading" pointer of its own hides the normal one: gives each its natural pointer back. */
+	private static void clearStuckWaitCursors(java.awt.Component c) {
+		if (c.isCursorSet() && c.getCursor().getType() == java.awt.Cursor.WAIT_CURSOR) {
+			c.setCursor(c instanceof javax.swing.text.JTextComponent ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.TEXT_CURSOR) : null);
+		}
+		if (c instanceof java.awt.Container) {
+			for (java.awt.Component child : ((java.awt.Container) c).getComponents()) {
+				clearStuckWaitCursors(child);
+			}
+		}
 	}
 
 	public void refreshGUIlaf() {

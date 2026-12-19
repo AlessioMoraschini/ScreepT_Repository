@@ -1,3 +1,26 @@
+## 0.9.119 - 2026-12-19
+
+> Nouveautés : chat de groupe, un chat qui s'explique tout seul et ressemble à ScreepT, un arrêt d'urgence, un démarrage plus rapide et plus solide
+
+### New
+- Chat sécurisé, groupes (bêta) : jusqu'à 8 personnes, de bout en bout, sans serveur intermédiaire. Le bouton « Groupes... » du chat crée un groupe, invite par texte ou code QR, et l'on rejoint via n'importe quel membre. Chaque modification du groupe (qui entre, qui sort, changements de clés) est un événement signé, donc chaque membre voit le même groupe. Celui qui entre peut demander les messages précédents : la moitié des membres doit l'accepter ; les demandes suivantes exigent jusqu'à 4 approbations. Celui qui décoche « Conserver ce chat » quitte le groupe et perd les messages, et revenir demande la moitié des membres. Un groupe peut utiliser un relais (Détails > relais) pour joindre des membres qui ne sont jamais en ligne en même temps : il ne garde que des événements signés, jamais de clés, mais c'est du TCP simple, donc il voit qui lui parle.
+- Les signatures de groupe sont post-quantiques : ECDSA P-256 et ML-DSA-65 (FIPS 204) ensemble, les deux doivent être valides. ML-DSA est écrit à l'intérieur de ScreepT, sans nouvelle bibliothèque, et vérifié avec les vecteurs de test officiels du NIST ; personne d'autre ne l'a encore relu.
+- Un bouton « ? » dans le chat ouvre la nouvelle section du guide « Chat sécurisé : fonctionnement du chiffrement et mode d'emploi », aussi dans le guide et le README.
+- Arrêt d'urgence : maintenez Ctrl+Shift+Alt et appuyez quatre fois sur F4 en 3 secondes pour demander à ScreepT de se terminer. Un petit surveillant séparé affiche la question dans le style de l'application et arrête le processus si vous confirmez.
+
+### Improved
+- Le chat a son propre aspect, plus proche de la page d'accueil : cartes plates avec une bande latérale du côté de l'auteur, accent menthe, avatars en carrés arrondis, moins proche d'une messagerie.
+- Les messages comme « il faut être en ligne pour recevoir des fichiers » apparaissent sous forme de bandeau coloré en bas (rouge pour les erreurs, ambre pour les avertissements, vert pour les réussites), qui disparaît tout seul ou avec sa croix, avec des couleurs mélangées au thème pour rester lisibles dans tous les styles.
+- Pièces jointes : si le contact n'est pas en ligne, ScreepT le signale avant l'ouverture du sélecteur de fichiers, et non après que vous avez choisi un fichier.
+- Contacts du chat : menu du clic droit avec Détails et Supprimer le contact, curseur en main sur les boutons et curseur texte dans les champs, et un contact qui change d'IP se reconnecte tout seul.
+- L'outil choisi au démarrage (Éditeur de fichiers, etc.) se charge avant l'apparition de la page d'accueil ; les fenêtres ne s'affichent plus sans style pendant un instant à l'ouverture.
+- Le démarrage sous Linux et Mac est plus solide : une vérification accessoire qui échoue ne bloque plus le lancement.
+- LogSearch : les champs de date affichent le format avec heures, minutes et secondes, et le filtre en tient compte.
+- Éditeur de fichiers : les onglets PDF ou images se rechargent quand le fichier change sur le disque, et l'éditeur est plus rapide avec beaucoup de fichiers ouverts.
+
+### Fixed
+- Le curseur « chargement » pouvait rester affiché après l'ouverture du Crypter.
+
 ## 0.9.118 - 2026-12-18
 
 > Nouveautés : chat sécurisé de pair à pair (post-quantique), formes et vitesses d'animation dans Image Studio, un Crypter à six modes

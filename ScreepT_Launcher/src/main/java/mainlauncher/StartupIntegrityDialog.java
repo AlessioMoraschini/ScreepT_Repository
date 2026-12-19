@@ -44,8 +44,20 @@ final class StartupIntegrityDialog {
 	private StartupIntegrityDialog() {
 	}
 
-	/** Returns if ScreepT may start, ends the program otherwise */
+	/**
+	 * Returns if ScreepT may start, ends the program only for a real finding. A failure of the check itself (unreadable
+	 * file, unusual file system, no display for the dialog...) is logged and never stops the start: the check must not be
+	 * the reason why ScreepT does not run, on any operating system.
+	 */
 	static void checkOrExit() {
+		try {
+			check();
+		} catch (Throwable e) {
+			logger.error("Program files check could not run: starting anyway", e);
+		}
+	}
+
+	private static void check() {
 		File appDir = new File("").getAbsoluteFile();
 		if (SecurityPolicy.isSkipped(appDir)) {
 			logger.warn("Security checks are switched off by the user: program files not verified");
@@ -57,6 +69,14 @@ final class StartupIntegrityDialog {
 			return;
 		}
 		logger.error("Program files check failed: " + problem);
+		if (java.awt.GraphicsEnvironment.isHeadless()) {
+			// nobody can answer a dialog: say it where it can be read and stop on a real finding
+			System.err.println("ScreepT: program files check failed: " + problem.replace("<br>", "; ") + " - download: " + SecurityPolicy.DOWNLOAD_PAGE);
+			if (SecurityPolicy.isOfficial(SecurityPolicy.stricter(StartupIntegrityDialog.class.getPackage().getImplementationVersion(), GeneralConfig.APP_VERSION))) {
+				System.exit(1);
+			}
+			return;
+		}
 
 		boolean official = SecurityPolicy.isOfficial(version);
 		String download = I18n.t("sec.btn_download"), close = I18n.t("sec.btn_close");

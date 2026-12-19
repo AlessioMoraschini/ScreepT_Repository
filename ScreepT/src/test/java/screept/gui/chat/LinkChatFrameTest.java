@@ -41,7 +41,6 @@ import javax.swing.DefaultListModel;
 import javax.swing.JFrame;
 import javax.swing.JPasswordField;
 import javax.swing.JTextArea;
-import javax.swing.JTextPane;
 
 import org.junit.Assume;
 import org.junit.Test;
@@ -92,6 +91,9 @@ public class LinkChatFrameTest {
 			Identity me = Identity.generate();
 			me.save(KeysDialog.identityFile(), "correct horse".toCharArray());
 
+			if (System.getProperty("chat.png") != null) {
+				javax.swing.UIManager.setLookAndFeel("gui.commons.guistyle.laf.ScreepTDarkLaf");
+			}
 			Constructor<?> ctor = Class.forName("screept.gui.chat.LinkChatFrame").getDeclaredConstructor();
 			ctor.setAccessible(true);
 			final JFrame f = (JFrame) GuiTestSupport.edt(() -> ctor.newInstance());
@@ -133,10 +135,9 @@ public class LinkChatFrameTest {
 			assertEquals("Bob", model.get(0).name());
 
 			bob.send(bobSide, "hello **world** `code`");
-			final JTextPane conversation = (JTextPane) GuiTestSupport.get(f, "conversation");
-			waitFor("the message on screen", () -> conversation.getText().contains("hello world code"));
-			assertTrue(conversation.getText().contains("Bob"));
-			assertFalse(conversation.getText().contains("**"));
+			final ChatView view = (ChatView) GuiTestSupport.get(f, "chatView");
+			waitFor("the message on screen", () -> view.plainText().contains("hello world code"));
+			assertFalse(view.plainText().contains("**"));
 
 			GuiTestSupport.edt(() -> {
 				((JTextArea) GuiTestSupport.get(f, "input")).setText("pong from the window");
@@ -145,10 +146,38 @@ public class LinkChatFrameTest {
 			GuiTestSupport.call(f, "sendInput");
 			assertEquals("pong from the window", bobTexts.poll(10, TimeUnit.SECONDS));
 
+			// emoji, a picture and a plain file arrive and are shown; the picture is decoded for the bubble
+			String emoji = new String(Character.toChars(0x1F600)) + " " + new String(Character.toChars(0x1F44D)) + " \u2764";
+			bob.send(bobSide, "con emoji " + emoji + " e **grassetto**");
+			waitFor("the emoji text", () -> view.plainText().contains(emoji));
+			BufferedImage pic = new BufferedImage(400, 280, BufferedImage.TYPE_INT_RGB);
+			java.awt.Graphics2D pg = pic.createGraphics();
+			pg.setPaint(new java.awt.GradientPaint(0, 0, new java.awt.Color(0x3a7cd6), 400, 280, new java.awt.Color(0xe8a33d)));
+			pg.fillRect(0, 0, 400, 280);
+			pg.dispose();
+			java.io.ByteArrayOutputStream png1 = new java.io.ByteArrayOutputStream();
+			ImageIO.write(pic, "png", png1);
+			waitFor("capabilities", () -> bobSide.peerLevel() >= 1 && model.get(0).peerLevel() >= 1);
+			bob.sendFile(bobSide, "foto.png", png1.toByteArray(), null);
+			bob.sendFile(bobSide, "note.txt", "hello".getBytes("UTF-8"), null);
+			waitFor("the files", () -> view.plainText().contains("[foto.png]") && view.plainText().contains("[note.txt]"));
+			@SuppressWarnings("unchecked")
+			final java.util.Map<String, java.util.List<ChatMessage>> chats = (java.util.Map<String, java.util.List<ChatMessage>>) GuiTestSupport.get(f, "chats");
+			waitFor("the picture decoded", () -> {
+				for (ChatMessage m : chats.get(model.get(0).id())) {
+					if ("foto.png".equals(m.fileName)) {
+						return m.thumb != null && !m.transferring;
+					}
+				}
+				return false;
+			});
+			bob.sendTyping(bobSide, true);
 			String png = System.getProperty("chat.png");
 			if (png != null) {
 				GuiTestSupport.edt(() -> {
 					f.setSize(900, 600);
+					f.validate();
+					view.scroller().getVerticalScrollBar().setValue(Integer.MAX_VALUE);
 					f.validate();
 					return null;
 				});

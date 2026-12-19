@@ -130,6 +130,7 @@ public final class OptionDescriptions {
 		m.put("User name", "The name ScreepT uses to customize messages, dialogs and advices. It is also the name the home assistant calls you by.");
 		m.put("Language", "Language of the application. Not implemented yet: for now ScreepT speaks English.");
 		m.put("Volume", "Volume of the startup theme, the only sound of ScreepT. The number beside the slider is the current value.");
+		m.put("Save chats every", "Secure chat: a conversation marked \"Save this chat\" is written to disk, encrypted with your key, after this many new messages and always when the chat window is closed. A lower number loses less if the PC stops suddenly; a higher one writes less often.");
 		m.put("Startup sound", "Plays a 4 second theme when ScreepT starts. ScreepT makes no other sound.");
 		m.put("Exception advices", "Shows an advice window when an exception happens inside ScreepT, so you know that something went wrong.\n\nErrors are written to the log in any case.");
 		m.put("Default EOL", "Line ending used for new files: LF (Linux / macOS), CRLF (Windows) or CR.\n\nWith \"Keep original line endings\" on, existing files keep their own.");

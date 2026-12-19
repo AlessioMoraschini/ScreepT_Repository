@@ -251,6 +251,18 @@ public class CustomTabbedEditor implements ITabsManager {
 			}
 		});
 
+		// coming back to the window: a viewer tab whose file changed meanwhile (by another program, or a tool) shows the new content
+		mainTabList.addHierarchyListener(e -> {
+			java.awt.Window window = SwingUtilities.getWindowAncestor(mainTabList);
+			if (window != null && window != watchedWindow) {
+				if (watchedWindow != null) {
+					watchedWindow.removeWindowFocusListener(windowFocusRefresh);
+				}
+				watchedWindow = window;
+				window.addWindowFocusListener(windowFocusRefresh);
+			}
+		});
+
 		mainTabList.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mousePressed(MouseEvent e) {
@@ -753,11 +765,46 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/** Puts the viewer in the tab and connects it to the editor (title changes, close request) */
+	private java.awt.Window watchedWindow;
+	private final java.awt.event.WindowAdapter windowFocusRefresh = new java.awt.event.WindowAdapter() {
+		@Override
+		public void windowGainedFocus(java.awt.event.WindowEvent e) {
+			SwingUtilities.invokeLater(CustomTabbedEditor.this::refreshViewerIfFileChanged);
+		}
+	};
+
+	private static void stampViewerFile(TabTextEditorObject tab) {
+		File file = tab.viewer == null ? null : tab.viewer.getFile();
+		tab.viewerFileSize = file != null && file.isFile() ? file.length() : -1;
+		tab.viewerFileTime = file != null && file.isFile() ? file.lastModified() : -1;
+	}
+
+	/**
+	 * The viewer in front shows again its file when the file on disk is different from the one it loaded (size or date): only a viewer
+	 * with nothing unsaved, so nothing the user did is lost. A text tab has its own change monitor and is not touched here.
+	 */
+	public void refreshViewerIfFileChanged() {
+		TabTextEditorObject tab = loadedTabObj;
+		if (tab == null || !tab.isEmbeddedViewer() || tab.viewerFileSize < 0 || tab.viewer.isModified() || alreadyLoading) {
+			return;
+		}
+		File file = tab.viewer.getFile();
+		if (file == null || !file.isFile() || (file.length() == tab.viewerFileSize && file.lastModified() == tab.viewerFileTime)) {
+			return;
+		}
+		logger.info("File of the viewer changed on disk, reloading it: " + file);
+		reloadCurrentTabFromDisk();
+	}
+
 	private void bindViewer(final TabTextEditorObject tab, TabContent content, TabImplementor implementor) {
 		tab.embedViewer(content);
+		stampViewerFile(tab);
 		tab.viewerId = implementor.getId();
 		tab.textArea.setEditable(false);
 		content.setChangeListener(() -> SwingUtilities.invokeLater(() -> {
+			if (tab.viewer != null && !tab.viewer.isModified()) {
+				stampViewerFile(tab); // just saved by the viewer itself: its own write is not an external change
+			}
 			followViewerFile(tab);
 			updateSavedLabelNTab(indexOfTab(tab));
 		}));
@@ -1831,6 +1878,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			if (loadedTabObj != null && loadedTabObj.textArea != null) {
 				revalidateFoldingPainted(loadedTabObj.textArea);
 			}
+			refreshViewerIfFileChanged();
 			changeMonManager.checkChanges();
 		} catch (Exception e) {
 			logger.error("An error occurred in the deferred work after the tab switch", e);
@@ -1856,12 +1904,15 @@ public class CustomTabbedEditor implements ITabsManager {
 			tabJustSwitched = false;
 			tabEditorManager.onTabSelected(loadedTabObj);
 			loadedTabObj.textArea.requestFocus();
-			if (isAddingTab) {
+			if (isAddingTab || !loadedTabObj.styledOnce) {
+				// theme, syntax and options of a tab never shown before are applied now, in the same event that shows it:
+				// the tab appears complete instead of being restyled 120 ms later
 				tabEditorManager.doAfterTabRefresh();
 				ownerRefreshDone = true;
 			} else {
 				ownerRefreshDone = false;
 			}
+			loadedTabObj.styledOnce = true;
 			scheduleAfterTabRefresh();
 		} catch(Exception e){
 			logger.error("An error occurred while refreshing current tab", e);
