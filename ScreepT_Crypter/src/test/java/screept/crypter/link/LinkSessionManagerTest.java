@@ -426,4 +426,23 @@ public class LinkSessionManagerTest {
 			socks.close();
 		}
 	}
+	@Test(timeout = 120000)
+	public void messagesWaitingForAnOfflineContactSurviveARestart() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0];
+		bob.close();
+		alice.disconnect(a);
+		waitFor("alice sees bob offline", () -> a.state() != LinkContact.State.ONLINE);
+		assertFalse("the contact is offline: the text waits", alice.send(a, "first"));
+		assertFalse(alice.send(a, "second\nwith a new line"));
+		assertEquals(2, a.queued());
+		alice.close();
+		LinkSessionManager again = new LinkSessionManager(aliceId, new File(dir, "alice.state"), LOCAL, 0, new Recorder());
+		try {
+			LinkContact back = again.contacts().get(0);
+			assertEquals("the queue came back from the saved state", java.util.Arrays.asList("first", "second\nwith a new line"), back.queuedTexts());
+		} finally {
+			again.close();
+		}
+	}
 }

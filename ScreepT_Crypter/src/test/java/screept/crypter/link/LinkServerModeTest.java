@@ -221,9 +221,11 @@ public class LinkServerModeTest {
 
 	@Test(timeout = 180000)
 	public void settingsAreValidatedAndSurviveARestart() throws Exception {
-		assertFalse(alice.serverEnabled());
+		assertEquals("the server of the website is the default", LinkServerClient.DEFAULT_URL, alice.serverUrl());
 		assertFalse("not an http address", alice.saveServerSettings("ftp://example.org", "", "", true));
-		assertFalse(alice.serverEnabled());
+		assertEquals(LinkServerClient.DEFAULT_URL, alice.serverUrl());
+		assertTrue(alice.saveServerSettings("", "", "", true));
+		assertFalse("an empty address switches the server off", alice.serverEnabled());
 		assertTrue(alice.saveServerSettings(base + "/", " code ", "Alice", false));
 		assertEquals("a trailing slash is dropped", base, alice.serverUrl());
 		assertEquals("user names are lower case", "alice", alice.serverUsername());
@@ -233,7 +235,7 @@ public class LinkServerModeTest {
 		assertEquals(32, handle.length());
 		alice.close();
 		alice = new LinkSessionManager(Identity.generate(), new File(dir, "other.state"), LOCAL, 0, new Recorder());
-		assertFalse("another identity starts with the server off", alice.serverEnabled());
+		assertEquals("another identity starts with the default server", LinkServerClient.DEFAULT_URL, alice.serverUrl());
 	}
 
 	@Test(timeout = 240000)
@@ -305,5 +307,16 @@ public class LinkServerModeTest {
 		screept.crypter.link.server.ServerIdentity stranger = screept.crypter.link.server.ServerIdentity.generate();
 		probe.presence(stranger, "", "", "ScreepT test", Collections.<String>emptyList(), Collections.<String, String>emptyMap());
 		assertFalse("Bob's handle is unknown to the server", probe.lookup(stranger, bob.serverHandle()).found);
+	}
+	@Test(timeout = 180000)
+	public void aUserNameAlreadyTakenIsReportedAtOnce() throws Exception {
+		assertTrue(alice.saveServerSettings(base, "", "samename", false));
+		assertEquals("ok", alice.serverCheck());
+		assertTrue(bob.saveServerSettings(base, "", "samename", false));
+		String answer = bob.serverCheck();
+		assertFalse("the name belongs to Alice: " + answer, "ok".equals(answer));
+		assertTrue(answer, answer.toLowerCase().contains("user name"));
+		assertTrue(bob.saveServerSettings(base, "", "othername", false));
+		assertEquals("ok", bob.serverCheck());
 	}
 }

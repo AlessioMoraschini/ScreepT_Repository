@@ -119,6 +119,10 @@ public final class LinkSessionManager implements Closeable {
 		/** Something the user should know (connection lost, listener problem...). */
 		default void problem(String message) {
 		}
+
+		/** A contact announced a new name for itself (the old one was not empty) */
+		default void profileChanged(LinkContact contact, String oldName, String newName) {
+		}
 	}
 
 	/** A person who used one of our invites and waits to be accepted; compare the safety number first. */
@@ -917,6 +921,7 @@ public final class LinkSessionManager implements Closeable {
 			return true;
 		}
 		contact.queue.add(text);
+		persist(); // the queue is saved: closing ScreepT does not lose what waits for an offline contact
 		events.stateChanged(contact);
 		return false;
 	}
@@ -1018,14 +1023,21 @@ public final class LinkSessionManager implements Closeable {
 	}
 
 	private void flushQueue(Session session) {
-		while (!session.contact.queue.isEmpty()) {
-			String text = session.contact.queue.remove(0);
-			if (!transmit(session, text)) {
-				session.contact.queue.add(0, text);
-				return;
+		boolean any = !session.contact.queue.isEmpty();
+		try {
+			while (!session.contact.queue.isEmpty()) {
+				String text = session.contact.queue.remove(0);
+				if (!transmit(session, text)) {
+					session.contact.queue.add(0, text);
+					return;
+				}
+			}
+			events.stateChanged(session.contact);
+		} finally {
+			if (any) {
+				persist(); // what left is no longer in the saved queue
 			}
 		}
-		events.stateChanged(session.contact);
 	}
 
 	private void pingAll() {
@@ -1217,6 +1229,20 @@ public final class LinkSessionManager implements Closeable {
 			});
 		}
 		return true;
+	}
+
+	/**
+	 * Talks to the server now (instead of at the next round) and tells how it went: "ok", or what the server answered, for example that
+	 * the user name belongs to somebody else. Blocks: not for the screen thread.
+	 */
+	public String serverCheck() {
+		if (!serverEnabled()) {
+			return "ok";
+		}
+		synchronized (serverTickLock) {
+			serverRound();
+		}
+		return serverStatus;
 	}
 
 	private LinkServerClient serverClient() {
@@ -1538,6 +1564,9 @@ public final class LinkSessionManager implements Closeable {
 		for (Session s : online) {
 			sendProfile(s);
 		}
+		if (serverEnabled() && !closed) {
+			executor.execute(this::serverTick); // the name shown at the server follows at once
+		}
 	}
 
 	private void sendProfile(Session session) {
@@ -1582,6 +1611,7 @@ public final class LinkSessionManager implements Closeable {
 			return;
 		}
 		String name = cleanName(new String(data, 3, n, StandardCharsets.UTF_8));
+		String before = contact.announcedName();
 		contact.setAnnouncedName(name);
 		if (!name.isEmpty() && !contact.isNameCustom()) {
 			contact.setName(name);
@@ -1601,6 +1631,9 @@ public final class LinkSessionManager implements Closeable {
 		}
 		persist();
 		events.contactsChanged();
+		if (!before.isEmpty() && !name.isEmpty() && !before.equals(name)) {
+			events.profileChanged(contact, before, name);
+		}
 		if (ask) {
 			try {
 				session.connection.send(SecureLink.TYPE_PROFILE_GET, new byte[0]);

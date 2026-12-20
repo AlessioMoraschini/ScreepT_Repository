@@ -189,6 +189,13 @@ public final class LinkContact {
 		this.state = state;
 	}
 
+	/** The texts waiting for this contact to be online, oldest first (a copy) */
+	public List<String> queuedTexts() {
+		synchronized (queue) {
+			return new ArrayList<String>(queue);
+		}
+	}
+
 	public int queued() {
 		return queue.size();
 	}

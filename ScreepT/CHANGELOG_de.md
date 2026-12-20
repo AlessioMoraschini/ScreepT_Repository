@@ -1,3 +1,18 @@
+## 0.9.121 - 2026-12-20
+
+> Neu: optionaler SCPT Link Server für den Chat (pro Chat wählbar), ein Datenschutz-Abschnitt und Nachrichten, die auf Offline-Kontakte warten
+
+### New
+- Sicherer Chat, SCPT Link Server (optional): Für jeden Chat wählst du zwischen „Nur direkt (Peer-to-Peer)“, der Standard, und „Auch über den SCPT Link Server“. Die Wahl wird verständlich erklärt (wann es funktioniert, was der Server sieht, wie lange Daten bleiben) und zeigt ein Warnsymbol, wenn der Server aktiv ist. Der Server dieser Website ist in den Einstellungen schon eingetragen; es wird nichts gesendet, bis ein Chat ihn nutzt. Der Server leitet verschlüsselte Nachrichten weiter und liest sie nie; deine Netzwerkadresse wird nur versiegelt gespeichert, nur von erlaubten Personen lesbar, und nach etwa 10 Minuten vergessen.
+- Sicherer Chat: ein optionaler Benutzername (3-24 Zeichen, wer zuerst kommt) lässt erlaubte Kontakte dich über den Server finden. Der Name wird beim Speichern der Einstellungen sofort beim Server geprüft.
+- Sicherer Chat: eine Nachricht an einen Offline-Kontakt wartet auf diesem PC, erscheint blass mit orangem Streifen und „Noch nicht gesendet“, und bleibt (verschlüsselt) auch nach dem Schließen von ScreepT erhalten; sie geht raus, sobald der Kontakt online ist.
+- Hilfe > Datenschutzerklärung öffnet die Erklärung der Website, und die Anleitung hat einen neuen Abschnitt „Datenschutz: was deinen PC verlässt“.
+
+### Improved
+- Sicherer Chat: der Fenstertitel zeigt deinen öffentlichen Namen, und die Statuszeile meldet, wenn ein Kontakt seinen ändert. Ein neuer Name wird auch sofort auf dem Server aktualisiert.
+- Sicherer Chat: empfangene Dateien zählen als ungelesen, ebenso Nachrichten im offenen Chat, solange das Fenster im Hintergrund ist.
+- Sicherer Chat: gespeicherte Unterhaltungen werden alle 30 Sekunden geschrieben, ein Absturz verliert also fast nichts.
+
 ## 0.9.120 - 2026-12-19
 
 > Neu: Name und Bild im Chat, Benachrichtigungen, Nachrichten löschen, mehrere Plugins auf einmal

@@ -6,6 +6,21 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.121 - 2026-12-20
+
+> New: optional SCPT Link Server for the chat (you choose for each chat), a privacy section, and messages that wait for offline contacts
+
+### New
+- Secure chat, SCPT Link Server (optional): for each chat you choose between “Direct only (peer to peer)”, the default, and “Also through the SCPT Link Server”. The choice has a plain explanation of what it means in practice (when it works, what the server sees, how long data stays) and a warning icon when the server is on. The server of this website is already filled in under Settings; nothing is sent to it until a chat uses it. The server routes encrypted messages and never reads them; your network address is stored only sealed, readable by the people you allow, and forgotten after about 10 minutes.
+- Secure chat: an optional user name (3-24 characters, first come first served) lets allowed contacts find you through the server. The name is checked with the server as soon as you save the settings.
+- Secure chat: a message to a contact who is offline waits on this PC, is shown faded with an orange stripe and “Not sent yet”, and is kept (encrypted) even if you close ScreepT; it leaves when the contact is online.
+- Help > Privacy policy opens the policy of the website, and the guide has a new section, “Privacy: what leaves your PC”.
+
+### Improved
+- Secure chat: the window title shows your public name, and the status bar tells you when a contact changes theirs. A new name is also updated at once on the server.
+- Secure chat: received files count as unread, and so do messages for the open chat while the window is behind others.
+- Secure chat: saved conversations are written to disk every 30 seconds, so a crash loses almost nothing.
+
 ## 0.9.120 - 2026-12-19
 
 > New: name and picture in the chat, notifications, deleting messages, several plugins at once

@@ -18,6 +18,7 @@
  */
 package screept.gui.chat;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
@@ -540,6 +541,7 @@ final class ChatView extends JPanel implements Scrollable {
 		private static final int PAD_TOP = 7;
 		private static final int FOOTER = 17;
 		private static final int CARD_H = 46;
+		private final Color WAITING = new Color(0xd9, 0x8a, 0x00);
 		private final ChatMessage m;
 		private TextBox box;
 		private final SimpleDateFormat clock = new SimpleDateFormat("HH:mm");
@@ -652,7 +654,8 @@ final class ChatView extends JPanel implements Scrollable {
 
 		private int metaWidth() {
 			FontMetrics fm = getFontMetrics(ChatStyle.small());
-			return fm.stringWidth("00:00") + (m.mine ? 20 : 0);
+			int waiting = m.mine && m.queued ? fm.stringWidth(I18n.t("chat.msg_waiting")) + 28 : 0;
+			return fm.stringWidth("00:00") + (m.mine ? 20 : 0) + waiting;
 		}
 
 		@Override
@@ -682,12 +685,17 @@ final class ChatView extends JPanel implements Scrollable {
 			int w = getWidth();
 			int h = getHeight();
 			Shape card = new RoundRectangle2D.Double(0, 0, w, h, 9, 9);
+			// a message that has not left yet (the contact is offline) looks different: faded, with an orange stripe and a label
+			final boolean waiting = m.mine && m.queued;
+			if (waiting) {
+				g2.setComposite(AlphaComposite.SrcOver.derive(0.6f));
+			}
 			g2.setColor(m.mine ? ChatStyle.bubbleOut() : ChatStyle.bubbleIn());
 			g2.fill(card);
 			// a flat card with a thin edge and a stripe on the side of whoever wrote it: no tails, nothing round like a speech balloon
 			Shape oldClip = g2.getClip();
 			g2.clip(card);
-			g2.setColor(m.mine ? ChatStyle.accent() : ChatStyle.mix(ChatStyle.bubbleIn(), ChatStyle.text(), 0.30));
+			g2.setColor(waiting ? WAITING : m.mine ? ChatStyle.accent() : ChatStyle.mix(ChatStyle.bubbleIn(), ChatStyle.text(), 0.30));
 			g2.fillRect(m.mine ? w - 3 : 0, 0, 3, h);
 			g2.setClip(oldClip);
 			g2.setColor(ChatStyle.mix(m.mine ? ChatStyle.bubbleOut() : ChatStyle.bubbleIn(), ChatStyle.text(), 0.10));
@@ -699,6 +707,7 @@ final class ChatView extends JPanel implements Scrollable {
 					paintCard(g2, w);
 				}
 			}
+			g2.setComposite(AlphaComposite.SrcOver);
 			paintMeta(g2, w, h, m.thumb != null);
 			g2.dispose();
 		}
@@ -787,6 +796,13 @@ final class ChatView extends JPanel implements Scrollable {
 			}
 			g2.setColor(onImage ? Color.WHITE : ChatStyle.mix(ChatStyle.text(), m.mine ? ChatStyle.bubbleOut() : ChatStyle.bubbleIn(), 0.45));
 			g2.drawString(time, right - fm.stringWidth(time), baseline);
+			if (m.mine && m.queued && m.error == null) {
+				// said in words, not only with the little clock: it is waiting on this PC until the contact is online
+				String label = I18n.t("chat.msg_waiting");
+				g2.setColor(onImage ? Color.WHITE : WAITING);
+				g2.drawString(label, 10 + 14, baseline);
+				ChatStyle.glyph(g2, ChatStyle.Glyph.CLOCK, 10, baseline - 10, 11, onImage ? Color.WHITE : WAITING);
+			}
 			if (m.mine && m.error == null) {
 				ChatStyle.glyph(g2, m.queued ? ChatStyle.Glyph.CLOCK : ChatStyle.Glyph.CHECK, w - 22, baseline - 10, 11,
 						onImage ? Color.WHITE : ChatStyle.mix(ChatStyle.text(), ChatStyle.bubbleOut(), 0.30));

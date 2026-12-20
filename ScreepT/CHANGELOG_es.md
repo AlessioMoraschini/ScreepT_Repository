@@ -1,3 +1,18 @@
+## 0.9.121 - 2026-12-20
+
+> Novedades: SCPT Link Server opcional para el chat (se elige por chat), una sección de privacidad y mensajes que esperan a los contactos sin conexión
+
+### New
+- Chat seguro, SCPT Link Server (opcional): para cada chat eliges entre “Solo directo (peer to peer)”, el predeterminado, y “También a través del SCPT Link Server”. La opción incluye una explicación clara de lo que implica (cuándo funciona, qué ve el servidor, cuánto tiempo quedan los datos) y un icono de aviso cuando el servidor está activo. El servidor de este sitio ya está puesto en Ajustes; no se le envía nada hasta que un chat lo usa. El servidor reenvía mensajes cifrados y nunca los lee; tu dirección de red se guarda solo sellada, legible solo por quien autorices, y se olvida tras unos 10 minutos.
+- Chat seguro: un nombre de usuario opcional (3-24 caracteres, el primero que llega lo obtiene) permite que los contactos autorizados te encuentren mediante el servidor. El nombre se comprueba con el servidor al guardar los ajustes.
+- Chat seguro: un mensaje a un contacto sin conexión espera en este PC, se muestra atenuado con una franja naranja y “Aún no enviado”, y se conserva (cifrado) aunque cierres ScreepT; sale cuando el contacto está en línea.
+- Ayuda > Política de privacidad abre la política del sitio web, y la guía tiene una nueva sección, “Privacidad: qué sale de tu PC”.
+
+### Improved
+- Chat seguro: el título de la ventana muestra tu nombre público y la barra de estado avisa cuando un contacto cambia el suyo. El nombre nuevo también se actualiza al instante en el servidor.
+- Chat seguro: los archivos recibidos cuentan como no leídos, igual que los mensajes del chat abierto mientras la ventana está detrás de otras.
+- Chat seguro: las conversaciones guardadas se escriben en disco cada 30 segundos, así un fallo casi no pierde nada.
+
 ## 0.9.120 - 2026-12-19
 
 > Novedades: nombre e imagen en el chat, notificaciones, borrar mensajes, varios plugins a la vez

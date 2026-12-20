@@ -165,6 +165,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final ExecutorService decoder = daemon("SCPT-Link pictures", 1);
 	private final ExecutorService saver = daemon("SCPT-Link saver", 1);
 	private final Timer typingTimer = new Timer(1000, e -> expireTyping());
+	/** Writes what waits in the saved chats every half minute: a crash loses little even below the line threshold */
+	private final Timer autosaveTimer = new Timer(30000, e -> autosaveAll());
 	private Identity identity;
 	private LinkSessionManager manager;
 	private LinkHistory history;
@@ -249,6 +251,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			public void windowActivated(WindowEvent e) {
 				attention = false;
 				ChatAttention.hideToast();
+				LinkContact open = list.getSelectedValue();
+				if (open != null) {
+					unread.remove(open.id());
+					list.repaint();
+				}
 				updateBadge();
 			}
 
@@ -370,6 +377,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 					manager = new LinkSessionManager(id, stateFile(), null, 0, this);
 					status.error(I18n.fmt("chat.listen_failed", manager.savedPort(), manager.listenPort()));
 				}
+				updateTitle();
 				break;
 			} catch (CryptoException unreadable) {
 				// the contacts were saved under another key: offer to start empty instead of locking the user out
@@ -405,6 +413,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			status.setText(I18n.fmt("chat.listening", manager.listenPort()));
 		}
 		typingTimer.start();
+		autosaveTimer.start();
 		cards.show(root, "chat");
 	}
 
@@ -500,6 +509,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	private void shutdown() {
 		typingTimer.stop();
+		autosaveTimer.stop();
 		saver.shutdown();
 		try {
 			saver.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
@@ -550,8 +560,25 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		if (!c.isPersistent() || history == null) {
 			return;
 		}
+		if (saveable(c).size() >= Math.max(1, autosaveEvery.getAsInt())) {
+			writeNow(c);
+		}
+	}
+
+	private void autosaveAll() {
+		if (manager != null && history != null) {
+			for (LinkContact c : manager.contacts()) {
+				if (c.isPersistent()) {
+					writeNow(c);
+				}
+			}
+		}
+	}
+
+	/** Writes the lines of this saved chat that are not on disk yet, in the background */
+	private void writeNow(LinkContact c) {
 		final List<ChatMessage> todo = saveable(c);
-		if (todo.size() < Math.max(1, autosaveEvery.getAsInt())) {
+		if (todo.isEmpty()) {
 			return;
 		}
 		for (ChatMessage m : todo) {
@@ -1359,6 +1386,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	public void stateChanged(final LinkContact contact) {
 		SwingUtilities.invokeLater(() -> {
 			list.repaint();
+			if (contact.queued() > 0) {
+				markWaiting(contact);
+			}
 			if (contact.queued() == 0) {
 				List<ChatMessage> lines = chats.get(contact.id());
 				if (lines != null) {
@@ -1376,6 +1406,35 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		});
 	}
 
+	/**
+	 * After a restart the queue comes back from the saved state: show each waiting text as "not sent yet" (marking the line of the
+	 * saved history when there is one, adding it when there is not).
+	 */
+	private void markWaiting(LinkContact contact) {
+		List<String> waiting = contact.queuedTexts();
+		List<ChatMessage> lines = chats.get(contact.id());
+		List<String> missing = new ArrayList<String>(waiting);
+		if (lines != null) {
+			for (ChatMessage m : lines) {
+				if (m.mine && m.queued && !m.isFile()) {
+					missing.remove(m.text);
+				}
+			}
+			for (int i = lines.size() - 1; i >= 0 && !missing.isEmpty(); i--) {
+				ChatMessage m = lines.get(i);
+				if (m.mine && !m.queued && !m.isFile() && missing.remove(m.text)) {
+					m.queued = true;
+					chatView.changed(m);
+				}
+			}
+		}
+		for (String text : missing) {
+			ChatMessage m = remember(contact, new ChatMessage(true, System.currentTimeMillis(), text, null));
+			m.queued = true;
+			chatView.changed(m);
+		}
+	}
+
 	@Override
 	public void contactsChanged() {
 		SwingUtilities.invokeLater(() -> {
@@ -1386,6 +1445,17 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	}
 
 	@Override
+	public void profileChanged(LinkContact contact, String oldName, String newName) {
+		SwingUtilities.invokeLater(() -> status.ok(I18n.fmt("chat.profile_changed", oldName, newName)));
+	}
+
+	/** The window title carries my own public name, as my contacts see it */
+	private void updateTitle() {
+		String mine = manager == null ? "" : manager.profileName();
+		setTitle(mine.isEmpty() ? I18n.t("chat.title") : I18n.fmt("chat.title_named", mine));
+	}
+
+	@Override
 	public void messageReceived(final LinkContact contact, final String text, final long timeMillis) {
 		SwingUtilities.invokeLater(() -> {
 			typingUntil.remove(contact.id());
@@ -1393,8 +1463,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			if (contact == list.getSelectedValue()) {
 				chatView.setTyping(false);
 				updateHeader();
-			} else {
-				countUnread(contact);
+			}
+			if (contact != list.getSelectedValue() || !isActive()) {
+				countUnread(contact); // the open chat counts too while the window is behind: cleared when it comes to the front
 			}
 			notifyIncoming(contact, text);
 			maybeAutosave(contact);
@@ -1576,6 +1647,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			chatView.changed(m);
 			if (data != null && incoming) {
+				if (contact != list.getSelectedValue() || !isActive()) {
+					countUnread(contact);
+				}
 				notifyIncoming(contact, "\uD83D\uDCCE " + name);
 			}
 			maybeAutosave(contact);
@@ -1796,6 +1870,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			return; // cancelled by user
 		}
 		manager.setProfile(myName.getText(), pic[0]);
+		updateTitle();
 	}
 
 	private void settingsDialog() {
@@ -1847,8 +1922,34 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		manager.saveSettings(p, relay.getText(), socks.getText(), upnp.isSelected());
 		manager.setWindowPrefs(notify.isSelected(), manager.alwaysOnTop());
-		if (!manager.saveServerSettings(serverUrl.getText(), new String(serverCode.getPassword()), serverUser.getText(), serverShare.isSelected())) {
+		String wantedUser = serverUser.getText().trim().toLowerCase(java.util.Locale.ROOT);
+		if (!wantedUser.isEmpty() && !wantedUser.matches("[a-z0-9][a-z0-9._-]{2,23}")) {
+			JOptionPane.showMessageDialog(this, I18n.t("chat.server_bad_user"), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
+			wantedUser = "";
+		}
+		if (!manager.saveServerSettings(serverUrl.getText(), new String(serverCode.getPassword()), wantedUser, serverShare.isSelected())) {
 			JOptionPane.showMessageDialog(this, I18n.t("chat.server_bad_url"), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
+		} else if (manager.serverEnabled() && !wantedUser.isEmpty()) {
+			// the user name is first come, first served at the server: ask now, not at the next round
+			final LinkSessionManager m = manager;
+			new javax.swing.SwingWorker<String, Void>() {
+				@Override
+				protected String doInBackground() {
+					return m.serverCheck();
+				}
+
+				@Override
+				protected void done() {
+					try {
+						String result = get();
+						if (!"ok".equals(result)) {
+							JOptionPane.showMessageDialog(LinkChatFrame.this, I18n.fmt("chat.server_check_failed", result), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
+						}
+					} catch (Exception ignored) {
+						// the status line shows the problem
+					}
+				}
+			}.execute();
 		}
 	}
 

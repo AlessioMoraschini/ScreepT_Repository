@@ -39,6 +39,9 @@ import java.util.Map;
  */
 public final class LinkServerClient {
 
+	/** The server of the ScreepT website: pre-filled in the chat settings, but nothing is sent to it until a chat is set to use it */
+	public static final String DEFAULT_URL = "https://www.am-design-development.com/wp-json/scpt-link/v1";
+
 	private static final int CONNECT_MILLIS = 10000;
 	private static final int READ_MILLIS = 15000;
 	private static final int MAX_ANSWER = 4 * 1024 * 1024;

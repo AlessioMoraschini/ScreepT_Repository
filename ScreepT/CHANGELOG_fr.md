@@ -1,3 +1,18 @@
+## 0.9.121 - 2026-12-20
+
+> Nouveautés : SCPT Link Server optionnel pour le chat (au choix pour chaque chat), une section confidentialité et des messages qui attendent les contacts hors ligne
+
+### New
+- Chat sécurisé, SCPT Link Server (optionnel) : pour chaque chat, vous choisissez entre « Direct uniquement (pair à pair) », par défaut, et « Aussi via le SCPT Link Server ». Le choix est expliqué clairement (quand cela marche, ce que voit le serveur, combien de temps les données restent) et une icône d’avertissement s’affiche quand le serveur est actif. Le serveur de ce site est déjà renseigné dans les réglages ; rien ne lui est envoyé tant qu’un chat ne l’utilise pas. Le serveur relaie des messages chiffrés et ne les lit jamais ; votre adresse réseau n’est conservée que scellée, lisible seulement par les personnes autorisées, et oubliée après environ 10 minutes.
+- Chat sécurisé : un nom d’utilisateur optionnel (3 à 24 caractères, premier arrivé, premier servi) permet aux contacts autorisés de vous trouver via le serveur. Le nom est vérifié auprès du serveur dès l’enregistrement des réglages.
+- Chat sécurisé : un message à un contact hors ligne attend sur ce PC, s’affiche estompé avec une bande orange et « Pas encore envoyé », et est conservé (chiffré) même si vous fermez ScreepT ; il part quand le contact est en ligne.
+- Aide > Politique de confidentialité ouvre la politique du site, et le guide a une nouvelle section, « Confidentialité : ce qui quitte votre PC ».
+
+### Improved
+- Chat sécurisé : le titre de la fenêtre affiche votre nom public et la barre d’état signale quand un contact change le sien. Un nouveau nom est aussi mis à jour tout de suite sur le serveur.
+- Chat sécurisé : les fichiers reçus comptent comme non lus, de même que les messages du chat ouvert quand la fenêtre est derrière les autres.
+- Chat sécurisé : les conversations enregistrées sont écrites sur le disque toutes les 30 secondes, un plantage ne fait donc presque rien perdre.
+
 ## 0.9.120 - 2026-12-19
 
 > Nouveau : nom et image dans le chat, notifications, suppression de messages, plusieurs plugins d'un coup

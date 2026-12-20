@@ -40,6 +40,9 @@ import screept.crypter.engine.SecureLink;
  */
 final class LinkStore {
 
+	/** Messages kept for one offline contact */
+	static final int MAX_QUEUED = 200;
+
 	/** What the file holds. */
 	static final class State {
 		final List<LinkContact> contacts = new ArrayList<LinkContact>();
@@ -53,7 +56,7 @@ final class LinkStore {
 		boolean notify = true;
 		boolean alwaysOnTop;
 		/** SCPT Link Server: base URL (empty = off), access code, the public user name wanted, whether contacts may learn our address. */
-		String serverUrl = "";
+		String serverUrl = screept.crypter.link.server.LinkServerClient.DEFAULT_URL;
 		String serverCode = "";
 		String serverUsername = "";
 		boolean serverShare = true;
@@ -84,7 +87,7 @@ final class LinkStore {
 		state.profileName = p.getProperty("profileName", "");
 		state.notify = !"false".equals(p.getProperty("notify"));
 		state.alwaysOnTop = "true".equals(p.getProperty("onTop"));
-		state.serverUrl = p.getProperty("serverUrl", "");
+		state.serverUrl = p.getProperty("serverUrl", screept.crypter.link.server.LinkServerClient.DEFAULT_URL);
 		state.serverCode = p.getProperty("serverCode", "");
 		state.serverUsername = p.getProperty("serverUser", "");
 		state.serverShare = !"false".equals(p.getProperty("serverShare"));
@@ -108,6 +111,13 @@ final class LinkStore {
 			contact.setAnnouncedName(p.getProperty(c + "announced", ""));
 			contact.setServerHandle(p.getProperty(c + "handle", ""));
 			contact.setViaServer("true".equals(p.getProperty(c + "viaserver")));
+			for (int q = 0; q < MAX_QUEUED; q++) {
+				String waiting = p.getProperty(c + "queue" + q);
+				if (waiting == null) {
+					break;
+				}
+				contact.queue.add(waiting);
+			}
 			state.contacts.add(contact);
 		}
 		return state;
@@ -143,6 +153,10 @@ final class LinkStore {
 			p.setProperty(c + "announced", contact.announcedName());
 			p.setProperty(c + "handle", contact.serverHandle());
 			p.setProperty(c + "viaserver", String.valueOf(contact.viaServer()));
+			List<String> waiting = contact.queuedTexts();
+			for (int q = 0; q < waiting.size() && q < MAX_QUEUED; q++) {
+				p.setProperty(c + "queue" + q, waiting.get(q));
+			}
 			byte[] latest = contact.latestKeyCopy();
 			if (latest != null) {
 				p.setProperty(c + "latest", b64(latest));
