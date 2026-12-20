@@ -71,7 +71,7 @@ public final class WindowTransitions {
 	/**
 	 * Shows the window (call on the EDT) fully transparent, waits until the EDT has painted it, then fades it in over the given
 	 * time while the other window, if any, fades out. The fade runs on its own thread: smooth even while the EDT is busy.
-	 * whenShown runs on that thread at the end (or at once when fading is not possible).
+	 * whenShown runs on that thread at the end (or on its own thread at once when fading is not possible): never on the EDT.
 	 */
 	public static void showFadingIn(Window window, Window fadingOut, int millis, Runnable whenShown) {
 		HWND hwnd = WINDOWS ? hwnd(window) : null;
@@ -81,7 +81,7 @@ public final class WindowTransitions {
 		}
 		window.setVisible(true);
 		if (!transparent) {
-			whenShown.run();
+			runOffEdt(whenShown);
 			return;
 		}
 		HWND outgoing = fadingOut != null && fadingOut.isDisplayable() ? hwnd(fadingOut) : null;
@@ -110,6 +110,21 @@ public final class WindowTransitions {
 		}, "window-fade-in");
 		fade.setDaemon(true);
 		fade.start();
+	}
+
+	/**
+	 * Runs the task on a thread that is not the EDT. whenShown may wait for dialogs shown through invokeAndWait (the update
+	 * check at start does it): called on the EDT, like when fading is not possible (Linux, macOS), it would block the EDT
+	 * waiting for itself and the start would freeze on the loader.
+	 */
+	static void runOffEdt(Runnable task) {
+		if (!SwingUtilities.isEventDispatchThread()) {
+			task.run();
+			return;
+		}
+		Thread t = new Thread(task, "window-shown");
+		t.setDaemon(true);
+		t.start();
 	}
 
 	/**
