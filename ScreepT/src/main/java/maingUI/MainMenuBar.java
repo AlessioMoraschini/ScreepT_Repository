@@ -228,6 +228,7 @@ public class MainMenuBar {
 	CustomJmenuItem mntmOpenInstallationFolder;
 	CustomJmenuItem mntmEraseLogs;
 	CustomJmenuItem mntmViewWebsite;
+	CustomJmenuItem mntmPrivacy;
 	CustomJmenuItem mntmLookForUpdates;
 	CustomJmenuItem mntmResetAllPanels;
 	CustomJmenuItem mntmResetTextEditor;
@@ -491,6 +492,7 @@ public class MainMenuBar {
 			mnHelp.add(mntmAuthenticity);
 			mnHelp.add(mntmChangeLog);
 			mnHelp.add(mntmViewWebsite);
+			mnHelp.add(mntmPrivacy);
 			mnHelp.add(mntmLicenseScreept);
 			mnHelp.add(new JSeparator());
 			mnHelp.add(mntmLookForUpdates);
@@ -664,6 +666,7 @@ public class MainMenuBar {
 		// HELP SECTION
 		mntmReturnToWelcome.setFont(menuItemFont);
 		mntmViewWebsite.setFont(menuItemFont);
+		mntmPrivacy.setFont(menuItemFont);
 		mntmLookForUpdates.setFont(menuItemFont);
 		mntmLookForPlugins.setFont(menuItemFont);
 		mntmUpdateAllPlugins.setFont(menuItemFont);
@@ -1639,6 +1642,7 @@ public class MainMenuBar {
 		mntmUserDocumentation = item(I18n.t("app.user_guide"), () -> gui.windowCreator.newTutorialFrame(true));
 		mntmCommandLine = item(I18n.t("cli.title") + " (scpt)", () -> CliSetupDialog.open(ctx.frame()));
 		mntmViewWebsite = item(I18n.t("app.visit_website"), () -> SysUtils.openUrlInBrowser("https://" + GeneralConfig.WEBSITE));
+		mntmPrivacy = item(I18n.t("app.privacy_policy"), () -> SysUtils.openUrlInBrowser("https://" + GeneralConfig.WEBSITE + "/privacy/"));
 
 		mntmLookForUpdates = item(I18n.t("app.check_for_software_updates"), () -> UpdateChecker.lookForUpdates(false).start());
 		mntmUpdateAllPlugins = item(I18n.t("app.update_all_plugins"), () -> UpdateChecker.lookForPluginUpdates(false).start());

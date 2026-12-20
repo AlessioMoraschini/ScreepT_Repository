@@ -196,6 +196,9 @@
 								<li><div class="subIndex2">		
 									<a href="#funcSecureChat">Secure chat: how it works and groups</a>
 								</div></li>
+								<li><div class="subIndex2">
+									<a href="#funcPrivacy">Privacy: what leaves your PC</a>
+								</div></li>
 								<li><div class="subIndex2">		
 									<a href="#funcShellInteractive">Shell: interactive mode</a>
 								</div></li>
@@ -637,7 +640,7 @@ Please be sure to use the right mode for your needs, and remember that you need 
 				<ul>
 					<li id="toolSecureChat"><span id="subSectTitleSecureChat" class="subMenuthirdLevel">SECURE CHAT (beta)</span></li>
 						<p>
-						<b>Various &gt; Secure chat (beta)</b>. Two people talk directly, end to end, with no server in between. It uses the key pair of the Crypter (<b>CreepT &gt; Keys...</b>); with no key yet, the window offers to make one. The password asked is the one of that key file, and it never leaves the PC. If it is forgotten, <em>Start fresh</em> makes a new key and an empty chat: the old key file and contacts stay in the same folder with the date in their name.</p>
+						<b>Various &gt; Secure chat (beta)</b>. Two people talk directly, end to end, with no server in between. That is the default; if you prefer a more comfortable experience (finding each other by name, reaching people behind routers) you can choose, chat by chat, to use a server too: see <a href="#funcPrivacy">Privacy</a>. It uses the key pair of the Crypter (<b>CreepT &gt; Keys...</b>); with no key yet, the window offers to make one. The password asked is the one of that key file, and it never leaves the PC. If it is forgotten, <em>Start fresh</em> makes a new key and an empty chat: the old key file and contacts stay in the same folder with the date in their name.</p>
 						<p><span class="highlightBoldedGrey">First contact. </span>One side presses <em>Invite...</em> and sends the text, or shows the QR code, to the other, who presses <em>Join...</em> and pastes it. Both then see a <b>safety number</b>: compare it by voice or in person before accepting. The invite works once and expires. After that the contact is remembered and the two reconnect by themselves; a text written while the other side is offline is sent when it comes back. Texts can have **bold**, *italic* and `code`.</p>
 						<p><span class="highlightBoldedGrey">Reaching each other. </span>On the same network it works at once (the first time Windows may ask to allow the connection). Over the internet: IPv6, UPnP (<em>Settings</em>), a relay that you run with <code>scpt crypt relay</code> on a PC both can reach, or a SOCKS5 proxy. The handshake combines X25519 and ML-KEM-768 (post-quantum). Contacts are kept sealed under your key in the keys folder; conversations can be kept encrypted too (<i>Save this chat</i>). There are also group chats. All of it, with the details of the encryption, is explained in <a href="#funcSecureChat">Secure chat: how the encryption works and how to use it</a> (the <b>?</b> button of the chat window opens it). This is a beta and has not been independently reviewed.</p>
 				</ul>
@@ -1357,6 +1360,16 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li>The rules of the group (8 members, how many approvals) are applied by every ScreepT client, not forced by cryptography: a modified client could ignore them. Only invite people you trust.</li>
 					<li>Without a relay, an event exists only on the PCs that received it: if the only one that had it disappears, it is lost. A member who is offline for a long time catches up when they meet.</li>
 					<li>Pictures and files are available in one-to-one chats; in groups only text for now.</li>
+				</ul>
+				<br><hr>
+
+				<h2 id="funcPrivacy" class="sectionSubTitle"> 2.23 - PRIVACY: WHAT LEAVES YOUR PC</h2>
+				<p>ScreepT has no telemetry, no account and no analytics. Your files, keys, passwords and chats stay on your PC.</p>
+				<ul>
+					<li><b>Updates and downloads.</b> Checking for updates and downloading them contacts <i>www.am-design-development.com</i>. Like any web server, it sees the IP address of the request in its access log (kept by the hosting provider). Nothing about your files or settings is sent.</li>
+					<li><b>Java.</b> Only if you ask the starter to install Java does it download it from Adoptium (Temurin).</li>
+					<li><b>Chat, direct (default).</b> The people you chat with, and a relay if you chose one, see your IP address. Nobody else is involved.</li>
+					<li><b>Chat through a SCPT Link Server (optional, per chat).</b> You set a server in <i>Chat &gt; Settings</i> and then choose, for each chat, "Also through the SCPT Link Server". Chats left on "Direct only" never touch it. For the chats that use it, the server sees: your public key identifier, the user name and display name you set, which contacts you allow, when you are online, and encrypted chat data that it keeps for a few minutes until the other person collects it. It cannot read messages. Your address is stored only encrypted for each contact and is forgotten after about 10 minutes; the server's hosting still sees the network address of each connection. Turning the server off or changing it deletes your record there. Use a server you trust, over https.</li>
 				</ul>
 				<br><hr>
 
