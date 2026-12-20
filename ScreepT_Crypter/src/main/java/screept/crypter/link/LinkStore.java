@@ -52,6 +52,13 @@ final class LinkStore {
 		byte[] profileAvatar;
 		boolean notify = true;
 		boolean alwaysOnTop;
+		/** SCPT Link Server: base URL (empty = off), access code, the public user name wanted, whether contacts may learn our address. */
+		String serverUrl = "";
+		String serverCode = "";
+		String serverUsername = "";
+		boolean serverShare = true;
+		/** ECDSA key that signs for the server (ServerIdentity.toBytes), or null until the server is first used. */
+		byte[] serverKey;
 	}
 
 	private final File file;
@@ -77,6 +84,11 @@ final class LinkStore {
 		state.profileName = p.getProperty("profileName", "");
 		state.notify = !"false".equals(p.getProperty("notify"));
 		state.alwaysOnTop = "true".equals(p.getProperty("onTop"));
+		state.serverUrl = p.getProperty("serverUrl", "");
+		state.serverCode = p.getProperty("serverCode", "");
+		state.serverUsername = p.getProperty("serverUser", "");
+		state.serverShare = !"false".equals(p.getProperty("serverShare"));
+		state.serverKey = b64(p.getProperty("serverKey"));
 		state.profileAvatar = readAvatar("me");
 		int count = intOf(p.getProperty("contacts"), 0);
 		for (int i = 0; i < count; i++) {
@@ -94,6 +106,8 @@ final class LinkStore {
 			contact.setNameCustom(!"false".equals(p.getProperty(c + "nameCustom")));
 			contact.setAvatar(readAvatar(contact.id()));
 			contact.setAnnouncedName(p.getProperty(c + "announced", ""));
+			contact.setServerHandle(p.getProperty(c + "handle", ""));
+			contact.setViaServer("true".equals(p.getProperty(c + "viaserver")));
 			state.contacts.add(contact);
 		}
 		return state;
@@ -108,6 +122,13 @@ final class LinkStore {
 		p.setProperty("profileName", state.profileName);
 		p.setProperty("notify", String.valueOf(state.notify));
 		p.setProperty("onTop", String.valueOf(state.alwaysOnTop));
+		p.setProperty("serverUrl", state.serverUrl);
+		p.setProperty("serverCode", state.serverCode);
+		p.setProperty("serverUser", state.serverUsername);
+		p.setProperty("serverShare", String.valueOf(state.serverShare));
+		if (state.serverKey != null) {
+			p.setProperty("serverKey", b64(state.serverKey));
+		}
 		p.setProperty("contacts", String.valueOf(state.contacts.size()));
 		int i = 0;
 		for (LinkContact contact : state.contacts) {
@@ -120,6 +141,8 @@ final class LinkStore {
 			p.setProperty(c + "persist", String.valueOf(contact.isPersistent()));
 			p.setProperty(c + "nameCustom", String.valueOf(contact.isNameCustom()));
 			p.setProperty(c + "announced", contact.announcedName());
+			p.setProperty(c + "handle", contact.serverHandle());
+			p.setProperty(c + "viaserver", String.valueOf(contact.viaServer()));
 			byte[] latest = contact.latestKeyCopy();
 			if (latest != null) {
 				p.setProperty(c + "latest", b64(latest));

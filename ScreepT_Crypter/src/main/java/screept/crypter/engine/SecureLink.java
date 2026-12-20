@@ -65,6 +65,8 @@ public final class SecureLink {
 	public static final int TYPE_PROFILE_PIC = 13;
 	/** "Delete a text of mine": version (1), the first 8 bytes of the SHA-256 of the text; old peers ignore it. */
 	public static final int TYPE_DELETE = 11;
+	/** The sender's handle at a SCPT Link Server (32 hex digits of ASCII), so the contact can find it there; old peers ignore it. */
+	public static final int TYPE_SERVER_HANDLE = 14;
 
 	/** Frames are padded to these plaintext sizes, so the length shows only the bucket. */
 	private static final int[] BUCKETS = { 256, 512, 1024, 2048, 4096, 8192, 16384 };

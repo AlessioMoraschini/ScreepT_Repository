@@ -177,6 +177,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private JComponent[] keyPresentParts = new JComponent[0];
 	/** Asks whether to accept somebody who used an invite; replaced by the tests, which never show a dialog. */
 	private java.util.function.Function<LinkSessionManager.ContactRequest, String> requestPrompt = this::askRequest;
+	/** The routing chosen in the last contact request dialog (read right after {@code requestPrompt} returns) */
+	private boolean requestViaServer;
 	/** Asks what to do with the saved chats whose saving was turned off (names in, EXIT_* out); replaced by the tests. */
 	private java.util.function.Function<List<String>, Integer> exitPrompt = this::askExit;
 
@@ -1585,7 +1587,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		SwingUtilities.invokeLater(() -> {
 			String name = requestPrompt.apply(request);
 			if (name != null) {
-				request.accept(name);
+				request.accept(name, requestViaServer);
 			} else {
 				request.reject(); // cancelled by user
 			}
@@ -1600,10 +1602,14 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		form.add(numberLabel(request.safetyNumber()), "gaptop 8, gapbottom 8");
 		form.add(new JLabel(I18n.t("chat.request_name")));
 		form.add(name);
+		RoutingChoice routing = new RoutingChoice(false);
+		form.add(routing, "gaptop 10");
+		requestViaServer = false;
 		toFront();
 		ChatStyle.cursors(form);
 		int answer = JOptionPane.showOptionDialog(this, form, I18n.t("chat.request_title"), JOptionPane.DEFAULT_OPTION,
 				JOptionPane.QUESTION_MESSAGE, null, new Object[] { I18n.t("chat.accept"), I18n.t("chat.reject") }, I18n.t("chat.reject"));
+		requestViaServer = answer == 0 && routing.viaServer();
 		return answer == 0 ? name.getText() : null;
 	}
 
@@ -1693,12 +1699,15 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		form.add(addr);
 		form.add(new JLabel(I18n.t("chat.details_relay")));
 		form.add(relay);
+		RoutingChoice routing = new RoutingChoice(c.viaServer());
+		form.add(routing, "span 2, gaptop 10");
 		Object[] options = { I18n.t("chat.save"), I18n.t("chat.details_remove"), I18n.t("chat.cancel") };
 		ChatStyle.cursors(form);
 		int answer = JOptionPane.showOptionDialog(this, form, I18n.t("chat.details_title"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
 		if (answer == 0) {
 			manager.rename(c, name.getText());
 			manager.setAddresses(c, splitList(addr.getText()), relay.getText().trim());
+			manager.setViaServer(c, routing.viaServer());
 		} else if (answer == 1 && JOptionPane.showConfirmDialog(this, I18n.fmt("chat.details_remove_confirm", c.name()), I18n.t("chat.details_title"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION) {
 			manager.remove(c);
 			forgetConversation(c);
@@ -1794,6 +1803,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		JTextField relay = new JTextField(manager.relay(), 24);
 		JTextField socks = new JTextField(manager.socksProxy(), 24);
 		JCheckBox upnp = new JCheckBox(I18n.t("chat.settings_upnp"), manager.upnpEnabled());
+		JTextField serverUrl = new JTextField(manager.serverUrl(), 24);
+		javax.swing.JPasswordField serverCode = new javax.swing.JPasswordField(manager.serverCode(), 24);
+		JTextField serverUser = new JTextField(manager.serverUsername(), 24);
+		JCheckBox serverShare = new JCheckBox(I18n.t("chat.server_share"), manager.serverShareAddress());
 		final JCheckBox notify = new JCheckBox(I18n.t("chat.settings_notify"), manager.notifyEnabled());
 		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
 		form.add(notify);
@@ -1804,6 +1817,20 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		form.add(new JLabel(I18n.t("chat.settings_socks")), "gaptop 6");
 		form.add(socks);
 		form.add(upnp, "gaptop 6");
+		JLabel serverTitle = new JLabel(I18n.t("chat.server_title"));
+		serverTitle.setFont(serverTitle.getFont().deriveFont(java.awt.Font.BOLD));
+		form.add(serverTitle, "gaptop 14");
+		form.add(new JLabel(I18n.t("chat.server_url")), "gaptop 4");
+		form.add(serverUrl);
+		form.add(new JLabel(I18n.t("chat.server_code")), "gaptop 6");
+		form.add(serverCode);
+		form.add(new JLabel(I18n.t("chat.server_user")), "gaptop 6");
+		form.add(serverUser);
+		form.add(serverShare, "gaptop 6");
+		form.add(new JLabel("<html><body style='width:380px'>" + I18n.t("chat.server_hint") + "</body></html>"), "gaptop 6");
+		if (manager.serverEnabled() && !manager.serverStatus().isEmpty()) {
+			form.add(new JLabel("<html><body style='width:380px'>" + I18n.fmt("chat.server_status", manager.serverStatus()).replace("&", "&amp;").replace("<", "&lt;") + "</body></html>"), "gaptop 4");
+		}
 		form.add(new JLabel("<html><body style='width:380px'>" + I18n.t("chat.settings_hint") + "</body></html>"), "gaptop 10");
 		ChatStyle.cursors(form);
 		if (JOptionPane.showConfirmDialog(this, form, I18n.t("chat.settings_title"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
@@ -1820,6 +1847,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		manager.saveSettings(p, relay.getText(), socks.getText(), upnp.isSelected());
 		manager.setWindowPrefs(notify.isSelected(), manager.alwaysOnTop());
+		if (!manager.saveServerSettings(serverUrl.getText(), new String(serverCode.getPassword()), serverUser.getText(), serverShare.isSelected())) {
+			JOptionPane.showMessageDialog(this, I18n.t("chat.server_bad_url"), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
+		}
 	}
 
 	private void openGroups() {
@@ -1964,14 +1994,16 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		text.setLineWrap(true);
 		final JLabel result = new JLabel(" ");
 		final JButton connectButton = new JButton(I18n.t("chat.join_connect"));
+		final RoutingChoice routing = new RoutingChoice(false);
 		connectButton.addActionListener(e -> {
 			connectButton.setEnabled(false);
 			result.setText(I18n.t("chat.join_connecting"));
 			final LinkSessionManager m = manager;
+			final boolean viaServer = routing.viaServer();
 			new SwingWorker<LinkContact, Void>() {
 				@Override
 				protected LinkContact doInBackground() throws Exception {
-					return m.acceptInvite(text.getText());
+					return m.acceptInvite(text.getText(), viaServer);
 				}
 
 				@Override
@@ -1993,6 +2025,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		JPanel form = new JPanel(new MigLayout("insets 14, wrap 1", "[grow, fill]"));
 		form.add(new JLabel(I18n.t("chat.join_paste")));
 		form.add(new JScrollPane(text));
+		form.add(routing, "gaptop 8");
 		form.add(connectButton, "gaptop 6");
 		form.add(result);
 		ChatStyle.cursors(form);
@@ -2089,6 +2122,53 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		@Override
 		public Dimension getPreferredSize() {
 			return new Dimension(200, 64);
+		}
+	}
+	/**
+	 * Per-chat choice between pure peer to peer and "also through the SCPT Link Server", with what each means for privacy. The
+	 * server option needs a server in the settings; selecting it shows a warning with an icon.
+	 */
+	private final class RoutingChoice extends JPanel {
+		private static final long serialVersionUID = 1L;
+		private final javax.swing.JRadioButton direct = new javax.swing.JRadioButton(I18n.t("chat.route_p2p"));
+		private final javax.swing.JRadioButton server = new javax.swing.JRadioButton(I18n.t("chat.route_server"));
+
+		RoutingChoice(boolean viaServer) {
+			super(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+			final boolean available = manager.serverEnabled();
+			javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
+			group.add(direct);
+			group.add(server);
+			server.setEnabled(available);
+			(viaServer && available ? server : direct).setSelected(true);
+			JLabel title = new JLabel(I18n.t("chat.route_title"));
+			title.setFont(title.getFont().deriveFont(java.awt.Font.BOLD));
+			add(title);
+			add(direct);
+			add(server);
+			final CardLayout cards = new CardLayout();
+			final JPanel info = new JPanel(cards);
+			info.add(infoBox("OptionPane.informationIcon", I18n.t("chat.route_p2p_info"), null), "direct");
+			info.add(infoBox("OptionPane.warningIcon", available ? I18n.t("chat.route_server_warn") : I18n.t("chat.route_no_server"),
+					new Color(0xd9, 0x8a, 0x00)), "server");
+			add(info, "gaptop 6");
+			java.awt.event.ActionListener show = e -> cards.show(info, server.isSelected() ? "server" : "direct");
+			direct.addActionListener(show);
+			server.addActionListener(show);
+			cards.show(info, server.isSelected() ? "server" : "direct");
+		}
+
+		private JPanel infoBox(String iconKey, String text, Color border) {
+			JPanel box = new JPanel(new MigLayout("insets 6, gap 8", "[][grow, fill]", "[top]"));
+			JLabel icon = new JLabel(javax.swing.UIManager.getIcon(iconKey));
+			box.add(icon);
+			box.add(new JLabel("<html><body style='width:340px'>" + text + "</body></html>"));
+			box.setBorder(BorderFactory.createLineBorder(border == null ? javax.swing.UIManager.getColor("Component.borderColor") : border, border == null ? 1 : 2));
+			return box;
+		}
+
+		boolean viaServer() {
+			return server.isSelected();
 		}
 	}
 }

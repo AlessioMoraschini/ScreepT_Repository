@@ -26,6 +26,8 @@ import java.net.Socket;
 
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.SecureLink;
+import screept.crypter.link.server.HttpPipeSocket;
+import screept.crypter.link.server.LinkServerClient;
 
 /** Outgoing SCPT-Link connections, direct or through a relay, optionally through a SOCKS5 proxy (Tor, I2P...). */
 public final class LinkDialer {
@@ -67,6 +69,28 @@ public final class LinkDialer {
 			int paired = socket.getInputStream().read();
 			if (paired != LinkRelay.PAIRED) {
 				throw new IOException("The relay did not pair the connection");
+			}
+			return LinkConnection.handshake(socket, link);
+		} catch (IOException e) {
+			LinkListener.closeQuietly(socket);
+			throw e;
+		} catch (CryptoException e) {
+			LinkListener.closeQuietly(socket);
+			throw e;
+		}
+	}
+
+	/**
+	 * Both sides call this with the same token; they meet at a pipe of a SCPT Link Server (plain HTTP(S), for when neither can
+	 * be reached directly) and the handshake runs through it. The server sees addresses, the token and traffic volume, never
+	 * content. {@code side} is 0 for the side that starts the handshake and 1 for the other.
+	 */
+	public static LinkConnection meetViaServer(LinkServerClient server, byte[] token, int side, SecureLink link)
+			throws IOException, CryptoException {
+		HttpPipeSocket socket = new HttpPipeSocket(server, token, side);
+		try {
+			if (!socket.awaitPeer(RELAY_WAIT_MILLIS)) {
+				throw new IOException("Nobody came to the server pipe");
 			}
 			return LinkConnection.handshake(socket, link);
 		} catch (IOException e) {

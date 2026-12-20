@@ -40,6 +40,8 @@ public final class LinkContact {
 	private String name;
 	private List<String> addresses = new ArrayList<String>();
 	private String relay = "";
+	private String serverHandle = "";
+	private boolean viaServer;
 	private boolean verified;
 	private boolean persistent;
 	/** True once the user chose the name by hand: the name the contact announces no longer replaces it. */
@@ -123,6 +125,24 @@ public final class LinkContact {
 
 	synchronized void setAddresses(List<String> list) {
 		this.addresses = new ArrayList<String>(list);
+	}
+
+	/** The contact's handle at the SCPT Link Server (32 hex digits), or empty while unknown. */
+	public synchronized String serverHandle() {
+		return serverHandle;
+	}
+
+	/** True when this chat may use the SCPT Link Server to be found and reached (default: pure peer to peer). */
+	public synchronized boolean viaServer() {
+		return viaServer;
+	}
+
+	synchronized void setViaServer(boolean viaServer) {
+		this.viaServer = viaServer;
+	}
+
+	synchronized void setServerHandle(String handle) {
+		this.serverHandle = handle == null ? "" : handle;
 	}
 
 	/** {@code host:port} of a relay both sides can reach, or empty. */

@@ -47,6 +47,9 @@ import java.util.concurrent.TimeUnit;
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.Identity;
 import screept.crypter.engine.SecureLink;
+import screept.crypter.link.server.LinkServerClient;
+import screept.crypter.link.server.ServerAddress;
+import screept.crypter.link.server.ServerIdentity;
 
 /**
  * Everything the chat window needs, without any Swing: contacts, invites, the listener, the connections and the rules of
@@ -124,6 +127,7 @@ public final class LinkSessionManager implements Closeable {
 		private final CountDownLatch answered = new CountDownLatch(1);
 		private volatile boolean accepted;
 		private volatile String name = "";
+		private volatile boolean viaServer;
 
 		ContactRequest(LinkConnection connection) {
 			this.connection = connection;
@@ -138,7 +142,13 @@ public final class LinkSessionManager implements Closeable {
 		}
 
 		public void accept(String contactName) {
+			accept(contactName, false);
+		}
+
+		/** @param useServer whether this chat may use the SCPT Link Server (off = pure peer to peer) */
+		public void accept(String contactName, boolean useServer) {
 			name = contactName == null ? "" : contactName.trim();
+			viaServer = useServer;
 			accepted = true;
 			answered.countDown();
 		}
@@ -258,6 +268,7 @@ public final class LinkSessionManager implements Closeable {
 		this.groups = new LinkGroups(me, new File(storeFile.getAbsoluteFile().getParentFile(), "link-groups.scpt"), this, events);
 		scheduler.scheduleWithFixedDelay(this::pingAll, PING_SECONDS, PING_SECONDS, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(this::reconnectAll, 1, RECONNECT_SECONDS, TimeUnit.SECONDS);
+		scheduler.scheduleWithFixedDelay(this::serverTick, 5, SERVER_TICK_SECONDS, TimeUnit.SECONDS);
 		if (state.upnp) {
 			startUpnp();
 		}
@@ -518,6 +529,11 @@ public final class LinkSessionManager implements Closeable {
 	 * the invite and adds the contact. Compare the safety number with them afterwards.
 	 */
 	public LinkContact acceptInvite(String text) throws IOException, CryptoException {
+		return acceptInvite(text, false);
+	}
+
+	/** @param useServer whether this chat may use the SCPT Link Server (off = pure peer to peer) */
+	public LinkContact acceptInvite(String text, boolean useServer) throws IOException, CryptoException {
 		LinkInvite invite = LinkInvite.parse(text);
 		if (invite.isExpired(System.currentTimeMillis() / 1000)) {
 			throw new CryptoException("The invite has expired");
@@ -547,6 +563,7 @@ public final class LinkSessionManager implements Closeable {
 			final LinkContact contact = contactFor(connection.session().peerStatic(), null);
 			contact.setAddresses(invite.isBehindNat() ? Collections.<String>emptyList() : Arrays.asList(hint));
 			contact.setRelay(invite.isBehindNat() ? hint : "");
+			contact.setViaServer(useServer && serverEnabled());
 			persist();
 			events.contactsChanged();
 			final LinkConnection ready = connection;
@@ -635,6 +652,7 @@ public final class LinkSessionManager implements Closeable {
 			return;
 		}
 		LinkContact contact = contactFor(connection.session().peerStatic(), request.name);
+		contact.setViaServer(request.viaServer && serverEnabled());
 		persist();
 		events.contactsChanged();
 		runSession(contact, connection, false, null);
@@ -670,6 +688,7 @@ public final class LinkSessionManager implements Closeable {
 			events.stateChanged(contact);
 			connection.send(SecureLink.TYPE_CAPS, new byte[] { (byte) LinkFiles.LEVEL });
 			sendProfile(session);
+			sendServerHandle(session);
 			flushQueue(session);
 			groups.sessionStarted(contact);
 			clean = receiveLoop(session, initiator);
@@ -732,6 +751,9 @@ public final class LinkSessionManager implements Closeable {
 				if (frame.data.length == 9 && frame.data[0] == 1) {
 					events.messageDeleted(contact, Arrays.copyOfRange(frame.data, 1, 9));
 				}
+				break;
+			case SecureLink.TYPE_SERVER_HANDLE:
+				onServerHandle(contact, frame.data);
 				break;
 			case SecureLink.TYPE_GROUP:
 				groups.onFrame(contact, frame.data);
@@ -1034,7 +1056,7 @@ public final class LinkSessionManager implements Closeable {
 
 	/** Calls the contact (its addresses in order, then through the relay) unless already connected or calling. */
 	public void connectNow(final LinkContact contact) {
-		if (closed || !contact.hasKey() || (contact.addresses().isEmpty() && contact.relay().isEmpty())) {
+		if (closed || !contact.hasKey() || (contact.addresses().isEmpty() && contact.relay().isEmpty() && !(serverEnabled() && contact.viaServer()))) {
 			return;
 		}
 		synchronized (lock) {
@@ -1077,7 +1099,11 @@ public final class LinkSessionManager implements Closeable {
 		}
 		Object[] relay = LinkNet.splitAddress(contact.relay());
 		byte[] key = contact.latestKeyCopy();
-		if (relay == null || key == null || closed) {
+		if (relay == null) {
+			dialViaServer(contact);
+			return;
+		}
+		if (key == null || closed) {
 			return;
 		}
 		// both sides arrive at the same relay with a token made from their shared key; the smaller fingerprint calls
@@ -1096,8 +1122,334 @@ public final class LinkSessionManager implements Closeable {
 			} else {
 				onAccepted(connection, link.matched());
 			}
+			return;
 		} catch (IOException | CryptoException e) {
 			// nobody arrived: the next round tries again
+		}
+		dialViaServer(contact);
+	}
+
+	// ------------------------------------------------------------------------------------------------ server
+
+	/** How often we tell the server we are here and look up the contacts that are not connected. */
+	private static final int SERVER_TICK_SECONDS = 60;
+	private static final int SERVER_LOOKUPS_PER_TICK = 30;
+	private volatile ServerIdentity serverIdentity;
+	private volatile String serverStatus = "";
+	private volatile String serverSeen;
+	private final Object serverTickLock = new Object();
+
+	/** True when a SCPT Link Server is set in the settings (the chat works without one: it is off by default). */
+	public boolean serverEnabled() {
+		synchronized (lock) {
+			return !state.serverUrl.isEmpty();
+		}
+	}
+
+	public String serverUrl() {
+		synchronized (lock) {
+			return state.serverUrl;
+		}
+	}
+
+	public String serverCode() {
+		synchronized (lock) {
+			return state.serverCode;
+		}
+	}
+
+	public String serverUsername() {
+		synchronized (lock) {
+			return state.serverUsername;
+		}
+	}
+
+	/** Whether the server may tell our contacts the address we are reachable at (they must also be known to us). */
+	public boolean serverShareAddress() {
+		synchronized (lock) {
+			return state.serverShare;
+		}
+	}
+
+	/** Result of the last talk with the server: empty = nothing yet, "ok", or what went wrong. */
+	public String serverStatus() {
+		return serverStatus;
+	}
+
+	/**
+	 * Saves the server settings; an empty {@code url} switches the server mode off. The server learns our public key, the
+	 * user name (if any), the profile name and, when {@code shareAddress} is set, our address for the contacts we know.
+	 *
+	 * @return false when {@code url} is not an http(s) address
+	 */
+	public boolean saveServerSettings(String url, String code, String username, boolean shareAddress) {
+		String u = url == null ? "" : url.trim();
+		while (u.endsWith("/")) {
+			u = u.substring(0, u.length() - 1);
+		}
+		if (!u.isEmpty() && !LinkServerClient.isValidUrl(u)) {
+			return false;
+		}
+		final LinkServerClient previous = serverClient();
+		final String previousUrl = serverUrl();
+		synchronized (lock) {
+			state.serverUrl = u;
+			state.serverCode = code == null ? "" : code.trim();
+			state.serverUsername = username == null ? "" : username.trim().toLowerCase(java.util.Locale.ROOT);
+			state.serverShare = shareAddress;
+		}
+		persist();
+		serverStatus = "";
+		if (previous != null && !previousUrl.equals(u)) {
+			// leaving a server (or switching to another): the record there is deleted, as far as it can be reached
+			executor.execute(() -> {
+				try {
+					previous.forget(serverIdentity());
+				} catch (IOException e) {
+					// the server is unreachable: the record expires there by itself
+				}
+			});
+		}
+		if (!u.isEmpty() && !closed) {
+			executor.execute(() -> {
+				announceHandle();
+				serverTick();
+			});
+		}
+		return true;
+	}
+
+	private LinkServerClient serverClient() {
+		String url;
+		String code;
+		synchronized (lock) {
+			url = state.serverUrl;
+			code = state.serverCode;
+		}
+		return url.isEmpty() ? null : new LinkServerClient(url, code, proxy());
+	}
+
+	/** The key that signs for the server, made on first use and kept in the sealed state. */
+	private ServerIdentity serverIdentity() {
+		ServerIdentity id = serverIdentity;
+		if (id != null) {
+			return id;
+		}
+		boolean created = false;
+		synchronized (lock) {
+			if (serverIdentity == null) {
+				try {
+					serverIdentity = state.serverKey == null ? null : ServerIdentity.fromBytes(state.serverKey);
+				} catch (IOException e) {
+					serverIdentity = null;
+				}
+				if (serverIdentity == null) {
+					serverIdentity = ServerIdentity.generate();
+					state.serverKey = serverIdentity.toBytes();
+					created = true;
+				}
+			}
+			id = serverIdentity;
+		}
+		if (created) {
+			persist();
+		}
+		return id;
+	}
+
+	/** Our handle at the server: what a contact needs to find us there. */
+	public String serverHandle() {
+		return serverIdentity().handle();
+	}
+
+	/** Tells every connected contact our handle (inside the encrypted session). */
+	private void announceHandle() {
+		if (!serverEnabled()) {
+			return;
+		}
+		List<Session> online;
+		synchronized (lock) {
+			online = new ArrayList<Session>(sessions.values());
+		}
+		for (Session s : online) {
+			sendServerHandle(s);
+		}
+	}
+
+	/** Lets this chat use the server (or not): the contact learns our handle only while it is on */
+	public void setViaServer(LinkContact contact, boolean on) {
+		boolean enable = on && serverEnabled();
+		contact.setViaServer(enable);
+		persist();
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session != null) {
+			sendServerHandle(session);
+		}
+		if (enable && !closed) {
+			executor.execute(this::serverTick);
+		}
+	}
+
+	private void sendServerHandle(Session session) {
+		if (!serverEnabled() || !session.contact.viaServer()) {
+			return;
+		}
+		try {
+			session.connection.send(SecureLink.TYPE_SERVER_HANDLE, serverIdentity().handle().getBytes(StandardCharsets.US_ASCII));
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+		}
+	}
+
+	private void onServerHandle(LinkContact contact, byte[] data) {
+		String handle = new String(data, StandardCharsets.US_ASCII);
+		if (data.length != 32 || !handle.matches("[0-9a-f]{32}") || handle.equals(contact.serverHandle())) {
+			return;
+		}
+		contact.setServerHandle(handle);
+		persist();
+		// the new contact may now learn our address: tell the server at once, not at the next round
+		executor.execute(this::serverTick);
+	}
+
+	/** Every minute: "I am here" to the server, then the address of the contacts who are not connected. Never throws. */
+	private void serverTick() {
+		if (closed || !serverEnabled()) {
+			return;
+		}
+		synchronized (serverTickLock) {
+			serverRound();
+		}
+	}
+
+	private void serverRound() {
+		try {
+			LinkServerClient server = serverClient();
+			ServerIdentity id = serverIdentity();
+			List<String> allow = new ArrayList<String>();
+			List<LinkContact> away = new ArrayList<LinkContact>();
+			List<LinkContact> shared = new ArrayList<LinkContact>();
+			String user;
+			String name;
+			boolean share;
+			synchronized (lock) {
+				user = state.serverUsername;
+				name = state.profileName.replaceAll("[\\p{Cntrl}]", " ").trim();
+				share = state.serverShare;
+				for (LinkContact c : state.contacts) {
+					String handle = c.serverHandle();
+					if (c.viaServer() && !handle.isEmpty()) {
+						allow.add(handle);
+						shared.add(c);
+						if (!sessions.containsKey(c.id()) && away.size() < SERVER_LOOKUPS_PER_TICK) {
+							away.add(c);
+						}
+					}
+				}
+			}
+			if (allow.isEmpty() && user.isEmpty()) {
+				// no chat uses the server and no public name is wanted: the server is not told anything
+				setServerStatus("ok");
+				return;
+			}
+			LinkUpnp mapped = upnp;
+			int port = share ? (mapped != null && mapped.externalPort() > 0 ? mapped.externalPort() : listener.port()) : 0;
+			// the server tells us the address it sees; each contact gets it sealed, readable by that contact only
+			String seen = serverSeen;
+			LinkServerClient.Presence p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared));
+			if (port > 0 && p.seenAddress != null && !p.seenAddress.equals(seen)) {
+				serverSeen = p.seenAddress;
+				server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, serverSeen, port, shared));
+			}
+			for (LinkContact c : away) {
+				LinkServerClient.Found found = server.lookup(id, c.serverHandle());
+				byte[] key = c.latestKeyCopy();
+				String address = found.found && found.sealed != null && key != null ? ServerAddress.open(key, c.serverHandle(), id.handle(), found.sealed) : null;
+				if (address != null) {
+					rememberAddress(c, address);
+				}
+			}
+			setServerStatus("ok");
+		} catch (IOException e) {
+			setServerStatus(e.getMessage() == null ? e.toString() : e.getMessage());
+		} catch (RuntimeException e) {
+			setServerStatus(e.toString());
+		}
+	}
+
+	private Map<String, String> sealedAddresses(ServerIdentity id, String seen, int port, List<LinkContact> contacts) {
+		Map<String, String> out = new LinkedHashMap<String, String>();
+		if (seen == null || seen.isEmpty() || port <= 0) {
+			return out;
+		}
+		String address = (seen.indexOf(':') >= 0 ? "[" + seen + "]" : seen) + ":" + port;
+		for (LinkContact c : contacts) {
+			byte[] key = c.latestKeyCopy();
+			if (key != null) {
+				try {
+					out.put(c.serverHandle(), ServerAddress.seal(key, id.handle(), c.serverHandle(), address));
+				} catch (CryptoException e) {
+					// this contact simply gets none
+				}
+			}
+		}
+		return out;
+	}
+
+	private void setServerStatus(String status) {
+		String before = serverStatus;
+		serverStatus = status;
+		if (!status.equals("ok") && !status.equals(before)) {
+			events.problem("Server: " + status);
+		}
+	}
+
+	/** The server told us where a contact is reachable: from now on it is dialled there first. */
+	private void rememberAddress(LinkContact contact, String address) {
+		List<String> known = contact.addresses();
+		if (!known.isEmpty() && address.equals(known.get(0))) {
+			return;
+		}
+		List<String> updated = new ArrayList<String>();
+		updated.add(address);
+		for (String k : known) {
+			if (!k.equals(address) && updated.size() < 5) {
+				updated.add(k);
+			}
+		}
+		setAddresses(contact, updated, contact.relay());
+	}
+
+	/**
+	 * Last resort for a contact that cannot be dialled: when the server says it is online, both meet at a pipe of the server
+	 * (token from their shared continuity key) and the usual handshake runs through it. Only when the contact is online there,
+	 * so offline contacts cost the server nothing.
+	 */
+	private void dialViaServer(LinkContact contact) {
+		LinkServerClient server = serverClient();
+		byte[] key = contact.latestKeyCopy();
+		String handle = contact.serverHandle();
+		if (server == null || key == null || handle.isEmpty() || !contact.viaServer() || closed) {
+			return;
+		}
+		try {
+			LinkServerClient.Found found = server.lookup(serverIdentity(), handle);
+			if (!found.found || !found.online) {
+				return;
+			}
+			boolean initiator = compare(myFingerprint, contact.fingerprint()) < 0;
+			SecureLink link = initiator ? SecureLink.knownContact(me, key, contact.peerStatic()) : SecureLink.responder(me, candidates());
+			LinkConnection connection = LinkDialer.meetViaServer(server, LinkRelay.token(key), initiator ? 0 : 1, link);
+			if (initiator) {
+				runSession(contact, connection, true, null);
+			} else {
+				onAccepted(connection, link.matched());
+			}
+		} catch (IOException | CryptoException e) {
+			// nobody came: the next round tries again
 		}
 	}
 

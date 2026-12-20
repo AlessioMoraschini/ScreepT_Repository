@@ -1,0 +1,309 @@
+/**
+ *
+ * =========================================================================================
+ *  Copyright (C) 2019-2020
+ *
+ *  AM-Design-Development - (Alessio Moraschini)
+ * =========================================================================================
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the
+ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+package screept.crypter.link;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import screept.crypter.engine.Identity;
+import screept.crypter.link.server.LinkServerClient;
+
+/**
+ * Two chat managers that know each other, with the SCPT Link Server mode on, against the real PHP server (built-in web server on
+ * 127.0.0.1, SQLite in a temp folder): the handle exchange, the address lookup and the connection through the server pipe when
+ * neither side has an address for the other. Skipped when PHP with OpenSSL or the server project is missing. No window, no sound.
+ */
+public class LinkServerModeTest {
+
+	private static final String LOCAL = "127.0.0.1";
+
+	private static final class Recorder implements LinkSessionManager.Events {
+		final BlockingQueue<String> texts = new LinkedBlockingQueue<String>();
+		final List<String> problems = Collections.synchronizedList(new ArrayList<String>());
+
+		@Override
+		public void messageReceived(LinkContact contact, String text, long timeMillis) {
+			texts.add(text);
+		}
+
+		@Override
+		public void contactRequest(LinkSessionManager.ContactRequest request) {
+			request.accept("Friend");
+		}
+
+		@Override
+		public void problem(String message) {
+			problems.add(message);
+		}
+	}
+
+	private final List<Process> started = new ArrayList<Process>();
+	private File dir;
+	private String base;
+	private Recorder aliceEvents;
+	private Recorder bobEvents;
+	private LinkSessionManager alice;
+	private LinkSessionManager bob;
+	private File aliceState;
+
+	@Before
+	public void setUp() throws Exception {
+		Path project = Paths.get(System.getProperty("scpt.server.project", "../../../scpt-link-server")).toAbsolutePath().normalize();
+		assumeTrue("server project not found: " + project, Files.isDirectory(project.resolve("core")));
+		String php = null;
+		for (String candidate : new String[] { "php", "C:\\xampp\\php7_4\\php.exe", "C:\\xampp\\php\\php.exe", "/usr/bin/php" }) {
+			if (canRunPhp(candidate)) {
+				php = candidate;
+				break;
+			}
+		}
+		assumeTrue("PHP with OpenSSL not found", php != null);
+		dir = Files.createTempDirectory("linkserver").toFile();
+		base = startServer(php, project, dir.toPath().resolve("srv"));
+		aliceEvents = new Recorder();
+		bobEvents = new Recorder();
+		aliceState = new File(dir, "alice.state");
+		alice = new LinkSessionManager(Identity.generate(), aliceState, LOCAL, 0, aliceEvents);
+		bob = new LinkSessionManager(Identity.generate(), new File(dir, "bob.state"), LOCAL, 0, bobEvents);
+	}
+
+	@After
+	public void tearDown() {
+		if (alice != null) {
+			alice.close();
+		}
+		if (bob != null) {
+			bob.close();
+		}
+		for (Process p : started) {
+			p.destroyForcibly();
+		}
+		if (dir != null) {
+			deleteTree(dir);
+		}
+	}
+
+	private static boolean canRunPhp(String exe) {
+		try {
+			Process p = new ProcessBuilder(exe, "-d", "extension=openssl", "-r", "echo function_exists('openssl_verify') ? 'yes' : 'no';")
+					.redirectErrorStream(true).start();
+			java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+			byte[] b = new byte[512];
+			int n;
+			while ((n = p.getInputStream().read(b)) > 0) {
+				out.write(b, 0, n);
+			}
+			p.waitFor(20, TimeUnit.SECONDS);
+			return new String(out.toByteArray(), StandardCharsets.UTF_8).trim().endsWith("yes");
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	private static void deleteTree(File f) {
+		File[] kids = f.listFiles();
+		if (kids != null) {
+			for (File k : kids) {
+				deleteTree(k);
+			}
+		}
+		f.delete();
+	}
+
+	private static void copyTree(Path from, Path to) throws IOException {
+		Files.walk(from).forEach(p -> {
+			try {
+				Path target = to.resolve(from.relativize(p).toString());
+				if (Files.isDirectory(p)) {
+					Files.createDirectories(target);
+				} else if (!p.getFileName().toString().equals("config.php")) {
+					Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
+				}
+			} catch (IOException e) {
+				throw new IllegalStateException(e);
+			}
+		});
+	}
+
+	private String startServer(String php, Path project, Path root) throws Exception {
+		Files.createDirectories(root);
+		copyTree(project.resolve("core"), root.resolve("core"));
+		copyTree(project.resolve("standalone"), root.resolve("standalone"));
+		Files.delete(root.resolve("standalone").resolve("data").resolve(".htaccess"));
+		String db = root.resolve("db.sqlite").toString().replace('\\', '/');
+		Files.write(root.resolve("standalone").resolve("config.php"),
+				("<?php return array('db' => array('dsn' => 'sqlite:" + db + "', 'user' => null, 'password' => null, 'prefix' => 'scpt_'), "
+						+ "'admin_key' => 'k', 'settings' => array('pipe_wait_max' => 0, 'rate_presence' => 60));\n").getBytes(StandardCharsets.UTF_8));
+		int port;
+		try (ServerSocket s = new ServerSocket(0)) {
+			port = s.getLocalPort();
+		}
+		ProcessBuilder pb = new ProcessBuilder(php, "-d", "extension=openssl", "-S", LOCAL + ":" + port, "-t", root.resolve("standalone").toString());
+		pb.redirectErrorStream(true);
+		pb.redirectOutput(root.resolve("php.log").toFile());
+		started.add(pb.start());
+		String url = "http://" + LOCAL + ":" + port + "/index.php/v1";
+		long deadline = System.currentTimeMillis() + 20000;
+		while (true) {
+			try {
+				new LinkServerClient(url, "", null).info();
+				return url;
+			} catch (IOException e) {
+				if (System.currentTimeMillis() > deadline) {
+					throw new AssertionError("the PHP server did not start", e);
+				}
+				Thread.sleep(200);
+			}
+		}
+	}
+
+	private static void waitFor(String what, Callable<Boolean> condition) throws Exception {
+		long end = System.currentTimeMillis() + 60000;
+		while (System.currentTimeMillis() < end) {
+			if (condition.call()) {
+				return;
+			}
+			Thread.sleep(100);
+		}
+		fail("Timed out waiting for " + what);
+	}
+
+	/** Alice invites, Bob joins: both online and keyed. Returns [alice's contact for bob, bob's contact for alice]. */
+	private LinkContact[] pair() throws Exception {
+		LinkInvite invite = alice.createInvite(false, Arrays.asList(LOCAL + ":" + alice.listenPort()), 10);
+		final LinkContact b = bob.acceptInvite(invite.toText());
+		waitFor("alice's contact", () -> alice.contacts().size() == 1);
+		final LinkContact a = alice.contacts().get(0);
+		waitFor("both online", () -> a.state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
+		waitFor("keys", () -> a.latestKeyCopy() != null && b.latestKeyCopy() != null);
+		return new LinkContact[] { a, b };
+	}
+
+	@Test(timeout = 180000)
+	public void settingsAreValidatedAndSurviveARestart() throws Exception {
+		assertFalse(alice.serverEnabled());
+		assertFalse("not an http address", alice.saveServerSettings("ftp://example.org", "", "", true));
+		assertFalse(alice.serverEnabled());
+		assertTrue(alice.saveServerSettings(base + "/", " code ", "Alice", false));
+		assertEquals("a trailing slash is dropped", base, alice.serverUrl());
+		assertEquals("user names are lower case", "alice", alice.serverUsername());
+		assertEquals("code", alice.serverCode());
+		assertFalse(alice.serverShareAddress());
+		String handle = alice.serverHandle();
+		assertEquals(32, handle.length());
+		alice.close();
+		alice = new LinkSessionManager(Identity.generate(), new File(dir, "other.state"), LOCAL, 0, new Recorder());
+		assertFalse("another identity starts with the server off", alice.serverEnabled());
+	}
+
+	@Test(timeout = 240000)
+	public void contactsFindEachOtherAndChatThroughTheServerWhenNeitherHasAnAddress() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0], b = c[1];
+		// the server is a choice made by each person; nobody publishes an address, so only the pipe can connect them
+		assertTrue(alice.saveServerSettings(base, "", "alice", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		assertFalse("pure peer to peer is the default", a.viaServer());
+		alice.setViaServer(a, true);
+		bob.setViaServer(b, true);
+		waitFor("alice to know bob's handle", () -> !a.serverHandle().isEmpty());
+		waitFor("bob to know alice's handle", () -> !b.serverHandle().isEmpty());
+		assertEquals(alice.serverHandle(), b.serverHandle());
+		assertEquals(bob.serverHandle(), a.serverHandle());
+		waitFor("both to be known by the server", () -> "ok".equals(alice.serverStatus()) && "ok".equals(bob.serverStatus()));
+
+		// forget every address and break the direct session
+		alice.setAddresses(a, Collections.<String>emptyList(), "");
+		bob.setAddresses(b, Collections.<String>emptyList(), "");
+		alice.disconnect(a);
+		waitFor("offline", () -> a.state() != LinkContact.State.ONLINE && b.state() != LinkContact.State.ONLINE);
+		alice.connectNow(a);
+		bob.connectNow(b);
+		waitFor("both online again through the server", () -> a.state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
+		assertTrue(alice.send(a, "hello through the server"));
+		assertEquals("hello through the server", bobEvents.texts.poll(30, TimeUnit.SECONDS));
+		assertTrue(bob.send(b, "and back"));
+		assertEquals("and back", aliceEvents.texts.poll(30, TimeUnit.SECONDS));
+		assertEquals("no address was learnt: the server did not publish any", 0, a.addresses().size());
+	}
+
+	@Test(timeout = 240000)
+	public void aPublishedAddressIsLearntFromTheServerAndDialledDirectly() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0], b = c[1];
+		assertTrue(alice.saveServerSettings(base, "", "", true));
+		assertTrue(bob.saveServerSettings(base, "", "", true));
+		alice.setViaServer(a, true);
+		bob.setViaServer(b, true);
+		waitFor("handles", () -> !a.serverHandle().isEmpty() && !b.serverHandle().isEmpty());
+		waitFor("both known by the server", () -> "ok".equals(alice.serverStatus()) && "ok".equals(bob.serverStatus()));
+		alice.setAddresses(a, Collections.<String>emptyList(), "");
+		bob.setAddresses(b, Collections.<String>emptyList(), "");
+		alice.disconnect(a);
+		waitFor("offline", () -> a.state() != LinkContact.State.ONLINE && b.state() != LinkContact.State.ONLINE);
+		// the next presence round (forced by saving the settings again) looks the contacts up and learns where they listen
+		assertTrue(bob.saveServerSettings(base, "", "", true));
+		bob.setViaServer(b, true);
+		waitFor("bob to learn where alice listens", () -> b.addresses().contains(LOCAL + ":" + alice.listenPort()));
+		alice.connectNow(a);
+		bob.connectNow(b);
+		waitFor("online again", () -> a.state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
+		assertTrue(alice.send(a, "direct again"));
+		assertEquals("direct again", bobEvents.texts.poll(30, TimeUnit.SECONDS));
+	}
+	@Test(timeout = 240000)
+	public void aChatLeftOnPeerToPeerNeverTouchesTheServer() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0], b = c[1];
+		assertTrue(alice.saveServerSettings(base, "", "", true));
+		assertTrue(bob.saveServerSettings(base, "", "", true));
+		alice.setViaServer(a, true); // only Alice allows the server for this chat
+		waitFor("bob to know alice's handle", () -> !b.serverHandle().isEmpty());
+		waitFor("alice to be known by the server", () -> "ok".equals(alice.serverStatus()));
+		assertEquals("Bob never told Alice his server handle", "", a.serverHandle());
+		LinkServerClient probe = new LinkServerClient(base, "", null);
+		screept.crypter.link.server.ServerIdentity stranger = screept.crypter.link.server.ServerIdentity.generate();
+		probe.presence(stranger, "", "", "ScreepT test", Collections.<String>emptyList(), Collections.<String, String>emptyMap());
+		assertFalse("Bob's handle is unknown to the server", probe.lookup(stranger, bob.serverHandle()).found);
+	}
+}
