@@ -1,3 +1,10 @@
+## 0.9.122 - 2026-12-21
+
+> Corrigé : blocage au démarrage sur Linux et macOS quand une mise à jour était disponible
+
+### Fixed
+- Le démarrage ne reste plus bloqué sur le chargeur (98-99 %) sous Linux et macOS quand une mise à jour de ScreepT ou d’un plugin est disponible, ou que le serveur de mises à jour est injoignable : la vérification au démarrage ne bloque plus le thread de la fenêtre.
+
 ## 0.9.121 - 2026-12-20
 
 > Nouveautés : SCPT Link Server optionnel pour le chat (au choix pour chaque chat), une section confidentialité et des messages qui attendent les contacts hors ligne

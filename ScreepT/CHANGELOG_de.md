@@ -1,3 +1,10 @@
+## 0.9.122 - 2026-12-21
+
+> Behoben: Startblockade unter Linux und macOS, wenn ein Update verfügbar war
+
+### Fixed
+- Der Start bleibt unter Linux und macOS nicht mehr am Ladebildschirm (98-99 %) hängen, wenn ein Update für ScreepT oder ein Plugin verfügbar ist oder der Update-Server nicht erreichbar ist: Die Prüfung beim Start blockiert den Fenster-Thread nicht mehr.
+
 ## 0.9.121 - 2026-12-20
 
 > Neu: optionaler SCPT Link Server für den Chat (pro Chat wählbar), ein Datenschutz-Abschnitt und Nachrichten, die auf Offline-Kontakte warten

@@ -1,3 +1,10 @@
+## 0.9.122 - 2026-12-21
+
+> Corretto: blocco all’avvio su Linux e macOS quando c’era un aggiornamento disponibile
+
+### Fixed
+- L’avvio non si ferma più sul loader (98-99%) su Linux e macOS quando c’è un aggiornamento di ScreepT o di un plugin, o il server degli aggiornamenti non è raggiungibile: il controllo all’avvio non blocca più il thread della finestra.
+
 ## 0.9.121 - 2026-12-20
 
 > Novità: SCPT Link Server opzionale per la chat (lo scegli per ogni chat), una sezione privacy e messaggi che aspettano i contatti offline

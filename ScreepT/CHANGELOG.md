@@ -6,6 +6,13 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.122 - 2026-12-21
+
+> Fixed: start freeze on Linux and macOS when an update was available
+
+### Fixed
+- The start no longer freezes on the loader (98-99%) on Linux and macOS when an update for ScreepT or for a plugin is available, or the update server cannot be reached: the check at start no longer blocks the window thread.
+
 ## 0.9.121 - 2026-12-20
 
 > New: optional SCPT Link Server for the chat (you choose for each chat), a privacy section, and messages that wait for offline contacts

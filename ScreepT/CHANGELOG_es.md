@@ -1,3 +1,10 @@
+## 0.9.122 - 2026-12-21
+
+> Corregido: bloqueo al iniciar en Linux y macOS cuando había una actualización disponible
+
+### Fixed
+- El inicio ya no se queda parado en el cargador (98-99 %) en Linux y macOS cuando hay una actualización de ScreepT o de un plugin, o no se puede contactar con el servidor de actualizaciones: la comprobación al inicio ya no bloquea el hilo de la ventana.
+
 ## 0.9.121 - 2026-12-20
 
 > Novedades: SCPT Link Server opcional para el chat (se elige por chat), una sección de privacidad y mensajes que esperan a los contactos sin conexión
