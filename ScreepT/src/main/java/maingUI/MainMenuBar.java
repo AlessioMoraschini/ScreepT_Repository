@@ -1631,7 +1631,10 @@ public class MainMenuBar {
 		// right-side drawer: to-do list with autosave
 		mntmQuickNotes = item(I18n.t("app.quick_notes"), () -> QuickNotesDrawer.getInstance(gui.getMainFrame()).toggle());
 		mntmKeys = item(I18n.t("app.keys_menu"), () -> screept.gui.panels.crypter.KeysDialog.showStandalone(gui.getMainFrame()));
-		mntmLinkChat = item(I18n.t("app.link_chat"), () -> screept.gui.chat.LinkChatFrame.open(gui.getMainFrame(), () -> ctx.config().getGenOpt().getChatAutosaveEvery()));
+		mntmLinkChat = item(I18n.t("app.link_chat"), () -> {
+			screept.gui.chat.LinkChatFrame.open(gui.getMainFrame(), () -> ctx.config().getGenOpt().getChatAutosaveEvery());
+			screept.gui.chat.LinkChatFrame.showGuideOnce(ctx.config());
+		});
 	}
 
 	private void createHelpAndUpdateEntries() {

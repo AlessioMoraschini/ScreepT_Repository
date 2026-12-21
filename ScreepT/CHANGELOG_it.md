@@ -1,3 +1,15 @@
+## 0.9.123 - 2026-12-21
+
+> Novità: l’unione PDF può scrivere il nome del file su ogni pagina e prendere intere cartelle; guide animate per la chat sicura
+
+### New
+- Editor PDF, Unisci: può scrivere il nome del file di origine su ogni pagina del risultato, in alto o in basso e a sinistra, al centro o a destra (icone come in Word nella finestra di unione).
+- Editor PDF, Unisci: Aggiungi... accetta anche le cartelle e prende tutti i PDF trovati, con l’opzione per includere le sottocartelle. Un PDF già in elenco non viene mai aggiunto due volte.
+
+### Improved
+- Chat sicura: la guida si apre da sola la prima volta che apri la chat e la sua sezione inizia ora con quattro guide animate fatte con schermate vere (contatto singolo, gruppo, relay, SCPT Link Server).
+- Il visualizzatore della guida ora riproduce le immagini GIF animate.
+
 ## 0.9.122 - 2026-12-21
 
 > Corretto: blocco all’avvio su Linux e macOS quando c’era un aggiornamento disponibile

@@ -214,6 +214,20 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		instance.toFront();
 	}
 
+	/** The first time the chat is opened its guide opens too: it is not obvious how two PCs find each other. Remembered in the configuration file. */
+	public static void showGuideOnce(initializer.configs.impl.INItializer config) {
+		final String key = "chatGuideShown";
+		try {
+			if (config == null || instance == null || "true".equalsIgnoreCase(config.getIniFile().get(initializer.configs.impl.INItializer.GEN_OPT, key))) {
+				return;
+			}
+			config.writeSingleValue(initializer.configs.impl.INItializer.GEN_OPT, key, "true");
+		} catch (RuntimeException e) {
+			return; // an unreadable configuration must never get in the way of the chat
+		}
+		GuideHelp.open(instance, GuideAnchors.SECURE_CHAT);
+	}
+
 	/** Called when ScreepT itself exits: writes what is not saved yet of the chats the user chose to keep. */
 	public static void saveOnAppExit() {
 		final LinkChatFrame f = instance;

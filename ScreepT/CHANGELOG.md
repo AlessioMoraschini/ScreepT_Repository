@@ -6,6 +6,18 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.123 - 2026-12-21
+
+> New: PDF merge can write the file name on each page and take whole folders; animated how-to for the secure chat
+
+### New
+- PDF editor, Merge: optionally writes the name of the source file on every page of the result, at the top or the bottom and left, centered or right (Word-like icons in the merge window).
+- PDF editor, Merge: Add... also accepts folders and takes every PDF found in them, with an option to include the subfolders. A PDF already in the list is never added twice.
+
+### Improved
+- Secure chat: the guide opens by itself the first time you open the chat, and its section now starts with four animated how-tos made of real screenshots (single contact, group, relay, SCPT Link Server).
+- The guide viewer now plays animated GIF images.
+
 ## 0.9.122 - 2026-12-21
 
 > Fixed: start freeze on Linux and macOS when an update was available

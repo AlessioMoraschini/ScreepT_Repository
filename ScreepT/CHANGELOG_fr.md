@@ -1,3 +1,15 @@
+## 0.9.123 - 2026-12-21
+
+> Nouveau : la fusion de PDF peut écrire le nom du fichier sur chaque page et prendre des dossiers entiers ; guides animés pour le chat sécurisé
+
+### New
+- Éditeur PDF, Fusionner : peut écrire le nom du fichier d’origine sur chaque page du résultat, en haut ou en bas et à gauche, au centre ou à droite (icônes comme dans Word dans la fenêtre de fusion).
+- Éditeur PDF, Fusionner : Ajouter... accepte aussi les dossiers et prend tous les PDF trouvés, avec l’option d’inclure les sous-dossiers. Un PDF déjà dans la liste n’est jamais ajouté deux fois.
+
+### Improved
+- Chat sécurisé : le guide s’ouvre tout seul la première fois que vous ouvrez le chat et sa section commence maintenant par quatre guides animés faits avec de vraies captures (contact unique, groupe, relais, SCPT Link Server).
+- Le lecteur du guide affiche maintenant les images GIF animées.
+
 ## 0.9.122 - 2026-12-21
 
 > Corrigé : blocage au démarrage sur Linux et macOS quand une mise à jour était disponible

@@ -1,3 +1,15 @@
+## 0.9.123 - 2026-12-21
+
+> Neu: PDF zusammenführen kann den Dateinamen auf jede Seite schreiben und ganze Ordner übernehmen; animierte Anleitungen für den sicheren Chat
+
+### New
+- PDF-Editor, Zusammenführen: schreibt auf Wunsch den Namen der Quelldatei auf jede Seite des Ergebnisses, oben oder unten und links, zentriert oder rechts (Word-ähnliche Symbole im Fenster).
+- PDF-Editor, Zusammenführen: Hinzufügen... akzeptiert auch Ordner und übernimmt alle gefundenen PDF, optional mit Unterordnern. Ein PDF, das schon in der Liste steht, wird nie doppelt hinzugefügt.
+
+### Improved
+- Sicherer Chat: Die Anleitung öffnet sich beim ersten Öffnen des Chats von selbst und beginnt jetzt mit vier animierten Anleitungen aus echten Screenshots (einzelner Kontakt, Gruppe, Relay, SCPT Link Server).
+- Die Anleitungsansicht spielt jetzt animierte GIF-Bilder ab.
+
 ## 0.9.122 - 2026-12-21
 
 > Behoben: Startblockade unter Linux und macOS, wenn ein Update verfügbar war

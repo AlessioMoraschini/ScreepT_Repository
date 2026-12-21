@@ -1,3 +1,15 @@
+## 0.9.123 - 2026-12-21
+
+> Novo: a união de PDF pode escrever o nome do arquivo em cada página e aceitar pastas inteiras; guias animados para o chat seguro
+
+### New
+- Editor de PDF, Unir: pode escrever o nome do arquivo de origem em cada página do resultado, em cima ou embaixo e à esquerda, centralizado ou à direita (ícones como no Word na janela de união).
+- Editor de PDF, Unir: Adicionar... também aceita pastas e pega todos os PDF encontrados, com opção de incluir as subpastas. Um PDF que já está na lista nunca é adicionado duas vezes.
+
+### Improved
+- Chat seguro: o guia abre sozinho na primeira vez que você abre o chat e sua seção agora começa com quatro guias animados feitos com capturas reais (contato único, grupo, relay, SCPT Link Server).
+- O visualizador do guia agora reproduz imagens GIF animadas.
+
 ## 0.9.122 - 2026-12-21
 
 > Corrigido: bloqueio ao iniciar no Linux e macOS quando havia uma atualização disponível
