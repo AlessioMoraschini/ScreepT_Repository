@@ -39,11 +39,15 @@ public final class LinkConnection implements Closeable {
 	/** Without any frame (the app sends a ping every 30 s) the connection is considered dead. */
 	public static final int IDLE_TIMEOUT_MILLIS = 90000;
 	static final int HANDSHAKE_TIMEOUT_MILLIS = 15000;
+	/** Who used an invite waits for the other person to look at it and accept: longer than they are given to answer */
+	static final int ACCEPT_TIMEOUT_MILLIS = 150000;
 
 	private final Socket socket;
 	private final SecureLink link;
 	private final DataInputStream in;
 	private final OutputStream out;
+	/** False when a relay, a server or a proxy is in between: then the address of the socket is not the one of the contact */
+	private volatile boolean direct = true;
 
 	private LinkConnection(Socket socket, SecureLink link) throws IOException {
 		this.socket = socket;
@@ -88,6 +92,20 @@ public final class LinkConnection implements Closeable {
 		}
 		socket.setSoTimeout(IDLE_TIMEOUT_MILLIS);
 		return new LinkConnection(socket, link);
+	}
+
+	LinkConnection indirect() {
+		direct = false;
+		return this;
+	}
+
+	boolean isDirect() {
+		return direct;
+	}
+
+	/** Until the other side has accepted us nothing arrives: wait longer than usual */
+	void waitingForAcceptance(boolean waiting) throws IOException {
+		socket.setSoTimeout(waiting ? ACCEPT_TIMEOUT_MILLIS : IDLE_TIMEOUT_MILLIS);
 	}
 
 	public SecureLink session() {

@@ -121,12 +121,11 @@ public class GroupNodeTest {
 		b.send("after A");
 		GroupNode.meet(a, b);
 		assertEquals("A reads what comes after, not what came before", "Creator:?|B:?|B:after A|", texts(a));
-		List<GroupNode.Decision> asked = b.decisions();
-		assertTrue("B already counts as nobody: the inviter has to vote like the others", !asked.isEmpty());
-		String request = asked.get(0).id;
-		assertEquals(3, asked.get(0).required);
+		assertTrue("B let A in knowing that A wants the history: not asked twice", b.decisions().isEmpty());
+		assertEquals(3, a.myHistoryRequest().required);
+		assertEquals("B's yes counts as one", 1, a.myHistoryRequest().approvals);
+		String request = a.myHistoryRequest().id;
 
-		b.approve(request); // only B is connected to A
 		// A goes away. C meets B, then D meets C: A is not there
 		GroupNode.meet(b, c);
 		assertEquals("C sees the request and B's vote", 1, c.decisions().get(0).approvals);
@@ -349,12 +348,9 @@ public class GroupNodeTest {
 		GroupNode a = invite(b, "A", 5, true); // B brings A in, then each one only ever talks to the relay
 		b.syncWith(relay);
 		a.syncWith(relay);
-		List<GroupNode.Decision> asked = b.decisions();
-		assertEquals("4 others: half = 2", 2, asked.get(0).required);
-		String request = asked.get(0).id;
-		b.approve(request);
-		b.syncWith(relay);
-		a.syncWith(relay); // one vote of two: nothing to read yet
+		assertEquals("4 others: half = 2", 2, a.myHistoryRequest().required);
+		String request = a.myHistoryRequest().id;
+		assertEquals("one vote of two (B, who let A in): nothing to read yet", 1, a.myHistoryRequest().approvals);
 		assertEquals("Creator:?|", texts(a));
 		c.syncWith(relay);
 		c.approve(request); // second vote: C publishes the keys

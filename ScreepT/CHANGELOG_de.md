@@ -1,3 +1,26 @@
+## 0.9.124 - 2026-12-23
+
+> Sicherer Chat neu gemacht: ein einfaches Fenster für Personen und Gruppen, Chats löschen, Ungelesenes bleibt erhalten, und Chats überstehen einen Adresswechsel
+
+### New
+- Sicherer Chat: Rechtsklick auf einen Chat löscht ihn mit allem, was er auf diesem PC hat; bei einer Gruppe verlässt du sie damit. Eine Rückfrage sagt, was verloren geht.
+- Sicherer Chat: Ungelesene Nachrichten stehen fett mit einer Zahl in der Liste, auch nach dem Schließen und erneuten Öffnen; das Fenster zeigt, wann eine Person zuletzt da war.
+- Sicherer Chat: Bei jedem Öffnen sagt ein Hinweis, wo deine Chats auf diesem PC liegen, mit einer Schaltfläche zum Ordner, und warnt, dass mit diesen Dateien auch die Chats verloren gehen.
+- Sicherer Chat: Ändert sich die Adresse dieses PCs, wirst du informiert und deine Kontakte lernen die neue von selbst. Eine neue Einladung an jemanden, den du schon kennst, setzt denselben Chat fort, erkannt am Schlüssel.
+
+### Improved
+- Sicherer Chat: Personen und Gruppen in einem Fenster und einer Liste, mit klaren Schaltflächen; eine einzige Stelle nimmt jede Art von Einladung an, und Fenster öffnen sich groß genug. Was nur wenige brauchen, steht unter den erweiterten Optionen.
+- Sicherer Chat: Beitrittsanfragen und Abstimmungen der Gruppen bleiben oben sichtbar, bis du antwortest; eine Gruppe sagt immer, worauf sie wartet.
+- Sicherer Chat: Eine mit der Verbindung verlorene Nachricht wird erneut gesendet, nie doppelt.
+- Sicherer Chat: Die Anleitung ist neu geschrieben, kurz und Schritt für Schritt, mit Hilfe bei Problemen.
+- Die aus einem Fenster geöffnete Anleitung hat eine Schaltfläche Maximieren (F11) und ist größer; die Bilder zum sicheren Chat sind größer und schärfer.
+
+### Fixed
+- Gruppenchats: Anfragen zum Beitritt und zum Lesen früherer Nachrichten kamen nicht immer an, und über ein Relay wurden Stimmen nicht zusammengezählt.
+- Gruppenchats: Wer ging und zurückkam, konnte manchmal weder alte noch neue Nachrichten lesen.
+- Texteditor: Nach dem Öffnen eines Treffers der Dateiinhaltssuche konnte die gefundene Zeile über den Tabs und dem Rest des Fensters schweben bleiben.
+- Texteditor: Bei einer sehr langen Zeichenkette in einer Zeile, wie in vielen JSON-Dateien, konnte eine Auswahl oder ein Suchtreffer den Text über den Dateibaum zeichnen.
+
 ## 0.9.123 - 2026-12-21
 
 > Neu: PDF zusammenführen kann den Dateinamen auf jede Seite schreiben und ganze Ordner übernehmen; animierte Anleitungen für den sicheren Chat

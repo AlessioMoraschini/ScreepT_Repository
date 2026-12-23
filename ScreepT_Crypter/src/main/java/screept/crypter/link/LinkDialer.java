@@ -41,9 +41,19 @@ public final class LinkDialer {
 
 	/** Direct connection to a peer that listens; {@code proxy} may be null. */
 	public static LinkConnection connect(String host, int port, SecureLink link, Proxy proxy) throws IOException, CryptoException {
-		Socket socket = open(host, port, proxy);
+		return connect(host, port, link, proxy, CONNECT_TIMEOUT_MILLIS);
+	}
+
+	static LinkConnection connect(String host, int port, SecureLink link, Proxy proxy, int connectMillis) throws IOException, CryptoException {
+		Socket socket;
 		try {
-			return LinkConnection.handshake(socket, link);
+			socket = open(host, port, proxy, connectMillis);
+		} catch (IOException e) {
+			throw new UnreachableException(e);
+		}
+		try {
+			LinkConnection connection = LinkConnection.handshake(socket, link);
+			return proxy == null ? connection : connection.indirect();
 		} catch (IOException e) {
 			LinkListener.closeQuietly(socket);
 			throw e;
@@ -59,7 +69,7 @@ public final class LinkDialer {
 	 */
 	public static LinkConnection meetViaRelay(String relayHost, int relayPort, byte[] token, SecureLink link, Proxy proxy)
 			throws IOException, CryptoException {
-		Socket socket = open(relayHost, relayPort, proxy);
+		Socket socket = open(relayHost, relayPort, proxy, CONNECT_TIMEOUT_MILLIS);
 		try {
 			OutputStream out = socket.getOutputStream();
 			out.write(LinkRelay.MAGIC);
@@ -70,7 +80,7 @@ public final class LinkDialer {
 			if (paired != LinkRelay.PAIRED) {
 				throw new IOException("The relay did not pair the connection");
 			}
-			return LinkConnection.handshake(socket, link);
+			return LinkConnection.handshake(socket, link).indirect();
 		} catch (IOException e) {
 			LinkListener.closeQuietly(socket);
 			throw e;
@@ -92,7 +102,7 @@ public final class LinkDialer {
 			if (!socket.awaitPeer(RELAY_WAIT_MILLIS)) {
 				throw new IOException("Nobody came to the server pipe");
 			}
-			return LinkConnection.handshake(socket, link);
+			return LinkConnection.handshake(socket, link).indirect();
 		} catch (IOException e) {
 			LinkListener.closeQuietly(socket);
 			throw e;
@@ -102,11 +112,20 @@ public final class LinkDialer {
 		}
 	}
 
-	private static Socket open(String host, int port, Proxy proxy) throws IOException {
+	/** Nobody answers at that address (as opposed to somebody who does not recognise us) */
+	static final class UnreachableException extends IOException {
+		private static final long serialVersionUID = 1L;
+
+		UnreachableException(IOException cause) {
+			super(cause.getMessage(), cause);
+		}
+	}
+
+	private static Socket open(String host, int port, Proxy proxy, int connectMillis) throws IOException {
 		Socket socket = proxy == null ? new Socket() : new Socket(proxy);
 		socket.setTcpNoDelay(true);
 		socket.connect(proxy == null ? new InetSocketAddress(host, port) : InetSocketAddress.createUnresolved(host, port),
-				CONNECT_TIMEOUT_MILLIS);
+				connectMillis);
 		return socket;
 	}
 }

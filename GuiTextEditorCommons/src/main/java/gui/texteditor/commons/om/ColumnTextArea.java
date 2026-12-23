@@ -96,9 +96,13 @@ public class ColumnTextArea extends RSyntaxTextArea {
 
 	ICommonShortcuts shortctusInterface;
 
+	/** What the painting going on was asked to draw, see {@link ClippedTokenPainter} */
+	private java.awt.Rectangle paintedClip;
+
 	public ColumnTextArea(boolean rectangularSelectionActive) {
 		super();
 		thisTextArea = this;
+		ClippedTokenPainter.install(this, () -> paintedClip);
 		setRectangularSelectionMode(rectangularSelectionActive);
 
 		addKeyListeners();
@@ -129,6 +133,7 @@ public class ColumnTextArea extends RSyntaxTextArea {
 	public ColumnTextArea(int rows, int columns){
         super(rows, columns);
         thisTextArea = this;
+        ClippedTokenPainter.install(this, () -> paintedClip);
         customCaret = new ColumnTextArea.ColumnSelectionCaret(this);
         this.setCaret(customCaret);
 
@@ -416,7 +421,9 @@ public class ColumnTextArea extends RSyntaxTextArea {
      */
     @Override
     protected void paintComponent(java.awt.Graphics g) {
+    	paintedClip = g.getClipBounds();
     	super.paintComponent(g);
+    	paintedClip = null;
     	if (multiCaret != null) {
     		multiCaret.paint(g);
     	}
@@ -459,6 +466,26 @@ public class ColumnTextArea extends RSyntaxTextArea {
     		// nothing to paint
     	} finally {
     		g.dispose();
+    	}
+    }
+
+    /**
+     * The popup with the line of the matching bracket is decided when the caret moves, before the view follows it: after a
+     * jump (search result, go to line) that line looked out of view, and stayed floating over the window though it was the
+     * one just opened. While the caret is out of view the popup makes no sense.
+     */
+    @Override
+    public boolean getShowMatchedBracketPopup() {
+    	return super.getShowMatchedBracketPopup() && isCaretInView();
+    }
+
+    private boolean isCaretInView() {
+    	try {
+    		java.awt.Rectangle caret = modelToView(getCaretPosition());
+    		java.awt.Rectangle view = getVisibleRect();
+    		return caret != null && caret.y < view.y + view.height && caret.y + caret.height > view.y;
+    	} catch (BadLocationException e) {
+    		return false;
     	}
     }
 

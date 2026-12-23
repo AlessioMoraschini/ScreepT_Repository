@@ -67,6 +67,18 @@ public final class LinkSessionManager implements Closeable {
 	static final int MAX_CHUNK_BYTES = 16000;
 	static final int REQUEST_TIMEOUT_SECONDS = 120;
 
+	/** The connection broke without a goodbye. */
+	public static final String NOTICE_LOST = "lost";
+	/** We used an invite and the other person did not accept us. */
+	public static final String NOTICE_NOT_ACCEPTED = "not_accepted";
+	/** A contact we already had came back with a new invite: same key, same chat. */
+	public static final String NOTICE_REUNITED = "reunited";
+
+	/** Two connections made at the same moment by the two sides: within this time only one is kept, the same on both. */
+	private static final int TWIN_MILLIS = 5000;
+	private static final int REDIAL_CONNECT_MILLIS = 4000;
+	private static final int MAX_ADDRESSES = 6;
+
 	/** What the window listens to. */
 	public interface Events {
 		/** Connection state of a contact (or its queue) changed. */
@@ -116,6 +128,14 @@ public final class LinkSessionManager implements Closeable {
 		default void groupJoinOffer(LinkGroups.JoinOffer offer) {
 		}
 
+		/** Something happened with a contact: one of the {@code NOTICE_*} codes (the window has the words for them). */
+		default void notice(LinkContact contact, String code) {
+		}
+
+		/** This PC has another address than last time ({@code publicOne}: the one on the internet): who has the old one cannot call us. */
+		default void ownAddressChanged(String before, String now, boolean publicOne) {
+		}
+
 		/** Something the user should know (connection lost, listener problem...). */
 		default void problem(String message) {
 		}
@@ -139,6 +159,11 @@ public final class LinkSessionManager implements Closeable {
 
 		public String safetyNumber() {
 			return LinkSessionManager.this.safetyNumber(SecureLink.fingerprint(connection.session().peerStatic()));
+		}
+
+		/** The id the contact will have if accepted */
+		public String contactId() {
+			return LinkContact.hex(SecureLink.fingerprint(connection.session().peerStatic()));
 		}
 
 		public String remoteAddress() {
@@ -197,24 +222,86 @@ public final class LinkSessionManager implements Closeable {
 	private final class Session {
 		final LinkContact contact;
 		final LinkConnection connection;
+		final boolean initiator;
+		final long startedAt = System.currentTimeMillis();
 		volatile boolean closing;
+		/** The other side has accepted us and has the key: only now something can be sent. */
+		volatile boolean ready;
+		/** Names this session on both sides. */
+		final byte[] tag;
+		/** Texts sent and not confirmed yet; guarded by itself, like the count of frames. */
+		final List<LinkContact.Sent> unacked = new ArrayList<LinkContact.Sent>();
+		int txCount;
+		final Object sendLock = new Object();
+		volatile int rxCount;
+		/** The contact said its level, or showed that its version never does. Until then nobody knows if it confirms the texts it gets. */
+		private boolean levelKnown;
+		/** An old version: what it got will never be known. */
+		volatile boolean neverConfirms;
+		volatile boolean ackWaiting;
+		private boolean settled;
+		private final java.util.ArrayDeque<Runnable> replies = new java.util.ArrayDeque<Runnable>();
+		private boolean replying;
 		final Map<Integer, Incoming> incoming = new HashMap<Integer, Incoming>();
 		/** The profile picture on its way: the hash the contact announced, the bytes so far. */
 		byte[] picHash;
 		byte[] picBuf;
 		int picGot;
 
-		Session(LinkContact contact, LinkConnection connection) {
+		Session(LinkContact contact, LinkConnection connection, boolean initiator) {
 			this.contact = contact;
 			this.connection = connection;
+			this.initiator = initiator;
+			try {
+				this.tag = Arrays.copyOf(sha256(connection.session().continuityKey()), 8);
+			} catch (CryptoException e) {
+				throw new IllegalStateException(e); // only before the end of the handshake
+			}
+		}
+
+		/** Work that answers the other side, one piece at a time and in order, never in the thread that reads (two that wait to write would not read) */
+		void reply(Runnable work) {
+			synchronized (replies) {
+				replies.add(work);
+				if (replying) {
+					return;
+				}
+				replying = true;
+			}
+			try {
+				executor.execute(this::replyLoop);
+			} catch (java.util.concurrent.RejectedExecutionException e) {
+				// closing
+			}
+		}
+
+		private void replyLoop() {
+			while (true) {
+				Runnable next;
+				synchronized (replies) {
+					next = replies.poll();
+					if (next == null) {
+						replying = false;
+						return;
+					}
+				}
+				next.run();
+			}
 		}
 
 		void close(boolean notifyPeer) {
 			closing = true;
 			if (notifyPeer) {
 				try {
-					connection.send(SecureLink.TYPE_CLOSE, new byte[0]);
-				} catch (IOException | CryptoException ignored) {
+					// on a line that is dead without saying so the write would wait for minutes: a second is enough for a goodbye
+					executor.submit(() -> {
+						connection.send(SecureLink.TYPE_CLOSE, new byte[0]);
+						return null;
+					}).get(1, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				} catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException
+						| java.util.concurrent.RejectedExecutionException ignored) {
 					// the peer will see the connection drop
 				}
 			}
@@ -242,6 +329,8 @@ public final class LinkSessionManager implements Closeable {
 	private final ExecutorService executor = Executors.newCachedThreadPool(daemons("SCPT-Link worker"));
 	private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(daemons("SCPT-Link timer"));
 	private volatile boolean closed;
+	/** After {@link #close} nothing is written: another manager may already use the same files. */
+	private volatile boolean sealed;
 	private volatile LinkUpnp upnp;
 
 	/**
@@ -273,9 +362,43 @@ public final class LinkSessionManager implements Closeable {
 		scheduler.scheduleWithFixedDelay(this::pingAll, PING_SECONDS, PING_SECONDS, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(this::reconnectAll, 1, RECONNECT_SECONDS, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(this::serverTick, 5, SERVER_TICK_SECONDS, TimeUnit.SECONDS);
+		scheduler.scheduleWithFixedDelay(() -> noteOwnAddress(LinkNet.primaryAddress(), false), 0, OWN_ADDRESS_SECONDS, TimeUnit.SECONDS);
 		if (state.upnp) {
 			startUpnp();
 		}
+	}
+
+	private static final int OWN_ADDRESS_SECONDS = 60;
+
+	/**
+	 * Remembers an address of this PC; when it is not the one of last time the window is told and everybody is called at once: a
+	 * contact whose address did not change learns the new one from that call.
+	 */
+	void noteOwnAddress(String address, boolean publicOne) {
+		if (closed || address == null || address.isEmpty() || (publicOne && !LinkNet.isPublicV4(address))) {
+			return;
+		}
+		String before;
+		synchronized (lock) {
+			before = publicOne ? state.ownPublic : state.ownLocal;
+			if (address.equals(before)) {
+				return;
+			}
+			if (publicOne) {
+				state.ownPublic = address;
+			} else {
+				state.ownLocal = address;
+			}
+		}
+		persist();
+		if (!before.isEmpty()) {
+			events.ownAddressChanged(before, address, publicOne);
+			reconnectAll();
+		}
+	}
+
+	boolean isSealed() {
+		return sealed;
 	}
 
 	private static ThreadFactory daemons(final String name) {
@@ -314,7 +437,7 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			session = sessions.get(contact.id());
 		}
-		if (session == null) {
+		if (session == null || !session.ready) {
 			throw new IOException("Not connected");
 		}
 		try {
@@ -377,6 +500,7 @@ public final class LinkSessionManager implements Closeable {
 				LinkUpnp opened = LinkUpnp.open(listener.port());
 				upnp = opened;
 				events.upnpResult(true, opened.externalAddress());
+				noteOwnAddress(opened.externalAddress(), true);
 				scheduler.scheduleWithFixedDelay(() -> {
 					try {
 						opened.renew(listener.port());
@@ -564,10 +688,16 @@ public final class LinkSessionManager implements Closeable {
 				last = e;
 				continue;
 			}
+			boolean known = known(connection.session().peerStatic()) != null;
 			final LinkContact contact = contactFor(connection.session().peerStatic(), null);
-			contact.setAddresses(invite.isBehindNat() ? Collections.<String>emptyList() : Arrays.asList(hint));
-			contact.setRelay(invite.isBehindNat() ? hint : "");
-			contact.setViaServer(useServer && serverEnabled());
+			if (invite.isBehindNat()) {
+				contact.setRelay(hint);
+			} else {
+				contact.setAddresses(merge(Arrays.asList(hint), contact.addresses()));
+			}
+			if (!known || useServer) { // somebody we already had keeps the choice made for that chat
+				contact.setViaServer(useServer && serverEnabled());
+			}
 			persist();
 			events.contactsChanged();
 			final LinkConnection ready = connection;
@@ -575,6 +705,31 @@ public final class LinkSessionManager implements Closeable {
 			return contact;
 		}
 		throw new IOException("Could not connect to the inviter" + (last == null ? "" : ": " + last.getMessage()), last);
+	}
+
+	private LinkContact known(byte[] peerStatic) {
+		synchronized (lock) {
+			for (LinkContact c : state.contacts) {
+				if (Arrays.equals(c.peerStatic(), peerStatic)) {
+					return c;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** The new addresses first, then the old ones; names typed by hand (a dynamic DNS) are never pushed out. */
+	static List<String> merge(List<String> fresh, List<String> known) {
+		java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<String>(fresh);
+		all.addAll(known);
+		List<String> out = new ArrayList<String>(all);
+		for (int i = out.size() - 1; i >= 0 && out.size() > MAX_ADDRESSES; i--) {
+			Object[] hp = LinkNet.splitAddress(out.get(i));
+			if (hp == null || LinkNet.isLiteral((String) hp[0])) {
+				out.remove(i);
+			}
+		}
+		return out;
 	}
 
 	/** The contact with that key, created (named after the key) when new. */
@@ -591,7 +746,7 @@ public final class LinkSessionManager implements Closeable {
 				}
 			}
 			if (name == null || name.isEmpty()) {
-				fresh.setName("Contact " + fresh.id().substring(0, 6));
+				fresh.setName(codeName(fresh));
 			} else {
 				fresh.setNameCustom(true);
 			}
@@ -624,16 +779,15 @@ public final class LinkSessionManager implements Closeable {
 		try {
 			List<String> known = contact.addresses();
 			String host = connection.remoteHost();
-			if (known.isEmpty() || !contact.relay().isEmpty() || host == null || host.indexOf(':') >= 0 || host.startsWith("127.")) {
+			if (known.isEmpty() || !connection.isDirect() || host == null || host.indexOf(':') >= 0 || host.startsWith("127.")) {
 				return;
 			}
 			Object[] first = LinkNet.splitAddress(known.get(0));
 			if (first == null || host.equals(first[0])) {
 				return;
 			}
-			List<String> updated = new ArrayList<String>(known);
-			updated.set(0, host + ":" + first[1]); // their listening port stays the one of the invite
-			setAddresses(contact, updated, contact.relay());
+			// their listening port stays the one of the invite; newer versions say it themselves (TYPE_ADDRESS)
+			setAddresses(contact, merge(Arrays.asList(LinkNet.join(host, (Integer) first[1])), known), contact.relay());
 		} catch (RuntimeException e) {
 			// a convenience only: never a reason to refuse the connection
 		}
@@ -642,6 +796,13 @@ public final class LinkSessionManager implements Closeable {
 	private void onInviteUsed(LinkConnection connection, PendingInvite pending) {
 		if (!consume(pending)) {
 			closeQuietly(connection); // another connection got there first, or it expired
+			return;
+		}
+		LinkContact friend = known(connection.session().peerStatic());
+		if (friend != null) {
+			// their key is the one we have: it is them, whatever address they come from. Same chat, nothing to ask
+			events.notice(friend, NOTICE_REUNITED);
+			runSession(friend, connection, false, null);
 			return;
 		}
 		ContactRequest request = new ContactRequest(connection);
@@ -669,52 +830,290 @@ public final class LinkSessionManager implements Closeable {
 	 * session as a second candidate) and sends READY first; the initiator stores it when READY arrives.
 	 */
 	private void runSession(LinkContact contact, LinkConnection connection, boolean initiator, byte[] matchedKey) {
-		Session session = new Session(contact, connection);
+		Session session;
+		byte[] nextKey;
+		try {
+			session = new Session(contact, connection, initiator);
+			nextKey = connection.session().continuityKey();
+		} catch (CryptoException | IllegalStateException e) {
+			closeQuietly(connection);
+			return;
+		}
 		Session old;
 		synchronized (lock) {
-			old = sessions.put(contact.id(), session);
+			old = sessions.get(contact.id());
+			boolean gone = !state.contacts.contains(contact); // deleted while this call was on its way
+			if (closed || gone || isLosingTwin(old, session)) {
+				session.close(false);
+				return;
+			}
+			sessions.put(contact.id(), session);
+			if (!initiator) {
+				synchronized (contact) {
+					// after an invite nothing matched: the key we had stays good until the new one is confirmed
+					contact.previousKey = matchedKey != null ? matchedKey : contact.latestKey;
+					contact.latestKey = nextKey;
+				}
+			}
+			contact.setPeerLevel(0);
+			contact.setState(LinkContact.State.CONNECTING);
 		}
 		if (old != null) {
 			old.close(false);
+			settle(old);
 		}
 		boolean clean = false;
+		boolean failed = false;
 		try {
-			if (!initiator) {
-				byte[] next = connection.session().continuityKey();
-				synchronized (contact) {
-					contact.previousKey = matchedKey;
-					contact.latestKey = next;
-				}
+			if (initiator) {
+				events.stateChanged(contact);
+				connection.waitingForAcceptance(true);
+			} else {
 				persist();
 				connection.send(SecureLink.TYPE_READY, new byte[0]);
+				sessionReady(session);
 			}
-			contact.setState(LinkContact.State.ONLINE);
-			events.stateChanged(contact);
-			connection.send(SecureLink.TYPE_CAPS, new byte[] { (byte) LinkFiles.LEVEL });
-			sendProfile(session);
-			sendServerHandle(session);
-			flushQueue(session);
-			groups.sessionStarted(contact);
 			clean = receiveLoop(session, initiator);
-		} catch (IOException | CryptoException e) {
+		} catch (IOException e) {
+			// the line dropped: said below
+		} catch (CryptoException e) {
+			failed = true;
 			if (!session.closing) {
 				events.problem(contact.name() + ": " + e.getMessage());
 			}
 		} finally {
-			groups.sessionEnded(contact);
+			groups.sessionEnded(contact, session);
+			boolean wanted = session.closing;
 			session.close(false);
 			abortIncoming(session);
-			contact.setPeerLevel(0);
+			settle(session);
+			boolean stranger = false;
+			boolean last;
 			synchronized (lock) {
-				if (sessions.get(contact.id()) == session) {
+				last = sessions.get(contact.id()) == session;
+				if (last) {
 					sessions.remove(contact.id());
+					contact.setPeerLevel(0);
 					contact.setState(LinkContact.State.OFFLINE);
+					stranger = initiator && !session.ready && !contact.hasKey();
+					if (stranger && !closed) {
+						state.contacts.remove(contact); // never accepted: without a key it could not be called again
+					}
 				}
 			}
-			if (!clean && !session.closing && !closed) {
-				events.problem(contact.name() + ": connection lost");
+			if (!closed) {
+				persist();
+				if (stranger) {
+					events.contactsChanged();
+					if (!wanted) {
+						events.notice(contact, NOTICE_NOT_ACCEPTED);
+					}
+				} else if (last && !clean && !wanted && !failed && session.ready) {
+					events.notice(contact, NOTICE_LOST);
+				}
 			}
 			events.stateChanged(contact);
+		}
+	}
+
+	/** Both sides called at the same time: they must drop the same one of the two connections, or they would drop both. */
+	private boolean isLosingTwin(Session old, Session fresh) {
+		if (old == null || old.closing || old.initiator == fresh.initiator || System.currentTimeMillis() - old.startedAt > TWIN_MILLIS) {
+			return false;
+		}
+		boolean mineWins = compare(myFingerprint, fresh.contact.fingerprint()) < 0; // the call of the smaller fingerprint stays
+		return old.initiator == mineWins;
+	}
+
+	/** Both sides have the key: now we are really connected. */
+	private void sessionReady(Session session) throws IOException, CryptoException {
+		LinkContact contact = session.contact;
+		LinkConnection connection = session.connection;
+		if (session.initiator) {
+			connection.waitingForAcceptance(false);
+		}
+		connection.send(SecureLink.TYPE_CAPS, new byte[] { (byte) LinkFiles.LEVEL }); // before any text can leave
+		session.ready = true;
+		contact.seenAt(System.currentTimeMillis());
+		synchronized (lock) {
+			if (sessions.get(contact.id()) != session) {
+				return;
+			}
+			contact.setState(LinkContact.State.ONLINE);
+		}
+		events.stateChanged(contact);
+		byte[] lastTag;
+		int lastCount;
+		synchronized (contact.queue) {
+			lastTag = contact.rxTag;
+			lastCount = contact.rxCount;
+		}
+		connection.send(SecureLink.TYPE_ACK, ackFrame(lastTag, lastCount)); // what arrived last time: the rest is sent again
+		sendAddress(session, false);
+		// the rest apart: listing the network cards takes seconds on some PCs, and this is the thread that reads what the contact writes
+		try {
+			executor.execute(() -> {
+				try {
+					sendAddress(session, true);
+				} catch (IOException | CryptoException e) {
+					// the link dropped: the next session says it again
+				}
+			});
+		} catch (java.util.concurrent.RejectedExecutionException e) {
+			// closing
+		}
+		sendProfile(session);
+		sendServerHandle(session);
+		session.reply(() -> flushQueue(session));
+		groups.sessionStarted(contact, session);
+	}
+
+	/** What left and was not confirmed goes back among what waits; what arrived is remembered for the next session. Once per session. */
+	private void settle(Session session) {
+		LinkContact contact = session.contact;
+		synchronized (session.sendLock) { // a text being sent now ends first
+			synchronized (contact.queue) {
+				if (session.settled) {
+					return;
+				}
+				session.settled = true;
+				if (session.rxCount > 0) {
+					contact.rxTag = session.tag;
+					contact.rxCount = session.rxCount;
+				}
+				if (!session.unacked.isEmpty()) {
+					contact.doubt.clear();
+					contact.doubt.addAll(session.unacked);
+					contact.doubtTag = session.tag;
+				}
+				session.unacked.clear();
+			}
+		}
+		if (session.ready) {
+			contact.seenAt(System.currentTimeMillis());
+		}
+	}
+
+	static byte[] ackFrame(byte[] tag, int count) {
+		byte[] out = Arrays.copyOf(tag, 12);
+		putInt(out, 8, count);
+		return out;
+	}
+
+	private void onAck(Session session, byte[] data) {
+		if (data.length != 12) {
+			return;
+		}
+		LinkContact contact = session.contact;
+		byte[] tag = Arrays.copyOf(data, 8);
+		int count = getInt(data, 8);
+		boolean changed;
+		synchronized (contact.queue) {
+			if (session.settled) {
+				return; // a connection already replaced: the next one says what arrived
+			}
+			if (Arrays.equals(tag, session.tag)) {
+				changed = false;
+				while (!session.unacked.isEmpty() && session.unacked.get(0).last <= count) {
+					session.unacked.remove(0);
+				}
+			} else {
+				// the first word of the session: how much of the previous one arrived
+				changed = !contact.doubt.isEmpty();
+				List<String> again = new ArrayList<String>();
+				for (LinkContact.Sent sent : contact.doubt) {
+					if (!Arrays.equals(tag, contact.doubtTag) || sent.last > count) {
+						again.add(sent.text);
+					}
+				}
+				contact.doubt.clear();
+				contact.doubtTag = null;
+				contact.queue.addAll(0, again);
+			}
+		}
+		if (changed) {
+			persist();
+			session.reply(() -> flushQueue(session));
+		}
+	}
+
+	/** The contact has a version that never confirms: what left counts as arrived, what was in doubt goes out again. */
+	private void neverConfirms(Session session) {
+		synchronized (session.contact.queue) {
+			session.neverConfirms = true;
+			session.unacked.clear();
+		}
+		onAck(session, ackFrame(new byte[8], 0));
+	}
+
+	/** Confirms the texts that arrived, all in one when they come fast. */
+	private void confirmText(Session session) {
+		session.rxCount++;
+		if (!session.ackWaiting && session.contact.peerLevel() >= LinkFiles.LEVEL_ACK) {
+			session.ackWaiting = true;
+			session.reply(() -> {
+				session.ackWaiting = false;
+				try {
+					session.connection.send(SecureLink.TYPE_ACK, ackFrame(session.tag, session.rxCount));
+				} catch (IOException | CryptoException e) {
+					session.close(false);
+				}
+			});
+		}
+	}
+
+	/**
+	 * Tells the contact the port we listen on, the address we see it at (nobody else could tell it) and the other addresses of this PC. So
+	 * each side can call the other, and when only one of them moves the chat finds its way by itself. Only on a direct connection:
+	 * who chose a relay, the server or a proxy does not give its address away.
+	 *
+	 * @param withCards also the addresses of the network cards (slow)
+	 */
+	private void sendAddress(Session session, boolean withCards) throws IOException, CryptoException {
+		if (!session.connection.isDirect() || proxy() != null || !session.contact.relay().isEmpty()) {
+			return;
+		}
+		String seen = session.connection.remoteHost();
+		StringBuilder text = new StringBuilder().append(listener.port()).append('\n').append(seen == null ? "" : seen).append('\n');
+		String mapped = publicAddress();
+		if (mapped != null) {
+			text.append(mapped).append(',');
+		}
+		for (String hint : withCards ? LinkNet.localHints(listener.port()) : Collections.<String>emptyList()) {
+			text.append(hint).append(',');
+		}
+		session.connection.send(SecureLink.TYPE_ADDRESS, text.toString().getBytes(StandardCharsets.US_ASCII));
+	}
+
+	private void onAddress(Session session, byte[] data) {
+		String remote = session.connection.remoteHost();
+		String[] lines = new String(data, StandardCharsets.US_ASCII).split("\n", -1);
+		if (data.length > 2000 || lines.length < 3 || !session.connection.isDirect() || remote == null) {
+			return;
+		}
+		Object[] main = LinkNet.splitAddress("x:" + lines[0]); // checks the port
+		if (main == null) {
+			return;
+		}
+		List<String> fresh = new ArrayList<String>();
+		fresh.add(LinkNet.join(remote, (Integer) main[1]));
+		for (String hint : lines[2].split(",")) {
+			Object[] hp = LinkNet.splitAddress(hint);
+			if (hp != null && fresh.size() < 4 && LinkNet.isLiteral((String) hp[0]) && !((String) hp[0]).startsWith("127.") && !hint.startsWith("[::1]")) {
+				fresh.add(LinkNet.join((String) hp[0], (Integer) hp[1]));
+			}
+		}
+		LinkContact contact = session.contact;
+		List<String> merged = merge(fresh, contact.addresses());
+		if (!merged.equals(contact.addresses())) {
+			setAddresses(contact, merged, contact.relay());
+		}
+		if (LinkNet.isPublicV4(lines[1])) {
+			// quietly: the connection works, there is nothing to warn about
+			synchronized (lock) {
+				state.ownPublic = lines[1];
+			}
+			persist();
 		}
 	}
 
@@ -731,12 +1130,35 @@ public final class LinkSessionManager implements Closeable {
 			if (frame == null) {
 				return false;
 			}
+			if (!session.levelKnown && frame.type != SecureLink.TYPE_READY && frame.type != SecureLink.TYPE_CAPS && frame.type != SecureLink.TYPE_CLOSE) {
+				session.levelKnown = true; // who confirms says its level before anything else
+				neverConfirms(session);
+			}
 			switch (frame.type) {
 			case SecureLink.TYPE_TEXT:
+				contact.seenAt(System.currentTimeMillis());
 				events.messageReceived(contact, clean(new String(frame.data, StandardCharsets.UTF_8)), System.currentTimeMillis());
+				confirmText(session);
+				break;
+			case SecureLink.TYPE_ACK:
+				onAck(session, frame.data);
+				break;
+			case SecureLink.TYPE_ADDRESS:
+				onAddress(session, frame.data);
+				break;
+			case SecureLink.TYPE_PING:
+				contact.seenAt(System.currentTimeMillis());
 				break;
 			case SecureLink.TYPE_CAPS:
-				contact.setPeerLevel(frame.data.length > 0 ? frame.data[0] & 0xff : 0);
+				synchronized (lock) {
+					if (sessions.get(contact.id()) == session) {
+						contact.setPeerLevel(frame.data.length > 0 ? frame.data[0] & 0xff : 0);
+					}
+				}
+				session.levelKnown = true;
+				if (frame.data.length == 0 || (frame.data[0] & 0xff) < LinkFiles.LEVEL_ACK) {
+					neverConfirms(session);
+				}
 				events.stateChanged(contact);
 				break;
 			case SecureLink.TYPE_TYPING:
@@ -760,7 +1182,8 @@ public final class LinkSessionManager implements Closeable {
 				onServerHandle(contact, frame.data);
 				break;
 			case SecureLink.TYPE_GROUP:
-				groups.onFrame(contact, frame.data);
+				final byte[] groupData = frame.data;
+				session.reply(() -> groups.onFrame(contact, session, groupData));
 				break;
 			case SecureLink.TYPE_FILE_META:
 				onFileMeta(session, frame.data);
@@ -770,18 +1193,25 @@ public final class LinkSessionManager implements Closeable {
 				break;
 			case SecureLink.TYPE_READY:
 				if (initiator) {
-					byte[] next = session.connection.session().continuityKey();
-					synchronized (contact) {
-						contact.previousKey = null;
-						contact.latestKey = next;
+					synchronized (lock) {
+						if (sessions.get(contact.id()) != session) {
+							break; // replaced meanwhile: its key does not count any more
+						}
+						synchronized (contact) {
+							contact.previousKey = null;
+							contact.latestKey = session.connection.session().continuityKey();
+						}
 					}
 					persist();
+					if (!session.ready) {
+						sessionReady(session);
+					}
 				}
 				break;
 			case SecureLink.TYPE_CLOSE:
 				return true;
 			default:
-				break; // PING and anything unknown: nothing to do
+				break; // anything unknown: nothing to do
 			}
 		}
 	}
@@ -881,7 +1311,7 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			session = sessions.get(contact.id());
 		}
-		if (session == null) {
+		if (session == null || !session.ready) {
 			return false;
 		}
 		byte[] frame = new byte[9];
@@ -917,13 +1347,29 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			session = sessions.get(contact.id());
 		}
-		if (session != null && transmit(session, text)) {
-			return true;
+		synchronized (contact.flushLock) {
+			if (session != null && session.ready && contact.queued() == 0 && transmit(session, text)) {
+				return true;
+			}
+			contact.queue.add(text);
 		}
-		contact.queue.add(text);
 		persist(); // the queue is saved: closing ScreepT does not lose what waits for an offline contact
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session != null && session.ready) {
+			flushQueue(session); // it came back between the two
+		}
 		events.stateChanged(contact);
-		return false;
+		return contact.queued() == 0;
+	}
+
+	/** Remembers how many messages of this chat the user has not seen, for the next start. */
+	public void setUnread(LinkContact contact, int count) {
+		if (contact.unread() != count) {
+			contact.setUnread(count);
+			persist();
+		}
 	}
 
 	/** Tells the contact that we are typing (or stopped). Nothing is queued: it matters only now. */
@@ -932,7 +1378,7 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			session = sessions.get(contact.id());
 		}
-		if (session == null || contact.peerLevel() < 1) {
+		if (session == null || !session.ready || contact.peerLevel() < LinkFiles.LEVEL_FILES) {
 			return;
 		}
 		try {
@@ -957,10 +1403,10 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			session = sessions.get(contact.id());
 		}
-		if (session == null) {
+		if (session == null || !session.ready) {
 			throw new IOException(LinkFiles.ERR_OFFLINE);
 		}
-		if (contact.peerLevel() < 1) {
+		if (contact.peerLevel() < LinkFiles.LEVEL_FILES) {
 			throw new IOException(LinkFiles.ERR_OLD_PEER);
 		}
 		int id = RANDOM.nextInt();
@@ -989,14 +1435,30 @@ public final class LinkSessionManager implements Closeable {
 	}
 
 	private boolean transmit(Session session, String text) {
-		try {
-			for (String part : split(text)) {
-				session.connection.sendText(part);
+		synchronized (session.sendLock) {
+			List<String> parts = split(text);
+			LinkContact.Sent sent = new LinkContact.Sent(text, session.txCount + parts.size());
+			synchronized (session.contact.queue) {
+				if (session.settled || session.closing) {
+					return false;
+				}
+				session.txCount += parts.size();
+				if (!session.neverConfirms) {
+					session.unacked.add(sent); // before it leaves: the answer may be quicker than us
+				}
 			}
-			return true;
-		} catch (IOException | CryptoException e) {
-			session.close(false);
-			return false;
+			try {
+				for (String part : parts) {
+					session.connection.sendText(part);
+				}
+				return true;
+			} catch (IOException | CryptoException e) {
+				synchronized (session.contact.queue) {
+					session.unacked.remove(sent);
+				}
+				session.close(false);
+				return false;
+			}
 		}
 	}
 
@@ -1023,20 +1485,29 @@ public final class LinkSessionManager implements Closeable {
 	}
 
 	private void flushQueue(Session session) {
-		boolean any = !session.contact.queue.isEmpty();
-		try {
-			while (!session.contact.queue.isEmpty()) {
-				String text = session.contact.queue.remove(0);
-				if (!transmit(session, text)) {
-					session.contact.queue.add(0, text);
-					return;
+		LinkContact contact = session.contact;
+		boolean any = false;
+		synchronized (contact.flushLock) {
+			while (true) {
+				String text;
+				synchronized (contact.queue) {
+					if (!contact.doubt.isEmpty() || contact.queue.isEmpty()) {
+						break; // first the contact says what it already has, then the rest in order
+					}
+					text = contact.queue.get(0);
 				}
+				if (!transmit(session, text)) {
+					break;
+				}
+				synchronized (contact.queue) {
+					contact.queue.remove(0);
+				}
+				any = true;
 			}
-			events.stateChanged(session.contact);
-		} finally {
-			if (any) {
-				persist(); // what left is no longer in the saved queue
-			}
+		}
+		if (any) {
+			persist(); // what left is no longer in the saved queue
+			events.stateChanged(contact);
 		}
 	}
 
@@ -1046,6 +1517,9 @@ public final class LinkSessionManager implements Closeable {
 			all = new ArrayList<Session>(sessions.values());
 		}
 		for (final Session s : all) {
+			if (!s.ready) {
+				continue; // waiting to be accepted: it has its own time limit
+			}
 			executor.execute(() -> {
 				try {
 					s.connection.send(SecureLink.TYPE_PING, new byte[0]);
@@ -1093,21 +1567,35 @@ public final class LinkSessionManager implements Closeable {
 		});
 	}
 
+	private boolean isConnected(LinkContact contact) {
+		synchronized (lock) {
+			return sessions.containsKey(contact.id());
+		}
+	}
+
 	private void dial(LinkContact contact) {
 		for (String address : contact.addresses()) {
 			Object[] hp = LinkNet.splitAddress(address);
-			byte[] key = contact.latestKeyCopy();
-			if (hp == null || key == null || closed) {
-				continue;
-			}
-			try {
-				SecureLink link = SecureLink.knownContact(me, key, contact.peerStatic());
-				LinkConnection connection = LinkDialer.connect((String) hp[0], (Integer) hp[1], link, proxy());
+			// the last key, then the one before: the other side may not have received the confirmation of the last one
+			for (byte[] key : new byte[][] { contact.latestKeyCopy(), contact.previousKeyCopy() }) {
+				if (hp == null || key == null || closed || isConnected(contact)) {
+					continue;
+				}
+				LinkConnection connection;
+				try {
+					connection = LinkDialer.connect((String) hp[0], (Integer) hp[1], SecureLink.knownContact(me, key, contact.peerStatic()), proxy(),
+							REDIAL_CONNECT_MILLIS);
+				} catch (LinkDialer.UnreachableException e) {
+					break; // next address
+				} catch (IOException | CryptoException e) {
+					continue;
+				}
 				runSession(contact, connection, true, null);
 				return;
-			} catch (IOException | CryptoException e) {
-				// next address
 			}
+		}
+		if (isConnected(contact)) {
+			return;
 		}
 		Object[] relay = LinkNet.splitAddress(contact.relay());
 		byte[] key = contact.latestKeyCopy();
@@ -1388,10 +1876,14 @@ public final class LinkSessionManager implements Closeable {
 			LinkServerClient.Presence p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared));
 			if (port > 0 && p.seenAddress != null && !p.seenAddress.equals(seen)) {
 				serverSeen = p.seenAddress;
+				noteOwnAddress(p.seenAddress, true);
 				server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, serverSeen, port, shared));
 			}
 			for (LinkContact c : away) {
 				LinkServerClient.Found found = server.lookup(id, c.serverHandle());
+				if (found.found && found.online) {
+					c.seenAt(System.currentTimeMillis());
+				}
 				byte[] key = c.latestKeyCopy();
 				String address = found.found && found.sealed != null && key != null ? ServerAddress.open(key, c.serverHandle(), id.handle(), found.sealed) : null;
 				if (address != null) {
@@ -1439,14 +1931,7 @@ public final class LinkSessionManager implements Closeable {
 		if (!known.isEmpty() && address.equals(known.get(0))) {
 			return;
 		}
-		List<String> updated = new ArrayList<String>();
-		updated.add(address);
-		for (String k : known) {
-			if (!k.equals(address) && updated.size() < 5) {
-				updated.add(k);
-			}
-		}
-		setAddresses(contact, updated, contact.relay());
+		setAddresses(contact, merge(Arrays.asList(address), known), contact.relay());
 	}
 
 	/**
@@ -1728,6 +2213,7 @@ public final class LinkSessionManager implements Closeable {
 		events.contactsChanged();
 	}
 
+	/** Deletes the contact with its key and what waited for it; if it calls again it is a stranger. */
 	public void remove(LinkContact contact) {
 		Session session;
 		synchronized (lock) {
@@ -1739,6 +2225,28 @@ public final class LinkSessionManager implements Closeable {
 		}
 		persist();
 		events.contactsChanged();
+	}
+
+	/** A contact known only by a code takes the name it has in a group of ours, until it tells its own. Not on the window thread. */
+	public void nameFromGroups() {
+		boolean changed = false;
+		for (LinkContact c : contacts()) {
+			if (!c.isNameCustom() && c.announcedName().isEmpty() && c.name().equals(codeName(c))) {
+				String name = groups.nameInGroups(c);
+				if (name != null && !name.isEmpty()) {
+					c.setName(name);
+					changed = true;
+				}
+			}
+		}
+		if (changed) {
+			persist();
+			events.contactsChanged();
+		}
+	}
+
+	private static String codeName(LinkContact c) {
+		return "Contact " + c.id().substring(0, 6);
 	}
 
 	/** Ends the connection with a goodbye; it is not called again until {@link #connectNow}. */
@@ -1755,7 +2263,9 @@ public final class LinkSessionManager implements Closeable {
 	private void persist() {
 		try {
 			synchronized (lock) {
-				store.save(state);
+				if (!sealed) {
+					store.save(state);
+				}
 			}
 		} catch (IOException | CryptoException e) {
 			events.problem("Could not save the chat contacts: " + e.getMessage());
@@ -1789,8 +2299,13 @@ public final class LinkSessionManager implements Closeable {
 		}
 		for (Session s : all) {
 			s.close(true);
+			settle(s);
 		}
 		closeQuietly(listener);
+		persist();
+		synchronized (lock) {
+			sealed = true;
+		}
 		LinkUpnp mapped = upnp;
 		if (mapped != null) {
 			mapped.close(); // a few seconds at most; the lease would expire anyway

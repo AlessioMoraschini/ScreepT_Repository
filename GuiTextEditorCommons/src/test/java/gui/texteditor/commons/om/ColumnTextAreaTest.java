@@ -105,6 +105,36 @@ public class ColumnTextAreaTest {
 		ColumnTextArea.UNDO_LIMIT = 4000; // another test of the same JVM may have left the limit of the tab configuration (0 = no undo)
 	}
 
+	/** A jump to a line out of view: its own bracket looked out of view too, and a popup with that line stayed over the window */
+	@Test
+	public void theBracketPopupIsNotForACaretOutOfView() throws Exception {
+		StringBuilder text = new StringBuilder();
+		for (int i = 0; i < 300; i++) {
+			text.append("call(").append(i).append(");\n");
+		}
+		ColumnTextArea area = make(text.toString());
+		JFrame window = new JFrame();
+		try {
+			window.add(new JScrollPane(area));
+			window.setSize(500, 300);
+			window.addNotify();
+			window.validate();
+			area.setShowMatchedBracketPopup(true);
+			int last = area.getLineStartOffset(290);
+			area.setCaretPosition(last);
+			area.scrollRectToVisible(area.modelToView(last));
+			assertTrue("the caret is in view", area.getShowMatchedBracketPopup());
+			area.setCaretPosition(area.getLineEndOffset(19) - 2);
+			assertFalse("the view has not followed the caret yet", area.getShowMatchedBracketPopup());
+			area.scrollRectToVisible(area.modelToView(area.getCaretPosition()));
+			assertTrue(area.getShowMatchedBracketPopup());
+			area.setShowMatchedBracketPopup(false);
+			assertFalse("the option still rules", area.getShowMatchedBracketPopup());
+		} finally {
+			window.dispose();
+		}
+	}
+
 	// ------------------------------------------------------------------ helpers
 
 	private static ColumnTextArea make(String text) {

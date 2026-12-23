@@ -1,3 +1,26 @@
+## 0.9.124 - 2026-12-23
+
+> Chat sécurisé refait : une seule fenêtre simple pour les personnes et les groupes, chats supprimables, non lus conservés et chats qui survivent à un changement d’adresse
+
+### New
+- Chat sécurisé : clic droit sur un chat pour le supprimer avec tout ce qu’il a sur ce PC ; pour un groupe, cela signifie le quitter. Une confirmation dit ce qui est perdu.
+- Chat sécurisé : les messages non lus sont en gras avec un nombre dans la liste, même après avoir fermé et rouvert le chat ; la fenêtre montre la dernière présence d’une personne.
+- Chat sécurisé : à chaque accès, un avis dit où sont vos chats sur ce PC, avec un bouton pour ouvrir le dossier, et prévient que supprimer ces fichiers fait perdre les chats.
+- Chat sécurisé : quand l’adresse de ce PC change, vous êtes prévenu et vos contacts apprennent seuls la nouvelle. Une nouvelle invitation à quelqu’un que vous connaissez déjà continue le même chat, reconnu par sa clé.
+
+### Improved
+- Chat sécurisé : personnes et groupes dans une seule fenêtre et une seule liste, avec des boutons clairs ; un seul endroit accepte toutes les invitations et les fenêtres s’ouvrent à la bonne taille. Ce dont peu de gens ont besoin est dans les options avancées.
+- Chat sécurisé : les demandes d’entrée et les votes des groupes restent visibles en haut jusqu’à votre réponse ; un groupe dit toujours ce qu’il attend.
+- Chat sécurisé : un message perdu avec une connexion coupée est renvoyé, jamais deux fois.
+- Chat sécurisé : le guide est réécrit, court et pas à pas, avec quoi faire quand quelque chose ne marche pas.
+- Le guide ouvert depuis une fenêtre a un bouton Agrandir (F11) et est plus grand ; les images du chat sécurisé sont plus grandes et plus nettes.
+
+### Fixed
+- Chats de groupe : les demandes d’entrée et de lecture des anciens messages n’arrivaient pas toujours aux autres, et par un relais les votes ne s’additionnaient pas.
+- Chats de groupe : qui partait puis revenait pouvait rester sans lire ni les anciens messages ni les nouveaux.
+- Éditeur de texte : après l’ouverture d’un résultat de la recherche dans le contenu des fichiers, la ligne trouvée pouvait rester affichée par-dessus les onglets et le reste de la fenêtre.
+- Éditeur de texte : avec une très longue chaîne sur une seule ligne, comme dans beaucoup de fichiers JSON, une sélection ou un résultat de recherche pouvait dessiner le texte par-dessus l’arborescence des fichiers.
+
 ## 0.9.123 - 2026-12-21
 
 > Nouveau : la fusion de PDF peut écrire le nom du fichier sur chaque page et prendre des dossiers entiers ; guides animés pour le chat sécurisé

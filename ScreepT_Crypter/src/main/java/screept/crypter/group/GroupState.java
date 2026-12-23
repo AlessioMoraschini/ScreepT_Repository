@@ -91,6 +91,8 @@ final class GroupState {
 	/** Everybody who was ever in: to name the author of an old message */
 	final Map<String, Member> everyone = new HashMap<String, Member>();
 	final Set<String> leftIdentities = new HashSet<String>();
+	/** Ids of the members who left. Who comes back has a new id: waiting to be let in again is not the same as being out */
+	final Set<String> leftMembers = new HashSet<String>();
 	final Map<String, Proposal> proposals = new LinkedHashMap<String, Proposal>();
 	/** CREATE and the valid ROTATEs, in order: each one is a key (its id is the key id) */
 	final List<GroupEvent> keyEvents = new ArrayList<GroupEvent>();
@@ -105,8 +107,10 @@ final class GroupState {
 	String relay = "";
 	boolean needsRotation;
 	boolean created;
-	/** Ids of the events that were valid and applied: the others are noise (a relay drops them) */
+	/** Ids of the events that were valid and applied: new events build only on these */
 	final Set<String> applied = new HashSet<String>();
+	/** Signed by somebody of the group but without effect (a vote that came late, a second approval): harmless, others may build on them */
+	final Set<String> genuine = new HashSet<String>();
 
 	GroupState(byte[] groupId) {
 		this.groupId = groupId;
@@ -119,6 +123,11 @@ final class GroupState {
 			try {
 				if (state.apply(event, verified)) {
 					state.applied.add(event.idHex());
+				} else {
+					Member author = state.everyone.get(Hex.of(event.author));
+					if (author != null && signed(event, author.key, verified)) {
+						state.genuine.add(event.idHex());
+					}
 				}
 			} catch (IOException | GeneralSecurityException | RuntimeException e) {
 				// malformed: skipped, like every event that breaks a rule
@@ -256,9 +265,11 @@ final class GroupState {
 		if (proposal == null || proposal.done || proposal.subject.idHex.equals(voter.idHex)) {
 			return false;
 		}
-		proposal.approvals.add(voter.idHex);
-		if (proposal.approvals.size() < proposal.required) {
+		if (!proposal.approvals.add(voter.idHex)) {
 			return false;
+		}
+		if (proposal.approvals.size() < proposal.required) {
+			return true; // it counts: a relay must keep it until the others arrive
 		}
 		if (proposal.rejoin) {
 			if (members.size() < MAX_MEMBERS) {
@@ -273,6 +284,7 @@ final class GroupState {
 	private boolean applyLeave(Member who) {
 		members.remove(who.idHex);
 		leftIdentities.add(Hex.of(who.identity));
+		leftMembers.add(who.idHex);
 		needsRotation = true;
 		for (java.util.Iterator<Proposal> it = proposals.values().iterator(); it.hasNext();) {
 			Proposal p = it.next();
@@ -294,8 +306,8 @@ final class GroupState {
 		}
 		keyEvents.add(ev);
 		keyBlobs.put(ev.idHex(), blobs);
-		// done when everybody in has a key from it; a member who joined meanwhile makes somebody publish another
-		needsRotation = !blobs.keySet().containsAll(members.keySet());
+		// done when exactly who is in has a key from it: who joined meanwhile needs one, who left meanwhile must not have it
+		needsRotation = !blobs.keySet().equals(members.keySet());
 		return true;
 	}
 

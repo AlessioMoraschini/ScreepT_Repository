@@ -55,6 +55,9 @@ final class LinkStore {
 		byte[] profileAvatar;
 		boolean notify = true;
 		boolean alwaysOnTop;
+		/** The addresses of this PC last time: in its network, and the public one when somebody told us. */
+		String ownLocal = "";
+		String ownPublic = "";
 		/** SCPT Link Server: base URL (empty = off), access code, the public user name wanted, whether contacts may learn our address. */
 		String serverUrl = screept.crypter.link.server.LinkServerClient.DEFAULT_URL;
 		String serverCode = "";
@@ -92,6 +95,8 @@ final class LinkStore {
 		state.serverUsername = p.getProperty("serverUser", "");
 		state.serverShare = !"false".equals(p.getProperty("serverShare"));
 		state.serverKey = b64(p.getProperty("serverKey"));
+		state.ownLocal = p.getProperty("ownLocal", "");
+		state.ownPublic = p.getProperty("ownPublic", "");
 		state.profileAvatar = readAvatar("me");
 		int count = intOf(p.getProperty("contacts"), 0);
 		for (int i = 0; i < count; i++) {
@@ -111,6 +116,21 @@ final class LinkStore {
 			contact.setAnnouncedName(p.getProperty(c + "announced", ""));
 			contact.setServerHandle(p.getProperty(c + "handle", ""));
 			contact.setViaServer("true".equals(p.getProperty(c + "viaserver")));
+			contact.seenAt(longOf(p.getProperty(c + "seen")));
+			contact.setUnread(intOf(p.getProperty(c + "unread"), 0));
+			byte[] rxTag = b64(p.getProperty(c + "rxTag"));
+			if (rxTag != null && rxTag.length == 8) {
+				contact.rxTag = rxTag;
+				contact.rxCount = intOf(p.getProperty(c + "rxCount"), 0);
+			}
+			contact.doubtTag = b64(p.getProperty(c + "doubtTag"));
+			for (int d = 0; contact.doubtTag != null; d++) {
+				String text = p.getProperty(c + "doubt" + d);
+				if (text == null) {
+					break;
+				}
+				contact.doubt.add(new LinkContact.Sent(text, intOf(p.getProperty(c + "doubt" + d + "n"), Integer.MAX_VALUE)));
+			}
 			for (int q = 0; q < MAX_QUEUED; q++) {
 				String waiting = p.getProperty(c + "queue" + q);
 				if (waiting == null) {
@@ -132,6 +152,8 @@ final class LinkStore {
 		p.setProperty("profileName", state.profileName);
 		p.setProperty("notify", String.valueOf(state.notify));
 		p.setProperty("onTop", String.valueOf(state.alwaysOnTop));
+		p.setProperty("ownLocal", state.ownLocal);
+		p.setProperty("ownPublic", state.ownPublic);
 		p.setProperty("serverUrl", state.serverUrl);
 		p.setProperty("serverCode", state.serverCode);
 		p.setProperty("serverUser", state.serverUsername);
@@ -153,7 +175,22 @@ final class LinkStore {
 			p.setProperty(c + "announced", contact.announcedName());
 			p.setProperty(c + "handle", contact.serverHandle());
 			p.setProperty(c + "viaserver", String.valueOf(contact.viaServer()));
-			List<String> waiting = contact.queuedTexts();
+			p.setProperty(c + "seen", String.valueOf(contact.lastSeen()));
+			p.setProperty(c + "unread", String.valueOf(contact.unread()));
+			p.setProperty(c + "rxTag", b64(contact.rxTag));
+			p.setProperty(c + "rxCount", String.valueOf(contact.rxCount));
+			List<String> waiting;
+			synchronized (contact.queue) {
+				waiting = new ArrayList<String>(contact.queue);
+				if (contact.doubtTag != null) {
+					p.setProperty(c + "doubtTag", b64(contact.doubtTag));
+				}
+				int d = 0;
+				for (LinkContact.Sent sent : contact.doubt) {
+					p.setProperty(c + "doubt" + d, sent.text);
+					p.setProperty(c + "doubt" + d++ + "n", String.valueOf(sent.last));
+				}
+			}
 			for (int q = 0; q < waiting.size() && q < MAX_QUEUED; q++) {
 				p.setProperty(c + "queue" + q, waiting.get(q));
 			}
@@ -241,6 +278,14 @@ final class LinkStore {
 			return s == null ? fallback : Integer.parseInt(s.trim());
 		} catch (NumberFormatException e) {
 			return fallback;
+		}
+	}
+
+	private static long longOf(String s) {
+		try {
+			return s == null ? 0 : Long.parseLong(s.trim());
+		} catch (NumberFormatException e) {
+			return 0;
 		}
 	}
 

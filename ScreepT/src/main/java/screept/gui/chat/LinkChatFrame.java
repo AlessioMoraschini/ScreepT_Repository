@@ -121,6 +121,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	/** Bubbles drawn at once: older lines stay in memory and on disk. */
 	private static final int MAX_SHOWN = 500;
 	private static final int DEFAULT_AUTOSAVE_EVERY = 50;
+	/** Away for this long before the chat explains what to do: most reconnections take less */
+	private static final int AWAY_MILLIS = 10000;
+	private static final int MAX_BANNERS = 2;
 	private static final int EXIT_STAY = 0;
 	private static final int EXIT_DELETE = 1;
 	private static final int EXIT_KEEP = 2;
@@ -134,8 +137,32 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final JPanel root = new JPanel(cards);
 	private final JPasswordField password = new JPasswordField(24);
 	private final JLabel unlockMessage = new JLabel(" ");
-	private final DefaultListModel<LinkContact> model = new DefaultListModel<LinkContact>();
-	private final JList<LinkContact> list = new JList<LinkContact>(model);
+	/** People and groups together, the most recent first */
+	private final DefaultListModel<ChatItem> model = new DefaultListModel<ChatItem>();
+	private final JList<ChatItem> list = new JList<ChatItem>(model);
+	private final CardLayout sides = new CardLayout();
+	private final JPanel side = new JPanel(sides);
+	private final GroupChatPanel groupPanel = new GroupChatPanel(this);
+	/** What the user should know whatever chat is open: where the data are, a new address, who asks to join */
+	private final ChatBanner.Stack globalBanners = new ChatBanner.Stack();
+	private final ChatBanner.Stack contactBanners = new ChatBanner.Stack();
+	private final JLabel listTitle = new JLabel(I18n.t("chat.chats"));
+	private final Map<String, String> drafts = new HashMap<String, String>();
+	/** The person on the right side now (id), to put away what was being written to them */
+	private String shownContact;
+	private boolean dataBannerOpen = true;
+	/** "old > new" while the notice about the new address of this PC is open */
+	private String[] ownMove;
+	/** Votes put off with "Later": out of the top of the window, still in their group and marked in the list */
+	private final Set<String> laterVotes = new HashSet<String>();
+	/** Votes already given, on their way to the group */
+	private final Set<String> givenVotes = new HashSet<String>();
+	private final Set<String> announcedVotes = new HashSet<String>();
+	private final Map<String, Integer> groupUnread = new HashMap<String, Integer>();
+	private final Map<String, Long> awaySince = new HashMap<String, Long>();
+	private String awayShown = "";
+	/** The next chat that appears was just started by the user: open it */
+	private String openWhenHere;
 	private final ChatView chatView = new ChatView(this);
 	private final JTextArea input = new JTextArea(1, 20);
 	private final JScrollPane inputScroll = new JScrollPane(input);
@@ -143,16 +170,14 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final JLabel header = new JLabel(" ");
 	private final JLabel subtitle = new JLabel(" ");
 	private final NoticeBar status = new NoticeBar();
-	private final JButton connect = new JButton(I18n.t("chat.connect"));
-	private final JButton safety = new JButton();
-	private final JButton details = new JButton();
+	private final JButton safety = new JButton(I18n.t("chat.safety"));
+	private final JButton details = new JButton(I18n.t("chat.details"));
 	private final JButton send = new JButton();
 	private final JButton attach = new JButton();
 	private final JButton emoji = new JButton();
 	private final JCheckBox persistBox = new JCheckBox(I18n.t("chat.persist"));
 	private final Map<String, List<ChatMessage>> chats = new HashMap<String, List<ChatMessage>>();
 	private final Map<String, Integer> unread = new HashMap<String, Integer>();
-	private final JCheckBox onTopBox = new JCheckBox(I18n.t("chat.always_on_top"));
 	/** Something arrived while the window was not in front; cleared when it comes forward. */
 	private boolean attention;
 	private boolean badged;
@@ -183,6 +208,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private boolean requestViaServer;
 	/** Asks what to do with the saved chats whose saving was turned off (names in, EXIT_* out); replaced by the tests. */
 	private java.util.function.Function<List<String>, Integer> exitPrompt = this::askExit;
+	/** Shows the settings; replaced by the tests. */
+	private java.util.function.Predicate<JComponent> settingsPrompt = form -> JOptionPane.showConfirmDialog(this, form, I18n.t("chat.settings_title"),
+			JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
+	/** Asks to confirm the deletion of a chat; replaced by the tests. */
+	private java.util.function.Predicate<String> deletePrompt = text -> ChatParts.confirm(this, I18n.t("chat.delete_chat"), text, I18n.t("chat.delete_yes"));
 
 	private static ExecutorService daemon(final String name, int threads) {
 		java.util.concurrent.ThreadFactory f = r -> {
@@ -205,13 +235,26 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		if (instance == null || !instance.isDisplayable()) {
 			instance = new LinkChatFrame();
 			Window window = owner == null ? null : owner instanceof Window ? (Window) owner : SwingUtilities.getWindowAncestor(owner);
-			DialogFit.apply(instance, window, 1000, 660);
+			instance.place(window);
 		}
 		if (autosaveEvery != null) {
 			instance.autosaveEvery = autosaveEvery;
 		}
 		instance.setVisible(true);
 		instance.toFront();
+	}
+
+	/** The right side stretches and the list scrolls by itself: around the whole window a second scroll bar would only be in the way */
+	private void place(Window owner) {
+		java.awt.GraphicsConfiguration gc = owner == null ? getGraphicsConfiguration() : owner.getGraphicsConfiguration();
+		java.awt.Rectangle screen = gc.getBounds();
+		setSize(Math.min(1060, (int) (screen.width * 0.92)), Math.min(720, (int) (screen.height * 0.88)));
+		setMinimumSize(new Dimension(Math.min(900, screen.width), Math.min(520, screen.height)));
+		if (owner != null && owner.isShowing()) {
+			setLocationRelativeTo(owner);
+		} else {
+			setLocation(screen.x + (screen.width - getWidth()) / 2, screen.y + (screen.height - getHeight()) / 2);
+		}
 	}
 
 	/** The first time the chat is opened its guide opens too: it is not obvious how two PCs find each other. Remembered in the configuration file. */
@@ -251,7 +294,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		setIconImages(java.util.Arrays.asList(ChatIcon.image(16), ChatIcon.image(32), ChatIcon.image(64)));
 		setName("LinkChatFrame");
 		setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-		root.add(buildUnlock(), "unlock");
+		JScrollPane unlockScroll = new JScrollPane(buildUnlock());
+		unlockScroll.setBorder(BorderFactory.createEmptyBorder());
+		unlockScroll.getVerticalScrollBar().setUnitIncrement(16);
+		root.add(unlockScroll, "unlock");
 		root.add(buildChat(), "chat");
 		setContentPane(root);
 		ChatStyle.cursors(root);
@@ -265,12 +311,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			public void windowActivated(WindowEvent e) {
 				attention = false;
 				ChatAttention.hideToast();
-				LinkContact open = list.getSelectedValue();
-				if (open != null) {
-					unread.remove(open.id());
-					list.repaint();
-				}
-				updateBadge();
+				seen();
 			}
 
 			@Override
@@ -418,10 +459,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		password.setText("");
 		loadSavedChats();
 		refreshContacts();
-		updateHeader();
-		syncingUi = true;
-		onTopBox.setSelected(manager.alwaysOnTop());
-		syncingUi = false;
+		refreshGlobal();
 		AlwaysOnTopManager.keepOnTop(this, manager.alwaysOnTop());
 		if (status.getText().trim().isEmpty()) {
 			status.setText(I18n.fmt("chat.listening", manager.listenPort()));
@@ -434,6 +472,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	/** The conversations the user chose to keep come back as they were. */
 	private void loadSavedChats() {
 		for (LinkContact c : manager.contacts()) {
+			if (c.isPersistent() && c.unread() > 0) {
+				unread.put(c.id(), c.unread());
+			}
 			if (c.isPersistent() && history.exists(c.id())) {
 				try {
 					List<ChatMessage> messages = new ArrayList<ChatMessage>();
@@ -518,15 +559,22 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	}
 
 	private static String escape(String s) {
-		return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		return ChatParts.escape(s);
 	}
 
 	private void shutdown() {
 		typingTimer.stop();
 		autosaveTimer.stop();
+		groupPanel.close();
 		saver.shutdown();
 		try {
 			saver.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		sender.shutdown(); // a group just deleted still has to be left
+		try {
+			sender.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}
@@ -712,17 +760,82 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		return true;
 	}
 
-	/** A contact was removed: its conversation goes too. */
-	private void forgetConversation(LinkContact c) {
-		chats.remove(c.id());
-		unchecked.remove(c.id());
-		if (history != null) {
-			history.delete(c.id());
+	// --------------------------------------------------------------------------------------- deleting a chat
+
+	void deleteSelected() {
+		deleteChat(list.getSelectedValue());
+	}
+
+	/** Asks, saying what is lost, then deletes the chat from this PC; a group is also left */
+	private void deleteChat(ChatItem item) {
+		if (item == null || manager == null) {
+			return;
 		}
+		String text;
+		if (!item.isGroup()) {
+			List<String> shared = manager.groups().sharedWith(item.contact);
+			text = I18n.fmt("chat.delete_contact_text", item.contact.name())
+					+ (shared.isEmpty() ? "" : I18n.fmt("chat.delete_contact_groups", String.join(", ", shared)));
+		} else if (Boolean.TRUE.equals(manager.groups().with(item.groupId, n -> n.isMember()))) {
+			Integer members = manager.groups().with(item.groupId, n -> n.members().size());
+			text = I18n.fmt(members != null && members == 1 ? "chat.delete_group_last" : "chat.delete_group_text", manager.groups().title(item.groupId));
+		} else {
+			text = I18n.fmt("chat.delete_group_waiting", manager.groups().title(item.groupId));
+		}
+		if (deletePrompt.test(text)) {
+			deleteNow(item);
+		} // else cancelled by user
+	}
+
+	private void deleteNow(ChatItem item) {
+		if (item.isGroup()) {
+			final screept.crypter.link.LinkGroups groups = manager.groups();
+			final String id = item.groupId;
+			groupUnread.remove(id);
+			groupPanel.forget(id);
+			sender.execute(() -> groups.remove(id)); // the list is told when it is done
+			status.ok(I18n.fmt("chat.deleted", item.title));
+			return;
+		}
+		final LinkContact c = item.contact;
+		manager.remove(c);
+		forgetConversation(c);
+		refreshContacts();
+		status.ok(I18n.fmt("chat.deleted", c.name()));
+	}
+
+	/** Nothing of the conversation stays: in memory, on the screen, on the disk */
+	private void forgetConversation(LinkContact c) {
+		final String id = c.id();
+		chats.remove(id);
+		unread.remove(id);
+		drafts.remove(id);
+		typingUntil.remove(id);
+		awaySince.remove(id);
+		unchecked.remove(id);
+		for (java.util.Iterator<String> it = incomingFiles.keySet().iterator(); it.hasNext();) {
+			if (it.next().startsWith(id + "/")) {
+				it.remove();
+			}
+		}
+		if (id.equals(shownContact)) {
+			shownContact = null;
+			input.setText("");
+		}
+		if (history != null) {
+			final LinkHistory h = history;
+			saver.execute(() -> h.delete(id)); // after what is being written, or it would come back
+		}
+		updateBadge();
+	}
+
+	/** Late news of a chat that was just deleted must not bring it back */
+	private boolean isDeleted(LinkContact c) {
+		return manager == null || !manager.contacts().contains(c);
 	}
 
 	private void persistToggled() {
-		LinkContact c = list.getSelectedValue();
+		LinkContact c = selected();
 		if (c == null || syncingUi || manager == null) {
 			return;
 		}
@@ -753,60 +866,49 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 		});
 		list.setFixedCellHeight(64);
+		list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
 		list.setBackground(ChatStyle.panel());
 		list.addListSelectionListener(e -> {
-			if (!e.getValueIsAdjusting()) {
+			if (!e.getValueIsAdjusting() && !syncingUi) {
 				selectionChanged();
 			}
 		});
-		JPanel left = new JPanel(new BorderLayout(0, 0));
-		left.setBackground(ChatStyle.panel());
-		JLabel contactsTitle = new JLabel(I18n.t("chat.contacts"));
-		contactsTitle.setFont(contactsTitle.getFont().deriveFont(Font.BOLD, 15f));
-		contactsTitle.setBorder(BorderFactory.createEmptyBorder(12, 14, 8, 8));
-		JPanel titleRow = new JPanel(new BorderLayout());
-		titleRow.setOpaque(false);
-		titleRow.add(contactsTitle, BorderLayout.CENTER);
-		JButton how = GuideHelp.button(GuideAnchors.SECURE_CHAT);
-		how.setToolTipText(I18n.t("chat.how_tip"));
-		titleRow.add(how, BorderLayout.EAST);
-		left.add(titleRow, BorderLayout.NORTH);
-		JScrollPane listScroll = new JScrollPane(list);
-		listScroll.setBorder(BorderFactory.createEmptyBorder());
-		left.add(listScroll, BorderLayout.CENTER);
-		JPanel leftButtons = new JPanel(new MigLayout("insets 8, wrap 2", "[grow, fill][grow, fill]"));
-		leftButtons.setOpaque(false);
-		leftButtons.add(button("chat.invite", this::inviteDialog));
-		leftButtons.add(button("chat.join", this::joinDialog));
-		leftButtons.add(button("chat.groups", this::openGroups), "span 2");
-		leftButtons.add(button("chat.profile_title", this::profileDialog), "span 2");
-		leftButtons.add(button("chat.settings", this::settingsDialog), "span 2");
-		onTopBox.setOpaque(false);
-		onTopBox.addActionListener(e -> {
-			if (manager != null && !syncingUi) {
-				manager.setWindowPrefs(manager.notifyEnabled(), onTopBox.isSelected());
-				AlwaysOnTopManager.keepOnTop(this, onTopBox.isSelected());
-			}
-		});
-		leftButtons.add(onTopBox, "span 2");
-		left.add(leftButtons, BorderLayout.SOUTH);
-
-		input.setLineWrap(true);
-		input.setWrapStyleWord(true);
-		input.setFont(ChatStyle.body());
-		input.setBorder(BorderFactory.createEmptyBorder(6, 4, 6, 4));
-		input.putClientProperty("JTextField.placeholderText", I18n.t("chat.type_here"));
-		input.setToolTipText(I18n.t("chat.type_here"));
-		input.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send");
-		input.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK), "insert-break");
-		input.getActionMap().put("send", new AbstractAction() {
+		list.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0), "deleteChat");
+		list.getActionMap().put("deleteChat", new AbstractAction() {
 			private static final long serialVersionUID = 1L;
 
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				sendInput();
+				deleteSelected();
 			}
 		});
+		JPanel left = new JPanel(new BorderLayout(0, 0));
+		left.setBackground(ChatStyle.panel());
+		listTitle.setFont(listTitle.getFont().deriveFont(Font.BOLD, 15f));
+		JButton how = GuideHelp.button(GuideAnchors.SECURE_CHAT);
+		how.setToolTipText(I18n.t("chat.how_tip"));
+		// the three ways to start a chat come first and say what they do; the rest is below, smaller
+		JPanel start = new JPanel(new MigLayout("insets 10 12 8 12, gap 6, wrap 2", "[grow, fill, sg][grow, fill, sg]"));
+		start.setOpaque(false);
+		start.add(listTitle, "growx");
+		start.add(how, "growx 0, align right");
+		start.add(ChatParts.primary("chat.invite", this::inviteDialog), "span 2");
+		JButton join = ChatParts.button("chat.join", this::joinDialog);
+		join.setToolTipText(I18n.t("chat.join_tip"));
+		start.add(join, "span 2");
+		JButton group = ChatParts.button("chat.group_new", this::newGroupDialog);
+		group.setToolTipText(I18n.t("chat.group_new_tip"));
+		start.add(group, "span 2");
+		left.add(start, BorderLayout.NORTH);
+		JScrollPane listScroll = new JScrollPane(list, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		listScroll.setBorder(BorderFactory.createEmptyBorder());
+		left.add(listScroll, BorderLayout.CENTER);
+		JPanel leftButtons = new JPanel(new MigLayout("insets 8 12 8 12, gap 6", "[grow, fill, sg][grow, fill, sg]"));
+		leftButtons.setOpaque(false);
+		leftButtons.add(ChatParts.button("chat.profile_title", this::profileDialog));
+		leftButtons.add(ChatParts.button("chat.settings", this::settingsDialog));
+		left.add(leftButtons, BorderLayout.SOUTH);
+
 		input.getDocument().addDocumentListener(new DocumentListener() {
 			@Override
 			public void insertUpdate(DocumentEvent e) {
@@ -823,39 +925,25 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				inputChanged();
 			}
 		});
-		inputScroll.setBorder(BorderFactory.createEmptyBorder());
-		inputScroll.setOpaque(false);
-		inputScroll.getViewport().setOpaque(false);
-		input.setOpaque(false);
-
-		flat(send, ChatStyle.Glyph.SEND, 22, Color.WHITE, I18n.t("chat.send"));
-		send.addActionListener(e -> sendInput());
-		flat(attach, ChatStyle.Glyph.CLIP, 22, ChatStyle.muted(), I18n.t("chat.attach"));
+		ChatParts.flat(attach, ChatStyle.Glyph.CLIP, 22, ChatStyle.muted(), I18n.t("chat.attach"));
 		attach.addActionListener(e -> attachDialog());
-		flat(emoji, ChatStyle.Glyph.SMILE, 22, ChatStyle.muted(), I18n.t("chat.emoji"));
+		ChatParts.flat(emoji, ChatStyle.Glyph.SMILE, 22, ChatStyle.muted(), I18n.t("chat.emoji"));
 		emoji.addActionListener(e -> new EmojiPicker(this::insertEmoji).show(emoji, 0, -250));
-		connect.addActionListener(e -> {
-			LinkContact c = list.getSelectedValue();
-			if (c != null && manager != null) {
-				manager.connectNow(c);
-			}
-		});
-		flat(safety, ChatStyle.Glyph.SHIELD, 22, ChatStyle.muted(), I18n.t("chat.safety"));
-		safety.addActionListener(e -> safetyDialog(list.getSelectedValue()));
-		flat(details, ChatStyle.Glyph.INFO, 22, ChatStyle.muted(), I18n.t("chat.details"));
-		details.addActionListener(e -> detailsDialog(list.getSelectedValue()));
+		safety.setToolTipText(I18n.t("chat.safety_tip"));
+		safety.addActionListener(e -> safetyDialog(selected()));
+		details.addActionListener(e -> detailsDialog(selected()));
 		persistBox.setToolTipText(I18n.t("chat.persist_tip"));
 		persistBox.setOpaque(false);
 		persistBox.addActionListener(e -> persistToggled());
 
 		header.setFont(header.getFont().deriveFont(Font.BOLD, 15f));
 		subtitle.setFont(subtitle.getFont().deriveFont(Font.PLAIN, 12f));
-		JPanel top = new JPanel(new MigLayout("insets 8 14 8 10, gapx 10", "[][grow][][][][]", "[]0[]"));
+		JPanel top = new JPanel(new MigLayout("insets 8 14 8 10, gapx 10, hidemode 3", "[][grow][][][]", "[]0[]"));
 		top.setBackground(ChatStyle.panel());
 		avatar.addMouseListener(new java.awt.event.MouseAdapter() {
 			@Override
 			public void mouseClicked(java.awt.event.MouseEvent e) {
-				LinkContact c = list.getSelectedValue();
+				LinkContact c = selected();
 				final byte[] pic = c == null ? null : c.avatar();
 				if (pic != null) {
 					final String title = c.name();
@@ -871,53 +959,28 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 		});
 		top.add(avatar, "span 1 2");
-		top.add(header, "growx, aligny bottom");
+		top.add(header, "growx, wmin 60, aligny bottom");
 		top.add(persistBox, "span 1 2");
-		top.add(connect, "span 1 2");
 		top.add(safety, "span 1 2");
 		top.add(details, "span 1 2, wrap");
-		top.add(subtitle, "growx, aligny top");
+		top.add(subtitle, "growx, wmin 60, aligny top");
 
-		JPanel field = new JPanel(new BorderLayout(2, 0)) {
-			private static final long serialVersionUID = 1L;
-
-			@Override
-			protected void paintComponent(Graphics g) {
-				Graphics2D g2 = (Graphics2D) g.create();
-				ChatStyle.quality(g2);
-				g2.setColor(ChatStyle.mix(ChatStyle.chatBg(), ChatStyle.text(), 0.08));
-				g2.fill(new RoundRectangle2D.Double(0, 0, getWidth(), getHeight(), 24, 24));
-				g2.dispose();
-			}
-		};
-		field.setOpaque(false);
-		field.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
-		field.add(attach, BorderLayout.WEST);
-		field.add(inputScroll, BorderLayout.CENTER);
-		field.add(emoji, BorderLayout.EAST);
-		JPanel sendHolder = new JPanel(new BorderLayout()) {
-			private static final long serialVersionUID = 1L;
-
-			@Override
-			protected void paintComponent(Graphics g) {
-				Graphics2D g2 = (Graphics2D) g.create();
-				ChatStyle.quality(g2);
-				g2.setColor(ChatStyle.accent());
-				g2.fill(new Ellipse2D.Double(0, 0, getWidth() - 1, getHeight() - 1));
-				g2.dispose();
-			}
-		};
-		sendHolder.setOpaque(false);
-		sendHolder.add(send, BorderLayout.CENTER);
-		JPanel bottom = new JPanel(new MigLayout("insets 8 12 10 12, gapx 8", "[grow, fill][42!]", "[bottom]"));
-		bottom.setBackground(ChatStyle.chatBg());
-		bottom.add(field, "growx, hmin 42");
-		bottom.add(sendHolder, "w 42!, h 42!");
-
+		JPanel bottom = ChatParts.composer(input, inputScroll, send, attach, emoji, this::sendInput);
+		JPanel above = new JPanel(new BorderLayout());
+		above.setBackground(ChatStyle.chatBg());
+		above.add(top, BorderLayout.NORTH);
+		above.add(contactBanners, BorderLayout.CENTER);
+		JPanel person = new JPanel(new BorderLayout());
+		person.add(above, BorderLayout.NORTH);
+		person.add(chatView.scroller(), BorderLayout.CENTER);
+		person.add(bottom, BorderLayout.SOUTH);
+		side.add(buildWelcome(), "welcome");
+		side.add(person, "person");
+		side.add(groupPanel, "group");
 		JPanel right = new JPanel(new BorderLayout());
-		right.add(top, BorderLayout.NORTH);
-		right.add(chatView.scroller(), BorderLayout.CENTER);
-		right.add(bottom, BorderLayout.SOUTH);
+		right.setBackground(ChatStyle.panel());
+		right.add(globalBanners, BorderLayout.NORTH);
+		right.add(side, BorderLayout.CENTER);
 		installFileDrop(chatView);
 		installFileDrop(chatView.scroller());
 		installFileDrop(chatView.scroller().getViewport());
@@ -926,7 +989,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 		JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, right);
 		split.setResizeWeight(0.0);
-		split.setDividerLocation(260);
+		split.setDividerLocation(290);
 		split.setBorder(BorderFactory.createEmptyBorder());
 		JPanel foot = new JPanel(new BorderLayout(10, 0));
 		foot.setBorder(BorderFactory.createEmptyBorder(2, 8, 4, 8));
@@ -941,99 +1004,373 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		return all;
 	}
 
-	private static void flat(JButton b, ChatStyle.Glyph glyph, int size, Color color, String tip) {
-		b.setIcon(ChatStyle.icon(glyph, size, color));
-		b.setToolTipText(tip);
-		b.setContentAreaFilled(false);
-		b.setFocusPainted(false);
-		b.setFocusable(false);
-		b.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
-		b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+	/** Nothing is open: how to begin, in three steps */
+	private JComponent buildWelcome() {
+		JPanel p = new JPanel(new MigLayout("insets 24, wrap 1, align center center", "[420!, fill]"));
+		p.setBackground(ChatStyle.chatBg());
+		JLabel logo = new JLabel(ChatIcon.icon(64));
+		logo.setHorizontalAlignment(JLabel.CENTER);
+		p.add(logo);
+		JLabel title = new JLabel(I18n.t("chat.welcome_title"));
+		title.setHorizontalAlignment(JLabel.CENTER);
+		title.setFont(title.getFont().deriveFont(Font.BOLD, 18f));
+		p.add(title, "gaptop 6, gapbottom 10");
+		p.add(ChatParts.wrapped(I18n.t("chat.welcome_steps"), 400));
+		p.add(ChatParts.primary("chat.invite", this::inviteDialog), "gaptop 12, split 2, sg w");
+		p.add(ChatParts.button("chat.join", this::joinDialog), "sg w");
+		JButton guide = new JButton(I18n.t("chat.welcome_guide"));
+		guide.setContentAreaFilled(false);
+		guide.setBorderPainted(false);
+		guide.setForeground(ChatStyle.accent());
+		guide.addActionListener(e -> GuideHelp.open(this, GuideAnchors.SECURE_CHAT));
+		p.add(guide, "gaptop 4");
+		return p;
 	}
 
-	private static JButton button(String id, Runnable action) {
-		JButton b = new JButton(I18n.t(id));
-		b.setName(id);
-		b.addActionListener(e -> action.run());
-		return b;
+	/** The person whose chat is open; null when it is a group, or nothing */
+	private LinkContact selected() {
+		ChatItem item = list.getSelectedValue();
+		return item == null ? null : item.contact;
 	}
 
+	private String selectedGroup() {
+		ChatItem item = list.getSelectedValue();
+		return item == null ? null : item.groupId;
+	}
+
+	void warn(String message) {
+		status.warn(message);
+	}
+
+	/** Works the list out again; what is open stays open */
 	private void refreshContacts() {
-		LinkContact selected = list.getSelectedValue();
-		List<LinkContact> all = new ArrayList<LinkContact>(manager.contacts());
-		Collections.sort(all, new Comparator<LinkContact>() {
+		if (manager == null) {
+			return;
+		}
+		ChatItem before = list.getSelectedValue();
+		List<ChatItem> all = new ArrayList<ChatItem>();
+		for (LinkContact c : manager.contacts()) {
+			all.add(describe(new ChatItem(c)));
+		}
+		for (String id : manager.groups().ids()) {
+			all.add(describe(new ChatItem(id)));
+		}
+		Collections.sort(all, new Comparator<ChatItem>() {
 			@Override
-			public int compare(LinkContact a, LinkContact b) {
-				return a.name().compareToIgnoreCase(b.name());
+			public int compare(ChatItem a, ChatItem b) {
+				int byTime = Long.compare(b.time, a.time);
+				return byTime != 0 ? byTime : a.title.compareToIgnoreCase(b.title);
 			}
 		});
+		syncingUi = true;
 		model.clear();
-		for (LinkContact c : all) {
-			model.addElement(c);
+		for (ChatItem i : all) {
+			model.addElement(i);
 		}
-		if (selected != null && all.contains(selected)) {
-			list.setSelectedValue(selected, true);
-		} else if (!all.isEmpty()) {
-			list.setSelectedIndex(0);
+		int wanted = all.indexOf(before);
+		for (int i = 0; i < all.size() && openWhenHere != null; i++) {
+			if (all.get(i).key().equals(openWhenHere)) {
+				wanted = i;
+				openWhenHere = null;
+			}
 		}
-		selectionChanged();
+		if (wanted >= 0) {
+			list.setSelectedIndex(wanted);
+		}
+		syncingUi = false;
+		ChatItem now = list.getSelectedValue();
+		if (now == null || !now.equals(before)) {
+			selectionChanged();
+		} else {
+			updateHeader();
+		}
+		updateBadge();
+	}
+
+	/** Fills in what the list shows */
+	private ChatItem describe(ChatItem item) {
+		if (item.isGroup()) {
+			screept.crypter.link.LinkGroups groups = manager.groups();
+			item.title = groups.title(item.groupId);
+			item.unread = groups.unread(item.groupId);
+			screept.crypter.group.GroupNode.Line last = groups.with(item.groupId, n -> n.lastMessage());
+			item.preview = last == null || groups.isJoining(item.groupId) ? GroupChatPanel.stateOf(groups, item.groupId)
+					: (last.mine ? I18n.t("chat.me") : last.author) + ": " + last.text.replace('\n', ' ');
+			item.time = last == null ? 0 : last.time;
+			item.asks = !groups.pendingOffers(item.groupId).isEmpty() || !openVotes(item.groupId).isEmpty();
+		} else {
+			LinkContact c = item.contact;
+			List<ChatMessage> lines = chats.get(c.id());
+			ChatMessage last = lines == null || lines.isEmpty() ? null : lines.get(lines.size() - 1);
+			item.title = c.name();
+			item.unread = unread.containsKey(c.id()) ? unread.get(c.id()) : 0;
+			item.preview = last == null ? stateText(c) : (last.mine ? I18n.t("chat.me") + ": " : "") + last.preview();
+			item.time = last == null ? c.lastSeen() : last.time;
+		}
+		return item;
+	}
+
+	private List<screept.crypter.group.GroupNode.Decision> openVotes(String groupId) {
+		List<screept.crypter.group.GroupNode.Decision> out = new ArrayList<screept.crypter.group.GroupNode.Decision>();
+		List<screept.crypter.group.GroupNode.Decision> all = manager.groups().with(groupId, n -> n.decisions());
+		if (all != null) {
+			for (screept.crypter.group.GroupNode.Decision d : all) {
+				if (!givenVotes.contains(voteKey(groupId, d))) {
+					out.add(d);
+				}
+			}
+		}
+		return out;
+	}
+
+	/** Coming back and reading the past are two questions with the same id */
+	private static String voteKey(String groupId, screept.crypter.group.GroupNode.Decision d) {
+		return groupId + "/" + d.id + (d.rejoin ? "/in" : "/past");
+	}
+
+	private void select(String key) {
+		for (int i = 0; i < model.size(); i++) {
+			if (model.get(i).key().equals(key)) {
+				list.setSelectedIndex(i);
+				list.ensureIndexIsVisible(i);
+				return;
+			}
+		}
+		openWhenHere = key; // not here yet: as soon as it comes
 	}
 
 	private void selectionChanged() {
-		LinkContact c = list.getSelectedValue();
-		if (c != null) {
-			unread.remove(c.id());
-			updateBadge();
+		ChatItem item = list.getSelectedValue();
+		LinkContact c = selected();
+		String now = c == null ? null : c.id();
+		if (shownContact != null && !shownContact.equals(now)) {
+			drafts.put(shownContact, input.getText()); // never sent by mistake to somebody else
+		}
+		if (now != null && !now.equals(shownContact)) {
+			input.setText(drafts.containsKey(now) ? drafts.remove(now) : "");
+		}
+		shownContact = now;
+		if (item == null) {
+			sides.show(side, "welcome");
+		} else if (item.isGroup()) {
+			groupPanel.show(manager.groups(), item.groupId);
+			sides.show(side, "group");
+		} else {
+			sides.show(side, "person");
+			renderConversation();
 		}
 		updateHeader();
-		renderConversation();
+		if (isActive() || !isShowing()) {
+			seen();
+		}
 		list.repaint();
 	}
 
+	/** The open chat is in front of the user: nothing in it is new any more */
+	private void seen() {
+		ChatItem item = list.getSelectedValue();
+		if (item != null && manager != null) {
+			if (item.isGroup()) {
+				manager.groups().markRead(item.groupId);
+				groupUnread.put(item.groupId, 0);
+			} else if (unread.remove(item.contact.id()) != null) {
+				keepUnread(item.contact);
+			}
+			item.unread = 0;
+			list.repaint();
+		}
+		updateBadge();
+	}
+
+	/** The count of a saved chat is there again after closing ScreepT, like its messages */
+	private void keepUnread(final LinkContact c) {
+		final LinkSessionManager m = manager;
+		final int n = c.isPersistent() && unread.containsKey(c.id()) ? unread.get(c.id()) : 0;
+		if (c.unread() != n) {
+			sender.execute(() -> m.setUnread(c, n));
+		}
+	}
+
 	private void updateHeader() {
-		LinkContact c = list.getSelectedValue();
-		boolean has = c != null;
-		connect.setVisible(has && c.state() == LinkContact.State.OFFLINE);
-		safety.setVisible(has);
-		details.setVisible(has);
-		persistBox.setVisible(has);
-		send.setEnabled(has);
-		attach.setEnabled(has);
-		emoji.setEnabled(has);
-		input.setEnabled(has);
-		if (!has) {
-			avatar.setIcon(null);
-			header.setText(I18n.t("chat.pick_contact"));
-			subtitle.setText(" ");
+		LinkContact c = selected();
+		if (c == null) {
+			contactBanners.show(Collections.<ChatBanner>emptyList());
+			awayShown = "";
 			return;
 		}
 		avatar.setIcon(ChatStyle.avatarIcon(c.name(), c.id(), 40, c.avatar()));
-		header.setText(c.name() + (c.isVerified() ? "  \u2713" : ""));
+		header.setText(c.name());
+		safety.setText(I18n.t(c.isVerified() ? "chat.safety_done" : "chat.safety"));
+		safety.setIcon(ChatStyle.icon(ChatStyle.Glyph.SHIELD, 16, c.isVerified() ? GREEN : ChatStyle.muted()));
+		boolean sync = syncingUi;
 		syncingUi = true;
 		persistBox.setSelected(c.isPersistent());
-		syncingUi = false;
+		syncingUi = sync;
 		boolean typing = isTyping(c);
-		String text = typing ? I18n.t("chat.typing") : stateText(c.state());
+		String text = typing ? I18n.t("chat.typing") : stateText(c);
 		if (!typing && c.queued() > 0) {
 			text += "  -  " + I18n.fmt("chat.queued", c.queued());
 		}
 		subtitle.setText(text);
+		subtitle.setToolTipText(text);
 		subtitle.setForeground(typing || c.state() == LinkContact.State.ONLINE ? ChatStyle.accent() : ChatStyle.muted());
+		updateAway(c);
 	}
 
-	private static String stateText(LinkContact.State s) {
-		switch (s) {
-		case ONLINE:
+	/** Online, or when the person was last there */
+	private static String stateText(LinkContact c) {
+		if (c.state() == LinkContact.State.ONLINE) {
 			return I18n.t("chat.state_online");
-		case CONNECTING:
-			return I18n.t("chat.state_connecting");
-		default:
-			return I18n.t("chat.state_offline");
 		}
+		if (c.lastSeen() == 0) {
+			return I18n.t(c.state() == LinkContact.State.CONNECTING ? "chat.state_connecting" : "chat.state_offline");
+		}
+		return I18n.fmt("chat.last_seen", ChatParts.when(c.lastSeen()));
+	}
+
+	/** When a person stays unreachable for a while the chat says what to do about it, and does it with a button */
+	private void updateAway(final LinkContact c) {
+		long now = System.currentTimeMillis();
+		if (c.state() == LinkContact.State.ONLINE) {
+			awaySince.remove(c.id());
+		} else if (!awaySince.containsKey(c.id())) {
+			awaySince.put(c.id(), now);
+		}
+		Long since = awaySince.get(c.id());
+		String show = since != null && now - since >= AWAY_MILLIS ? c.id() + c.name() : "";
+		if (show.equals(awayShown)) {
+			return;
+		}
+		awayShown = show;
+		List<ChatBanner> banners = new ArrayList<ChatBanner>();
+		if (!show.isEmpty()) {
+			banners.add(new ChatBanner(NoticeBar.Level.INFO, I18n.fmt("chat.away_text", c.name())).action(I18n.t("chat.connect"), () -> {
+				manager.connectNow(c);
+				status.setText(I18n.fmt("chat.calling", c.name()));
+			}).action(I18n.t("chat.invite_again"), this::inviteDialog));
+		}
+		contactBanners.show(banners);
+	}
+
+	/** What does not belong to one chat only: always in sight above the conversation until it is answered */
+	private void refreshGlobal() {
+		if (manager == null) {
+			return;
+		}
+		List<ChatBanner> banners = new ArrayList<ChatBanner>();
+		final screept.crypter.link.LinkGroups groups = manager.groups();
+		for (final screept.crypter.link.LinkGroups.JoinOffer offer : groups.pendingOffers(null)) {
+			String who = offer.request.name();
+			String extra = offer.request.wantsHistory() ? " " + I18n.t("chat.group_import_history") : "";
+			banners.add(new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.group_offer_link", who, offer.via == null ? who : offer.via.name(), offer.groupName, extra))
+					.action(I18n.t("chat.accept"), () -> acceptOffer(offer)).action(I18n.t("chat.reject"), () -> {
+						groups.declineJoin(offer);
+						groupUpdated(offer.groupIdHex, 0);
+					}));
+		}
+		for (final String id : groups.ids()) {
+			for (final screept.crypter.group.GroupNode.Decision d : openVotes(id)) {
+				if (laterVotes.contains(voteKey(id, d))) {
+					continue;
+				}
+				banners.add(new ChatBanner(NoticeBar.Level.WARN, groups.title(id) + ": " + I18n.fmt(d.rejoin ? "chat.group_vote_rejoin" : "chat.group_vote_history", d.who,
+						d.approvals, d.required)).action(I18n.t("chat.group_approve"), () -> approve(id, d)).action(I18n.t("chat.group_later"), () -> {
+							laterVotes.add(voteKey(id, d));
+							refreshGlobal();
+							groupPanel.refresh();
+						}));
+			}
+		}
+		if (ownMove != null && !manager.contacts().isEmpty()) {
+			banners.add(0, new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.moved_text", ownMove[0], ownMove[1])).action(I18n.t("chat.invite_again"), this::inviteDialog)
+					.action(I18n.t("chat.understood"), () -> {
+						ownMove = null;
+						refreshGlobal();
+					}));
+		}
+		if (banners.size() > MAX_BANNERS - (dataBannerOpen ? 1 : 0)) {
+			// the others come as soon as these are answered
+			banners = new ArrayList<ChatBanner>(banners.subList(0, MAX_BANNERS - (dataBannerOpen ? 1 : 0)));
+		}
+		if (dataBannerOpen) {
+			banners.add(new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.data_text", KeysDialog.folder().getAbsolutePath())).action(I18n.t("chat.data_open"), this::openDataFolder)
+					.action(I18n.t("chat.understood"), () -> {
+						dataBannerOpen = false;
+						refreshGlobal();
+					}));
+		}
+		globalBanners.show(banners);
+	}
+
+	void approve(final String groupId, final screept.crypter.group.GroupNode.Decision d) {
+		final screept.crypter.link.LinkGroups groups = manager.groups();
+		final String key = voteKey(groupId, d);
+		givenVotes.add(key);
+		sender.execute(() -> {
+			try {
+				groups.approve(groupId, d.id);
+			} catch (IOException | CryptoException e) {
+				SwingUtilities.invokeLater(() -> {
+					givenVotes.remove(key); // still to be given
+					status.warn(GroupChatPanel.problem(e));
+					groupUpdated(groupId, 0);
+				});
+			}
+		});
+		refreshContacts();
+		refreshGlobal();
+		groupPanel.refresh();
+	}
+
+	/** The votes of a group put off with "Later" */
+	List<screept.crypter.group.GroupNode.Decision> putOff(String groupId) {
+		List<screept.crypter.group.GroupNode.Decision> out = new ArrayList<screept.crypter.group.GroupNode.Decision>();
+		for (screept.crypter.group.GroupNode.Decision d : openVotes(groupId)) {
+			if (laterVotes.contains(voteKey(groupId, d))) {
+				out.add(d);
+			}
+		}
+		return out;
+	}
+
+	/** The folder with the keys, the contacts, the groups and the saved chats, in the file manager of the system */
+	private void openDataFolder() {
+		final File folder = KeysDialog.folder();
+		transfers.execute(() -> {
+			try {
+				java.awt.Desktop.getDesktop().open(folder);
+			} catch (IOException | RuntimeException e) {
+				SwingUtilities.invokeLater(() -> status.warn(folder.getAbsolutePath()));
+			}
+		});
+	}
+
+	private void acceptOffer(final screept.crypter.link.LinkGroups.JoinOffer offer) {
+		final screept.crypter.link.LinkGroups groups = manager.groups();
+		sender.execute(() -> {
+			String problem = null;
+			try {
+				groups.acceptJoin(offer);
+			} catch (IOException | CryptoException e) {
+				problem = GroupChatPanel.problem(e);
+			}
+			final String shown = problem;
+			SwingUtilities.invokeLater(() -> {
+				if (shown != null) {
+					status.warn(shown);
+				} else if (Boolean.TRUE.equals(groups.with(offer.groupIdHex, n -> n.listsMember(offer.request)))) {
+					status.ok(I18n.fmt("chat.group_let_in", offer.request.name(), offer.groupName));
+				} else {
+					status.ok(I18n.fmt("chat.group_votes_needed", offer.request.name()));
+				}
+				refreshGlobal();
+				refreshContacts();
+			});
+		});
 	}
 
 	private void renderConversation() {
-		LinkContact c = list.getSelectedValue();
+		LinkContact c = selected();
 		if (c == null) {
 			chatView.clear();
 			return;
@@ -1050,17 +1387,17 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			chats.put(c.id(), lines);
 		}
 		lines.add(m);
-		if (c == list.getSelectedValue()) {
+		if (c == selected()) {
 			chatView.append(m);
 		}
-		list.repaint();
+		refreshContacts(); // the chat goes to the top, with its last line
 		return m;
 	}
 
 	// --------------------------------------------------------------------------------------- sending
 
 	private void inputChanged() {
-		LinkContact c = list.getSelectedValue();
+		LinkContact c = selected();
 		if (c == null || manager == null) {
 			return;
 		}
@@ -1083,7 +1420,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	}
 
 	void sendInput() {
-		final LinkContact c = list.getSelectedValue();
+		final LinkContact c = selected();
 		String text = input.getText().trim();
 		if (c == null || text.isEmpty() || manager == null) {
 			return;
@@ -1110,7 +1447,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	/** The paper clip: pick files and send them at once (picking them is the confirmation). */
 	private void attachDialog() {
-		LinkContact c = list.getSelectedValue();
+		LinkContact c = selected();
 		if (c == null) {
 			return;
 		}
@@ -1127,7 +1464,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	/** Files dropped on the chat: ask first, then send. */
 	private void confirmAndSend(List<File> files) {
-		LinkContact c = list.getSelectedValue();
+		LinkContact c = selected();
 		if (c == null || files.isEmpty() || !canSendFiles(c)) {
 			return;
 		}
@@ -1158,7 +1495,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			status.warn(I18n.fmt("chat.file_offline", c.name()));
 			return false;
 		}
-		if (c.peerLevel() < LinkFiles.LEVEL) {
+		if (c.peerLevel() < LinkFiles.LEVEL_FILES) {
 			status.warn(I18n.fmt("chat.file_old_peer", c.name()));
 			return false;
 		}
@@ -1240,7 +1577,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			private static final long serialVersionUID = 1L;
 
 			private boolean files(DropTargetDragEvent e) {
-				return e.isDataFlavorSupported(DataFlavor.javaFileListFlavor) && list.getSelectedValue() != null;
+				return e.isDataFlavorSupported(DataFlavor.javaFileListFlavor) && selected() != null;
 			}
 
 			@Override
@@ -1282,7 +1619,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			@Override
 			@SuppressWarnings("unchecked")
 			public synchronized void drop(DropTargetDropEvent e) {
-				if (e.isDataFlavorSupported(DataFlavor.javaFileListFlavor) && list.getSelectedValue() != null) {
+				if (e.isDataFlavorSupported(DataFlavor.javaFileListFlavor) && selected() != null) {
 					try {
 						e.acceptDrop(DnDConstants.ACTION_COPY);
 						final List<File> dropped = (List<File>) e.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
@@ -1308,10 +1645,12 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	}
 
 	private void expireTyping() {
-		LinkContact c = list.getSelectedValue();
+		LinkContact c = selected();
 		if (c != null && !isTyping(c) && typingUntil.remove(c.id()) != null) {
 			updateHeader();
 			chatView.setTyping(false);
+		} else if (c != null) {
+			updateAway(c);
 		}
 	}
 
@@ -1399,7 +1738,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	@Override
 	public void stateChanged(final LinkContact contact) {
 		SwingUtilities.invokeLater(() -> {
-			list.repaint();
+			if (isDeleted(contact)) {
+				return;
+			}
+			refreshContacts();
 			if (contact.queued() > 0) {
 				markWaiting(contact);
 			}
@@ -1414,7 +1756,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 					}
 				}
 			}
-			if (contact == list.getSelectedValue()) {
+			if (contact == selected()) {
 				updateHeader();
 			}
 		});
@@ -1454,7 +1796,32 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		SwingUtilities.invokeLater(() -> {
 			if (manager != null) {
 				refreshContacts();
+				refreshGlobal();
 			}
+		});
+	}
+
+	@Override
+	public void notice(final LinkContact contact, final String code) {
+		SwingUtilities.invokeLater(() -> {
+			String text = I18n.fmt("chat.event_" + code, contact.name());
+			if (LinkSessionManager.NOTICE_REUNITED.equals(code)) {
+				status.ok(text);
+			} else if (LinkSessionManager.NOTICE_NOT_ACCEPTED.equals(code)) {
+				forgetConversation(contact);
+				refreshContacts();
+				status.warn(text);
+			} else {
+				status.setText(text);
+			}
+		});
+	}
+
+	@Override
+	public void ownAddressChanged(final String before, final String now, boolean publicOne) {
+		SwingUtilities.invokeLater(() -> {
+			ownMove = new String[] { before, now };
+			refreshGlobal();
 		});
 	}
 
@@ -1472,13 +1839,16 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	@Override
 	public void messageReceived(final LinkContact contact, final String text, final long timeMillis) {
 		SwingUtilities.invokeLater(() -> {
+			if (isDeleted(contact)) {
+				return;
+			}
 			typingUntil.remove(contact.id());
 			remember(contact, new ChatMessage(false, timeMillis, text, null));
-			if (contact == list.getSelectedValue()) {
+			if (contact == selected()) {
 				chatView.setTyping(false);
 				updateHeader();
 			}
-			if (contact != list.getSelectedValue() || !isActive()) {
+			if (contact != selected() || !isActive()) {
 				countUnread(contact); // the open chat counts too while the window is behind: cleared when it comes to the front
 			}
 			notifyIncoming(contact, text);
@@ -1507,13 +1877,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	@Override
 	public boolean canDeleteEveryone(ChatMessage m) {
-		LinkContact c = list.getSelectedValue();
+		LinkContact c = selected();
 		return m.mine && !m.isFile() && !m.queued && c != null && c.state() == LinkContact.State.ONLINE;
 	}
 
 	@Override
 	public void delete(ChatMessage m, boolean everyone) {
-		final LinkContact c = list.getSelectedValue();
+		final LinkContact c = selected();
 		if (c == null || manager == null) {
 			return;
 		}
@@ -1562,7 +1932,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				});
 			});
 		}
-		if (c == list.getSelectedValue()) {
+		if (c == selected()) {
 			renderConversation();
 		}
 		list.repaint();
@@ -1571,13 +1941,18 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private void countUnread(LinkContact contact) {
 		Integer n = unread.get(contact.id());
 		unread.put(contact.id(), n == null ? 1 : n + 1);
-		list.repaint();
-		updateBadge();
+		keepUnread(contact);
+		refreshContacts();
 	}
 
 	/** The window icon (so the taskbar button) carries a red dot while something is unread. */
 	private void updateBadge() {
-		boolean badge = attention || !unread.isEmpty();
+		int total = 0;
+		for (int i = 0; i < model.size(); i++) {
+			total += model.get(i).unread;
+		}
+		listTitle.setText(total == 0 ? I18n.t("chat.chats") : I18n.fmt("chat.chats_unread", total));
+		boolean badge = attention || total > 0;
 		if (badge == badged) {
 			return;
 		}
@@ -1587,7 +1962,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	}
 
 	/** A new line arrived: when the window is not in front, the button flashes and a pop-up shows who wrote. */
-	private void notifyIncoming(final LinkContact contact, String preview) {
+	private void notifyIncoming(LinkContact contact, String preview) {
+		notifyIncoming(contact.name(), preview, "c" + contact.id());
+	}
+
+	private void notifyIncoming(String title, String preview, final String chatKey) {
 		if (manager == null || isActive()) {
 			return;
 		}
@@ -1595,10 +1974,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		updateBadge();
 		if (manager.notifyEnabled()) {
 			ChatAttention.flash(this);
-			ChatAttention.toast(this, contact.name(), preview, () -> {
+			ChatAttention.toast(this, title, preview, () -> {
 				setExtendedState(getExtendedState() & ~java.awt.Frame.ICONIFIED);
 				toFront();
-				list.setSelectedValue(contact, true);
+				select(chatKey);
 			});
 		}
 	}
@@ -1611,7 +1990,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			} else {
 				typingUntil.remove(contact.id());
 			}
-			if (contact == list.getSelectedValue()) {
+			if (contact == selected()) {
 				updateHeader();
 				chatView.setTyping(isTyping);
 			}
@@ -1621,6 +2000,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	@Override
 	public void fileProgress(final LinkContact contact, final int id, boolean incoming, final String name, final long done, final long total) {
 		SwingUtilities.invokeLater(() -> {
+			if (isDeleted(contact)) {
+				return;
+			}
 			String key = contact.id() + "/" + id;
 			ChatMessage m = incomingFiles.get(key);
 			if (m == null) {
@@ -1628,10 +2010,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				m.transferring = true;
 				m.total = total;
 				incomingFiles.put(key, m);
-				remember(contact, m);
-				if (contact != list.getSelectedValue()) {
-					countUnread(contact);
-				}
+				remember(contact, m); // counted among the unread when it is complete
 			}
 			m.done = done;
 			chatView.changed(m);
@@ -1641,14 +2020,14 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	@Override
 	public void fileFinished(final LinkContact contact, final int id, boolean incoming, final String name, final byte[] data, final String error, final long timeMillis) {
 		SwingUtilities.invokeLater(() -> {
+			if (isDeleted(contact)) {
+				return;
+			}
 			String key = contact.id() + "/" + id;
 			ChatMessage m = incomingFiles.remove(key);
 			if (m == null) {
 				m = new ChatMessage(false, timeMillis, "", name);
-				remember(contact, m);
-				if (contact != list.getSelectedValue()) {
-					countUnread(contact);
-				}
+				remember(contact, m); // counted among the unread when it is complete
 			}
 			m.transferring = false;
 			if (data != null) {
@@ -1661,7 +2040,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			chatView.changed(m);
 			if (data != null && incoming) {
-				if (contact != list.getSelectedValue() || !isActive()) {
+				if (contact != selected() || !isActive()) {
 					countUnread(contact);
 				}
 				notifyIncoming(contact, "\uD83D\uDCCE " + name);
@@ -1675,6 +2054,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		SwingUtilities.invokeLater(() -> {
 			String name = requestPrompt.apply(request);
 			if (name != null) {
+				openWhenHere = "c" + request.contactId();
 				request.accept(name, requestViaServer);
 			} else {
 				request.reject(); // cancelled by user
@@ -1686,12 +2066,12 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private String askRequest(LinkSessionManager.ContactRequest request) {
 		JTextField name = new JTextField(20);
 		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
-		form.add(new JLabel("<html><body style='width:380px'>" + I18n.t("chat.request_text") + "</body></html>"));
+		form.add(ChatParts.wrapped(I18n.t("chat.request_text"), 400));
 		form.add(numberLabel(request.safetyNumber()), "gaptop 8, gapbottom 8");
 		form.add(new JLabel(I18n.t("chat.request_name")));
 		form.add(name);
 		RoutingChoice routing = new RoutingChoice(false);
-		form.add(routing, "gaptop 10");
+		form.add(ChatParts.advanced(routing), "gaptop 10");
 		requestViaServer = false;
 		toFront();
 		ChatStyle.cursors(form);
@@ -1703,25 +2083,52 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	@Override
 	public void groupsChanged() {
-		GroupChatFrame g = GroupChatFrame.current();
-		if (g != null) {
-			g.groupsChanged();
-		}
+		contactsChanged();
+		SwingUtilities.invokeLater(groupPanel::refresh);
 	}
 
 	@Override
-	public void groupUpdated(String groupIdHex, int added) {
-		GroupChatFrame g = GroupChatFrame.current();
-		if (g != null) {
-			g.groupUpdated(groupIdHex, added);
-		} else if (added > 0) {
-			SwingUtilities.invokeLater(() -> status.setText(I18n.t("chat.group_news")));
-		}
+	public void groupUpdated(final String id, int added) {
+		SwingUtilities.invokeLater(() -> {
+			if (manager == null || !manager.groups().ids().contains(id)) {
+				return;
+			}
+			final LinkSessionManager m = manager;
+			sender.execute(m::nameFromGroups);
+			boolean open = id.equals(selectedGroup());
+			if (open && isActive()) {
+				manager.groups().markRead(id);
+			}
+			refreshContacts();
+			refreshGlobal();
+			if (open) {
+				groupPanel.refresh();
+			}
+			int now = manager.groups().unread(id);
+			int before = groupUnread.containsKey(id) ? groupUnread.get(id) : 0;
+			groupUnread.put(id, now);
+			String title = manager.groups().title(id);
+			for (screept.crypter.group.GroupNode.Decision d : openVotes(id)) {
+				if (announcedVotes.add(voteKey(id, d))) {
+					notifyIncoming(title, I18n.fmt(d.rejoin ? "chat.group_vote_rejoin" : "chat.group_vote_history", d.who, d.approvals, d.required), "g" + id);
+				}
+			}
+			if (now > before) {
+				screept.crypter.group.GroupNode.Line last = manager.groups().with(id, n -> n.lastMessage());
+				notifyIncoming(title, last == null ? "" : last.author + ": " + last.text, "g" + id);
+			}
+		});
 	}
 
 	@Override
 	public void groupJoinOffer(final screept.crypter.link.LinkGroups.JoinOffer offer) {
-		SwingUtilities.invokeLater(() -> GroupChatFrame.offerDialog(this, manager.groups(), offer));
+		SwingUtilities.invokeLater(() -> {
+			if (manager != null) {
+				refreshContacts();
+				refreshGlobal();
+				notifyIncoming(offer.groupName, I18n.fmt("chat.group_asks_in", offer.request.name()), "g" + offer.groupIdHex);
+			}
+		});
 	}
 
 	@Override
@@ -1759,7 +2166,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		JCheckBox verified = new JCheckBox(I18n.t("chat.safety_verified"), c.isVerified());
 		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
-		form.add(new JLabel("<html><body style='width:380px'>" + I18n.fmt("chat.safety_text", c.name()) + "</body></html>"));
+		form.add(ChatParts.wrapped(I18n.fmt("chat.safety_text", escape(c.name())), 400));
 		form.add(numberLabel(manager.safetyNumber(c)), "gaptop 8, gapbottom 8");
 		form.add(verified);
 		ChatStyle.cursors(form);
@@ -1773,57 +2180,69 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			return;
 		}
 		JTextField name = new JTextField(c.name(), 24);
-		name.setToolTipText(I18n.t("chat.details_name_tip"));
 		StringBuilder addresses = new StringBuilder();
 		for (String a : c.addresses()) {
 			addresses.append(addresses.length() == 0 ? "" : ", ").append(a);
 		}
 		JTextField addr = new JTextField(addresses.toString(), 24);
 		JTextField relay = new JTextField(c.relay(), 24);
-		JPanel form = new JPanel(new MigLayout("insets 0, wrap 2", "[][grow, fill]"));
+		RoutingChoice routing = new RoutingChoice(c.viaServer());
+		JPanel extra = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+		extra.add(new JLabel(I18n.t("chat.details_addresses")));
+		extra.add(addr);
+		extra.add(new JLabel(I18n.t("chat.details_relay")), "gaptop 6");
+		extra.add(relay);
+		extra.add(routing, "gaptop 10");
+		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
 		form.add(new JLabel(I18n.t("chat.details_name")));
 		form.add(name);
-		form.add(new JLabel(I18n.t("chat.details_addresses")));
-		form.add(addr);
-		form.add(new JLabel(I18n.t("chat.details_relay")));
-		form.add(relay);
-		RoutingChoice routing = new RoutingChoice(c.viaServer());
-		form.add(routing, "span 2, gaptop 10");
-		Object[] options = { I18n.t("chat.save"), I18n.t("chat.details_remove"), I18n.t("chat.cancel") };
+		form.add(ChatParts.hint(I18n.t("chat.details_name_tip"), 400));
+		form.add(new JLabel(stateText(c)), "gaptop 8");
+		form.add(ChatParts.advanced(extra), "gaptop 8");
+		Object[] options = { I18n.t("chat.save"), I18n.t("chat.delete_chat"), I18n.t("chat.cancel") };
 		ChatStyle.cursors(form);
 		int answer = JOptionPane.showOptionDialog(this, form, I18n.t("chat.details_title"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
 		if (answer == 0) {
 			manager.rename(c, name.getText());
 			manager.setAddresses(c, splitList(addr.getText()), relay.getText().trim());
 			manager.setViaServer(c, routing.viaServer());
-		} else if (answer == 1 && JOptionPane.showConfirmDialog(this, I18n.fmt("chat.details_remove_confirm", c.name()), I18n.t("chat.details_title"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION) {
-			manager.remove(c);
-			forgetConversation(c);
+		} else if (answer == 1) {
+			deleteChat(new ChatItem(c));
 		}
 	}
 
-	/** Right click on a contact: its details, or remove it together with its conversation */
+	/** Right click on a chat */
 	private void contactMenu(java.awt.event.MouseEvent e) {
 		int index = list.locationToIndex(e.getPoint());
 		if (!e.isPopupTrigger() || index < 0 || !list.getCellBounds(index, index).contains(e.getPoint())) {
 			return;
 		}
 		list.setSelectedIndex(index);
-		final LinkContact c = model.get(index);
+		chatMenu(model.get(index)).show(list, e.getX(), e.getY());
+	}
+
+	javax.swing.JPopupMenu chatMenu(final ChatItem item) {
 		javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
-		javax.swing.JMenuItem info = new javax.swing.JMenuItem(I18n.t("chat.details_title"));
-		info.addActionListener(a -> detailsDialog(c));
-		javax.swing.JMenuItem remove = new javax.swing.JMenuItem(I18n.t("chat.details_remove"));
-		remove.addActionListener(a -> {
-			if (JOptionPane.showConfirmDialog(this, I18n.fmt("chat.details_remove_confirm", c.name()), I18n.t("chat.details_title"),
-					JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION) {
-				manager.remove(c);
-				forgetConversation(c);
-			}
-		});
-		menu.add(info);
-		menu.add(remove);
-		menu.show(list, e.getX(), e.getY());
+		if (!item.isGroup()) {
+			javax.swing.JMenuItem info = new javax.swing.JMenuItem(I18n.t("chat.details"));
+			info.addActionListener(a -> detailsDialog(item.contact));
+			menu.add(info);
+			javax.swing.JMenuItem check = new javax.swing.JMenuItem(I18n.t("chat.safety"));
+			check.addActionListener(a -> safetyDialog(item.contact));
+			menu.add(check);
+		} else if (Boolean.TRUE.equals(manager.groups().with(item.groupId, n -> n.isMember()))) {
+			javax.swing.JMenuItem add = new javax.swing.JMenuItem(I18n.t("chat.group_invite"));
+			add.addActionListener(a -> inviteDialog(item.groupId));
+			menu.add(add);
+		}
+		if (menu.getComponentCount() > 0) {
+			menu.addSeparator();
+		}
+		javax.swing.JMenuItem delete = new javax.swing.JMenuItem(I18n.t(item.isGroup() ? "chat.group_leave_delete" : "chat.delete_chat"));
+		delete.setName("chat.delete_chat");
+		delete.addActionListener(a -> deleteChat(item));
+		menu.add(delete);
+		return menu;
 	}
 
 	private static List<String> splitList(String text) {
@@ -1887,6 +2306,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		updateTitle();
 	}
 
+	private static JPanel tab() {
+		return new JPanel(new MigLayout("insets 14, wrap 1", "[grow, fill]"));
+	}
+
 	private void settingsDialog() {
 		JTextField port = new JTextField(String.valueOf(manager.savedPort()), 8);
 		JTextField relay = new JTextField(manager.relay(), 24);
@@ -1897,32 +2320,39 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		JTextField serverUser = new JTextField(manager.serverUsername(), 24);
 		JCheckBox serverShare = new JCheckBox(I18n.t("chat.server_share"), manager.serverShareAddress());
 		final JCheckBox notify = new JCheckBox(I18n.t("chat.settings_notify"), manager.notifyEnabled());
-		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
-		form.add(notify);
-		form.add(new JLabel(I18n.t("chat.settings_port")), "gaptop 6");
-		form.add(port, "w 100!");
-		form.add(new JLabel(I18n.t("chat.settings_relay")), "gaptop 6");
-		form.add(relay);
-		form.add(new JLabel(I18n.t("chat.settings_socks")), "gaptop 6");
-		form.add(socks);
-		form.add(upnp, "gaptop 6");
-		JLabel serverTitle = new JLabel(I18n.t("chat.server_title"));
-		serverTitle.setFont(serverTitle.getFont().deriveFont(java.awt.Font.BOLD));
-		form.add(serverTitle, "gaptop 14");
-		form.add(new JLabel(I18n.t("chat.server_url")), "gaptop 4");
-		form.add(serverUrl);
-		form.add(new JLabel(I18n.t("chat.server_code")), "gaptop 6");
-		form.add(serverCode);
-		form.add(new JLabel(I18n.t("chat.server_user")), "gaptop 6");
-		form.add(serverUser);
-		form.add(serverShare, "gaptop 6");
-		form.add(new JLabel("<html><body style='width:380px'>" + I18n.t("chat.server_hint") + "</body></html>"), "gaptop 6");
+		final JCheckBox onTop = new JCheckBox(I18n.t("chat.always_on_top"), manager.alwaysOnTop());
+		JPanel general = tab();
+		general.add(notify);
+		general.add(onTop);
+		general.add(ChatParts.wrapped(I18n.fmt("chat.data_text", escape(KeysDialog.folder().getAbsolutePath())), 420), "gaptop 12");
+		general.add(ChatParts.button("chat.data_open", this::openDataFolder), "growx 0");
+		JPanel network = tab();
+		network.add(upnp);
+		network.add(ChatParts.wrapped(I18n.t("chat.settings_hint"), 420), "gaptop 4");
+		network.add(new JLabel(I18n.t("chat.settings_relay")), "gaptop 12");
+		network.add(relay);
+		network.add(new JLabel(I18n.t("chat.settings_port")), "gaptop 6");
+		network.add(port, "w 100!");
+		network.add(new JLabel(I18n.t("chat.settings_socks")), "gaptop 6");
+		network.add(socks);
+		JPanel serverTab = tab();
+		serverTab.add(ChatParts.wrapped(I18n.t("chat.server_hint"), 420));
+		serverTab.add(new JLabel(I18n.t("chat.server_url")), "gaptop 8");
+		serverTab.add(serverUrl);
+		serverTab.add(new JLabel(I18n.t("chat.server_code")), "gaptop 6");
+		serverTab.add(serverCode);
+		serverTab.add(new JLabel(I18n.t("chat.server_user")), "gaptop 6");
+		serverTab.add(serverUser);
+		serverTab.add(serverShare, "gaptop 6");
 		if (manager.serverEnabled() && !manager.serverStatus().isEmpty()) {
-			form.add(new JLabel("<html><body style='width:380px'>" + I18n.fmt("chat.server_status", manager.serverStatus()).replace("&", "&amp;").replace("<", "&lt;") + "</body></html>"), "gaptop 4");
+			serverTab.add(ChatParts.wrapped(escape(I18n.fmt("chat.server_status", manager.serverStatus())), 420), "gaptop 4");
 		}
-		form.add(new JLabel("<html><body style='width:380px'>" + I18n.t("chat.settings_hint") + "</body></html>"), "gaptop 10");
+		javax.swing.JTabbedPane form = new javax.swing.JTabbedPane();
+		form.addTab(I18n.t("chat.settings_general"), general);
+		form.addTab(I18n.t("chat.settings_network"), network);
+		form.addTab(I18n.t("chat.server_title"), serverTab);
 		ChatStyle.cursors(form);
-		if (JOptionPane.showConfirmDialog(this, form, I18n.t("chat.settings_title"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+		if (!settingsPrompt.test(form)) {
 			return; // cancelled by user
 		}
 		int p = manager.savedPort();
@@ -1935,7 +2365,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			p = manager.savedPort();
 		}
 		manager.saveSettings(p, relay.getText(), socks.getText(), upnp.isSelected());
-		manager.setWindowPrefs(notify.isSelected(), manager.alwaysOnTop());
+		manager.setWindowPrefs(notify.isSelected(), onTop.isSelected());
+		AlwaysOnTopManager.keepOnTop(this, onTop.isSelected());
 		String wantedUser = serverUser.getText().trim().toLowerCase(java.util.Locale.ROOT);
 		if (!wantedUser.isEmpty() && !wantedUser.matches("[a-z0-9][a-z0-9._-]{2,23}")) {
 			JOptionPane.showMessageDialog(this, I18n.t("chat.server_bad_user"), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
@@ -1967,9 +2398,30 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 	}
 
-	private void openGroups() {
-		if (manager != null) {
-			GroupChatFrame.open(this, manager);
+	private String myName() {
+		String name = manager.profileName().isEmpty() ? System.getProperty("user.name", "") : manager.profileName();
+		return name.isEmpty() ? "me" : name;
+	}
+
+	private void newGroupDialog() {
+		final JTextField name = new JTextField(22);
+		final JTextField me = new JTextField(myName(), 22);
+		JPanel p = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+		p.add(ChatParts.wrapped(I18n.t("chat.group_new_text"), 380));
+		p.add(new JLabel(I18n.t("chat.group_new_name")), "gaptop 8");
+		p.add(name);
+		p.add(new JLabel(I18n.t("chat.group_my_name")), "gaptop 6");
+		p.add(me);
+		ChatStyle.cursors(p);
+		if (JOptionPane.showConfirmDialog(this, p, I18n.t("chat.group_new"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION
+				|| name.getText().trim().isEmpty()) {
+			return; // cancelled by user
+		}
+		try {
+			openWhenHere = "g" + manager.groups().create(name.getText().trim(), me.getText().trim().isEmpty() ? myName() : me.getText().trim());
+			refreshContacts();
+		} catch (IOException | CryptoException e) {
+			status.warn(String.valueOf(e.getMessage()));
 		}
 	}
 
@@ -1977,122 +2429,120 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		inviteDialog(null);
 	}
 
-	/** @param groupId the group to invite to, or null for a single contact (the dialog lets the user change it) */
+	/** @param groupId the group to invite to, or null for a chat between two */
 	void inviteDialog(final String groupId) {
-		final JDialog d = new JDialog(this, I18n.t("chat.invite_title"), true);
-		final java.util.List<String> targets = new ArrayList<String>();
-		final JComboBox<String> target = new JComboBox<String>();
-		final Runnable fillTargets = () -> {
-			target.removeAllItems();
-			targets.clear();
-			target.addItem(I18n.t("chat.invite_target_contact"));
-			targets.add(null);
-			for (String id : manager.groups().ids()) {
-				if (!manager.groups().isJoining(id) && Boolean.TRUE.equals(manager.groups().with(id, n -> n.isMember()))) {
-					target.addItem(I18n.fmt("chat.invite_target_group", manager.groups().title(id)));
-					targets.add(id);
-				}
-			}
-			target.addItem(I18n.t("chat.invite_target_new"));
-			targets.add("");
-		};
-		fillTargets.run();
-		if (groupId != null && targets.contains(groupId)) {
-			target.setSelectedIndex(targets.indexOf(groupId));
+		if (manager != null) {
+			buildInviteDialog(groupId).setVisible(true);
 		}
-		target.addActionListener(e -> {
-			int i = target.getSelectedIndex();
-			if (i >= 0 && "".equals(targets.get(i))) {
-				String name = JOptionPane.showInputDialog(d, I18n.t("chat.group_new_name"), I18n.t("chat.group_new"), JOptionPane.PLAIN_MESSAGE);
-				String created = null;
-				if (name != null && !name.trim().isEmpty()) {
-					try {
-						created = manager.groups().create(name.trim(), manager.profileName().isEmpty() ? System.getProperty("user.name", "me") : manager.profileName());
-					} catch (java.io.IOException | CryptoException ex) {
-						JOptionPane.showMessageDialog(d, String.valueOf(ex.getMessage()), I18n.t("chat.group_title"), JOptionPane.WARNING_MESSAGE);
-					}
-				}
-				fillTargets.run();
-				target.setSelectedIndex(created != null && targets.contains(created) ? targets.indexOf(created) : 0);
-			}
-		});
+	}
+
+	/** The invite is ready as soon as the window opens: what is left to do is to send it. The rest is folded. */
+	JDialog buildInviteDialog(final String groupId) {
+		final JDialog d = new JDialog(this, groupId == null ? I18n.t("chat.invite_title") : I18n.fmt("chat.invite_title_group", manager.groups().title(groupId)), true);
 		final JTextField address = new JTextField(lastAddress, 26);
-		address.setToolTipText(I18n.t("chat.invite_address_tip"));
 		final JCheckBox viaRelay = new JCheckBox(I18n.t("chat.invite_via_relay"));
 		viaRelay.setEnabled(!manager.relay().isEmpty());
 		final JComboBox<Integer> minutes = new JComboBox<Integer>(new Integer[] { 10, 30, 60 });
 		minutes.setSelectedItem(30);
-		final JTextArea text = new JTextArea(5, 30);
+		final JTextArea text = new JTextArea(6, 30);
+		text.setName("inviteText");
 		text.setLineWrap(true);
 		text.setEditable(false);
 		final QrView qr = new QrView();
-		final JLabel state = new JLabel(" ");
-		final JButton create = new JButton(I18n.t("chat.invite_create"));
-		final JButton copy = new JButton(I18n.t("chat.invite_copy"));
-		final JButton revoke = new JButton(I18n.t("chat.invite_revoke"));
-		copy.setEnabled(false);
-		revoke.setEnabled(false);
+		final JLabel state = new JLabel(I18n.t("chat.invite_waiting"));
+		state.setFont(state.getFont().deriveFont(Font.BOLD));
 		final LinkInvite[] current = new LinkInvite[1];
-		final Timer poll = new Timer(1000, null);
-		poll.addActionListener(e -> {
-			LinkInvite inv = current[0];
-			if (inv != null) {
-				boolean pending = manager != null && manager.isPending(inv);
-				state.setText(pending ? I18n.t("chat.invite_waiting")
-						: inv.isExpired(System.currentTimeMillis() / 1000) ? I18n.t("chat.invite_expired") : I18n.t("chat.invite_used"));
-				revoke.setEnabled(pending);
-			}
-		});
-		create.addActionListener(e -> {
-			lastAddress = address.getText().trim();
-			String group = targets.get(Math.max(0, target.getSelectedIndex()));
-			LinkInvite inv;
-			String shown;
-			if (group == null || group.isEmpty()) {
-				inv = manager.createInvite(viaRelay.isSelected(), splitList(lastAddress), (Integer) minutes.getSelectedItem());
-				shown = inv.toText();
-			} else {
-				try {
-					screept.crypter.group.GroupInvite gi = manager.groups().invite(group, viaRelay.isSelected(), splitList(lastAddress),
-							(Integer) minutes.getSelectedItem());
-					inv = LinkInvite.parse(gi.linkInvite());
-					shown = gi.toText();
-				} catch (java.io.IOException | CryptoException ex) {
-					state.setText(String.valueOf(ex.getMessage()));
-					return;
-				}
-			}
-			current[0] = inv;
-			text.setText(shown);
-			qr.setText(shown);
-			copy.setEnabled(true);
-			revoke.setEnabled(true);
-			state.setText(I18n.t("chat.invite_waiting"));
-			poll.start();
-		});
-		copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text.getText()), null));
-		revoke.addActionListener(e -> {
+		final Runnable create = () -> {
 			if (current[0] != null) {
 				manager.cancelInvite(current[0]);
 			}
+			lastAddress = address.getText().trim();
+			try {
+				String shown;
+				if (groupId == null) {
+					current[0] = manager.createInvite(viaRelay.isSelected(), splitList(lastAddress), (Integer) minutes.getSelectedItem());
+					shown = current[0].toText();
+				} else {
+					screept.crypter.group.GroupInvite gi = manager.groups().invite(groupId, viaRelay.isSelected(), splitList(lastAddress),
+							(Integer) minutes.getSelectedItem());
+					current[0] = LinkInvite.parse(gi.linkInvite());
+					shown = gi.toText();
+				}
+				text.setText(shown);
+				text.setCaretPosition(0);
+				qr.setText(shown);
+				state.setText(I18n.t("chat.invite_waiting"));
+			} catch (IOException | CryptoException ex) {
+				current[0] = null;
+				state.setText(GroupChatPanel.problem(ex));
+			}
+		};
+		create.run();
+		final Timer poll = new Timer(1000, e -> {
+			LinkInvite inv = current[0];
+			if (inv != null && manager != null) {
+				state.setText(manager.isPending(inv) ? I18n.t("chat.invite_waiting")
+						: inv.isExpired(System.currentTimeMillis() / 1000) ? I18n.t("chat.invite_expired") : I18n.t("chat.invite_used"));
+			}
 		});
-		JPanel form = new JPanel(new MigLayout("insets 14, wrap 2", "[grow, fill][]"));
-		form.add(new JLabel(I18n.t("chat.invite_target")), "span 2");
-		form.add(target, "span 2");
-		form.add(new JLabel(I18n.t("chat.invite_address")), "span 2, gaptop 6");
-		form.add(address, "span 2");
-		form.add(viaRelay, "span 2");
-		form.add(new JLabel(I18n.t("chat.invite_valid")), "split 2");
-		form.add(minutes, "wrap");
-		form.add(create, "span 2, gaptop 6");
-		form.add(new JLabel("<html><body style='width:420px'>" + I18n.t("chat.invite_text") + "</body></html>"), "span 2, gaptop 10");
-		form.add(new JScrollPane(text), "span 2");
-		form.add(copy, "split 3");
-		form.add(revoke);
-		form.add(state, "wrap");
-		form.add(qr, "span 2, align center");
+		poll.start();
+		final JButton[] copy = new JButton[1];
+		copy[0] = ChatParts.primary("chat.invite_copy", () -> {
+			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text.getText()), null);
+			copy[0].setText(I18n.t("chat.invite_copied"));
+		});
+		JPanel form = new JPanel(new MigLayout("insets 16, wrap 1", "[grow, fill]"));
+		form.add(ChatParts.wrapped(I18n.t(groupId == null ? "chat.invite_text" : "chat.invite_text_group"), 440));
+		form.add(new JScrollPane(text), "gaptop 8, split 2, growy");
+		form.add(qr, "growx 0");
+		form.add(copy[0]);
+		form.add(state, "gaptop 4");
+		final JLabel reach = new JLabel();
+		final Runnable sayReach = () -> reach.setText(ChatParts.wrap(I18n.t(viaRelay.isSelected() ? "chat.invite_reach_relay"
+				: manager.publicAddress() != null ? "chat.invite_reach_ok" : "chat.invite_reach_lan"), 440));
+		sayReach.run();
+		viaRelay.addActionListener(e -> {
+			create.run(); // the text to send is another one
+			copy[0].setText(I18n.t("chat.invite_copy"));
+			sayReach.run();
+		});
+		form.add(reach, "gaptop 8");
+		if (manager.publicAddress() == null && !manager.upnpEnabled()) {
+			final JButton[] open = new JButton[1];
+			open[0] = ChatParts.button("chat.invite_open_port", () -> {
+				open[0].setEnabled(false);
+				manager.saveSettings(manager.savedPort(), manager.relay(), manager.socksProxy(), true);
+				reach.setText(ChatParts.wrap(I18n.t("chat.invite_opening"), 440));
+				final Timer wait = new Timer(500, null);
+				wait.addActionListener(e -> {
+					if (manager != null && manager.publicAddress() != null) {
+						wait.stop();
+						sayReach.run();
+						create.run(); // the new invite carries the address the router gave
+						copy[0].setText(I18n.t("chat.invite_copy"));
+					} else if (!d.isDisplayable()) {
+						wait.stop();
+					}
+				});
+				wait.start();
+			});
+			form.add(open[0], "growx 0");
+		}
+		JPanel extra = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+		extra.add(new JLabel(I18n.t("chat.invite_address")));
+		extra.add(address);
+		extra.add(ChatParts.hint(I18n.t("chat.invite_address_tip"), 440));
+		extra.add(viaRelay);
+		extra.add(new JLabel(I18n.t("chat.invite_valid")), "split 2, growx 0");
+		extra.add(minutes, "growx 0");
+		extra.add(ChatParts.button("chat.invite_create", () -> {
+			create.run();
+			copy[0].setText(I18n.t("chat.invite_copy"));
+		}), "growx 0, gaptop 4");
+		form.add(ChatParts.advanced(extra), "gaptop 6");
 		ChatStyle.cursors(form);
 		d.setContentPane(form);
+		d.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 		d.addWindowListener(new WindowAdapter() {
 			@Override
 			public void windowClosed(WindowEvent e) {
@@ -2100,61 +2550,168 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 		});
 		DialogFit.apply(d, this);
-		d.setVisible(true);
+		return d;
+	}
+
+	/** What a pasted text is: each kind begins its own way, so the user never has to choose */
+	enum Pasted {
+		NOTHING, CHAT, GROUP, REQUEST, UNKNOWN;
+
+		static Pasted of(String text) {
+			String t = text == null ? "" : text.trim();
+			return t.isEmpty() ? NOTHING : t.startsWith(screept.crypter.group.JoinRequest.PREFIX) ? REQUEST
+					: t.startsWith(screept.crypter.group.GroupInvite.PREFIX) ? GROUP : t.startsWith(LinkInvite.PREFIX) ? CHAT : UNKNOWN;
+		}
 	}
 
 	private void joinDialog() {
+		if (manager != null) {
+			buildJoinDialog(gui.commons.frameutils.frame.arch.ToolStyle.clipboardText()).setVisible(true);
+		}
+	}
+
+	/** One place for everything that was received: an invite to chat, to a group, or somebody's request to enter one of ours */
+	JDialog buildJoinDialog(String clipboard) {
 		final JDialog d = new JDialog(this, I18n.t("chat.join_title"), true);
-		final JTextArea text = new JTextArea(6, 36);
+		final JTextArea text = new JTextArea(6, 38);
+		text.setName("joinText");
 		text.setLineWrap(true);
+		Pasted ready = Pasted.of(clipboard);
+		if (ready == Pasted.CHAT || ready == Pasted.GROUP || ready == Pasted.REQUEST) {
+			text.setText(clipboard.trim());
+		}
+		final JLabel kind = new JLabel(" ");
+		kind.setName("joinKind");
+		kind.setFont(kind.getFont().deriveFont(Font.BOLD));
 		final JLabel result = new JLabel(" ");
-		final JButton connectButton = new JButton(I18n.t("chat.join_connect"));
 		final RoutingChoice routing = new RoutingChoice(false);
-		connectButton.addActionListener(e -> {
-			connectButton.setEnabled(false);
+		final JPanel chatPart = ChatParts.advanced(routing);
+		final JTextField me = new JTextField(myName(), 22);
+		final JCheckBox past = new JCheckBox(I18n.t("chat.group_join_history"), true);
+		final JPanel groupPart = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+		groupPart.add(new JLabel(I18n.t("chat.group_my_name")));
+		groupPart.add(me);
+		groupPart.add(past, "gaptop 4");
+		groupPart.add(ChatParts.hint(I18n.t("chat.group_join_history_note"), 420));
+		final JButton[] go = new JButton[1];
+		go[0] = ChatParts.primary("chat.join_connect", () -> {
+			final Pasted what = Pasted.of(text.getText());
+			final String pasted = text.getText().trim();
+			if (what == Pasted.REQUEST) {
+				importRequest(d, pasted, result);
+				return;
+			}
+			go[0].setEnabled(false);
 			result.setText(I18n.t("chat.join_connecting"));
 			final LinkSessionManager m = manager;
 			final boolean viaServer = routing.viaServer();
-			new SwingWorker<LinkContact, Void>() {
+			final String name = me.getText().trim().isEmpty() ? myName() : me.getText().trim();
+			final boolean wantPast = past.isSelected();
+			new SwingWorker<String, Void>() {
 				@Override
-				protected LinkContact doInBackground() throws Exception {
-					return m.acceptInvite(text.getText(), viaServer);
+				protected String doInBackground() throws Exception {
+					return what == Pasted.GROUP ? "g" + m.groups().join(pasted, name, wantPast).groupIdHex : "c" + m.acceptInvite(pasted, viaServer).id();
 				}
 
 				@Override
 				protected void done() {
 					try {
-						LinkContact c = get();
+						openWhenHere = get();
 						d.dispose();
 						refreshContacts();
-						list.setSelectedValue(c, true);
-						safetyDialog(c);
+						LinkContact c = selected();
+						if (what == Pasted.CHAT && c != null) {
+							status.setText(I18n.fmt("chat.join_wait", c.name()));
+							if (!c.isVerified()) {
+								safetyDialog(c);
+							}
+						}
 					} catch (Exception ex) {
 						Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-						result.setText(I18n.fmt("chat.join_failed", cause.getMessage()));
-						connectButton.setEnabled(true);
+						result.setText(ChatParts.wrap(escape(I18n.fmt("chat.join_failed", cause.getMessage())) + "<br>" + I18n.t("chat.join_failed_help"), 420));
+						go[0].setEnabled(true);
+						ChatParts.refit(d);
 					}
 				}
 			}.execute();
 		});
-		JPanel form = new JPanel(new MigLayout("insets 14, wrap 1", "[grow, fill]"));
-		form.add(new JLabel(I18n.t("chat.join_paste")));
-		form.add(new JScrollPane(text));
-		form.add(routing, "gaptop 8");
-		form.add(connectButton, "gaptop 6");
+		final Runnable look = () -> {
+			Pasted what = Pasted.of(text.getText());
+			String id = "chat.paste_" + what.name().toLowerCase(java.util.Locale.ROOT);
+			String group = "";
+			if (what == Pasted.GROUP) {
+				try {
+					group = screept.crypter.group.GroupInvite.parse(text.getText().trim()).name();
+				} catch (CryptoException e) {
+					what = Pasted.UNKNOWN;
+					id = "chat.paste_unknown";
+				}
+			}
+			kind.setText(what == Pasted.GROUP ? I18n.fmt(id, group) : I18n.t(id));
+			kind.setForeground(what == Pasted.UNKNOWN ? NoticeBar.colorOf(NoticeBar.Level.WARN) : what == Pasted.NOTHING ? ChatStyle.muted() : ChatStyle.accent());
+			chatPart.setVisible(what == Pasted.CHAT);
+			groupPart.setVisible(what == Pasted.GROUP);
+			go[0].setEnabled(what != Pasted.UNKNOWN && what != Pasted.NOTHING);
+			go[0].setText(I18n.t(what == Pasted.REQUEST ? "chat.join_check" : what == Pasted.GROUP ? "chat.group_join_go" : "chat.join_connect"));
+			if (d.isDisplayable()) {
+				ChatParts.refit(d);
+			}
+		};
+		text.getDocument().addDocumentListener(new DocumentListener() {
+			@Override
+			public void insertUpdate(DocumentEvent e) {
+				SwingUtilities.invokeLater(look);
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e) {
+				SwingUtilities.invokeLater(look);
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e) {
+				// only the style
+			}
+		});
+		JPanel form = new JPanel(new MigLayout("insets 16, wrap 1, hidemode 3", "[grow, fill]"));
+		form.add(ChatParts.wrapped(I18n.t("chat.join_paste"), 420));
+		form.add(new JScrollPane(text), "gaptop 4");
+		form.add(kind);
+		form.add(groupPart, "gaptop 6");
+		form.add(chatPart, "gaptop 6");
+		form.add(go[0], "gaptop 8");
 		form.add(result);
+		look.run();
 		ChatStyle.cursors(form);
 		d.setContentPane(form);
+		d.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 		DialogFit.apply(d, this);
-		d.setVisible(true);
+		return d;
+	}
+
+	/** A request that came as text did not travel on a secure link: the code must be compared before saying yes */
+	private void importRequest(JDialog d, String text, JLabel result) {
+		try {
+			screept.crypter.link.LinkGroups.JoinOffer offer = manager.groups().importRequest(text);
+			String who = offer.request.name();
+			String extra = offer.request.wantsHistory() ? " " + I18n.t("chat.group_import_history") : "";
+			if (ChatParts.confirm(d, I18n.t("chat.group_import_title"), I18n.fmt("chat.group_import_check", who, offer.groupName, extra, offer.request.safetyCode()),
+					I18n.t("chat.accept"))) {
+				d.dispose();
+				acceptOffer(offer);
+			}
+		} catch (IOException e) {
+			result.setText(ChatParts.wrap(escape(String.valueOf(e.getMessage())), 420));
+			ChatParts.refit(d);
+		}
 	}
 
 	// ------------------------------------------------------------------------------------- list cells
 
-	/** Avatar with the state dot, name, the last line, its time and the number of unread messages. */
-	private final class ContactCell extends JPanel implements javax.swing.ListCellRenderer<LinkContact> {
+	/** Avatar with the state dot, name, the last line, its time; with something new the name is bright, the line too, and a number says how much. */
+	private final class ContactCell extends JPanel implements javax.swing.ListCellRenderer<ChatItem> {
 		private static final long serialVersionUID = 1L;
-		private LinkContact contact;
+		private ChatItem item;
 		private boolean selected;
 
 		ContactCell() {
@@ -2162,65 +2719,81 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 
 		@Override
-		public Component getListCellRendererComponent(JList<? extends LinkContact> l, LinkContact value, int index, boolean sel, boolean focus) {
-			contact = value;
+		public Component getListCellRendererComponent(JList<? extends ChatItem> l, ChatItem value, int index, boolean sel, boolean focus) {
+			item = value;
 			selected = sel;
 			return this;
 		}
 
 		@Override
 		protected void paintComponent(Graphics g) {
-			if (contact == null) {
+			if (item == null) {
 				return;
 			}
 			Graphics2D g2 = (Graphics2D) g.create();
 			ChatStyle.quality(g2);
 			int w = getWidth();
 			int h = getHeight();
-			Color selectedBg = ChatStyle.mix(ChatStyle.panel(), ChatStyle.accent(), 0.55);
-			if (selected) {
-				g2.setColor(selectedBg);
+			boolean fresh = item.unread > 0 || item.asks;
+			Color bg = ChatStyle.panel();
+			if (selected || fresh) {
+				bg = ChatStyle.mix(ChatStyle.panel(), ChatStyle.accent(), selected ? 0.55 : 0.14);
+				g2.setColor(bg);
 				g2.fill(new RoundRectangle2D.Double(6, 2, w - 12, h - 4, 14, 14));
+			}
+			if (fresh && !selected) {
+				g2.setColor(ChatStyle.accent());
+				g2.fill(new RoundRectangle2D.Double(6, 10, 4, h - 20, 4, 4));
 			}
 			int d = 44;
 			int y = (h - d) / 2;
-			ChatStyle.avatar(g2, 14, y, d, contact.name(), contact.id(), contact.avatar());
-			Color dot = contact.state() == LinkContact.State.ONLINE ? GREEN : contact.state() == LinkContact.State.CONNECTING ? ORANGE : GREY;
-			g2.setColor(selected ? selectedBg : ChatStyle.panel());
-			g2.fill(new Ellipse2D.Double(14 + d - 14, y + d - 14, 14, 14));
-			g2.setColor(dot);
-			g2.fill(new Ellipse2D.Double(14 + d - 12, y + d - 12, 10, 10));
-			Integer n = unread.get(contact.id());
-			List<ChatMessage> lines = chats.get(contact.id());
-			ChatMessage last = lines == null || lines.isEmpty() ? null : lines.get(lines.size() - 1);
 			Color fg = selected ? Color.WHITE : ChatStyle.text();
 			Color sub = selected ? new Color(255, 255, 255, 190) : ChatStyle.mix(ChatStyle.text(), ChatStyle.panel(), 0.45);
+			if (item.isGroup()) {
+				ChatStyle.avatar(g2, 14, y, d, item.title, item.groupId);
+				g2.setColor(bg);
+				g2.fill(new Ellipse2D.Double(14 + d - 18, y + d - 18, 20, 20));
+				ChatStyle.glyph(g2, ChatStyle.Glyph.GROUP, 14 + d - 16, y + d - 16, 16, fg);
+			} else {
+				ChatStyle.avatar(g2, 14, y, d, item.title, item.contact.id(), item.contact.avatar());
+				g2.setColor(bg);
+				g2.fill(new Ellipse2D.Double(14 + d - 14, y + d - 14, 14, 14));
+				g2.setColor(item.contact.state() == LinkContact.State.ONLINE ? GREEN : GREY);
+				g2.fill(new Ellipse2D.Double(14 + d - 12, y + d - 12, 10, 10));
+			}
 			int tx = 14 + d + 12;
 			int right = w - 14;
-			String time = last == null ? "" : new SimpleDateFormat("HH:mm").format(new Date(last.time));
+			String time = item.time == 0 ? "" : listTime(item.time);
 			g2.setFont(ChatStyle.small());
 			FontMetrics small = g2.getFontMetrics();
-			g2.setColor(sub);
+			g2.setColor(fresh && !selected ? ChatStyle.accent() : sub);
 			g2.drawString(time, right - small.stringWidth(time), y + 16);
 			int badge = 0;
-			if (n != null) {
-				String s = String.valueOf(n);
-				badge = Math.max(20, small.stringWidth(s) + 12);
-				g2.setColor(selected ? Color.WHITE : ChatStyle.accent());
+			if (fresh) {
+				String s = item.asks ? "!" : item.unread > 99 ? "99+" : String.valueOf(item.unread);
+				g2.setFont(ChatStyle.small().deriveFont(Font.BOLD));
+				FontMetrics bold = g2.getFontMetrics();
+				badge = Math.max(20, bold.stringWidth(s) + 12);
+				g2.setColor(item.asks ? ORANGE : selected ? Color.WHITE : ChatStyle.accent());
 				g2.fill(new RoundRectangle2D.Double(right - badge, y + d - 20, badge, 20, 20, 20));
-				g2.setColor(selected ? ChatStyle.accent() : Color.WHITE);
-				g2.drawString(s, right - badge + (badge - small.stringWidth(s)) / 2, y + d - 6);
+				g2.setColor(selected && !item.asks ? ChatStyle.accent() : Color.WHITE);
+				g2.drawString(s, right - badge + (badge - bold.stringWidth(s)) / 2, y + d - 6);
 			}
-			g2.setFont(ChatStyle.body().deriveFont(Font.BOLD));
+			g2.setFont(ChatStyle.body().deriveFont(fresh ? Font.BOLD : Font.PLAIN));
 			FontMetrics fm = g2.getFontMetrics();
 			g2.setColor(fg);
-			g2.drawString(clip(contact.name() + (contact.isVerified() ? "  \u2713" : ""), fm, right - tx - small.stringWidth(time) - 8), tx, y + 16);
-			g2.setFont(ChatStyle.small().deriveFont(ChatStyle.small().getSize2D() + 1f));
+			boolean verified = !item.isGroup() && item.contact.isVerified();
+			g2.drawString(clip(item.title + (verified ? "  \u2713" : ""), fm, right - tx - small.stringWidth(time) - 8), tx, y + 16);
+			g2.setFont(ChatStyle.small().deriveFont(fresh ? Font.BOLD : Font.PLAIN, ChatStyle.small().getSize2D() + 1f));
 			fm = g2.getFontMetrics();
-			g2.setColor(sub);
-			String preview = last == null ? stateText(contact.state()) : (last.mine ? I18n.t("chat.me") + ": " : "") + last.preview();
-			g2.drawString(clip(preview, fm, right - tx - (badge > 0 ? badge + 6 : 0)), tx, y + d - 6);
+			g2.setColor(fresh ? fg : sub);
+			g2.drawString(clip(item.preview, fm, right - tx - (badge > 0 ? badge + 6 : 0)), tx, y + d - 6);
 			g2.dispose();
+		}
+
+		private String listTime(long time) {
+			boolean today = new SimpleDateFormat("yyyyMMdd").format(new Date(time)).equals(new SimpleDateFormat("yyyyMMdd").format(new Date()));
+			return today ? new SimpleDateFormat("HH:mm").format(new Date(time)) : java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(new Date(time));
 		}
 
 		private String clip(String s, FontMetrics fm, int width) {

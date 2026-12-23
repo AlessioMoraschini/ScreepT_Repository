@@ -129,11 +129,20 @@ final class ChatView extends JPanel implements Scrollable {
 
 	/** Shows a whole conversation, after the notice about the encryption. */
 	void show(List<ChatMessage> messages) {
+		show(messages, false);
+	}
+
+	/** @param keepPlace the same conversation with something changed in it: who is reading further up stays there */
+	void show(List<ChatMessage> messages, boolean keepPlace) {
+		final JScrollBar bar = scroller.getVerticalScrollBar();
+		final int place = bar.getValue();
+		boolean reading = keepPlace && place + bar.getVisibleAmount() < bar.getMaximum() - 60;
 		removeAll();
 		bubbles.clear();
 		typingRow = null;
 		lastDay = -1;
-		notice = new NoticeRow();
+		// the whole explanation only while there is nothing to read: after that the messages come first
+		notice = messages == null || messages.isEmpty() ? new NoticeRow() : new DayRow(I18n.t("chat.notice_title"));
 		add(notice);
 		if (messages != null) {
 			for (ChatMessage m : messages) {
@@ -141,7 +150,14 @@ final class ChatView extends JPanel implements Scrollable {
 			}
 		}
 		relayout();
-		scrollToBottom();
+		if (reading) {
+			SwingUtilities.invokeLater(() -> {
+				scroller.validate();
+				bar.setValue(place);
+			});
+		} else {
+			scrollToBottom();
+		}
 	}
 
 	void clear() {
@@ -169,6 +185,11 @@ final class ChatView extends JPanel implements Scrollable {
 	}
 
 	private void addMessage(ChatMessage m) {
+		if (notice instanceof NoticeRow) {
+			remove(notice);
+			notice = new DayRow(I18n.t("chat.notice_title"));
+			add(notice, 0);
+		}
 		long day = dayOf(m.time);
 		if (day != lastDay) {
 			lastDay = day;
@@ -220,6 +241,7 @@ final class ChatView extends JPanel implements Scrollable {
 
 	private void scrollToBottom() {
 		SwingUtilities.invokeLater(() -> {
+			scroller.validate(); // or the end would be the one of before
 			JScrollBar bar = scroller.getVerticalScrollBar();
 			bar.setValue(bar.getMaximum());
 		});

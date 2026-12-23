@@ -175,6 +175,11 @@ public final class JoinRequest {
 		return out.toByteArray();
 	}
 
+	/** The id the candidate will have in the group: the same for every copy of the request */
+	public byte[] digest() {
+		return screept.crypter.engine.GroupCrypto.sha256(signPublic);
+	}
+
 	public byte[] groupId() {
 		return groupId.clone();
 	}

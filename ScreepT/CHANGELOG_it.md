@@ -1,3 +1,26 @@
+## 0.9.124 - 2026-12-23
+
+> Chat sicura rifatta: una sola finestra semplice per persone e gruppi, chat eliminabili, messaggi non letti conservati e chat che sopravvivono al cambio di indirizzo
+
+### New
+- Chat sicura: clic destro su una chat per eliminarla, con tutto ciò che ha su questo PC; per un gruppo significa uscirne. Una conferma dice che cosa si perde.
+- Chat sicura: i messaggi non letti sono in grassetto con un numero nell’elenco, anche dopo aver chiuso e riaperto la chat; la finestra mostra l’ultimo accesso di una persona.
+- Chat sicura: a ogni accesso un avviso dice dove sono le chat su questo PC, con un pulsante per aprire la cartella, e avverte che eliminando quei file si perdono le chat.
+- Chat sicura: quando l’indirizzo di questo PC cambia vieni avvisato e i contatti imparano da soli quello nuovo. Un nuovo invito a chi già conosci continua la stessa chat, riconosciuta dalla sua chiave.
+
+### Improved
+- Chat sicura: persone e gruppi in una sola finestra e in un solo elenco, con pulsanti chiari; un unico punto accetta ogni tipo di invito e le finestre si aprono grandi quanto serve. Ciò che serve a pochi è sotto Opzioni avanzate.
+- Chat sicura: le richieste di ingresso e i voti dei gruppi restano visibili in alto finché non rispondi; un gruppo dice sempre che cosa sta aspettando.
+- Chat sicura: un messaggio perso con una connessione interrotta viene rimandato, mai due volte.
+- Chat sicura: la guida è riscritta, breve e passo per passo, con cosa fare quando qualcosa non funziona.
+- La guida aperta da una finestra ha il pulsante Ingrandisci (F11) ed è più grande; le immagini della chat sicura sono più grandi e nitide.
+
+### Fixed
+- Chat di gruppo: le richieste di ingresso e di lettura dei messaggi precedenti non arrivavano sempre agli altri, e tramite relay i voti non si sommavano.
+- Chat di gruppo: chi usciva e rientrava poteva restare senza leggere né i messaggi vecchi né i nuovi.
+- Editor di testo: aprendo un risultato della ricerca nel contenuto dei file, la riga trovata poteva restare sospesa sopra le schede e il resto della finestra.
+- Editor di testo: con una stringa molto lunga su una riga, come in molti file JSON, una selezione o un risultato di ricerca poteva disegnare il testo sopra l’albero dei file.
+
 ## 0.9.123 - 2026-12-21
 
 > Novità: l’unione PDF può scrivere il nome del file su ogni pagina e prendere intere cartelle; guide animate per la chat sicura

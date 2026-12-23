@@ -67,6 +67,10 @@ public final class SecureLink {
 	public static final int TYPE_DELETE = 11;
 	/** The sender's handle at a SCPT Link Server (32 hex digits of ASCII), so the contact can find it there; old peers ignore it. */
 	public static final int TYPE_SERVER_HANDLE = 14;
+	/** Where the sender can be called and from which address it sees the receiver: only on a direct connection. */
+	public static final int TYPE_ADDRESS = 15;
+	/** How many texts of a session arrived (8 byte tag of the session, 4 byte count): what was not confirmed is sent again. */
+	public static final int TYPE_ACK = 16;
 
 	/** Frames are padded to these plaintext sizes, so the length shows only the bucket. */
 	private static final int[] BUCKETS = { 256, 512, 1024, 2048, 4096, 8192, 16384 };

@@ -71,9 +71,9 @@ public class LinkGroupsTest {
 		aliceEvents = new Recorder();
 		bobEvents = new Recorder();
 		carolEvents = new Recorder();
-		alice = new LinkSessionManager(Identity.generate(), new File(dir, "alice.state"), LOCAL, 0, aliceEvents);
-		bob = new LinkSessionManager(Identity.generate(), new File(dir, "bob.state"), LOCAL, 0, bobEvents);
-		carol = new LinkSessionManager(Identity.generate(), new File(dir, "carol.state"), LOCAL, 0, carolEvents);
+		alice = new LinkSessionManager(Identity.generate(), new File(folder("a"), "alice.state"), LOCAL, 0, aliceEvents);
+		bob = new LinkSessionManager(Identity.generate(), new File(folder("b"), "bob.state"), LOCAL, 0, bobEvents);
+		carol = new LinkSessionManager(Identity.generate(), new File(folder("c"), "carol.state"), LOCAL, 0, carolEvents);
 	}
 
 	@After
@@ -81,10 +81,20 @@ public class LinkGroupsTest {
 		alice.close();
 		bob.close();
 		carol.close();
-		for (File f : dir.listFiles()) {
-			f.delete();
+		for (File person : dir.listFiles()) {
+			for (File f : person.listFiles()) {
+				f.delete();
+			}
+			person.delete();
 		}
 		dir.delete();
+	}
+
+	/** Each person has their own folder: the group file has the same name for everybody */
+	private File folder(String person) {
+		File f = new File(dir, person);
+		f.mkdirs();
+		return f;
 	}
 
 	private static void waitFor(String what, java.util.concurrent.Callable<Boolean> condition) throws Exception {
@@ -168,7 +178,7 @@ public class LinkGroupsTest {
 		alice.close();
 		Identity same = Identity.generate();
 		assertFalse(same == null);
-		File file = new File(dir, "link-groups.scpt");
+		File file = new File(folder("a"), "link-groups.scpt");
 		assertTrue("sealed file exists", file.isFile());
 		byte[] raw = Files.readAllBytes(file.toPath());
 		assertFalse("not readable as text", new String(raw, "ISO-8859-1").contains("kept"));

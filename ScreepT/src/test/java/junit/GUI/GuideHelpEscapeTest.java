@@ -4,16 +4,19 @@
  */
 package junit.GUI;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.KeyEvent;
 import java.io.File;
 
+import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -59,6 +62,40 @@ public class GuideHelpEscapeTest {
 			assertFalse("second ESC closes", help.isShowing());
 			owner.dispose();
 		});
+	}
+
+	@Test
+	public void theWindowIsMaximizedAndPutBack() throws Exception {
+		Assume.assumeFalse(GraphicsEnvironment.isHeadless());
+		SwingUtilities.invokeAndWait(() -> {
+			GuideHelp.init(() -> new File[] { new File("ROOT_DIR_APP_FILES/Readme/ReadMe.html") }, anchor -> {
+			});
+			JFrame owner = new JFrame();
+			owner.setVisible(true);
+			GuideHelp.open(owner, GuideAnchors.HASH);
+			Window help = owner.getOwnedWindows()[0];
+			Rectangle before = help.getBounds();
+			Rectangle screen = help.getGraphicsConfiguration().getBounds();
+			JButton maximize = maximizeButton((Container) help);
+			maximize.doClick(0);
+			assertTrue("as wide as the screen allows", help.getWidth() > before.width && screen.contains(help.getBounds()));
+			maximize.doClick(0);
+			assertEquals(before, help.getBounds());
+			owner.dispose();
+		});
+	}
+
+	private static JButton maximizeButton(Container root) {
+		for (Component child : root.getComponents()) {
+			if (child instanceof JButton && "maximize".equals(child.getName())) {
+				return (JButton) child;
+			}
+			JButton found = child instanceof Container ? maximizeButton((Container) child) : null;
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	private static void escape(JTextField target) {

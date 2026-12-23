@@ -18,6 +18,7 @@
  */
 package screept.crypter.link;
 
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -41,7 +42,8 @@ public final class LinkNet {
 		List<String> local = new ArrayList<String>();
 		try {
 			for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-				if (!nic.isUp() || nic.isLoopback() || nic.isVirtual()) {
+				// isUp and the like are slow on Windows, where a PC has dozens of cards without an address: those are skipped first
+				if (!nic.getInetAddresses().hasMoreElements() || !nic.isUp() || nic.isLoopback() || nic.isVirtual()) {
 					continue;
 				}
 				for (InetAddress a : Collections.list(nic.getInetAddresses())) {
@@ -60,6 +62,43 @@ public final class LinkNet {
 		}
 		global.addAll(local);
 		return global;
+	}
+
+	/**
+	 * The address this PC goes out to the network with, or an empty text when there is none. Nothing is sent: the system only says which
+	 * network card it would use.
+	 */
+	static String primaryAddress() {
+		try (java.net.DatagramSocket probe = new java.net.DatagramSocket()) {
+			probe.connect(InetAddress.getByAddress(new byte[] { (byte) 192, 0, 2, 1 }), 9); // 192.0.2.0/24: reserved for examples, nobody is there
+			InetAddress local = probe.getLocalAddress();
+			return local == null || local.isAnyLocalAddress() || local.isLoopbackAddress() ? "" : local.getHostAddress();
+		} catch (IOException | RuntimeException e) {
+			return "";
+		}
+	}
+
+	/** An address written in numbers (never a name: looking one up could be watched) */
+	static boolean isLiteral(String host) {
+		return host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}") || (host.indexOf(':') >= 0 && host.matches("[0-9a-fA-F:.]+"));
+	}
+
+	static boolean isPublicV4(String host) {
+		if (host == null || !host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) {
+			return false;
+		}
+		try {
+			InetAddress a = InetAddress.getByName(host);
+			return !a.isSiteLocalAddress() && !a.isLoopbackAddress() && !a.isLinkLocalAddress() && !a.isAnyLocalAddress();
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	static String join(String host, int port) {
+		int zone = host.indexOf('%');
+		String h = zone < 0 ? host : host.substring(0, zone);
+		return (h.indexOf(':') >= 0 ? "[" + h + "]" : h) + ":" + port;
 	}
 
 	/** Splits {@code host:port} or {@code [ipv6]:port}; null when it is not one. */

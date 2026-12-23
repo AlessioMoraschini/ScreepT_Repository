@@ -1,3 +1,26 @@
+## 0.9.124 - 2026-12-23
+
+> Chat seguro renovado: una sola ventana sencilla para personas y grupos, chats que se pueden eliminar, no leídos conservados y chats que sobreviven a un cambio de dirección
+
+### New
+- Chat seguro: clic derecho en un chat para eliminarlo con todo lo que tiene en este PC; en un grupo significa salir de él. Una confirmación dice qué se pierde.
+- Chat seguro: los mensajes no leídos aparecen en negrita con un número en la lista, también tras cerrar y abrir el chat; la ventana muestra la última conexión de una persona.
+- Chat seguro: en cada acceso un aviso dice dónde están tus chats en este PC, con un botón para abrir la carpeta, y advierte que al eliminar esos archivos se pierden los chats.
+- Chat seguro: si cambia la dirección de este PC se te avisa y tus contactos aprenden la nueva por sí solos. Una nueva invitación a alguien que ya conoces continúa el mismo chat, reconocido por su clave.
+
+### Improved
+- Chat seguro: personas y grupos en una sola ventana y una sola lista, con botones claros; un único lugar acepta cualquier invitación y las ventanas se abren con el tamaño necesario. Lo que pocos necesitan está en las opciones avanzadas.
+- Chat seguro: las solicitudes de entrada y los votos de los grupos siguen visibles arriba hasta que respondes; un grupo siempre dice qué está esperando.
+- Chat seguro: un mensaje perdido con una conexión rota se envía de nuevo, nunca dos veces.
+- Chat seguro: la guía está reescrita, breve y paso a paso, con qué hacer cuando algo no funciona.
+- La guía abierta desde una ventana tiene el botón Maximizar (F11) y es más grande; las imágenes del chat seguro son mayores y más nítidas.
+
+### Fixed
+- Chats de grupo: las solicitudes de entrada y de lectura de mensajes anteriores no siempre llegaban a los demás, y a través de un relay los votos no se sumaban.
+- Chats de grupo: quien salía y volvía podía quedarse sin leer ni los mensajes antiguos ni los nuevos.
+- Editor de texto: al abrir un resultado de la búsqueda en el contenido de los archivos, la línea encontrada podía quedarse flotando sobre las pestañas y el resto de la ventana.
+- Editor de texto: con una cadena muy larga en una línea, como en muchos archivos JSON, una selección o un resultado de búsqueda podía dibujar el texto sobre el árbol de archivos.
+
 ## 0.9.123 - 2026-12-21
 
 > Novedad: unir PDF puede escribir el nombre del archivo en cada página y tomar carpetas enteras; guías animadas para el chat seguro

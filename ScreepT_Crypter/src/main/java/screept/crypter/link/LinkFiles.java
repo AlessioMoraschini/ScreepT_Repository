@@ -31,7 +31,11 @@ import java.util.Locale;
 public final class LinkFiles {
 
 	/** Feature level announced in the CAPS frame: 1 = files and "is typing". */
-	public static final int LEVEL = 1;
+	public static final int LEVEL = 2;
+	/** From this level on files and "is typing" work. */
+	public static final int LEVEL_FILES = 1;
+	/** From this level on the texts that arrive are confirmed ({@code SecureLink.TYPE_ACK}). */
+	static final int LEVEL_ACK = 2;
 	public static final long MAX_FILE_BYTES = 50L * 1024 * 1024;
 	/** Files a contact may be sending to us at the same time. */
 	public static final int MAX_INCOMING = 2;

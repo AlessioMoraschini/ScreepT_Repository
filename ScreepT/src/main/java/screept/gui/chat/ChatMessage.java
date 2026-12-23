@@ -78,6 +78,13 @@ final class ChatMessage {
 
 	/** What to show in the list of contacts under the name. */
 	String preview() {
-		return isFile() ? "\uD83D\uDCCE " + fileName : text.replace('\n', ' ');
+		if (isFile()) {
+			return "\uD83D\uDCCE " + fileName;
+		}
+		StringBuilder plain = new StringBuilder();
+		for (ChatMarkdown.Run r : ChatMarkdown.parse(text)) {
+			plain.append(r.text);
+		}
+		return plain.toString().replace('\n', ' ');
 	}
 }

@@ -1,0 +1,408 @@
+/**
+ *
+ * =========================================================================================
+ *  Copyright (C) 2019-2020
+ *
+ *  AM-Design-Development - (Alessio Moraschini)
+ * =========================================================================================
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+ * except in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the
+ * License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ */
+package screept.gui.chat;
+
+import java.awt.BorderLayout;
+import java.awt.Font;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
+import java.io.File;
+import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+
+import gui.commons.imagestudio.DialogFit;
+import net.miginfocom.swing.MigLayout;
+import screept.crypter.group.GroupNode;
+import screept.crypter.group.relay.GroupRelayLauncher;
+import screept.crypter.group.relay.GroupRelayMain;
+import screept.crypter.link.LinkGroups;
+import various.common.light.i18n.I18n;
+
+/**
+ * The conversation of a group, on the right side of the chat window. Everything that is not drawing lives in {@link LinkGroups}; this
+ * panel only asks and shows.
+ */
+final class GroupChatPanel extends JPanel implements ChatView.Actions {
+
+	private static final long serialVersionUID = 1L;
+	private static final int MAX_SHOWN = 500;
+
+	private final LinkChatFrame owner;
+	private final ChatView chatView = new ChatView(this);
+	private final ChatBanner.Stack banners = new ChatBanner.Stack();
+	private final JTextArea input = new JTextArea(1, 20);
+	private final JLabel avatar = new JLabel();
+	private final JLabel header = new JLabel(" ");
+	private final JLabel subtitle = new JLabel(" ");
+	private final JButton invite;
+	private final JButton details;
+	private final JButton send = new JButton();
+	private final Map<String, String> drafts = new HashMap<String, String>();
+	private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "SCPT-Link groups");
+		t.setDaemon(true);
+		return t;
+	});
+	private LinkGroups groups;
+	private String id;
+	/** The messages on the screen and their group: only what changes is drawn again */
+	private List<String> shownIds;
+	private String shownGroup;
+
+	GroupChatPanel(LinkChatFrame owner) {
+		super(new BorderLayout());
+		this.owner = owner;
+		header.setFont(header.getFont().deriveFont(Font.BOLD, 15f));
+		subtitle.setFont(subtitle.getFont().deriveFont(Font.PLAIN, 12f));
+		invite = ChatParts.button("chat.group_invite", () -> owner.inviteDialog(id));
+		details = ChatParts.button("chat.group_details", this::detailsDialog);
+		JPanel head = new JPanel(new MigLayout("insets 8 14 8 10, gapx 10", "[][grow][][]", "[]0[]"));
+		head.setBackground(ChatStyle.panel());
+		head.add(avatar, "span 1 2");
+		head.add(header, "growx, wmin 60, aligny bottom");
+		head.add(invite, "span 1 2");
+		head.add(details, "span 1 2, wrap");
+		head.add(subtitle, "growx, wmin 60, aligny top");
+		JPanel top = new JPanel(new BorderLayout());
+		top.setBackground(ChatStyle.chatBg());
+		top.add(head, BorderLayout.NORTH);
+		top.add(banners, BorderLayout.CENTER);
+		add(top, BorderLayout.NORTH);
+		add(chatView.scroller(), BorderLayout.CENTER);
+		add(ChatParts.composer(input, new JScrollPane(input), send, null, null, this::sendInput), BorderLayout.SOUTH);
+	}
+
+	void close() {
+		worker.shutdown(); // a text sent a moment ago still goes in the group
+		try {
+			worker.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		worker.shutdownNow();
+	}
+
+	String current() {
+		return id;
+	}
+
+	void show(LinkGroups groups, String groupId) {
+		if (!groupId.equals(id)) {
+			if (id != null) {
+				drafts.put(id, input.getText());
+			}
+			input.setText(drafts.containsKey(groupId) ? drafts.remove(groupId) : "");
+		}
+		this.groups = groups;
+		this.id = groupId;
+		refresh();
+	}
+
+	/** The group is not shown any more (deleted) */
+	void forget(String groupId) {
+		drafts.remove(groupId);
+		if (groupId.equals(id)) {
+			id = null;
+			shownGroup = null;
+			input.setText("");
+			chatView.clear();
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------ what is shown
+
+	/** One line about where we stand, for the list and the header */
+	static String stateOf(LinkGroups groups, String id) {
+		if (groups.isJoining(id)) {
+			GroupNode.Decision mine = groups.with(id, n -> n.myAdmission());
+			return mine == null ? I18n.t("chat.group_joining") : I18n.fmt("chat.group_admission_short", mine.approvals, mine.required);
+		}
+		if (Boolean.TRUE.equals(groups.with(id, n -> n.isLeft()))) {
+			return I18n.t("chat.group_left_short");
+		}
+		Integer n = groups.with(id, g -> g.members().size());
+		return n == null ? "" : n == 1 ? I18n.t("chat.group_only_you") : I18n.fmt("chat.group_members_n", n);
+	}
+
+	void refresh() {
+		if (id == null || groups == null || groups.with(id, n -> true) == null) {
+			return;
+		}
+		boolean joining = groups.isJoining(id);
+		boolean left = Boolean.TRUE.equals(groups.with(id, n -> n.isLeft()));
+		boolean writes = !joining && !left && Boolean.TRUE.equals(groups.with(id, n -> n.canWrite()));
+		String title = groups.title(id);
+		avatar.setIcon(ChatStyle.avatarIcon(title, id, 40));
+		header.setText(title);
+		String names = groups.<String>with(id, n -> String.join(", ", n.memberNames()));
+		subtitle.setText(joining || left ? stateOf(groups, id) : stateOf(groups, id) + ": " + names);
+		subtitle.setToolTipText(joining || left ? null : names);
+		subtitle.setForeground(ChatStyle.muted());
+		invite.setVisible(!joining && !left);
+		details.setVisible(!joining && !left);
+		input.setEnabled(writes);
+		send.setEnabled(writes);
+		int locked = showConversation(joining);
+		showBanners(joining, left, writes, locked);
+	}
+
+	/** @return how many messages cannot be read: they are not drawn one by one, a banner says it once */
+	private int showConversation(boolean joining) {
+		List<GroupNode.Line> lines = joining ? Collections.<GroupNode.Line>emptyList() : groups.with(id, n -> n.messages());
+		List<ChatMessage> shown = new ArrayList<ChatMessage>();
+		List<String> ids = new ArrayList<String>();
+		int locked = 0;
+		for (GroupNode.Line l : lines) {
+			if (l.text == null) {
+				locked++;
+			} else {
+				ids.add(l.id);
+				shown.add(new ChatMessage(l.mine, l.time, l.mine ? l.text : "**" + l.author + "**\n" + l.text, null));
+			}
+		}
+		boolean same = id.equals(shownGroup);
+		if (same && !shownIds.isEmpty() && ids.size() >= shownIds.size() && ids.subList(0, shownIds.size()).equals(shownIds)) {
+			for (ChatMessage m : shown.subList(shownIds.size(), shown.size())) {
+				chatView.append(m); // who is reading further up is not moved
+			}
+		} else if (!same || !ids.equals(shownIds)) {
+			chatView.show(shown.size() > MAX_SHOWN ? shown.subList(shown.size() - MAX_SHOWN, shown.size()) : shown, same);
+		}
+		shownIds = ids;
+		shownGroup = id;
+		return locked;
+	}
+
+	private void showBanners(boolean joining, boolean left, boolean writes, int locked) {
+		List<ChatBanner> list = new ArrayList<ChatBanner>();
+		final String group = id;
+		if (joining) {
+			GroupNode.Decision mine = groups.with(id, n -> n.myAdmission());
+			if (mine == null) {
+				list.add(new ChatBanner(NoticeBar.Level.INFO, I18n.t("chat.group_joining_text")).action(I18n.t("chat.group_ticket_show"), () -> ticketDialog(group)));
+			} else {
+				list.add(new ChatBanner(NoticeBar.Level.INFO, I18n.fmt("chat.group_admission_text", mine.approvals, mine.required)));
+			}
+		} else if (left) {
+			list.add(new ChatBanner(NoticeBar.Level.WARN, I18n.t("chat.group_left")).action(I18n.t("chat.delete_chat"), owner::deleteSelected));
+		} else {
+			for (final GroupNode.Decision d : owner.putOff(id)) {
+				list.add(new ChatBanner(NoticeBar.Level.WARN, I18n.fmt(d.rejoin ? "chat.group_vote_rejoin" : "chat.group_vote_history", d.who, d.approvals, d.required))
+						.action(I18n.t("chat.group_approve"), () -> owner.approve(group, d)));
+			}
+			if (!writes) {
+				list.add(new ChatBanner(NoticeBar.Level.INFO, I18n.t("chat.group_no_key")));
+			}
+			Integer members = groups.with(id, n -> n.members().size());
+			if (members != null && members == 1) {
+				list.add(new ChatBanner(NoticeBar.Level.INFO, I18n.t("chat.group_alone")).action(I18n.t("chat.group_invite"), () -> owner.inviteDialog(group)));
+			}
+			GroupNode.Decision asked = groups.with(id, n -> n.myHistoryRequest());
+			if (asked != null) {
+				list.add(new ChatBanner(NoticeBar.Level.INFO, I18n.fmt("chat.group_history_wait", locked, asked.approvals, asked.required)));
+			} else if (locked > 0 && writes && members != null && members > 1) {
+				list.add(new ChatBanner(NoticeBar.Level.INFO, I18n.fmt("chat.group_locked_notice", locked)).action(I18n.t("chat.group_history_ask"),
+						() -> run(() -> groups.requestHistory(group))));
+			}
+		}
+		banners.show(list);
+	}
+
+	String bannerText() {
+		return banners.plainText();
+	}
+
+	ChatView view() {
+		return chatView;
+	}
+
+	JTextArea input() {
+		return input;
+	}
+
+	// ------------------------------------------------------------------------------------------ actions
+
+	interface Task {
+		void run() throws Exception;
+	}
+
+	/** Something that can wait or fail: off the window thread, then the window is refreshed */
+	void run(final Task task) {
+		final String about = id;
+		worker.execute(() -> {
+			try {
+				task.run();
+			} catch (Exception e) {
+				SwingUtilities.invokeLater(() -> owner.warn(problem(e)));
+			}
+			if (about != null) {
+				owner.groupUpdated(about, 0);
+			}
+		});
+	}
+
+	static String problem(Exception e) {
+		return GroupNode.STILL_LISTED.equals(e.getMessage()) ? I18n.t("chat.group_still_listed") : String.valueOf(e.getMessage());
+	}
+
+	void sendInput() {
+		final String to = id;
+		final String text = input.getText().trim();
+		if (to == null || text.isEmpty() || !input.isEnabled()) {
+			return;
+		}
+		if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 8000) {
+			owner.warn(I18n.fmt("chat.too_long", 8000));
+			return; // the text stays where it is
+		}
+		input.setText("");
+		run(() -> groups.send(to, text));
+	}
+
+	/** The request to join as text, for when the PC of who invited us cannot be reached */
+	private void ticketDialog(String group) {
+		LinkGroups.JoinTicket ticket;
+		try {
+			ticket = groups.ticket(group);
+		} catch (java.io.IOException e) {
+			owner.warn(problem(e));
+			return;
+		}
+		final JTextArea text = new JTextArea(ticket.requestText, 5, 40);
+		text.setLineWrap(true);
+		text.setEditable(false);
+		JPanel p = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+		p.add(ChatParts.wrapped(I18n.t("chat.group_ticket"), 400));
+		p.add(new JScrollPane(text));
+		p.add(ChatParts.button("chat.invite_copy", () -> copyText(text.getText())));
+		p.add(ChatParts.wrapped(I18n.fmt("chat.group_ticket_code", "<b>" + ticket.safetyCode + "</b>"), 400), "gaptop 8");
+		ChatStyle.cursors(p);
+		JOptionPane.showMessageDialog(this, p, I18n.t("chat.group_ticket_show"), JOptionPane.PLAIN_MESSAGE);
+	}
+
+	private void detailsDialog() {
+		if (id != null) {
+			JDialog d = details(id);
+			d.setVisible(true);
+		}
+	}
+
+	/** Who is in, and what few need folded below */
+	JDialog details(final String group) {
+		final JDialog d = new JDialog(owner, I18n.t("chat.group_details_title"), true);
+		JPanel p = new JPanel(new MigLayout("insets 16, wrap 1", "[grow, fill]"));
+		JLabel title = new JLabel(groups.title(group));
+		title.setFont(title.getFont().deriveFont(Font.BOLD, 16f));
+		p.add(title);
+		p.add(new JLabel(I18n.t("chat.group_members")), "gaptop 8");
+		for (GroupNode.MemberInfo m : groups.with(group, n -> n.members())) {
+			JLabel line = new JLabel(m.name + (m.me ? " (" + I18n.t("chat.group_you") + ")" : ""), ChatStyle.avatarIcon(m.name, m.name, 26), JLabel.LEFT);
+			line.setIconTextGap(10);
+			p.add(line);
+		}
+		final JTextField relay = new JTextField(groups.with(group, n -> n.relay()), 24);
+		final int port = GroupRelayMain.DEFAULT_PORT;
+		final File dir = GroupRelayLauncher.defaultDir();
+		final JButton start = new JButton(I18n.fmt("chat.group_relay_start", port));
+		final JButton stop = new JButton(I18n.t("chat.group_relay_stop"));
+		stop.setEnabled(GroupRelayLauncher.isRunning(port));
+		start.setEnabled(!stop.isEnabled());
+		start.addActionListener(e -> {
+			try {
+				GroupRelayLauncher.start(port, dir);
+				start.setEnabled(false);
+				stop.setEnabled(true);
+				if (relay.getText().trim().isEmpty()) {
+					relay.setText(localHost() + ":" + port);
+				}
+			} catch (java.io.IOException ex) {
+				JOptionPane.showMessageDialog(d, String.valueOf(ex.getMessage()), I18n.t("chat.group_title"), JOptionPane.WARNING_MESSAGE);
+			}
+		});
+		stop.addActionListener(e -> {
+			if (GroupRelayLauncher.stop(dir)) {
+				stop.setEnabled(false);
+				start.setEnabled(true);
+			}
+		});
+		JPanel extra = new JPanel(new MigLayout("insets 0, wrap 2", "[grow, fill][]"));
+		extra.add(ChatParts.wrapped(I18n.t("chat.group_relay_note"), 400), "span 2");
+		extra.add(new JLabel(I18n.t("chat.group_relay")), "span 2, gaptop 6");
+		extra.add(relay);
+		extra.add(ChatParts.button("chat.group_relay_save", () -> run(() -> groups.setRelay(group, relay.getText()))));
+		extra.add(start);
+		extra.add(stop);
+		p.add(ChatParts.advanced(extra), "gaptop 10");
+		JButton delete = ChatParts.button("chat.group_leave_delete", () -> {
+			d.dispose();
+			owner.deleteSelected();
+		});
+		p.add(delete, "gaptop 14, split 2");
+		p.add(ChatParts.button("chat.close", d::dispose));
+		ChatStyle.cursors(p);
+		d.setContentPane(p);
+		DialogFit.apply(d, owner);
+		return d;
+	}
+
+	private static String localHost() {
+		try {
+			return InetAddress.getLocalHost().getHostAddress();
+		} catch (java.io.IOException e) {
+			return "127.0.0.1";
+		}
+	}
+
+	private static void copyText(String text) {
+		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+	}
+
+	// ------------------------------------------------------------------------------------------ ChatView.Actions
+
+	@Override
+	public void openImage(ChatMessage message) {
+		// no pictures in groups yet
+	}
+
+	@Override
+	public void save(ChatMessage message) {
+		// no files in groups yet
+	}
+
+	@Override
+	public void copy(ChatMessage message) {
+		copyText(message.text);
+	}
+}

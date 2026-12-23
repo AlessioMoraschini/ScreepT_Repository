@@ -308,6 +308,72 @@ public class LinkServerModeTest {
 		probe.presence(stranger, "", "", "ScreepT test", Collections.<String>emptyList(), Collections.<String, String>emptyMap());
 		assertFalse("Bob's handle is unknown to the server", probe.lookup(stranger, bob.serverHandle()).found);
 	}
+	/** Both closed ScreepT and are somewhere else (another port here): with the server nobody has to send a new invite */
+	@Test(timeout = 240000)
+	public void whenBothMoveTheServerPutsThemBackInTouchAndANewInviteKeepsTheChoice() throws Exception {
+		alice.close();
+		bob.close();
+		Identity aliceId = Identity.generate();
+		Identity bobId = Identity.generate();
+		File bobState = new File(dir, "bob2.state");
+		aliceState = new File(dir, "alice2.state");
+		alice = new LinkSessionManager(aliceId, aliceState, LOCAL, 0, aliceEvents);
+		bob = new LinkSessionManager(bobId, bobState, LOCAL, 0, bobEvents);
+		LinkContact[] c = pair();
+		assertTrue(alice.saveServerSettings(base, "", "", true));
+		assertTrue(bob.saveServerSettings(base, "", "", true));
+		alice.setViaServer(c[0], true);
+		bob.setViaServer(c[1], true);
+		waitFor("handles", () -> !c[0].serverHandle().isEmpty() && !c[1].serverHandle().isEmpty());
+		alice.rename(c[0], "My Bob");
+		alice.setVerified(c[0], true);
+		alice.close();
+		bob.close();
+		alice = new LinkSessionManager(aliceId, aliceState, LOCAL, 0, aliceEvents);
+		bob = new LinkSessionManager(bobId, bobState, LOCAL, 0, bobEvents);
+		waitFor("both online again by themselves", () -> alice.contacts().get(0).state() == LinkContact.State.ONLINE
+				&& bob.contacts().get(0).state() == LinkContact.State.ONLINE);
+		assertTrue(alice.send(alice.contacts().get(0), "found you"));
+		assertEquals("found you", bobEvents.texts.poll(30, TimeUnit.SECONDS));
+
+		bob.disconnect(bob.contacts().get(0));
+		bob.acceptInvite(alice.createInvite(false, Arrays.asList(LOCAL + ":" + alice.listenPort()), 10).toText());
+		waitFor("online after the new invite", () -> alice.contacts().get(0).state() == LinkContact.State.ONLINE
+				&& bob.contacts().get(0).state() == LinkContact.State.ONLINE);
+		assertEquals(1, alice.contacts().size());
+		assertEquals(1, bob.contacts().size());
+		LinkContact a = alice.contacts().get(0);
+		assertTrue("name, mark and way of connecting stay", "My Bob".equals(a.name()) && a.isVerified() && a.viaServer() && bob.contacts().get(0).viaServer());
+	}
+
+	@Test(timeout = 240000)
+	public void aGroupWorksWhenItsMembersOnlyMeetThroughTheServer() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0], b = c[1];
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		alice.setViaServer(a, true);
+		bob.setViaServer(b, true);
+		waitFor("handles", () -> !a.serverHandle().isEmpty() && !b.serverHandle().isEmpty());
+		waitFor("both known by the server", () -> "ok".equals(alice.serverStatus()) && "ok".equals(bob.serverStatus()));
+		final String id = alice.groups().create("Trip", "Alice");
+		bob.groups().join(alice.groups().invite(id, false, Arrays.asList(LOCAL + ":" + alice.listenPort()), 10).toText(), "Bob", true);
+		waitFor("the request", () -> !alice.groups().pendingOffers(id).isEmpty());
+		alice.groups().acceptJoin(alice.groups().pendingOffers(id).get(0));
+		waitFor("bob in the group", () -> bob.groups().with(id, n -> n.isMember() && n.canWrite()));
+
+		alice.disconnect(a);
+		waitFor("offline", () -> a.state() != LinkContact.State.ONLINE && b.state() != LinkContact.State.ONLINE);
+		alice.setAddresses(a, Collections.<String>emptyList(), "");
+		bob.setAddresses(b, Collections.<String>emptyList(), "");
+		alice.groups().send(id, "while apart");
+		alice.connectNow(a);
+		bob.connectNow(b);
+		waitFor("the text through the server", () -> bob.groups().with(id, n -> n.lastMessage() != null && "while apart".equals(n.lastMessage().text)));
+		bob.groups().leave(id);
+		waitFor("alice knows bob left", () -> alice.groups().with(id, n -> n.memberNames().size() == 1));
+	}
+
 	@Test(timeout = 180000)
 	public void aUserNameAlreadyTakenIsReportedAtOnce() throws Exception {
 		assertTrue(alice.saveServerSettings(base, "", "samename", false));

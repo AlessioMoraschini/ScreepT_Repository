@@ -119,6 +119,10 @@ public final class GroupLog {
 		return out;
 	}
 
+	synchronized GroupEvent get(String idHex) {
+		return events.get(idHex);
+	}
+
 	GroupState state() {
 		synchronized (this) {
 			if (state == null) {
@@ -131,7 +135,14 @@ public final class GroupLog {
 	/** What a new event of this node should name as parents: the events nobody else names yet (at most {@link GroupEvent#MAX_PARENTS}) */
 	synchronized List<byte[]> heads() {
 		Set<String> named = new HashSet<String>();
-		List<GroupEvent> known = ordered();
+		// only events that had an effect: one that everybody skips could be missing somewhere, and what builds on it would be stuck
+		Set<String> applied = state().applied;
+		List<GroupEvent> known = new ArrayList<GroupEvent>();
+		for (GroupEvent event : ordered()) {
+			if (applied.contains(event.idHex())) {
+				known.add(event);
+			}
+		}
 		for (GroupEvent event : known) {
 			for (byte[] parent : event.parents) {
 				named.add(Hex.of(parent));
@@ -185,9 +196,10 @@ public final class GroupLog {
 		return out;
 	}
 
-	/** Throws away what is not a valid event of the group (a relay keeps only valid ones). Returns how many were dropped */
+	/** Throws away what was not written by somebody of the group (a relay keeps nothing else). Returns how many were dropped */
 	public synchronized int dropUnapplied() {
-		Set<String> keep = state().applied;
+		Set<String> keep = new HashSet<String>(state().applied);
+		keep.addAll(state().genuine);
 		int before = events.size();
 		events.keySet().retainAll(keep);
 		order = null;

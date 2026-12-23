@@ -51,6 +51,8 @@ public final class GroupNode implements GroupTarget {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 	private static final int GRANT_KEYS = 100;
+	/** Message of the error when who asks to join is still in the group for this member (their "I left" has not arrived) */
+	public static final String STILL_LISTED = "still-listed";
 
 	private final GroupKeys keys;
 	private final byte[] identity;
@@ -58,7 +60,6 @@ public final class GroupNode implements GroupTarget {
 	private final GroupLog log;
 	/** key event id -> key */
 	private final Map<String, byte[]> keyring = new HashMap<String, byte[]>();
-	private final Set<String> myVotes = new HashSet<String>();
 	private final Set<String> myGrants = new HashSet<String>();
 	private GroupState state;
 
@@ -155,6 +156,13 @@ public final class GroupNode implements GroupTarget {
 		if (!Arrays.equals(request.identity, authenticatedIdentity) || !Arrays.equals(request.groupId, log.groupId())) {
 			throw new IOException("The request is not from who is connected");
 		}
+		String candidate = Hex.of(GroupCrypto.sha256(request.signPublic));
+		if (state().members.containsKey(candidate) || isWaiting(candidate)) {
+			return; // another member (or this one, before) already did it
+		}
+		if (listsAnother(request)) {
+			throw new IOException(STILL_LISTED);
+		}
 		if (state().members.size() >= GroupState.MAX_MEMBERS) {
 			throw new IOException("The group is full");
 		}
@@ -221,11 +229,7 @@ public final class GroupNode implements GroupTarget {
 	/** Approves a request (rejoin or history). Refusing is not doing anything */
 	public void approve(String proposalId) throws IOException, CryptoException {
 		requireMember();
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		out.write(unhex(proposalId));
-		out.write(1);
-		publish(GroupEvent.VOTE, out.toByteArray());
-		myVotes.add(proposalId);
+		publishVote(proposalId);
 		autoActions(); // this vote may have been the one that approves: then the keys go out
 	}
 
@@ -265,10 +269,14 @@ public final class GroupNode implements GroupTarget {
 			rotate();
 			published++;
 		}
+		published += confirmHistory();
 		s = state();
+		// each one who approved hands over the keys it has: the first to do it may be new here and have only a part of them
 		Set<String> granted = new HashSet<String>();
 		for (GroupEvent grant : s.grants) {
-			granted.add(Hex.of(Arrays.copyOf(grant.payload, GroupEvent.ID_BYTES)));
+			if (Arrays.equals(grant.author, keys.memberId())) {
+				granted.add(Hex.of(Arrays.copyOf(grant.payload, GroupEvent.ID_BYTES)));
+			}
 		}
 		for (GroupState.Proposal p : s.proposals.values()) {
 			if (!p.rejoin && p.done && !granted.contains(p.id) && !myGrants.contains(p.id) && p.approvals.contains(Hex.of(keys.memberId()))
@@ -278,6 +286,45 @@ public final class GroupNode implements GroupTarget {
 			}
 		}
 		return published;
+	}
+
+	/**
+	 * Who lets somebody in is told "and they want to read the earlier messages": that yes holds for the reading too, which the rules
+	 * count apart once the new one is in. Nobody is asked the same thing twice.
+	 */
+	private int confirmHistory() throws IOException {
+		String me = Hex.of(keys.memberId());
+		List<String> agreed = new ArrayList<String>();
+		for (GroupState.Proposal p : state().proposals.values()) {
+			GroupEvent add = log.get(p.id);
+			if (p.rejoin || p.done || p.approvals.contains(me) || p.subject.idHex.equals(me) || add == null || add.type != GroupEvent.ADD) {
+				continue;
+			}
+			if (Arrays.equals(add.author, keys.memberId()) || votedOn(p.id)) {
+				agreed.add(p.id);
+			}
+		}
+		for (String id : agreed) {
+			publishVote(id);
+		}
+		return agreed.size();
+	}
+
+	/** True when this member has already said yes to the request (whatever part of it the vote counted for) */
+	private boolean votedOn(String proposalId) {
+		for (GroupEvent event : log.all()) {
+			if (event.type == GroupEvent.VOTE && Arrays.equals(event.author, keys.memberId())
+					&& event.payload.length == GroupEvent.ID_BYTES + 1 && Hex.of(Arrays.copyOf(event.payload, GroupEvent.ID_BYTES)).equals(proposalId)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void publishVote(String proposalId) throws IOException {
+		byte[] payload = Arrays.copyOf(unhex(proposalId), GroupEvent.ID_BYTES + 1);
+		payload[GroupEvent.ID_BYTES] = 1;
+		publish(GroupEvent.VOTE, payload);
 	}
 
 	private void rotate() throws IOException, CryptoException {
@@ -381,6 +428,21 @@ public final class GroupNode implements GroupTarget {
 		return out;
 	}
 
+	/** True when who has this identity key is a member now */
+	public boolean listsIdentity(byte[] who) {
+		return nameOf(who) != null;
+	}
+
+	/** The name of the member with this identity key, or null */
+	public String nameOf(byte[] who) {
+		for (GroupState.Member m : state().members.values()) {
+			if (Arrays.equals(m.identity, who)) {
+				return m.name;
+			}
+		}
+		return null;
+	}
+
 	/** True if this identity key (of an SCPT-Link contact) is, or was, a member: only those are told about the group */
 	public boolean knows(byte[] identity) {
 		for (GroupState.Member m : state().everyone.values()) {
@@ -393,8 +455,82 @@ public final class GroupNode implements GroupTarget {
 
 	/** Was a member and is not any more (left): the keys are gone and the conversation cannot be read */
 	public boolean isLeft() {
+		return state().leftMembers.contains(Hex.of(keys.memberId()));
+	}
+
+	/** While a member proposed to let this participant back in and the others still have to agree: how many did. Null otherwise */
+	public Decision myAdmission() {
 		String me = Hex.of(keys.memberId());
-		return state().everyone.containsKey(me) && !state().members.containsKey(me);
+		for (GroupState.Proposal p : state().proposals.values()) {
+			if (p.rejoin && p.subject.idHex.equals(me)) {
+				return new Decision(p.id, true, p.subject.name, p.approvals.size(), p.required);
+			}
+		}
+		return null;
+	}
+
+	/** The request of this participant to read the earlier messages, while it waits for approvals. Null otherwise */
+	public Decision myHistoryRequest() {
+		String me = Hex.of(keys.memberId());
+		for (GroupState.Proposal p : state().proposals.values()) {
+			if (!p.rejoin && !p.done && p.subject.idHex.equals(me)) {
+				return new Decision(p.id, false, p.subject.name, p.approvals.size(), p.required);
+			}
+		}
+		return null;
+	}
+
+	/** True while the same person is still in the group with the keys they had before leaving */
+	public boolean listsAnother(JoinRequest request) {
+		for (GroupState.Member m : state().members.values()) {
+			if (Arrays.equals(m.identity, request.identity) && !Arrays.equals(m.signPublic, request.signPublic)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** True when who made this request is a member now */
+	public boolean listsMember(JoinRequest request) {
+		return state().members.containsKey(Hex.of(GroupCrypto.sha256(request.signPublic)));
+	}
+
+	/** True when this request was already accepted here (they are in, or wait for the votes, or were in and left) */
+	public boolean hasSeen(JoinRequest request) {
+		return state().everyone.containsKey(Hex.of(GroupCrypto.sha256(request.signPublic)));
+	}
+
+	private boolean isWaiting(String memberIdHex) {
+		for (GroupState.Proposal p : state().proposals.values()) {
+			if (p.rejoin && p.subject.idHex.equals(memberIdHex)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** True once this member has a key to write with: just let in, the key arrives with the next contact with another member */
+	public boolean canWrite() {
+		return isMember() && hasAnyKey();
+	}
+
+	/** Messages of the others this participant can read: how many (nothing is decrypted) */
+	public int readableFromOthers() {
+		int n = 0;
+		GroupState s = state();
+		for (GroupEvent event : s.messages) {
+			GroupState.Member author = s.everyone.get(Hex.of(event.author));
+			if ((author == null || !Arrays.equals(author.identity, identity))
+					&& keyring.containsKey(Hex.of(Arrays.copyOf(event.payload, GroupEvent.ID_BYTES)))) {
+				n++;
+			}
+		}
+		return n;
+	}
+
+	/** What is left to do after leaving: tell the others. Null if this participant has not left or was alone */
+	public GroupFarewell farewell() throws IOException {
+		return isLeft() && !state().members.isEmpty() ? GroupFarewell.of(log, keys.memberId()) : null;
 	}
 
 	public List<String> memberNames() {
@@ -409,23 +545,39 @@ public final class GroupNode implements GroupTarget {
 	public List<Line> messages() {
 		List<Line> out = new ArrayList<Line>();
 		GroupState s = state();
-		String me = Hex.of(keys.memberId());
 		for (GroupEvent event : s.messages) {
-			String author = Hex.of(event.author);
-			GroupState.Member member = s.everyone.get(author);
-			String text = null;
-			byte[] key = keyring.get(Hex.of(Arrays.copyOf(event.payload, GroupEvent.ID_BYTES)));
-			if (key != null) {
-				try {
-					text = new String(GroupCrypto.open(key, Arrays.copyOfRange(event.payload, GroupEvent.ID_BYTES, event.payload.length)),
-							StandardCharsets.UTF_8);
-				} catch (CryptoException e) {
-					text = null;
-				}
-			}
-			out.add(new Line(event.idHex(), member == null ? "?" : member.name, author.equals(me), event.time, text));
+			out.add(line(s, event));
 		}
 		return out;
+	}
+
+	/** The last message this participant can read (only that one is decrypted), or null */
+	public Line lastMessage() {
+		GroupState s = state();
+		for (int i = s.messages.size() - 1; i >= 0; i--) {
+			Line line = line(s, s.messages.get(i));
+			if (line.text != null) {
+				return line;
+			}
+		}
+		return null;
+	}
+
+	private Line line(GroupState s, GroupEvent event) {
+		GroupState.Member member = s.everyone.get(Hex.of(event.author));
+		String text = null;
+		byte[] key = keyring.get(Hex.of(Arrays.copyOf(event.payload, GroupEvent.ID_BYTES)));
+		if (key != null) {
+			try {
+				text = new String(GroupCrypto.open(key, Arrays.copyOfRange(event.payload, GroupEvent.ID_BYTES, event.payload.length)),
+						StandardCharsets.UTF_8);
+			} catch (CryptoException e) {
+				text = null;
+			}
+		}
+		// who left and came back has a new id: what they wrote before is still theirs
+		boolean mine = Arrays.equals(event.author, keys.memberId()) || (member != null && Arrays.equals(member.identity, identity));
+		return new Line(event.idHex(), member == null ? "?" : member.name, mine, event.time, text);
 	}
 
 	private GroupState state() {
@@ -439,7 +591,7 @@ public final class GroupNode implements GroupTarget {
 	private void refresh() {
 		state = log.state();
 		String me = Hex.of(keys.memberId());
-		if (state.everyone.containsKey(me) && !state.members.containsKey(me)) {
+		if (state.leftMembers.contains(me)) {
 			keyring.clear(); // left: what was read stays unreadable, nothing more is opened
 			return;
 		}

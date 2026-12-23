@@ -121,7 +121,7 @@ public class EncryptedFilesScreeptTest {
 		}
 		assertEquals("derived", result.get());
 		assertTrue("the wait window was visible during the work (" + shownDuringWork.get() + " vs " + before + ")", shownDuringWork.get() > before);
-		assertEquals("and gone afterwards", before, visibleWindows());
+		assertTrue("and gone afterwards", visibleWindows() <= before); // windows left by other tests may close meanwhile
 	}
 
 	@Test

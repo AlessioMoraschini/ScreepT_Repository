@@ -6,6 +6,29 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.124 - 2026-12-23
+
+> Secure chat redone: one simple window for people and groups, delete a chat, unread messages kept, and chats that survive a change of address
+
+### New
+- Secure chat: right-click a chat to delete it, with everything it has on this PC; for a group it means leaving it. A confirmation says what is lost.
+- Secure chat: unread messages are bold with a number in the list, also after closing and opening the chat again; the window shows when a person was last seen.
+- Secure chat: at each access a notice says where your chats are on this PC, with a button to open the folder, and warns that deleting those files means losing the chats.
+- Secure chat: when the address of this PC changes you are told, and your contacts learn the new one by themselves. A new invite to somebody you already know continues the same chat, recognised by their key.
+
+### Improved
+- Secure chat: people and groups are in one window and one list, with clear buttons; a single place accepts every kind of invite and windows open big enough to show everything. What few people need is under Advanced options.
+- Secure chat: requests to join and votes of the groups stay visible at the top until you answer; a group always says what it is waiting for.
+- Secure chat: a message lost with a broken connection is sent again, never twice.
+- Secure chat: the guide is rewritten, short and step by step, with what to do when something does not work.
+- The guide opened from a window has a Maximize button (F11) and is larger; its pictures of the secure chat are bigger and sharper.
+
+### Fixed
+- Group chats: requests to join and to read the earlier messages did not always reach the others, and through a relay the votes did not add up.
+- Group chats: who left and came back could stay unable to read old and new messages.
+- Text editor: after opening a result of the file content search, the line found could stay floating over the tabs and the rest of the window.
+- Text editor: with a very long string on one line, as in many JSON files, a selection or a search result could draw the text over the file tree.
+
 ## 0.9.123 - 2026-12-21
 
 > New: PDF merge can write the file name on each page and take whole folders; animated how-to for the secure chat

@@ -1,3 +1,26 @@
+## 0.9.124 - 2026-12-23
+
+> Chat seguro refeito: uma única janela simples para pessoas e grupos, chats que podem ser eliminados, não lidos preservados e chats que sobrevivem a uma mudança de endereço
+
+### New
+- Chat seguro: clique direito num chat para o eliminar com tudo o que ele tem neste PC; num grupo, significa sair dele. Uma confirmação diz o que se perde.
+- Chat seguro: mensagens não lidas ficam em negrito com um número na lista, também depois de fechar e abrir o chat; a janela mostra quando a pessoa foi vista pela última vez.
+- Chat seguro: a cada acesso um aviso diz onde estão os teus chats neste PC, com um botão para abrir a pasta, e alerta que eliminar esses ficheiros faz perder os chats.
+- Chat seguro: quando o endereço deste PC muda, és avisado e os teus contactos aprendem o novo sozinhos. Um novo convite a quem já conheces continua o mesmo chat, reconhecido pela chave.
+
+### Improved
+- Chat seguro: pessoas e grupos numa só janela e numa só lista, com botões claros; um único lugar aceita qualquer convite e as janelas abrem no tamanho necessário. O que poucos precisam está nas opções avançadas.
+- Chat seguro: pedidos de entrada e votos dos grupos ficam visíveis no topo até responderes; um grupo sempre diz o que está esperando.
+- Chat seguro: uma mensagem perdida com uma conexão interrompida é enviada de novo, nunca duas vezes.
+- Chat seguro: o guia foi reescrito, curto e passo a passo, com o que fazer quando algo não funciona.
+- O guia aberto a partir de uma janela tem o botão Maximizar (F11) e é maior; as imagens do chat seguro são maiores e mais nítidas.
+
+### Fixed
+- Chats de grupo: pedidos de entrada e de leitura das mensagens anteriores nem sempre chegavam aos outros, e por um relay os votos não se somavam.
+- Chats de grupo: quem saía e voltava podia ficar sem ler nem as mensagens antigas nem as novas.
+- Editor de texto: ao abrir um resultado da pesquisa no conteúdo dos ficheiros, a linha encontrada podia ficar a flutuar sobre os separadores e o resto da janela.
+- Editor de texto: com uma cadeia muito longa numa só linha, como em muitos ficheiros JSON, uma seleção ou um resultado de pesquisa podia desenhar o texto sobre a árvore de ficheiros.
+
 ## 0.9.123 - 2026-12-21
 
 > Novo: a união de PDF pode escrever o nome do arquivo em cada página e aceitar pastas inteiras; guias animados para o chat seguro

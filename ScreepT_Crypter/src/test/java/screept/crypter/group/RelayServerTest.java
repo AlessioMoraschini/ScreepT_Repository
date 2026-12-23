@@ -90,6 +90,43 @@ public class RelayServerTest {
 		}
 	}
 
+	/** A vote that is not the last one needed must reach the others too, with everything written after it */
+	@Test
+	public void votesAddUpThroughTheRelayAndNothingAfterThemIsLost() throws Exception {
+		File dir = Files.createTempDirectory("relay").toFile();
+		GroupRelayServer server = new GroupRelayServer(dir, "127.0.0.1", 0);
+		try {
+			GroupNode a = GroupNode.create("G", "A", identity(1));
+			GroupNode[] others = new GroupNode[4];
+			a.send("old");
+			for (int i = 0; i < others.length; i++) {
+				others[i] = GroupNode.forJoining(a.groupId(), "M" + i, identity(2 + i));
+				a.addMember(others[i].joinRequest(false), identity(2 + i));
+			}
+			visit(server, a);
+			for (GroupNode n : others) {
+				visit(server, n);
+			}
+			String request = others[0].requestHistory(); // needs the four others
+			visit(server, others[0]);
+			for (GroupNode n : new GroupNode[] { a, others[1], others[2], others[3] }) {
+				visit(server, n);
+				n.approve(request);
+				visit(server, n);
+			}
+			visit(server, others[0]);
+			visit(server, a);
+			visit(server, others[0]);
+			assertTrue("the four votes added up: " + texts(others[0]), texts(others[0]).contains("A:old"));
+			others[3].send("later");
+			visit(server, others[3]);
+			visit(server, a);
+			assertTrue("what follows the votes goes on", texts(a).contains("M3:later"));
+		} finally {
+			server.close();
+		}
+	}
+
 	@Test
 	public void theRelayKeepsOnlyValidEventsOfRealGroups() throws Exception {
 		File dir = Files.createTempDirectory("relay").toFile();

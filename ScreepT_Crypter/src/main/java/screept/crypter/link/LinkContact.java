@@ -54,7 +54,31 @@ public final class LinkContact {
 	byte[] latestKey;
 	byte[] previousKey;
 	private volatile State state = State.OFFLINE;
-	/** Texts typed while offline, sent when the contact is back. Memory only. */
+	/** When the contact was last known to be there (0 = never since this is kept). */
+	private volatile long lastSeen;
+	/** Messages of a saved chat the user has not seen yet. */
+	private volatile int unread;
+	/** The last session in which texts arrived and how many: told to the contact, who sends again what is missing. */
+	byte[] rxTag = new byte[8];
+	int rxCount;
+	/** Texts that left in a session that broke before the contact confirmed them; guarded by {@link #queue}. */
+	byte[] doubtTag;
+	final List<Sent> doubt = new ArrayList<Sent>();
+	/** One thread at a time empties the queue, so the order holds. */
+	final Object flushLock = new Object();
+
+	/** A text on its way: {@code last} is the number, in its session, of the last frame it was cut into. */
+	static final class Sent {
+		final String text;
+		final int last;
+
+		Sent(String text, int last) {
+			this.text = text;
+			this.last = last;
+		}
+	}
+
+	/** Texts typed while offline, sent when the contact is back; saved with the contacts. */
 	final List<String> queue = Collections.synchronizedList(new ArrayList<String>());
 
 	LinkContact(String name, byte[] peerStatic, byte[] latestKey) {
@@ -189,15 +213,40 @@ public final class LinkContact {
 		this.state = state;
 	}
 
-	/** The texts waiting for this contact to be online, oldest first (a copy) */
+	/** The texts that did not surely arrive, oldest first (a copy): waiting for the contact, or sent and not confirmed */
 	public List<String> queuedTexts() {
 		synchronized (queue) {
-			return new ArrayList<String>(queue);
+			List<String> out = new ArrayList<String>();
+			for (Sent s : doubt) {
+				out.add(s.text);
+			}
+			out.addAll(queue);
+			return out;
 		}
 	}
 
 	public int queued() {
-		return queue.size();
+		synchronized (queue) {
+			return doubt.size() + queue.size();
+		}
+	}
+
+	/** When the contact was last connected with us, or 0 if never */
+	public long lastSeen() {
+		return lastSeen;
+	}
+
+	void seenAt(long timeMillis) {
+		lastSeen = Math.max(lastSeen, timeMillis);
+	}
+
+	/** Messages not seen yet that a saved chat had when ScreepT was closed */
+	public int unread() {
+		return unread;
+	}
+
+	void setUnread(int unread) {
+		this.unread = Math.max(0, unread);
 	}
 
 	synchronized boolean hasKey() {

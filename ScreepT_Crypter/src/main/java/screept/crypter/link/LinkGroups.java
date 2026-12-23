@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,6 +42,7 @@ import java.util.function.Function;
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.Identity;
 import screept.crypter.engine.SecureLink;
+import screept.crypter.group.GroupFarewell;
 import screept.crypter.group.GroupInvite;
 import screept.crypter.group.GroupNode;
 import screept.crypter.group.GroupSync;
@@ -56,7 +58,10 @@ import screept.crypter.group.relay.GroupRelayClient;
  */
 public final class LinkGroups {
 
-	private static final int MAGIC = 0x53474731; // SGG1
+	private static final int MAGIC_1 = 0x53474731; // SGG1: until 0.9.123
+	private static final int MAGIC = 0x53474732; // SGG2: what was read, and the groups left that the others do not know about yet
+	private static final int CONFIRM_SECONDS = 3;
+	private static final int LISTED_TRIES = 10;
 	private static final int RELAY_SECONDS = 60;
 
 	/** A request to join that a member must decide on */
@@ -75,6 +80,11 @@ public final class LinkGroups {
 			this.request = request;
 			this.via = via;
 			this.authenticated = authenticated;
+		}
+
+		/** The same request arrives again at every connection until it is answered: one line for the user */
+		String key() {
+			return groupIdHex + "/" + hex(request.digest());
 		}
 	}
 
@@ -97,16 +107,20 @@ public final class LinkGroups {
 		/** Contact id of the member that invited us, while we are not in yet */
 		String via = "";
 		boolean wantHistory;
-		boolean joinSent;
 		String relayHint = "";
+		/** Messages of the others already seen by the user; -1 = all of them (a file from before this was kept) */
+		int read;
 	}
 
 	private static final class Peer {
 		final LinkContact contact;
+		/** The session it belongs to: a session that ends late must not take away the one that replaced it */
+		final Object session;
 		final GroupSync sync;
 
-		Peer(LinkContact contact, GroupSync sync) {
+		Peer(LinkContact contact, Object session, GroupSync sync) {
 			this.contact = contact;
+			this.session = session;
 			this.sync = sync;
 		}
 	}
@@ -119,6 +133,10 @@ public final class LinkGroups {
 	private final LinkSessionManager.Events events;
 	private final Map<String, Entry> entries = new LinkedHashMap<String, Entry>();
 	private final Map<String, Peer> peers = new HashMap<String, Peer>();
+	private final Map<String, GroupFarewell> farewells = new LinkedHashMap<String, GroupFarewell>();
+	private final Map<String, JoinOffer> offers = new LinkedHashMap<String, JoinOffer>();
+	/** Requests the user said no to: not shown again until ScreepT is restarted */
+	private final Set<String> declined = new HashSet<String>();
 	private volatile long lastRelayRound;
 
 	LinkGroups(Identity me, File file, LinkSessionManager manager, LinkSessionManager.Events events) {
@@ -130,8 +148,12 @@ public final class LinkGroups {
 		this.events = events;
 		try {
 			load();
-		} catch (IOException | CryptoException e) {
-			events.problem("Could not read the group chats: " + e.getMessage());
+		} catch (IOException | CryptoException | RuntimeException e) {
+			entries.clear();
+			farewells.clear();
+			// the next save would write over it: put aside, never lost
+			File aside = new File(file.getPath() + "_" + System.currentTimeMillis() + ".old");
+			events.problem("Could not read the group chats: " + e.getMessage() + (file.renameTo(aside) ? ". Kept as " + aside.getName() : ""));
 		}
 		manager.scheduler().scheduleWithFixedDelay(new Runnable() {
 			@Override
@@ -163,6 +185,35 @@ public final class LinkGroups {
 		return e != null && !e.node.isMember() && !e.node.isLeft();
 	}
 
+	/** Messages of the others that the user has not seen yet (votes, keys and the like do not count) */
+	public synchronized int unread(String idHex) {
+		Entry e = entries.get(idHex);
+		return e == null || e.read < 0 ? 0 : Math.max(0, e.node.readableFromOthers() - e.read);
+	}
+
+	/** The user has the group in front: everything is seen */
+	public synchronized void markRead(String idHex) {
+		Entry e = entries.get(idHex);
+		if (e != null) {
+			int now = e.node.readableFromOthers();
+			if (e.read != now) {
+				e.read = now;
+				save();
+			}
+		}
+	}
+
+	/** The requests to join that wait for an answer of the user, for one group or (null) for all */
+	public synchronized List<JoinOffer> pendingOffers(String idHex) {
+		List<JoinOffer> out = new ArrayList<JoinOffer>();
+		for (JoinOffer offer : offers.values()) {
+			if (idHex == null || idHex.equals(offer.groupIdHex)) {
+				out.add(offer);
+			}
+		}
+		return out;
+	}
+
 	/** Runs {@code reader} on the group with the lock held; null if there is no such group */
 	public synchronized <T> T with(String idHex, Function<GroupNode, T> reader) {
 		Entry e = entries.get(idHex);
@@ -190,6 +241,11 @@ public final class LinkGroups {
 		if (!e.node.isMember()) {
 			throw new IOException("You are not a member of this group");
 		}
+		for (java.util.Iterator<String> it = declined.iterator(); it.hasNext();) {
+			if (it.next().startsWith(idHex)) {
+				it.remove(); // inviting again is changing one's mind
+			}
+		}
 		String link = manager.createInvite(viaRelay, hints, validMinutes).toText();
 		return new GroupInvite(e.node.groupId(), e.node.groupName(), e.node.relay(), link);
 	}
@@ -199,12 +255,26 @@ public final class LinkGroups {
 		GroupInvite invite = GroupInvite.parse(inviteText);
 		String id = hex(invite.groupId());
 		Entry e;
+		Entry before;
 		synchronized (this) {
-			if (entries.containsKey(id)) {
+			Entry old = entries.get(id);
+			if (old != null && old.node.isMember()) {
 				throw new CryptoException("You already have this group");
 			}
 			e = new Entry();
-			e.node = GroupNode.forJoining(invite.groupId(), myName, myStatic);
+			if (old != null && !old.node.isLeft()) {
+				e.node = old.node; // still waiting: another invitation, the same request
+			} else {
+				if (old != null) {
+					sayGoodbye(id, old.node);
+				}
+				e.node = GroupNode.forJoining(invite.groupId(), myName, myStatic);
+				GroupFarewell farewell = farewells.get(id);
+				if (farewell != null) {
+					e.node.receive(farewell.events()); // they must know we had left before they let us in again
+				}
+			}
+			before = old;
 			e.title = invite.name();
 			e.wantHistory = wantHistory;
 			e.relayHint = invite.relay();
@@ -220,11 +290,16 @@ public final class LinkGroups {
 				}
 			} catch (IOException | CryptoException ex) {
 				synchronized (this) {
-					entries.remove(id);
+					if (before != null) {
+						entries.put(id, before);
+					} else {
+						entries.remove(id);
+					}
 					save();
 				}
 				throw ex;
 			}
+			sendJoins(e.via); // the session may have started before we knew this contact is the one who invites us
 		}
 		events.groupsChanged();
 		relayKick();
@@ -252,16 +327,48 @@ public final class LinkGroups {
 		return new JoinOffer(id, e.node.groupName(), request, null, false);
 	}
 
-	/** The member agrees: the new one is in (and gets a key) as soon as the others hear of it */
+	/**
+	 * The member agrees: the new one is in (and gets a key) as soon as the others hear of it; who had left waits for the votes of the
+	 * others when one is not enough.
+	 */
 	public void acceptJoin(JoinOffer offer) throws IOException, CryptoException {
 		synchronized (this) {
 			Entry e = entry(offer.groupIdHex);
 			e.node.addMember(offer.request, offer.request.identity());
+			offers.remove(offer.key());
 			save();
 		}
 		events.groupUpdated(offer.groupIdHex, 1);
 		gossip(offer.groupIdHex, null);
 		relayKick();
+	}
+
+	/** Titles of the groups where this contact and we are both members */
+	public List<String> sharedWith(LinkContact contact) {
+		List<String> out = new ArrayList<String>();
+		for (String id : ids()) {
+			if (Boolean.TRUE.equals(with(id, n -> n.isMember() && n.listsIdentity(contact.peerStatic())))) {
+				out.add(title(id));
+			}
+		}
+		return out;
+	}
+
+	/** The name this contact uses in a group of ours, or null: better than a code for who has no other name */
+	String nameInGroups(LinkContact contact) {
+		for (String id : ids()) {
+			String name = with(id, n -> n.nameOf(contact.peerStatic()));
+			if (name != null) {
+				return name;
+			}
+		}
+		return null;
+	}
+
+	/** The user says no: the request is not shown again (who asked is not told) */
+	public synchronized void declineJoin(JoinOffer offer) {
+		offers.remove(offer.key());
+		declined.add(offer.key());
 	}
 
 	// ------------------------------------------------------------------------------------------- acting in a group
@@ -307,11 +414,43 @@ public final class LinkGroups {
 		afterChange(idHex);
 	}
 
-	/** Forgets the group on this installation (it stays for the others) */
-	public synchronized void remove(String idHex) {
-		entries.remove(idHex);
-		save();
+	/**
+	 * Leaves the group (if still in it) and deletes it from this PC: messages, keys, requests. Of the group only the news that we left
+	 * remains, without any key, until one of the others has it.
+	 */
+	public void remove(String idHex) {
+		synchronized (this) {
+			Entry e = entries.get(idHex);
+			if (e == null) {
+				return;
+			}
+			try {
+				if (e.node.isMember()) {
+					e.node.leave();
+				}
+				sayGoodbye(idHex, e.node);
+			} catch (IOException ex) {
+				events.problem("Could not leave the group: " + ex.getMessage());
+				return;
+			}
+			entries.remove(idHex);
+			for (JoinOffer offer : pendingOffers(idHex)) {
+				offers.remove(offer.key());
+			}
+			save();
+		}
 		events.groupsChanged();
+		gossip(idHex, null);
+		relayKick();
+		confirmFarewells();
+	}
+
+	/** Keeps the news that we left until somebody has it. The caller holds the lock */
+	private void sayGoodbye(String idHex, GroupNode node) throws IOException {
+		GroupFarewell farewell = node.farewell();
+		if (farewell != null) {
+			farewells.put(idHex, farewell);
+		}
 	}
 
 	private void afterChange(String idHex) {
@@ -322,7 +461,7 @@ public final class LinkGroups {
 
 	// ------------------------------------------------------------------------------------------- over the links
 
-	void sessionStarted(final LinkContact contact) {
+	void sessionStarted(final LinkContact contact, final Object session) {
 		final String contactId = contact.id();
 		GroupSync sync = new GroupSync(new GroupSync.Out() {
 			@Override
@@ -348,30 +487,19 @@ public final class LinkGroups {
 
 			@Override
 			public void joinRequest(byte[] groupId, byte[] raw) {
-				offerFrom(contact, hex(groupId), raw);
+				offerFrom(contact, hex(groupId), raw, 0);
 			}
 		});
 		synchronized (this) {
-			peers.put(contactId, new Peer(contact, sync));
+			peers.put(contactId, new Peer(contact, session, sync));
 		}
+		sendJoins(contactId);
 		try {
-			List<String> ids = ids();
+			Set<String> ids = new LinkedHashSet<String>(ids());
+			synchronized (this) {
+				ids.addAll(farewells.keySet());
+			}
 			for (String id : ids) {
-				Entry e;
-				boolean sendJoin;
-				synchronized (this) {
-					e = entries.get(id);
-					sendJoin = e != null && contactId.equals(e.via) && !e.joinSent && !e.node.isMember() && !e.node.isLeft();
-				}
-				if (sendJoin) {
-					byte[] request;
-					synchronized (this) {
-						request = e.node.joinRequest(e.wantHistory).raw();
-						e.joinSent = true;
-						save();
-					}
-					sync.sendJoin(e.node.groupId(), request);
-				}
 				if (targetFor(contact, id) != null) {
 					sync.hello(unhex(id), true);
 				}
@@ -379,20 +507,101 @@ public final class LinkGroups {
 		} catch (IOException e) {
 			// the link dropped: the next session starts again
 		}
-	}
-
-	void sessionEnded(LinkContact contact) {
-		synchronized (this) {
-			peers.remove(contact.id());
+		if (hasFarewells()) {
+			confirmFarewells();
 		}
 	}
 
-	void onFrame(LinkContact contact, byte[] data) {
+	/** Hands our requests to join to the member who invited us, at every connection until we are in: one that gets lost is not the last */
+	private void sendJoins(String contactId) {
+		Peer peer;
+		Map<byte[], byte[]> requests = new LinkedHashMap<byte[], byte[]>();
+		synchronized (this) {
+			peer = peers.get(contactId);
+			if (peer == null) {
+				return;
+			}
+			for (Entry e : entries.values()) {
+				if (contactId.equals(e.via) && !e.node.isMember() && !e.node.isLeft() && e.node.myAdmission() == null) {
+					try {
+						requests.put(e.node.groupId(), e.node.joinRequest(e.wantHistory).raw());
+					} catch (IOException ex) {
+						events.problem("Could not ask to join: " + ex.getMessage());
+					}
+				}
+			}
+		}
+		try {
+			for (Map.Entry<byte[], byte[]> r : requests.entrySet()) {
+				peer.sync.sendJoin(r.getKey(), r.getValue());
+			}
+		} catch (IOException e) {
+			// the link dropped: the next session asks again
+		}
+	}
+
+	private synchronized boolean hasFarewells() {
+		return !farewells.isEmpty();
+	}
+
+	/** Asks again who is connected whether they have the news that we left; once somebody does, nothing of the group is kept */
+	private void confirmFarewells() {
+		manager.scheduler().schedule(new Runnable() {
+			@Override
+			public void run() {
+				List<String> ids;
+				synchronized (LinkGroups.this) {
+					dropDoneFarewells();
+					ids = new ArrayList<String>(farewells.keySet());
+				}
+				for (String id : ids) {
+					gossip(id, null);
+				}
+				manager.scheduler().schedule(new Runnable() {
+					@Override
+					public void run() {
+						dropDoneFarewells();
+					}
+				}, CONFIRM_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		}, CONFIRM_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+	}
+
+	private synchronized void dropDoneFarewells() {
+		boolean changed = false;
+		for (java.util.Iterator<Map.Entry<String, GroupFarewell>> it = farewells.entrySet().iterator(); it.hasNext();) {
+			Map.Entry<String, GroupFarewell> f = it.next();
+			Entry again = entries.get(f.getKey());
+			if (f.getValue().isDone() || (again != null && again.node.isMember())) {
+				it.remove();
+				changed = true;
+			}
+		}
+		if (changed) {
+			save();
+		}
+	}
+
+	/** Tests: how many groups left are still to be told to the others */
+	synchronized int farewellCount() {
+		return farewells.size();
+	}
+
+	void sessionEnded(LinkContact contact, Object session) {
+		synchronized (this) {
+			Peer peer = peers.get(contact.id());
+			if (peer != null && peer.session == session) {
+				peers.remove(contact.id());
+			}
+		}
+	}
+
+	void onFrame(LinkContact contact, Object session, byte[] data) {
 		Peer peer;
 		synchronized (this) {
 			peer = peers.get(contact.id());
 		}
-		if (peer == null) {
+		if (peer == null || peer.session != session) {
 			return;
 		}
 		try {
@@ -402,7 +611,7 @@ public final class LinkGroups {
 		}
 	}
 
-	private void offerFrom(LinkContact contact, String idHex, byte[] raw) {
+	private void offerFrom(final LinkContact contact, final String idHex, final byte[] raw, final int tries) {
 		JoinOffer offer;
 		synchronized (this) {
 			Entry e = entries.get(idHex);
@@ -415,6 +624,20 @@ public final class LinkGroups {
 					return; // somebody else's request: not accepted over this link
 				}
 				offer = new JoinOffer(idHex, e.node.groupName(), request, contact, true);
+				if (offers.containsKey(offer.key()) || declined.contains(offer.key()) || e.node.hasSeen(request)) {
+					return; // asked already
+				}
+				if (e.node.listsAnother(request) && tries < LISTED_TRIES) {
+					// who comes back is still in our list: the news that they left travels right behind the request
+					manager.scheduler().schedule(new Runnable() {
+						@Override
+						public void run() {
+							offerFrom(contact, idHex, raw, tries + 1);
+						}
+					}, 1, java.util.concurrent.TimeUnit.SECONDS);
+					return;
+				}
+				offers.put(offer.key(), offer);
 			} catch (IOException ex) {
 				return;
 			}
@@ -427,10 +650,18 @@ public final class LinkGroups {
 		final Entry e;
 		synchronized (this) {
 			e = entries.get(idHex);
-			if (e == null || !(e.node.knows(contact.peerStatic()) || contact.id().equals(e.via))) {
+			if (e == null) {
+				GroupFarewell farewell = farewells.get(idHex);
+				return farewell != null && farewell.knows(contact.peerStatic()) ? farewell : null;
+			}
+			if (!(e.node.knows(contact.peerStatic()) || contact.id().equals(e.via))) {
 				return null;
 			}
 		}
+		return locked(e);
+	}
+
+	private GroupTarget locked(final Entry e) {
 		return new GroupTarget() {
 			@Override
 			public byte[] have() {
@@ -499,15 +730,12 @@ public final class LinkGroups {
 			for (Map.Entry<String, Entry> en : entries.entrySet()) {
 				Entry e = en.getValue();
 				String relay = e.node.relay().isEmpty() ? e.relayHint : e.node.relay();
-				if (relay.isEmpty() || e.node.isLeft()) {
-					continue;
+				addVisit(byRelay, relay, en.getKey());
+			}
+			for (Map.Entry<String, GroupFarewell> en : farewells.entrySet()) {
+				if (!entries.containsKey(en.getKey())) {
+					addVisit(byRelay, en.getValue().relay(), en.getKey());
 				}
-				List<byte[]> ids = byRelay.get(relay);
-				if (ids == null) {
-					ids = new ArrayList<byte[]>();
-					byRelay.put(relay, ids);
-				}
-				ids.add(unhex(en.getKey()));
 			}
 		}
 		lastRelayRound = System.currentTimeMillis();
@@ -532,38 +760,26 @@ public final class LinkGroups {
 				// relay unreachable now: the next round tries again
 			}
 		}
+		dropDoneFarewells();
+	}
+
+	private static void addVisit(Map<String, List<byte[]>> byRelay, String relay, String idHex) {
+		if (relay.isEmpty()) {
+			return;
+		}
+		List<byte[]> ids = byRelay.get(relay);
+		if (ids == null) {
+			ids = new ArrayList<byte[]>();
+			byRelay.put(relay, ids);
+		}
+		ids.add(unhex(idHex));
 	}
 
 	private GroupTarget localTarget(String idHex) {
-		final Entry e;
 		synchronized (this) {
-			e = entries.get(idHex);
+			Entry e = entries.get(idHex);
+			return e == null ? farewells.get(idHex) : locked(e);
 		}
-		if (e == null) {
-			return null;
-		}
-		return new GroupTarget() {
-			@Override
-			public byte[] have() {
-				synchronized (LinkGroups.this) {
-					return e.node.have();
-				}
-			}
-
-			@Override
-			public List<byte[]> missingFor(byte[] theirHave) {
-				synchronized (LinkGroups.this) {
-					return e.node.missingFor(theirHave);
-				}
-			}
-
-			@Override
-			public int receive(List<byte[]> blobs) throws IOException, CryptoException {
-				synchronized (LinkGroups.this) {
-					return e.node.receive(blobs);
-				}
-			}
-		};
 	}
 
 	// ------------------------------------------------------------------------------------------- keeping
@@ -582,7 +798,8 @@ public final class LinkGroups {
 		}
 		byte[] plain = SecureLink.openLocal(key, Files.readAllBytes(file.toPath()));
 		DataInputStream in = new DataInputStream(new ByteArrayInputStream(plain));
-		if (in.readInt() != MAGIC) {
+		int magic = in.readInt();
+		if (magic != MAGIC && magic != MAGIC_1) {
 			throw new IOException("Not a group file");
 		}
 		int count = in.readInt();
@@ -592,16 +809,36 @@ public final class LinkGroups {
 			e.via = in.readUTF();
 			e.relayHint = in.readUTF();
 			e.wantHistory = in.readBoolean();
-			e.joinSent = in.readBoolean();
+			if (magic == MAGIC_1) {
+				in.readBoolean(); // "request sent": now it is sent until it is answered
+				e.read = -1;
+			} else {
+				e.read = in.readInt();
+			}
 			byte[] snapshot = new byte[in.readInt()];
 			in.readFully(snapshot);
 			e.node = GroupNode.restore(snapshot);
+			if (e.read < 0) {
+				e.read = e.node.readableFromOthers();
+			}
 			entries.put(hex(e.node.groupId()), e);
+		}
+		int left = magic == MAGIC_1 ? 0 : in.readInt();
+		for (int i = 0; i < left; i++) {
+			byte[] bytes = new byte[in.readInt()];
+			in.readFully(bytes);
+			GroupFarewell farewell = GroupFarewell.fromBytes(bytes);
+			if (!farewell.isDone()) {
+				farewells.put(hex(farewell.groupId()), farewell);
+			}
 		}
 	}
 
 	/** Writes everything, sealed. The caller holds the lock */
 	private void save() {
+		if (manager.isSealed()) {
+			return; // closed: another manager may already own the file
+		}
 		try {
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
 			DataOutputStream data = new DataOutputStream(out);
@@ -612,10 +849,16 @@ public final class LinkGroups {
 				data.writeUTF(e.via);
 				data.writeUTF(e.relayHint);
 				data.writeBoolean(e.wantHistory);
-				data.writeBoolean(e.joinSent);
+				data.writeInt(e.read);
 				byte[] snapshot = e.node.snapshot();
 				data.writeInt(snapshot.length);
 				data.write(snapshot);
+			}
+			data.writeInt(farewells.size());
+			for (GroupFarewell farewell : farewells.values()) {
+				byte[] bytes = farewell.toBytes();
+				data.writeInt(bytes.length);
+				data.write(bytes);
 			}
 			File dir = file.getAbsoluteFile().getParentFile();
 			if (!dir.isDirectory() && !dir.mkdirs()) {

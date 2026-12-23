@@ -130,9 +130,9 @@ public class LinkChatFrameTest {
 			final LinkContact bobSide = bob.acceptInvite(invite.toText());
 
 			@SuppressWarnings("unchecked")
-			final DefaultListModel<LinkContact> model = (DefaultListModel<LinkContact>) GuiTestSupport.get(f, "model");
-			waitFor("contact in the list", () -> model.size() == 1 && model.get(0).state() == LinkContact.State.ONLINE);
-			assertEquals("Bob", model.get(0).name());
+			final DefaultListModel<ChatItem> model = (DefaultListModel<ChatItem>) GuiTestSupport.get(f, "model");
+			waitFor("contact in the list", () -> model.size() == 1 && model.get(0).contact.state() == LinkContact.State.ONLINE);
+			assertEquals("Bob", model.get(0).title);
 
 			bob.send(bobSide, "hello **world** `code`");
 			final ChatView view = (ChatView) GuiTestSupport.get(f, "chatView");
@@ -157,14 +157,14 @@ public class LinkChatFrameTest {
 			pg.dispose();
 			java.io.ByteArrayOutputStream png1 = new java.io.ByteArrayOutputStream();
 			ImageIO.write(pic, "png", png1);
-			waitFor("capabilities", () -> bobSide.peerLevel() >= 1 && model.get(0).peerLevel() >= 1);
+			waitFor("capabilities", () -> bobSide.peerLevel() >= 1 && model.get(0).contact.peerLevel() >= 1);
 			bob.sendFile(bobSide, "foto.png", png1.toByteArray(), null);
 			bob.sendFile(bobSide, "note.txt", "hello".getBytes("UTF-8"), null);
 			waitFor("the files", () -> view.plainText().contains("[foto.png]") && view.plainText().contains("[note.txt]"));
 			@SuppressWarnings("unchecked")
 			final java.util.Map<String, java.util.List<ChatMessage>> chats = (java.util.Map<String, java.util.List<ChatMessage>>) GuiTestSupport.get(f, "chats");
 			waitFor("the picture decoded", () -> {
-				for (ChatMessage m : chats.get(model.get(0).id())) {
+				for (ChatMessage m : chats.get(model.get(0).contact.id())) {
 					if ("foto.png".equals(m.fileName)) {
 						return m.thumb != null && !m.transferring;
 					}
