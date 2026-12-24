@@ -261,7 +261,7 @@ final class ChatView extends JPanel implements Scrollable {
 		if (dayOf(time) == dayOf(now - 24L * 3600 * 1000)) {
 			return I18n.t("chat.yesterday");
 		}
-		return DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(time));
+		return ChatParts.date(DateFormat.MEDIUM, time);
 	}
 
 	// --------------------------------------------------------------------------------------------- scrolling
@@ -838,7 +838,7 @@ final class ChatView extends JPanel implements Scrollable {
 				|| LinkFiles.ERR_INTERRUPTED.equals(code) || LinkFiles.ERR_OFFLINE.equals(code) || LinkFiles.ERR_OLD_PEER.equals(code)) {
 			return I18n.t("chat.file_err_" + code);
 		}
-		return code;
+		return ChatParts.problem(code);
 	}
 
 }

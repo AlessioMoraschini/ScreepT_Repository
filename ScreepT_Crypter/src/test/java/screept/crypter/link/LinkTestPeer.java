@@ -66,7 +66,12 @@ final class LinkTestPeer implements LinkSessionManager.Events {
 	}
 
 	void open() throws Exception {
-		manager = new LinkSessionManager(id, new File(dir, "link_chat.state"), LOCAL, 0, this);
+		open(0);
+	}
+
+	/** @param port the one it had, as a PC that did not change address; 0 = another one */
+	void open(int port) throws Exception {
+		manager = new LinkSessionManager(id, new File(dir, "link_chat.state"), LOCAL, port, this);
 	}
 
 	void close() {

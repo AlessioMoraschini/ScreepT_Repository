@@ -354,6 +354,17 @@ public final class LinkGroups {
 		return out;
 	}
 
+	/** Our contacts that are in this group: the people it can reach us through */
+	public List<LinkContact> contactsIn(String idHex) {
+		List<LinkContact> out = new ArrayList<LinkContact>();
+		for (LinkContact c : manager.contacts()) {
+			if (Boolean.TRUE.equals(with(idHex, n -> n.listsIdentity(c.peerStatic())))) {
+				out.add(c);
+			}
+		}
+		return out;
+	}
+
 	/** The name this contact uses in a group of ours, or null: better than a code for who has no other name */
 	String nameInGroups(LinkContact contact) {
 		for (String id : ids()) {
@@ -607,7 +618,7 @@ public final class LinkGroups {
 		try {
 			peer.sync.onFrame(data);
 		} catch (IOException | CryptoException | RuntimeException e) {
-			events.problem(contact.name() + ": group data ignored (" + e.getMessage() + ")");
+			events.problem(contact.name() + ": group data ignored: " + e.getMessage());
 		}
 	}
 

@@ -223,6 +223,27 @@ final class ChatParts {
 				JOptionPane.WARNING_MESSAGE, null, options, options[1]) == 0;
 	}
 
+	/** A day in the language of the application, which may not be the one of the system */
+	static String date(int style, long time) {
+		java.util.Locale system = java.util.Locale.getDefault();
+		String code = I18n.getLanguage();
+		return java.text.DateFormat.getDateInstance(style, system.getLanguage().equals(code) ? system : new java.util.Locale(code)).format(new Date(time));
+	}
+
+	/**
+	 * What went wrong, in the language of the application: the engine of the chat (used by the command line too) speaks English.
+	 * "what: why" is translated in its two parts, and what is not ours (a name, a message of the system) stays as it is.
+	 */
+	static String problem(String english) {
+		String text = String.valueOf(english);
+		int cut = text.indexOf(": ");
+		if (cut < 0) {
+			return I18n.tr(text);
+		}
+		String what = text.substring(0, cut);
+		return (what.startsWith("Could not ") || what.startsWith("group data ") ? I18n.tr(what) : what) + ": " + problem(text.substring(cut + 2));
+	}
+
 	/** "today at 14:32", "yesterday at 9:05", "12/03/2027 at 18:00" */
 	static String when(long time) {
 		String hour = new SimpleDateFormat("HH:mm").format(new Date(time));
@@ -236,7 +257,7 @@ final class ChatParts {
 		if (sameDay(then, day)) {
 			return I18n.fmt("chat.when_yesterday", hour);
 		}
-		return I18n.fmt("chat.when_date", java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(new Date(time)), hour);
+		return I18n.fmt("chat.when_date", date(java.text.DateFormat.MEDIUM, time), hour);
 	}
 
 	private static boolean sameDay(Calendar a, Calendar b) {

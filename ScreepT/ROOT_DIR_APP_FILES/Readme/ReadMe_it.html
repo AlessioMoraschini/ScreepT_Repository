@@ -207,6 +207,12 @@
 								<li><div class="subIndex2">		
 									<a href="#funcRecentOther">Tema e altre novità</a>
 								</div></li>
+								<li><div class="subIndex2">		
+									<a href="#funcSecureChat">Chat sicura: come funziona e i gruppi</a>
+								</div></li>
+								<li><div class="subIndex2">		
+									<a href="#funcPrivacy">Privacy: cosa esce dal tuo PC</a>
+								</div></li>
 							</ul>
 								
 						</div>
@@ -699,6 +705,11 @@
 						Scegli un appunto dall'elenco, oppure creane uno con <b>+</b>; la matita lo rinomina e il cestino lo elimina (quello principale, Clipboard.txt, non può essere rinominato né eliminato). La cartella apre la cartella degli appunti nel file system. Sotto l'elenco: salva, ricarica da disco (le modifiche non salvate vanno perse), copia (il testo selezionato, o tutto), incolla gli appunti di sistema al cursore e svuota l'appunto.
 						Non devi salvare nulla a mano: il testo viene salvato poco dopo che smetti di scrivere, quando scegli un altro appunto, quando il pannello viene nascosto e quando il testo perde il focus (Ctrl+S salva subito). Il badge in alto a destra dice <i>Saved</i> o <i>Unsaved</i>; la riga in basso conta caratteri, parole e righe. Un file modificato fuori da ScreepT viene ricaricato quando non c'è nulla di non salvato; i file più grandi di 8 MB non vengono aperti.
 						</p>
+
+					<li id="toolSecureChat"><span id="subSectTitleSecureChat" class="subMenuthirdLevel">CHAT SICURA (beta)</span></li>
+						<p>
+						<b>Strumenti &gt; Chat sicura (beta)</b>. Due persone parlano direttamente, cifrate da un capo all'altro, senza un server in mezzo. È il comportamento predefinito; se preferisci più comodità (trovarsi per nome, raggiungere chi è dietro un router) puoi scegliere, chat per chat, di usare anche un server: vedi <a href="#funcPrivacy">Privacy</a>. Usa la coppia di chiavi di CreepT; se non ne hai ancora una, la finestra ti propone di crearla. La password richiesta è quella del file della chiave e non esce mai dal PC. Se la dimentichi, <em>Non ricordo la password: ricomincia da capo</em> crea una chiave nuova e una chat vuota: la chiave e i contatti di prima restano nella stessa cartella, con la data nel nome.</p>
+						<p><span class="highlightBoldedGrey">Come si inizia. </span>Premi <em>Invita qualcuno</em> e manda il testo a un amico; l'amico preme <em>Ho ricevuto un invito</em> e lo incolla; tu accetti. Da lì in poi vi ritrovate da soli. I gruppi, fino a 8 persone, funzionano allo stesso modo (<em>Nuovo gruppo</em>). I passaggi con le figure, cosa fare se qualcosa non va e come funziona la cifratura sono in <a href="#funcSecureChat">Chat sicura</a> (si apre anche con il pulsante <b>?</b> della finestra della chat). È una beta e nessuno di esterno l'ha verificata.</p>
 					
 				</p></ul>
 
@@ -870,6 +881,95 @@
 					<li class="highLineHeigthList">Le finestre di dialogo, gli easter egg e la richiesta del nome al primo avvio si aprono sul monitor che hai usato per ultimo.</li>
 					<li class="highLineHeigthList"><span class="highlightBolded">Margin, font size, inline tabs e adapt text width </span>ora si impostano nelle preferenze grafiche (sezione File editor: Font, Margin, e le caselle Inline tabs e Adapt text width) invece che nella barra degli strumenti del file editor. Le loro scorciatoie continuano a funzionare: inline tabs [Ctrl + Shift + I], dimensione del font [Ctrl + Shift + MouseWheel].</li>
 				</ul></p>
+				<br><hr>
+
+				<h2 id="funcSecureChat" class="sectionSubTitle"> 2.18 - CHAT SICURA: COME SI USA E COME FUNZIONA</h2>
+				<hr>
+				<p>La Chat sicura (<b>Strumenti &gt; Chat sicura (beta)</b>) ti fa parlare con altre persone che hanno ScreepT, direttamente da PC a PC: nessun account, nessun numero di telefono e nessun server che legga o conservi i tuoi messaggi. Prima come si usa, poi come funziona. È una beta: è fatta solo di parti standard e pubbliche, ma nessuno al di fuori di ScreepT l'ha verificata, quindi non affidarle nulla di critico.</p>
+
+				<h3 id="chatQuick">La tua prima chat, passo per passo</h3>
+				<p>Ti servono: ScreepT aperto su entrambi i PC e un modo qualsiasi per mandare un testo al tuo amico (e-mail, telefono, un'altra chat).</p>
+				<p><b>1. Apri la chat.</b> <b>Strumenti &gt; Chat sicura (beta)</b>. La prima volta ti chiede di creare la tua chiave: scegli una password e ricordala, serve ogni volta che apri la chat.</p>
+				<p><img src="Images/chat-start_it.png" width="940" height="601" alt="La finestra della chat la prima volta"></p>
+				<p><b>2. Invita.</b> Premi <b>Invita qualcuno</b>, poi <b>Copia il testo</b>, e manda quel testo al tuo amico. Lascia aperta la finestra della chat.</p>
+				<p><img src="Images/chat-invite_it.png" width="664" height="522" alt="L'invito, pronto da copiare"></p>
+				<p><b>3. Il tuo amico entra.</b> Nella stessa finestra, sul suo PC, preme <b>Ho ricevuto un invito</b>, incolla il testo e preme <b>Connetti</b>.</p>
+				<p><img src="Images/chat-join_it.png" width="582" height="292" alt="L'invito incollato dal tuo amico"></p>
+				<p><b>4. Accetta.</b> Sul tuo PC compare una domanda: scrivi il nome che vuoi dare al tuo amico e premi <b>Accetta</b>. Fatto: scrivi in basso e premi Invio. Un invito vale per una sola persona e scade (dopo 30 minuti, se non cambi la durata).</p>
+
+				<h3 id="chatHowTo">La finestra della chat</h3>
+				<p><img src="Images/chat-window_it.png" width="940" height="601" alt="Persone e gruppi in un solo elenco, la chat aperta a destra"></p>
+				<ul>
+					<li><b>L'elenco a sinistra</b> contiene persone e gruppi. <b>Grassetto con un numero</b> = messaggi che non hai letto, anche se riapri la chat il giorno dopo. Un <b>!</b> arancione = qualcuno aspetta una tua risposta. Pallino verde = online.</li>
+					<li><b>Accanto al nome</b>, in alto, leggi se la persona è online o quando è stata vista l'ultima volta.</li>
+					<li><b>Puoi scrivere anche a chi è offline</b>: il testo aspetta sul tuo PC e parte appena la persona torna.</li>
+					<li><b>File e immagini</b>: premi la graffetta, oppure trascinali nella finestra. La persona deve essere online. Nei gruppi, per ora, solo testo.</li>
+					<li><b>Salva questa chat</b>: se non la attivi, i messaggi spariscono quando chiudi la chat. Se la attivi restano sul tuo PC, cifrati. (I gruppi vengono sempre conservati.)</li>
+					<li><b>Verifica</b>: mostra un numero. Leggetevelo a voce: se è uguale, nessuno si è messo in mezzo.</li>
+					<li><b>Tenere una chat in cima</b>: clic destro nell'elenco &gt; <b>Aggiungi ai preferiti</b>. Prende una stellina e resta tra le prime; fino a 6 persone o gruppi.</li>
+					<li><b>Eliminare una chat</b>: clic destro nell'elenco &gt; <b>Elimina chat</b>. Dopo la conferma il contatto, i messaggi e i file vengono cancellati per sempre dal tuo PC. Per un gruppo la voce è <b>Esci ed elimina gruppo</b>: esci anche dal gruppo. Gli altri tengono la loro copia.</li>
+					<li><b>Eliminare un messaggio</b>: clic destro sul messaggio. <i>Elimina per tutti</i> funziona per i testi e finché la persona è online.</li>
+					<li><b>Il mio profilo</b>: il nome e l'immagine che vedono gli altri. <b>Impostazioni</b>: notifiche, finestra sempre in primo piano, connessione.</li>
+				</ul>
+
+				<h3 id="chatData">Dove sono le tue chat: tienine una copia</h3>
+				<p>Chat, contatti e chiavi esistono <b>solo sul tuo PC</b>, cifrati, in una cartella. La chat te la mostra ogni volta che la apri, con il pulsante <b>Apri la cartella</b> (anche in <b>Impostazioni</b>); <b>Cosa contiene?</b> spiega i suoi file uno per uno. La cartella contiene anche la tua <b>chiave privata</b>, la stessa che apre i file cifrati per te. <b>Se elimini quei file, o dimentichi la password, perdi per sempre le chat e quei file</b>: nessuno può recuperarli, nemmeno chi ha creato ScreepT. Ogni tanto copia la cartella in un posto sicuro.</p>
+				<p><b>Impostazioni &gt; Esporta chiave privata</b> salva una copia della sola chiave. È un dato sensibile: chi ha la chiave e la sua password può aprire i tuoi file e fingersi te. Tienila per te, non mandarla a nessuno. La copia non contiene le chat: per quelle copia l'intera cartella. I vault delle password sono in un'altra cartella, indicata in <b>Cosa contiene?</b>.</p>
+
+				<h3 id="chatProblems">Se qualcosa non funziona</h3>
+				<ul>
+					<li><b>Il mio amico è sempre offline.</b> La chat deve essere aperta su entrambi i PC. Premi <b>Riprova ora</b>. Se l'indirizzo di uno dei due è cambiato (router nuovo, altra rete), quasi sempre ScreepT ritrova la strada da solo; se ti avvisa che <b>il tuo indirizzo è cambiato</b> e una persona resta offline, premi <b>Invita di nuovo</b> e mandale il testo: ScreepT la riconosce dalla sua chiave e <b>continua la stessa chat</b>, con i suoi messaggi.</li>
+					<li><b>L'invito non funziona.</b> Vale una volta sola e scade: creane un altro. Copialo tutto. Al primo uso il sistema può chiederti se permettere a ScreepT di usare la rete: consentilo.</li>
+					<li><b>Siamo in due case diverse e non riusciamo a collegarci.</b> Almeno uno dei due deve essere raggiungibile da fuori. Nella finestra dell'invito premi <b>Prova ad aprirla per me</b>, che chiede al tuo router di aprire la porta (UPnP). Se il router non lo permette, usa una di queste strade: il <b>server</b> (lo scegliete entrambi per questa chat in <i>Dettagli &gt; Opzioni avanzate</i>; vedi <a href="#funcPrivacy">Privacy</a>), oppure un <b>relay</b>, cioè un PC sempre acceso su cui esegui <code>scpt crypt relay</code> (porta 47651) e di cui entrambi scrivete l'indirizzo in <i>Impostazioni &gt; Connessione</i>.</li>
+					<li><b>Sono entrato in un gruppo ma non posso scrivere.</b> La finestra dice cosa manca: un membro deve accettarti, o approvare il tuo ritorno, ed essere online perché la chiave ti arrivi. Non serve chiedere di nuovo: la richiesta si ripete da sola.</li>
+					<li><b>Abbiamo cambiato indirizzo tutti e due, senza server né relay.</b> Nessuno dei due PC può sapere dov'è l'altro: serve un nuovo invito, mandato per un'altra via.</li>
+				</ul>
+
+				<h3 id="chatHowItWorks">Come è protetto un messaggio</h3>
+				<ul>
+					<li><b>La connessione (SCPT-Link).</b> Due ScreepT aprono un collegamento cifrato con un handshake Noise che combina due scambi di chiavi: X25519 (lo standard di oggi) e ML-KEM-768 (NIST FIPS 203, pensato per resistere ai computer quantistici). Chi attacca dovrebbe violarli entrambi. Il primo contatto usa il segreto monouso dell'invito, i successivi le chiavi che i due PC ricordano (e rinnovano a ogni connessione). Il testo è cifrato e autenticato con ChaCha20-Poly1305; le chiavi si rinnovano ogni 1000 messaggi e un messaggio che non supera il controllo chiude subito il collegamento.</li>
+					<li><b>Con chi stai parlando.</b> Non ci sono account: un contatto <i>è</i> la sua chiave pubblica. Il <b>numero di sicurezza</b> si ricava dalle chiavi di entrambi; se è uguale sui due schermi, nessuno è in mezzo. Confrontatelo per un'altra via (a voce, di persona). Il segno <i>Verificato</i> lo metti tu: ScreepT non lo imposta da solo.</li>
+					<li><b>Cosa resta sul tuo PC.</b> Contatti, gruppi e conversazioni sono cifrati con una chiave ricavata dalla tua chiave privata (ChaCha20-Poly1305), nella cartella delle chiavi, mai in quella dell'applicazione. Senza il file della chiave e la sua password sono illeggibili. Le chat con &quot;Salva questa chat&quot; attivo vengono scritte su disco ogni 30 secondi e quando chiudi la chat.</li>
+					<li><b>Contatto offline.</b> Un testo per chi non è online aspetta su questo PC: appare sbiadito con &quot;Non ancora inviato&quot;, viene conservato (cifrato) anche se chiudi ScreepT e parte quando il contatto è online. Nessun altro lo tiene: il server non conserva messaggi per i contatti offline.</li>
+					<li><b>Cosa possono comunque vedere gli altri.</b> Il contenuto resta privato, ma non il fatto che state parlando: il tuo indirizzo IP e quello dell'altra persona, gli orari e, all'incirca, quanto sono grandi i messaggi (vengono portati a dimensioni fisse da 256 byte a 16 KB). Un relay o un proxy che usi vede le stesse cose.</li>
+				</ul>
+
+				<h3 id="chatGroups">Chat di gruppo</h3>
+				<ul>
+					<li><b>Creare.</b> <b>Nuovo gruppo</b>, poi dagli un nome. Fino a <b>8 persone</b>.</li>
+					<li><b>Invitare.</b> Apri il gruppo, premi <b>Invita nel gruppo</b> e manda il testo a una persona, che lo incolla in <b>Ho ricevuto un invito</b>. La sua richiesta compare in cima alla tua finestra: premi <b>Accetta</b>. Un invito per ogni persona. Se il suo PC non riesce a raggiungere il tuo, preme <b>Mostra la richiesta come testo</b> e la manda a un membro qualsiasi, che la incolla in <b>Ho ricevuto un invito</b> e confronta il codice a voce.</li>
+					<li><b>Messaggi precedenti.</b> Chi entra non vede quel che è stato scritto prima, a meno che lo chieda e i membri siano d'accordo: <b>almeno la metà</b> se lo chiede entrando, <b>4 membri</b> (o tutti gli altri, in un gruppo più piccolo) se lo chiede dopo. Il sì di chi fa entrare la persona conta. Non rispondere vale come no; i voti si sommano anche se i membri non sono mai online insieme.</li>
+					<li><b>Uscire.</b> Clic destro &gt; <b>Esci ed elimina gruppo</b>. I messaggi vengono cancellati dal tuo PC e gli altri vedono che sei uscito, anche se in quel momento eri offline (lo sapranno alla prima occasione). Quando esce l'ultimo membro il gruppo è perso per sempre.</li>
+					<li><b>Tornare.</b> Servono un nuovo invito e l'approvazione di <b>almeno metà dei membri</b>. Intanto il gruppo mostra quanti hanno approvato; poi si apre da solo.</li>
+					<li><b>Come viaggiano i messaggi.</b> Non c'è un server: quando due membri sono collegati si passano tutto ciò che manca all'altro, anche i messaggi di terzi. Chi era offline recupera appena incontra chiunque abbia le novità, o il relay del gruppo.</li>
+					<li><b>Chiavi e firme.</b> Ogni messaggio è cifrato con una chiave del gruppo, che cambia ogni volta che qualcuno entra o esce. Ogni evento è firmato due volte, con ECDSA P-256 e ML-DSA-65 (NIST FIPS 204, post-quantistico), ed è valido solo se lo sono entrambe le firme. ML-DSA è stato scritto per ScreepT e controllato con i vettori di test ufficiali del NIST; come il resto, non è stato verificato da altri.</li>
+				</ul>
+
+				<h3 id="chatRelay">Il relay per i gruppi</h3>
+				<p>Senza un relay le novità di un gruppo viaggiano solo quando due membri sono collegati (direttamente, o tramite un terzo che è online). Con un <b>relay</b>, un piccolo programma che gira su un PC sempre acceso, ogni membro lascia e ritira lì gli eventi del gruppo, anche se gli altri sono offline. Il relay <b>non decifra mai nulla</b>: non ha chiavi. Conserva solo gli eventi dei gruppi (i testi al loro interno sono cifrati) e controlla che siano validi. Vede però quali gruppi esistono, quanti eventi ci sono e quando, e gli indirizzi IP che si collegano.</p>
+				<ul>
+					<li><b>Avviarlo.</b> Nel gruppo premi <b>Dettagli &gt; Opzioni avanzate</b>, poi <i>Avvia un relay su questo PC</i>: gira come processo separato in background (porta predefinita 47652), quindi puoi continuare a usare ScreepT e la chat, o chiuderli. Lo fermi dalla stessa finestra. Su un server puoi avviarlo a mano: <code>java -cp ScreepT_&lt;versione&gt;.jar screept.crypter.group.relay.GroupRelayMain 47652 /percorso/dei/dati</code>. I dati sono solo eventi che nessuno può leggere.</li>
+					<li><b>Dirlo agli altri.</b> Scrivi il suo indirizzo (<code>host:porta</code>, raggiungibile da ogni membro: se serve apri la porta sul router) nel campo <i>Relay del gruppo</i> e premi <i>Salva per tutti i membri</i>: l'impostazione è un normale evento del gruppo, quindi la ricevono tutti i membri. È consigliabile che un membro tenga sempre acceso un relay.</li>
+					<li>Non confonderlo con il relay della chat a due (<code>scpt crypt relay</code>, porta 47651), che si limita a unire due connessioni.</li>
+				</ul>
+
+				<h3 id="chatLimits">I limiti, onestamente</h3>
+				<ul>
+					<li>Nessuna verifica indipendente (beta). I pezzi sono standard (Noise, X25519, ML-KEM-768, ChaCha20-Poly1305, ECDSA, ML-DSA-65), ma il modo in cui sono messi insieme e le implementazioni interne di ML-KEM e ML-DSA sono controllati solo dai test di ScreepT e dai vettori di test del NIST.</li>
+					<li>Le regole del gruppo (8 membri, quante approvazioni) sono applicate da ogni ScreepT, non imposte dalla crittografia: un programma modificato potrebbe ignorarle. Invita solo persone di cui ti fidi.</li>
+					<li>Senza un relay un evento esiste solo sui PC che l'hanno ricevuto: se sparisce l'unico che lo aveva, è perso. Un membro offline da molto tempo recupera quando incontra gli altri.</li>
+					<li>Immagini e file funzionano nelle chat a due; nei gruppi, per ora, solo testo.</li>
+				</ul>
+				<br><hr>
+
+				<h2 id="funcPrivacy" class="sectionSubTitle"> 2.19 - PRIVACY: COSA ESCE DAL TUO PC</h2>
+				<p>ScreepT non ha telemetria, account o statistiche d'uso. File, chiavi, password e chat restano sul tuo PC.</p>
+				<ul>
+					<li><b>Aggiornamenti e download.</b> La ricerca degli aggiornamenti e il loro download contattano <i>www.am-design-development.com</i>. Come ogni server web, vede l'indirizzo IP della richiesta nel registro degli accessi (tenuto dal fornitore dell'hosting). Non viene inviato nulla dei tuoi file o delle tue impostazioni.</li>
+					<li><b>Java.</b> Solo se chiedi al programma di avvio di installare Java, questo lo scarica da Adoptium (Temurin).</li>
+					<li><b>Chat, diretta (predefinita).</b> Le persone con cui parli, e un relay se ne hai scelto uno, vedono il tuo indirizzo IP. Nessun altro è coinvolto.</li>
+					<li><b>Chat tramite un SCPT Link Server (facoltativo, chat per chat).</b> Il server di questo sito è già compilato nelle <i>Impostazioni</i> della chat (svuota il campo per disattivare l'opzione, o inserisci un altro server); non gli viene inviato nulla finché non scegli, per ogni chat, &quot;Anche tramite il SCPT Link Server&quot;. Le chat lasciate su &quot;Solo diretto (peer to peer)&quot; non lo toccano mai. Per le chat che lo usano, il server vede: l'identificativo della tua chiave pubblica, il nome utente e il nome visualizzato che imposti, quali contatti autorizzi, quando sei online, e i dati cifrati della chat, che tiene per pochi minuti finché l'altra persona li ritira. Non può leggere i messaggi. Il tuo indirizzo è conservato solo cifrato per ogni contatto e viene dimenticato dopo circa 10 minuti; l'hosting del server vede comunque l'indirizzo di rete di ogni connessione. Se disattivi il server o lo cambi, i tuoi dati lì vengono eliminati. Usa un server di cui ti fidi, tramite https.</li>
+				</ul>
 
 			
 			</div>

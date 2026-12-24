@@ -60,6 +60,7 @@ import screept.crypter.link.server.ServerIdentity;
 public final class LinkSessionManager implements Closeable {
 
 	public static final int DEFAULT_PORT = 47650;
+	public static final int MAX_FAVOURITES = 6;
 	static final int PING_SECONDS = 30;
 	static final int RECONNECT_SECONDS = 30;
 	static final int DEFAULT_INVITE_MINUTES = 30;
@@ -1125,7 +1126,7 @@ public final class LinkSessionManager implements Closeable {
 			try {
 				frame = session.connection.receive();
 			} catch (CryptoException e) {
-				throw new CryptoException("a message could not be verified: the link was closed"); // never go on after a bad frame
+				throw new CryptoException("a message could not be verified, the link was closed"); // never go on after a bad frame
 			}
 			if (frame == null) {
 				return false;
@@ -2017,6 +2018,46 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			return state.alwaysOnTop;
 		}
+	}
+
+	/** The chats kept on top of the list, in the order they were chosen: "c" + contact id or "g" + group id */
+	public List<String> favourites() {
+		synchronized (lock) {
+			return new ArrayList<String>(state.favourites);
+		}
+	}
+
+	/** @return false when there are already {@link #MAX_FAVOURITES} */
+	public boolean setFavourite(String chat, boolean wanted) {
+		List<String> groupIds = groups.ids();
+		synchronized (lock) {
+			List<String> alive = new ArrayList<String>();
+			for (LinkContact c : state.contacts) {
+				alive.add("c" + c.id());
+			}
+			for (String id : groupIds) {
+				alive.add("g" + id);
+			}
+			state.favourites.retainAll(alive); // a chat that is gone does not take a place
+			if (!wanted) {
+				state.favourites.remove(chat);
+			} else if (!state.favourites.contains(chat)) {
+				if (state.favourites.size() >= MAX_FAVOURITES) {
+					return false;
+				}
+				state.favourites.add(chat);
+			}
+		}
+		persist();
+		return true;
+	}
+
+	/**
+	 * True when the two find each other again even if both addresses change: through their relay, or the server when it answers and
+	 * both use it. Otherwise it takes a new invite.
+	 */
+	public boolean meetsWithoutAddress(LinkContact contact) {
+		return !contact.relay().isEmpty() || (serverEnabled() && "ok".equals(serverStatus) && contact.viaServer() && !contact.serverHandle().isEmpty());
 	}
 
 	/** Window preferences, kept with the rest of the chat state. */

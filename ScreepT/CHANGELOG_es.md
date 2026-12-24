@@ -1,11 +1,15 @@
-## 0.9.124 - 2026-12-23
+## 0.9.124 - 2026-12-24
 
 > Chat seguro renovado: una sola ventana sencilla para personas y grupos, chats que se pueden eliminar, no leídos conservados y chats que sobreviven a un cambio de dirección
 
 ### New
 - Chat seguro: clic derecho en un chat para eliminarlo con todo lo que tiene en este PC; en un grupo significa salir de él. Una confirmación dice qué se pierde.
 - Chat seguro: los mensajes no leídos aparecen en negrita con un número en la lista, también tras cerrar y abrir el chat; la ventana muestra la última conexión de una persona.
-- Chat seguro: en cada acceso un aviso dice dónde están tus chats en este PC, con un botón para abrir la carpeta, y advierte que al eliminar esos archivos se pierden los chats.
+- Chat seguro: en cada acceso un aviso dice dónde están los datos en este PC y advierte de que la misma carpeta contiene también tu clave privada. "¿Qué contiene?" explica archivo por archivo lo que no debes borrar nunca.
+- Chat seguro: desde los ajustes puedes exportar una copia de tu clave privada, tras un aviso que explica cómo guardarla de forma segura. La copia sigue protegida por su contraseña.
+- Chat seguro: hasta 6 personas o grupos pueden quedarse arriba en la lista, con una estrella. Clic derecho en un chat > Añadir a favoritos.
+- Chat seguro: los avisos sobre quién no está disponible dicen cuándo no hay que hacer nada y cuándo hace falta una nueva invitación, con los nombres y también para los grupos. Con un servidor o un relay nunca piden una invitación.
+- Chat seguro: la guía también está en italiano, y los mensajes que aparecían en inglés siguen ahora el idioma de la aplicación, también si se cambia con el chat abierto.
 - Chat seguro: si cambia la dirección de este PC se te avisa y tus contactos aprenden la nueva por sí solos. Una nueva invitación a alguien que ya conoces continúa el mismo chat, reconocido por su clave.
 
 ### Improved

@@ -1321,9 +1321,9 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<p><b>1. Open the chat.</b> <b>Various &gt; Secure chat</b>. The first time it asks to create your key: choose a password and remember it, it is asked every time you open the chat.</p>
 				<p><img src="Images/chat-start.png" width="940" height="601" alt="The chat window the first time"></p>
 				<p><b>2. Invite.</b> Press <b>Invite someone</b>, then <b>Copy the text</b>, and send that text to your friend. Leave the chat window open.</p>
-				<p><img src="Images/chat-invite.png" width="830" height="653" alt="The invite, ready to be copied"></p>
+				<p><img src="Images/chat-invite.png" width="664" height="522" alt="The invite, ready to be copied"></p>
 				<p><b>3. Your friend joins.</b> In the same window on their PC they press <b>I have an invite</b>, paste the text and press <b>Connect</b>.</p>
-				<p><img src="Images/chat-join.png" width="728" height="365" alt="The invite pasted by the friend"></p>
+				<p><img src="Images/chat-join.png" width="582" height="292" alt="The invite pasted by the friend"></p>
 				<p><b>4. Accept.</b> A question appears on your PC: write the name you want to give your friend and press <b>Accept</b>. Done: write below and press Enter. An invite works for one person only and expires (after 30 minutes unless you change it).</p>
 
 				<h3 id="chatHowTo">The chat window</h3>
@@ -1335,19 +1335,21 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li><b>Files and pictures</b>: press the clip, or drag them into the window. The person must be online. In groups only text, for now.</li>
 					<li><b>Save this chat</b>: without it, the messages disappear when you close the chat. With it, they are kept on your PC, encrypted. (Groups are always kept.)</li>
 					<li><b>Verify</b>: shows a number. Read it to each other by voice: if it is the same, nobody is in between.</li>
+					<li><b>Keep a chat on top</b>: right-click it in the list &gt; <b>Add to favourites</b>. It gets a star and stays first; up to 6 people or groups.</li>
 					<li><b>Delete a chat</b>: right-click it in the list &gt; <b>Delete chat</b>. After you confirm, the contact, the messages and the files are deleted from your PC for good. For a group it is <b>Leave and delete group</b>: you also leave the group. The others keep their copy.</li>
 					<li><b>Delete one message</b>: right-click it. <i>For everyone</i> works for texts and while the person is online.</li>
 					<li><b>My profile</b>: the name and picture the others see. <b>Settings</b>: notifications, always on top, connection.</li>
 				</ul>
 
 				<h3 id="chatData">Where your chats are: keep a copy</h3>
-				<p>Chats, contacts and keys exist <b>only on your PC</b>, encrypted, in one folder. The chat shows it every time you open it, with the button <b>Open the folder</b> (also in <b>Settings</b>). <b>If you delete those files, or forget the password, you lose access to your chats for good</b>: nobody can recover them, not even who made ScreepT. Copy the folder to a safe place now and then.</p>
+				<p>Chats, contacts and keys exist <b>only on your PC</b>, encrypted, in one folder. The chat shows it every time you open it, with the button <b>Open the folder</b> (also in <b>Settings</b>); <b>What is inside?</b> explains its files one by one. The folder also holds your <b>private key</b>, the same one that opens the files encrypted for you. <b>If you delete those files, or forget the password, you lose your chats and those files for good</b>: nobody can recover them, not even who made ScreepT. Copy the folder to a safe place now and then.</p>
+				<p><b>Settings &gt; Export private key</b> saves a copy of the key alone. It is sensitive: whoever has it and its password can open your files and pretend to be you. Keep it for yourself, never send it to anybody. The copy does not contain the chats: for those copy the whole folder. Your password vaults are in another folder, shown in <b>What is inside?</b>.</p>
 
 				<h3 id="chatProblems">If something does not work</h3>
 				<ul>
-					<li><b>My friend is always offline.</b> The chat must be open on both PCs. Press <b>Try again now</b>. If the address of one of you changed (new router, another network) ScreepT finds the way by itself in most cases; when it says that <b>your address changed</b> and a person stays offline, send that person a <b>new invite</b>: ScreepT recognises them by their key and <b>the same chat continues</b>, with its messages.</li>
+					<li><b>My friend is always offline.</b> The chat must be open on both PCs. Press <b>Try again now</b>. If the address of one of you changed (new router, another network) ScreepT finds the way by itself in most cases; when it says that <b>your address changed</b> and a person stays offline, press <b>Invite again</b> and send that person the text: ScreepT recognises them by their key and <b>the same chat continues</b>, with its messages.</li>
 					<li><b>The invite does not work.</b> It works once and expires: create another one. Copy all of it. On the first use the system may ask to allow ScreepT on the network: allow it.</li>
-					<li><b>We are in two different houses and cannot connect.</b> At least one of you must be reachable from outside. In the invite window press <b>Open it for me</b>, which asks your router to open the port (UPnP). If the router does not allow it, use one of these: the <b>server</b> (both of you choose it for this chat in <i>Details &gt; Advanced options</i>; see <a href="#funcPrivacy">Privacy</a>), or a <b>relay</b>, a PC that stays on where you run <code>scpt crypt relay</code> (port 47651) and whose address you both write in <i>Settings &gt; Connection</i>.</li>
+					<li><b>We are in two different houses and cannot connect.</b> At least one of you must be reachable from outside. In the invite window press <b>Try to open it for me</b>, which asks your router to open the port (UPnP). If the router does not allow it, use one of these: the <b>server</b> (both of you choose it for this chat in <i>Details &gt; Advanced options</i>; see <a href="#funcPrivacy">Privacy</a>), or a <b>relay</b>, a PC that stays on where you run <code>scpt crypt relay</code> (port 47651) and whose address you both write in <i>Settings &gt; Connection</i>.</li>
 					<li><b>I entered a group but I cannot write.</b> The window says what is missing: a member has to accept you, or approve your return, and must be online for the key to reach you. You do not have to ask again: the request is repeated by itself.</li>
 					<li><b>Both of us changed address, without a server or a relay.</b> Neither PC can know where the other is: a new invite is needed, sent in another way.</li>
 				</ul>

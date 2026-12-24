@@ -1,11 +1,15 @@
-## 0.9.124 - 2026-12-23
+## 0.9.124 - 2026-12-24
 
 > Sicherer Chat neu gemacht: ein einfaches Fenster für Personen und Gruppen, Chats löschen, Ungelesenes bleibt erhalten, und Chats überstehen einen Adresswechsel
 
 ### New
 - Sicherer Chat: Rechtsklick auf einen Chat löscht ihn mit allem, was er auf diesem PC hat; bei einer Gruppe verlässt du sie damit. Eine Rückfrage sagt, was verloren geht.
 - Sicherer Chat: Ungelesene Nachrichten stehen fett mit einer Zahl in der Liste, auch nach dem Schließen und erneuten Öffnen; das Fenster zeigt, wann eine Person zuletzt da war.
-- Sicherer Chat: Bei jedem Öffnen sagt ein Hinweis, wo deine Chats auf diesem PC liegen, mit einer Schaltfläche zum Ordner, und warnt, dass mit diesen Dateien auch die Chats verloren gehen.
+- Sicherer Chat: Bei jedem Zugang sagt ein Hinweis, wo die Daten auf diesem PC liegen, und warnt, dass derselbe Ordner auch deinen privaten Schlüssel enthält. „Was ist darin?“ erklärt Datei für Datei, was nie gelöscht werden darf.
+- Sicherer Chat: In den Einstellungen kannst du eine Kopie deines privaten Schlüssels exportieren, nach einem Hinweis, wie du ihn sicher aufbewahrst. Die Kopie bleibt durch ihr Passwort geschützt.
+- Sicherer Chat: Bis zu 6 Personen oder Gruppen können mit einem Stern oben in der Liste bleiben. Rechtsklick auf einen Chat > Zu Favoriten hinzufügen.
+- Sicherer Chat: Die Hinweise zu nicht erreichbaren Personen sagen, wann nichts zu tun ist und wann eine neue Einladung nötig ist, mit Namen und auch für Gruppen. Mit einem Server oder Relay verlangen sie nie eine Einladung.
+- Sicherer Chat: Die Anleitung gibt es auch auf Italienisch, und Meldungen, die auf Englisch erschienen, folgen jetzt der Sprache der Anwendung, auch wenn sie bei geöffnetem Chat geändert wird.
 - Sicherer Chat: Ändert sich die Adresse dieses PCs, wirst du informiert und deine Kontakte lernen die neue von selbst. Eine neue Einladung an jemanden, den du schon kennst, setzt denselben Chat fort, erkannt am Schlüssel.
 
 ### Improved

@@ -34,6 +34,8 @@ final class ChatItem {
 	int unread;
 	/** Somebody waits for an answer of the user (a request to join, a vote) */
 	boolean asks;
+	/** Kept on top of the list */
+	boolean favourite;
 
 	ChatItem(LinkContact contact) {
 		this.contact = contact;

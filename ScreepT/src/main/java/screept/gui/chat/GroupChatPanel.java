@@ -80,6 +80,8 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	/** The messages on the screen and their group: only what changes is drawn again */
 	private List<String> shownIds;
 	private String shownGroup;
+	/** The notice that nobody can be reached, as it is on the screen; empty when it is not */
+	private String awayShown = "";
 
 	GroupChatPanel(LinkChatFrame owner) {
 		super(new BorderLayout());
@@ -229,6 +231,11 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 			if (members != null && members == 1) {
 				list.add(new ChatBanner(NoticeBar.Level.INFO, I18n.t("chat.group_alone")).action(I18n.t("chat.group_invite"), () -> owner.inviteDialog(group)));
 			}
+			ChatBanner away = owner.groupAway(group);
+			awayShown = away == null ? "" : away.plainText();
+			if (away != null) {
+				list.add(away);
+			}
 			GroupNode.Decision asked = groups.with(id, n -> n.myHistoryRequest());
 			if (asked != null) {
 				list.add(new ChatBanner(NoticeBar.Level.INFO, I18n.fmt("chat.group_history_wait", locked, asked.approvals, asked.required)));
@@ -238,6 +245,22 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 			}
 		}
 		banners.show(list);
+	}
+
+	/** Everything written again, in the language of now */
+	void languageChanged() {
+		shownGroup = null;
+		refresh();
+	}
+
+	/** Every second, while a group is on the screen: people come and go without anything changing in the group */
+	void checkAway() {
+		if (id != null && groups != null) {
+			ChatBanner away = owner.groupAway(id);
+			if (!awayShown.equals(away == null ? "" : away.plainText())) {
+				refresh();
+			}
+		}
 	}
 
 	String bannerText() {
@@ -274,7 +297,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	}
 
 	static String problem(Exception e) {
-		return GroupNode.STILL_LISTED.equals(e.getMessage()) ? I18n.t("chat.group_still_listed") : String.valueOf(e.getMessage());
+		return GroupNode.STILL_LISTED.equals(e.getMessage()) ? I18n.t("chat.group_still_listed") : ChatParts.problem(e.getMessage());
 	}
 
 	void sendInput() {
@@ -348,7 +371,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 					relay.setText(localHost() + ":" + port);
 				}
 			} catch (java.io.IOException ex) {
-				JOptionPane.showMessageDialog(d, String.valueOf(ex.getMessage()), I18n.t("chat.group_title"), JOptionPane.WARNING_MESSAGE);
+				JOptionPane.showMessageDialog(d, ChatParts.problem(ex.getMessage()), I18n.t("chat.group_title"), JOptionPane.WARNING_MESSAGE);
 			}
 		});
 		stop.addActionListener(e -> {

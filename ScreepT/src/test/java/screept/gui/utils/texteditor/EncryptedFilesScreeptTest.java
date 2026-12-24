@@ -37,9 +37,10 @@ public class EncryptedFilesScreeptTest {
 	@Rule
 	public TemporaryFolder tmp = new TemporaryFolder();
 
-	private static int visibleWindows() {
+	/** Only the windows opened over {@code owner}: those of the other tests come and go meanwhile */
+	private static int visibleWindows(Window owner) {
 		int n = 0;
-		for (Window w : Window.getWindows()) {
+		for (Window w : owner.getOwnedWindows()) {
 			if (w.isShowing()) {
 				n++;
 			}
@@ -100,38 +101,39 @@ public class EncryptedFilesScreeptTest {
 	public void waitWindowShowsWhileTheWorkRunsAndClosesWithItsResult() throws Exception {
 		Assume.assumeFalse(GraphicsEnvironment.isHeadless());
 		final JFrame frame = new JFrame("owner");
-		final int before = visibleWindows();
-		final AtomicReference<Integer> shownDuringWork = new AtomicReference<Integer>(-1);
+		final AtomicReference<Boolean> shownDuringWork = new AtomicReference<Boolean>(false);
 		final AtomicReference<String> result = new AtomicReference<String>();
 		try {
 			SwingUtilities.invokeAndWait(() -> {
 				try {
 					result.set(EncryptedFilesScreepT.withWaitCursor(frame, () -> {
-						// measured early: the test run's dialog closer (AutoDialogCloser) answers any modal window after ~300 ms
-						Thread.sleep(150);
-						shownDuringWork.set(visibleWindows());
+						// looked for often: the test run's dialog closer (AutoDialogCloser) answers any modal window after ~300 ms
+						for (int i = 0; i < 500 && !shownDuringWork.get(); i++) {
+							Thread.sleep(10);
+							shownDuringWork.set(visibleWindows(frame) > 0);
+						}
 						return "derived";
 					}));
 				} catch (CryptoException e) {
 					fail("unexpected " + e);
 				}
 			});
+			assertEquals("and gone afterwards", 0, visibleWindows(frame));
 		} finally {
 			frame.dispose();
 		}
 		assertEquals("derived", result.get());
-		assertTrue("the wait window was visible during the work (" + shownDuringWork.get() + " vs " + before + ")", shownDuringWork.get() > before);
-		assertTrue("and gone afterwards", visibleWindows() <= before); // windows left by other tests may close meanwhile
+		assertTrue("the wait window was visible during the work", shownDuringWork.get());
 	}
 
 	@Test
 	public void failuresOfTheWorkReachTheCallerAndStillCloseTheWindow() throws Exception {
 		Assume.assumeFalse(GraphicsEnvironment.isHeadless());
-		final int before = visibleWindows();
+		final JFrame frame = new JFrame("owner");
 		final AtomicReference<Throwable> caught = new AtomicReference<Throwable>();
 		SwingUtilities.invokeAndWait(() -> {
 			try {
-				EncryptedFilesScreepT.<String>withWaitCursor(null, () -> {
+				EncryptedFilesScreepT.<String>withWaitCursor(frame, () -> {
 					throw new CryptoException("wrong password");
 				});
 			} catch (Throwable t) {
@@ -139,7 +141,8 @@ public class EncryptedFilesScreeptTest {
 			}
 		});
 		assertTrue(String.valueOf(caught.get()), caught.get() instanceof CryptoException);
-		assertEquals(before, visibleWindows());
+		assertEquals(0, visibleWindows(frame));
+		frame.dispose();
 	}
 
 	@Test

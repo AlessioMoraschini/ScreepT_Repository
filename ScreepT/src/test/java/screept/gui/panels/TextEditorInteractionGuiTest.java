@@ -477,6 +477,13 @@ public class TextEditorInteractionGuiTest {
 		flushEdt();
 	}
 
+	private static void waitWhileLoading() throws Exception {
+		for (int i = 0; i < 200 && editor.getCurrentTabEditor().alreadyLoading; i++) {
+			Thread.sleep(50);
+		}
+		flushEdt();
+	}
+
 	private static void click(final JMenuItem item) throws Exception {
 		edt(new Runnable() {
 			@Override
@@ -556,8 +563,11 @@ public class TextEditorInteractionGuiTest {
 		File source = write("mv/from/doc.txt", "to move");
 		File target = workspaceFile("mv/to");
 		target.mkdirs();
+		waitWhileLoading(); // a file asked while another one is loading is not opened
 		clickNode(source);
 		click(l.itemLoadFile);
+		waitWhileLoading();
+		assertEquals("opened", source.getAbsoluteFile(), editor.getCurrentTabEditor().loadedTabObj.loadedFile.getAbsoluteFile());
 		clickNode(target);
 		fx.dialogs.answers.add(Boolean.TRUE); // sure to move
 		click(l.moveHereCurrentItem);

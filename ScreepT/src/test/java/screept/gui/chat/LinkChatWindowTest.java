@@ -326,12 +326,84 @@ public class LinkChatWindowTest {
 		waitFor("the address of this PC is noted", () -> !"".equals(GuiTestSupport.get(GuiTestSupport.get(manager(), "state"), "ownLocal")));
 		GuiTestSupport.set(GuiTestSupport.get(manager(), "state"), "ownLocal", "192.0.2.77"); // as if last time it was another
 		manager().setVerified(item("Bob").contact, true); // saves
+		Friend bob = friends.remove(0); // who answers at once needs no notice
+		bob.manager.close();
 		close();
 		open();
-		waitFor("the new address is told at once", () -> banners().contains("192.0.2.77"));
+		waitFor("the new address and who is missing", () -> banners().contains("192.0.2.77") && banners().contains("Bob"));
 		assertTrue("again at the next access", banners().contains(KeysDialog.folder().getAbsolutePath()));
 		assertEquals(1, model().size());
 		assertNull("nothing is taken as read by itself", GuiTestSupport.edt(() -> list().getSelectedValue()));
+	}
+
+	@Test(timeout = 120000)
+	public void theDataFolderIsExplainedFileByFile() throws Exception {
+		String before = I18n.getLanguage();
+		try {
+			for (String code : new String[] { "zh", "de", "es", "fr", "pt", "it", "en" }) {
+				I18n.setLanguage(code);
+				JDialog l = GuiTestSupport.edt(() -> frame.buildDataDialog());
+				shot(l, "data-files-" + code);
+				assertTrue(code + " " + l.getSize(), l.getHeight() <= 864 * 0.9 && l.getWidth() <= 1536 * 0.92);
+				dispose(l);
+			}
+		} finally {
+			I18n.setLanguage(before);
+		}
+		JDialog d = GuiTestSupport.edt(() -> frame.buildDataDialog());
+		try {
+			StringBuilder all = new StringBuilder();
+			for (Component c : d.getContentPane().getComponents()) {
+				all.append(c instanceof javax.swing.JLabel ? ((javax.swing.JLabel) c).getText() : "").append('\n');
+			}
+			String said = all.toString();
+			assertTrue(said, said.contains(KeysDialog.folder().getAbsolutePath()));
+			assertTrue("the vaults are somewhere else", said.contains(screept.gui.vault.Vault.libraryDir().getAbsolutePath()));
+			bob();
+			manager().setPersistent(item("Bob").contact, true);
+			manager().setProfile("Me", new byte[] { 1 });
+			waitFor("files written", () -> KeysDialog.folder().list().length > 2);
+			for (String name : KeysDialog.folder().list()) {
+				assertTrue(name + " is not explained", name.startsWith("bob") || name.endsWith(".tmp") || name.equals(KeysDialog.identityFile().getName()) || name.equals("contacts.properties")
+						|| name.startsWith("link_chat") || name.equals("link-groups.scpt") || name.endsWith(".scptkey"));
+			}
+		} finally {
+			dispose(d);
+		}
+	}
+
+	@Test(timeout = 120000)
+	public void theKeyIsCopiedOnlyAfterTheWarningAndNeverOverTheData() throws Exception {
+		File mine = KeysDialog.identityFile();
+		byte[] key = Files.readAllBytes(mine.toPath());
+		File out = Files.createTempDirectory("keycopy").toFile();
+		File copy = new File(out, "copy.scptkey");
+		try {
+			GuiTestSupport.set(frame, "keyTarget", (java.util.function.Supplier<File>) () -> copy);
+			GuiTestSupport.set(frame, "keyPrompt", (Predicate<String>) t -> {
+				asked.add(t);
+				return false;
+			});
+			GuiTestSupport.call(frame, "exportKey");
+			assertTrue(asked.toString(), asked.contains(I18n.fmt("chat.key_export_text", I18n.t("pubkeys.restore"))));
+			assertFalse("refused: nothing written", copy.exists());
+
+			GuiTestSupport.set(frame, "keyPrompt", (Predicate<String>) t -> true);
+			GuiTestSupport.call(frame, "exportKey");
+			org.junit.Assert.assertArrayEquals("as it is on the disk, encrypted", key, Files.readAllBytes(copy.toPath()));
+
+			File chats = new File(KeysDialog.folder(), "link_chat_0000.hist"); // one that the application is not writing meanwhile
+			Files.write(chats.toPath(), new byte[] { 1, 2, 3 });
+			for (File target : new File[] { chats, mine }) {
+				byte[] before = Files.readAllBytes(target.toPath());
+				GuiTestSupport.set(frame, "keyTarget", (java.util.function.Supplier<File>) () -> target);
+				GuiTestSupport.call(frame, "exportKey");
+				org.junit.Assert.assertArrayEquals(target.getName(), before, Files.readAllBytes(target.toPath()));
+			}
+		} finally {
+			copy.delete();
+			out.delete();
+		}
 	}
 
 	@Test(timeout = 120000)
@@ -573,7 +645,8 @@ public class LinkChatWindowTest {
 		GuiTestSupport.edt(() -> {
 			for (int i = 0; i < model().size(); i++) {
 				if (!model().get(i).isGroup()) {
-					((JMenuItem) frame.chatMenu(model().get(i)).getComponent(3)).doClick(0);
+					JPopupMenu menu = frame.chatMenu(model().get(i));
+					((JMenuItem) menu.getComponent(menu.getComponentCount() - 1)).doClick(0);
 					break;
 				}
 			}
@@ -610,16 +683,329 @@ public class LinkChatWindowTest {
 		Friend bob = bob();
 		pick("Bob");
 		frame.ownAddressChanged("192.168.1.5", "10.0.0.7", false);
-		waitFor("the banner", () -> banners().contains("192.168.1.5") && banners().contains("10.0.0.7"));
 		bob.manager.close();
 		friends.remove(bob);
-		waitFor("the chat says what to do", () -> contactBanners().contains("Bob"));
+		waitFor("the banner", () -> banners().contains("192.168.1.5") && banners().contains("10.0.0.7") && banners().contains("Bob"));
+		shot(frame, "7-moved");
+		assertEquals("said once", "", contactBanners());
+		press((Container) GuiTestSupport.get(frame, "globalBanners"), "chat.understood");
+		waitFor("the chat says what to do", () -> contactBanners().contains(I18n.fmt("chat.away_text", "Bob")));
+		assertFalse(banners().contains("10.0.0.7"));
+		assertTrue(GuiTestSupport.edt(() -> button(frame, I18n.t("chat.invite_again")) != null));
+		JDialog again = GuiTestSupport.edt(() -> frame.buildInviteDialog(null, item("Bob").contact));
+		assertTrue(again.getTitle(), again.getTitle().contains("Bob"));
+		fits(again);
+		shot(again, "7-invite-again");
+		dispose(again);
 		String sub = GuiTestSupport.edt(() -> ((JLabel) GuiTestSupport.get(frame, "subtitle")).getText());
 		assertEquals(I18n.fmt("chat.last_seen", ChatParts.when(item("Bob").contact.lastSeen())), sub);
 		assertEquals("the list says the same", sub, GuiTestSupport.edt(() -> item("Bob").preview));
 		shot(frame, "7-away");
 		write(frame, "waits here");
 		waitFor("kept for later", () -> item("Bob").contact.queued() == 1);
+	}
+
+	@Test(timeout = 120000)
+	public void whoComesBackAfterTheMoveIsNotInANotice() throws Exception {
+		bob();
+		frame.ownAddressChanged("192.168.1.5", "10.0.0.7", false);
+		GuiTestSupport.edt(() -> null);
+		press(frame, "chat.understood"); // the one about the data
+		Thread.sleep(12000); // longer than what makes somebody away
+		assertEquals("everybody is here: nothing to say", "", banners());
+	}
+
+	@Test(timeout = 120000)
+	public void withARelayNobodyIsAskedToInviteAgain() throws Exception {
+		Friend bob = bob();
+		LinkContact b = item("Bob").contact;
+		manager().setAddresses(b, b.addresses(), "127.0.0.1:1");
+		pick("Bob");
+		frame.ownAddressChanged("192.168.1.5", "10.0.0.7", false);
+		bob.manager.close();
+		friends.remove(bob);
+		waitFor("the chat says to wait", () -> contactBanners().contains(I18n.fmt("chat.away_alone", "Bob")));
+		assertFalse(banners(), banners().contains("10.0.0.7"));
+		assertTrue("no invite here", GuiTestSupport.edt(() -> button((Container) GuiTestSupport.get(frame, "contactBanners"), I18n.t("chat.invite_again")) == null));
+	}
+
+	@Test(timeout = 120000)
+	public void aGroupNobodyAnswersInSaysWhatToDoUntilSomebodyIsBack() throws Exception {
+		Friend bob = bob();
+		String id = manager().groups().create("Trip", "Me");
+		bob.manager.groups().join(manager().groups().invite(id, false, Arrays.asList("127.0.0.1:" + manager().listenPort()), 10).toText(), "Bob", false);
+		waitFor("bob asks", () -> !manager().groups().pendingOffers(id).isEmpty());
+		press(frame, "chat.accept");
+		waitFor("bob is in", () -> Boolean.TRUE.equals(bob.manager.groups().with(id, n -> n.isMember())) && bob.me().state() == LinkContact.State.ONLINE);
+		pick("Trip");
+		assertFalse(groupPanel().bannerText(), groupPanel().bannerText().contains(I18n.t("chat.group_away")));
+		bob.manager.close();
+		friends.remove(bob);
+		waitFor("told", () -> groupPanel().bannerText().contains(I18n.t("chat.group_away")));
+		assertTrue(GuiTestSupport.edt(() -> button(groupPanel(), I18n.fmt("chat.invite_again_who", "Bob")) != null));
+		shot(frame, "7-group-away");
+		manager().groups().setRelay(id, "127.0.0.1:1");
+		waitFor("a relay keeps the messages: nothing to do", () -> !groupPanel().bannerText().contains(I18n.t("chat.group_away")));
+	}
+
+	private JMenuItem star(String title) throws Exception {
+		return GuiTestSupport.edt(() -> {
+			for (Component c : frame.chatMenu(item(title)).getComponents()) {
+				if ("chat.favourite".equals(c.getName())) {
+					return (JMenuItem) c;
+				}
+			}
+			return null;
+		});
+	}
+
+	private void clickStar(String title) throws Exception {
+		JMenuItem star = star(title);
+		GuiTestSupport.edt(() -> {
+			star.doClick(0);
+			return null;
+		});
+	}
+
+	@Test(timeout = 120000)
+	public void upToSixFavouritesStayOnTopAlsoAfterReopening() throws Exception {
+		bob();
+		for (int i = 0; i < 7; i++) {
+			manager().groups().create("G" + i, "Me");
+		}
+		waitFor("all here", () -> model().size() == 8);
+		pick("G2");
+		String[] chosen = { "G5", "Bob", "G1", "G0", "G3", "G6" };
+		for (String s : chosen) {
+			assertEquals(I18n.t("chat.favourite_add"), star(s).getText());
+			clickStar(s);
+			waitFor(s + " has its star", () -> item(s).favourite);
+		}
+		assertEquals("what is open stays open", "G2", GuiTestSupport.edt(() -> list().getSelectedValue().title));
+		manager().groups().send(item("G2").groupId, "news"); // the most recent, but not a favourite
+		waitFor("shown", () -> item("G2").preview.contains("news"));
+		for (int i = 0; i < chosen.length; i++) {
+			assertEquals("in the order they were chosen", chosen[i], model().get(i).title);
+		}
+		shot(frame, "11-favourites");
+		assertFalse("six at most", star("G2").isEnabled());
+		assertEquals(I18n.fmt("chat.favourite_full", 6), star("G2").getText());
+
+		close();
+		open();
+		assertEquals("G5", model().get(0).title);
+		assertEquals("Bob", model().get(1).title);
+		assertEquals(I18n.t("chat.favourite_remove"), star("G5").getText());
+		clickStar("G5");
+		waitFor("no star", () -> !item("G5").favourite);
+		assertEquals("Bob", model().get(0).title);
+		GuiTestSupport.set(frame, "deletePrompt", (Predicate<String>) t -> true);
+		menu("G1");
+		waitFor("deleted", () -> item("G1") == null && manager().favourites().size() == 4);
+		assertTrue("there is room again", star("G2").isEnabled());
+	}
+
+	/** Everything that can be read in the window: labels, buttons, notices, tooltips, the list */
+	private static void texts(Component c, java.util.Collection<String> out) {
+		if (c instanceof JLabel) {
+			out.add(((JLabel) c).getText());
+		} else if (c instanceof javax.swing.AbstractButton) {
+			out.add(((javax.swing.AbstractButton) c).getText());
+		} else if (c instanceof javax.swing.text.JTextComponent) {
+			javax.swing.text.Document d = ((javax.swing.text.JTextComponent) c).getDocument();
+			try {
+				out.add(d.getText(0, d.getLength()));
+			} catch (javax.swing.text.BadLocationException e) {
+				throw new AssertionError(e);
+			}
+		}
+		if (c instanceof javax.swing.JComponent) {
+			out.add(((javax.swing.JComponent) c).getToolTipText());
+		}
+		if (c instanceof Container) {
+			for (Component child : ((Container) c).getComponents()) {
+				texts(child, out);
+			}
+		}
+	}
+
+	private String allTexts() throws Exception {
+		return GuiTestSupport.edt(() -> {
+			List<String> out = new ArrayList<String>();
+			texts(frame, out);
+			for (int i = 0; i < list().getModel().getSize(); i++) {
+				out.add(list().getModel().getElementAt(i).preview);
+			}
+			return String.join("\n", out.stream().filter(java.util.Objects::nonNull).toArray(String[]::new));
+		});
+	}
+
+	@Test(timeout = 120000)
+	public void theOpenChatFollowsTheLanguageOfTheApplication() throws Exception {
+		String before = I18n.getLanguage();
+		try {
+			I18n.setLanguage("en");
+			Friend bob = bob();
+			manager().groups().create("Trip", "Me");
+			waitFor("the group", () -> item("Trip") != null);
+			pick("Bob");
+			waitFor("english", () -> banners().contains("Do not delete the folder"));
+			java.util.Map<String, String> english = new java.util.LinkedHashMap<String, String>();
+			String shown = allTexts();
+			for (String id : new String[] { "chats", "invite", "join", "group_new", "settings", "profile_title", "persist", "safety", "safety_tip", "details", "data_files", "data_open", "understood",
+					"state_online", "group_only_you", "beta_short", "beta", "notice_title", "notice_1", "notice_4" }) {
+				if (shown.contains(I18n.t("chat." + id))) {
+					english.put(id, I18n.t("chat." + id));
+				}
+			}
+			assertTrue(english.keySet().toString(), english.size() >= 17);
+			GuiTestSupport.edt(() -> {
+				((JTextArea) GuiTestSupport.get(frame, "input")).setText("half written");
+				return null;
+			});
+
+			I18n.setLanguage("it");
+			waitFor("the notice too", () -> banners().contains("Non eliminare la cartella"));
+			waitFor("what is written in the chat too", () -> allTexts().contains(I18n.t("chat.notice_4")));
+			String now = allTexts();
+			for (java.util.Map.Entry<String, String> e : english.entrySet()) {
+				String italian = I18n.t("chat." + e.getKey());
+				assertTrue(e.getKey() + " in Italian", now.contains(italian));
+				if (!italian.contains(e.getValue()) && e.getValue().length() > 8) {
+					assertFalse(e.getKey() + " still in English", now.contains(e.getValue()));
+				}
+			}
+			assertEquals("the chat was not interrupted", LinkContact.State.ONLINE, item("Bob").contact.state());
+			assertEquals("Bob", GuiTestSupport.edt(() -> list().getSelectedValue().title));
+			assertEquals("half written", GuiTestSupport.edt(() -> ((JTextArea) GuiTestSupport.get(frame, "input")).getText()));
+			shot(frame, "12-italian");
+			pick("Trip");
+			assertTrue(groupPanel().bannerText(), groupPanel().bannerText().contains(I18n.t("chat.group_alone")));
+			I18n.setLanguage("de");
+			waitFor("a group too", () -> groupPanel().bannerText().contains(I18n.t("chat.group_alone")) && banners().contains(I18n.fmt("chat.data_text", KeysDialog.folder().getAbsolutePath())));
+
+			I18n.setLanguage("it");
+			assertEquals("L'invito \u00e8 scaduto", ChatParts.problem("The invite has expired"));
+			assertEquals("Non \u00e8 un invito di ScreepT (inizia con scpt-link:1:)", ChatParts.problem("Not a ScreepT invite (it starts with scpt-link:1:)"));
+			assertEquals("Impossibile salvare i contatti della chat: Accesso negato", ChatParts.problem("Could not save the chat contacts: Accesso negato"));
+			assertEquals("a name is not translated", "Settings: Il gruppo \u00e8 pieno", ChatParts.problem("Settings: The group is full"));
+			assertTrue(ChatParts.date(java.text.DateFormat.LONG, 1798066800000L), ChatParts.date(java.text.DateFormat.LONG, 1798066800000L).contains("dicembre"));
+		} finally {
+			I18n.setLanguage(before);
+		}
+	}
+
+	/** The engine speaks English: what it says must still be what the packs translate */
+	@Test
+	public void theMessagesOfTheEngineAreTheOnesTranslated() throws Exception {
+		File engine = new File("../ScreepT_Crypter/src/main/java/screept/crypter");
+		Assume.assumeTrue(engine.isDirectory());
+		StringBuilder source = new StringBuilder();
+		try (java.util.stream.Stream<java.nio.file.Path> files = Files.walk(engine.toPath())) {
+			for (java.nio.file.Path f : files.filter(p -> p.toString().endsWith(".java")).toArray(java.nio.file.Path[]::new)) {
+				source.append(new String(Files.readAllBytes(f), "UTF-8"));
+			}
+		}
+		java.util.Properties en = new java.util.Properties();
+		try (java.io.Reader in = new java.io.InputStreamReader(I18n.class.getResourceAsStream("/i18n/en.properties"), "UTF-8")) {
+			en.load(in);
+		}
+		int found = 0;
+		for (String id : en.stringPropertyNames()) {
+			if (id.startsWith("chat.err_")) {
+				String start = en.getProperty(id).replaceAll("\\{0\\}.*", "");
+				assertTrue(id + ": " + start, source.indexOf(start) >= 0);
+				found++;
+			}
+		}
+		assertTrue("" + found, found >= 30);
+	}
+
+	/** The "?" of the chat opens these sections: a language that has the chat has all of them, with its pictures */
+	@Test
+	public void theItalianGuideHasTheWholeChat() throws Exception {
+		File guides = new File("ROOT_DIR_APP_FILES/Readme");
+		String en = new String(Files.readAllBytes(new File(guides, "ReadMe.html").toPath()), "UTF-8");
+		String it = new String(Files.readAllBytes(new File(guides, "ReadMe_it.html").toPath()), "UTF-8");
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("id=\"((?:chat|funcSecureChat|funcPrivacy|toolSecureChat)\\w*)\"").matcher(en);
+		int sections = 0;
+		while (m.find()) {
+			assertTrue(m.group(1), it.contains("id=\"" + m.group(1) + "\""));
+			sections++;
+		}
+		assertEquals(11, sections);
+		m = java.util.regex.Pattern.compile("Images/(chat-\\w+_it\\.png)").matcher(it);
+		int pictures = 0;
+		while (m.find()) {
+			assertTrue(m.group(1), new File(guides, "Images/" + m.group(1)).isFile());
+			pictures++;
+		}
+		assertEquals(4, pictures);
+	}
+
+	/** With an address of the documentation: the real ones hold those of the PC, and the pictures are published */
+	private static String exampleInvite() {
+		byte[] secret = new byte[screept.crypter.link.LinkInvite.SECRET_BYTES];
+		byte[] fingerprint = new byte[32];
+		new java.util.Random().nextBytes(secret);
+		new java.util.Random().nextBytes(fingerprint);
+		return new screept.crypter.link.LinkInvite(false, System.currentTimeMillis() / 1000 + 1800, fingerprint, secret, Arrays.asList("192.0.2.10:47650")).toText();
+	}
+
+	private static QrView qr(Container root) {
+		for (Component c : root.getComponents()) {
+			QrView found = c instanceof QrView ? (QrView) c : c instanceof Container ? qr((Container) c) : null;
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
+	}
+
+	/** Paints the pictures of the guide in a language: -Dchat.guide=it -Dchat.shots=folder. Not a check. */
+	@Test(timeout = 120000)
+	public void picturesOfTheGuide() throws Exception {
+		String code = System.getProperty("chat.guide");
+		Assume.assumeTrue(code != null);
+		boolean it = "it".equals(code);
+		String before = I18n.getLanguage();
+		close();
+		I18n.setLanguage(code);
+		try {
+			open();
+			press(frame, "chat.understood");
+			GuiTestSupport.edt(() -> {
+				frame.setSize(956, 640);
+				frame.validate();
+				return null;
+			});
+			shot(frame, "chat-start_" + code);
+			String invite = exampleInvite();
+			JDialog d = GuiTestSupport.edt(() -> frame.buildInviteDialog(null));
+			GuiTestSupport.edt(() -> {
+				((JTextArea) named(d, "inviteText")).setText(invite);
+				qr(d).setText(invite);
+				return null;
+			});
+			shot(d, "chat-invite_" + code);
+			dispose(d);
+			JDialog j = GuiTestSupport.edt(() -> frame.buildJoinDialog(exampleInvite()));
+			shot(j, "chat-join_" + code);
+			dispose(j);
+			Friend bob = bob();
+			manager().groups().create(it ? "Gita del weekend" : "Weekend trip", "Me");
+			waitFor("group", () -> model().size() == 2);
+			pick(it ? "Gita del weekend" : "Weekend trip");
+			bob.manager.send(bob.me(), it ? "Ciao! Ha funzionato?" : "Hi! Did it work?");
+			waitFor("received", () -> item("Bob").preview.contains("?"));
+			pick("Bob");
+			waitFor("read", () -> item("Bob").unread == 0);
+			write(frame, it ? "S\u00ec, al primo colpo :)" : "Yes, first try :)");
+			Thread.sleep(800);
+			shot(frame, "chat-window_" + code);
+		} finally {
+			I18n.setLanguage(before);
+		}
 	}
 
 	@Test(timeout = 120000)

@@ -203,6 +203,48 @@ public class LinkGroupScenariosTest {
 		await("the group goes on", () -> bob.read(id).contains("while apart"));
 	}
 
+	/** Days go by: everybody closes and opens ScreepT, each day somebody else has a new address. Nobody is ever invited again. */
+	@Test(timeout = 180000)
+	public void dayAfterDayTheSameChatsAndTheSameGroupGoOnWithoutInvites() throws Exception {
+		String id = pair();
+		alice.letIn(carol, id, false);
+		await("three", () -> carol.member(id) && bob.members(id) == 3 && alice.members(id) == 3);
+		LinkTestPeer[] all = { alice, bob, carol };
+		await("everybody knows where alice is, and she knows where they are", () -> alice.online(bob) && alice.online(carol)
+				&& !alice.contact(bob).addresses().isEmpty() && !alice.contact(carol).addresses().isEmpty());
+		for (LinkTestPeer p : all) {
+			p.requests.clear();
+			p.offers.clear();
+		}
+		LinkTestPeer[] moves = { null, bob, alice, carol, alice };
+		for (int day = 0; day < moves.length; day++) {
+			int[] ports = new int[all.length];
+			for (int i = 0; i < all.length; i++) {
+				ports[i] = all[i].manager.listenPort();
+				all[i].close();
+			}
+			for (int i = 0; i < all.length; i++) {
+				all[i].open(all[i] == moves[day] ? 0 : ports[i]);
+			}
+			String d = "day" + day;
+			carol.groups().send(id, d + "c"); // maybe before anybody is connected
+			bob.groups().send(id, d + "b");
+			bob.manager.send(bob.contact(alice), d + "to-alice");
+			alice.manager.send(alice.contact(carol), d + "to-carol");
+			await(d + " together", () -> alice.online(bob) && alice.online(carol));
+			assertEquals(d + "to-alice", alice.texts.poll(45, TimeUnit.SECONDS));
+			assertEquals(d + "to-carol", carol.texts.poll(45, TimeUnit.SECONDS));
+			for (LinkTestPeer p : all) {
+				await(d + " " + p.name + " reads the group", () -> p.read(id).contains("Carol:" + d + "c") && p.read(id).contains("Bob:" + d + "b"));
+				assertTrue(p.name + " still reads the first day", p.read(id).contains("Bob:day0b"));
+				assertEquals(1, p.groups().ids().size());
+				assertEquals(3, p.members(id));
+				assertTrue(p.name + " was asked something", p.requests.isEmpty() && p.offers.isEmpty());
+				assertEquals(p.name, p == alice ? 2 : 1, p.manager.contacts().size());
+			}
+		}
+	}
+
 	@Test(timeout = 180000)
 	public void onlyMessagesOfTheOthersCountAsUnread() throws Exception {
 		String id = pair();

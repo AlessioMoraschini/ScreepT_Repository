@@ -41,7 +41,7 @@ import gui.commons.frameutils.frame.arch.ToolStyle;
 final class ChatStyle {
 
 	enum Glyph {
-		CLIP, SMILE, SEND, LOCK, SHIELD, INFO, FILE, SAVE, CLOSE, CHECK, CLOCK, GROUP
+		CLIP, SMILE, SEND, LOCK, SHIELD, INFO, FILE, SAVE, CLOSE, CHECK, CLOCK, GROUP, STAR
 	}
 
 	/** The palette of the home page (mint, amber and its quiet greens) plus two warm ones for variety */
@@ -366,6 +366,23 @@ final class ChatStyle {
 			g2.fill(new Arc2D.Double(.08, .48, .54, .70, 0, 180, Arc2D.CHORD));
 			g2.fill(new Arc2D.Double(.52, .52, .42, .60, 0, 180, Arc2D.CHORD));
 			break;
+		case STAR: {
+			Path2D star = new Path2D.Double();
+			for (int i = 0; i < 10; i++) {
+				double angle = Math.PI * i / 5 - Math.PI / 2;
+				double r = i % 2 == 0 ? .48 : .20;
+				double px = .5 + r * Math.cos(angle);
+				double py = .53 + r * Math.sin(angle);
+				if (i == 0) {
+					star.moveTo(px, py);
+				} else {
+					star.lineTo(px, py);
+				}
+			}
+			star.closePath();
+			g2.fill(star);
+			break;
+		}
 		case CLOCK: {
 			g2.draw(new Ellipse2D.Double(.14, .14, .72, .72));
 			Path2D h = new Path2D.Double();

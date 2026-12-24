@@ -123,6 +123,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private static final int DEFAULT_AUTOSAVE_EVERY = 50;
 	/** Away for this long before the chat explains what to do: most reconnections take less */
 	private static final int AWAY_MILLIS = 10000;
+	private static final int MAX_INVITE_BUTTONS = 3;
 	private static final int MAX_BANNERS = 2;
 	private static final int EXIT_STAY = 0;
 	private static final int EXIT_DELETE = 1;
@@ -153,6 +154,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private boolean dataBannerOpen = true;
 	/** "old > new" while the notice about the new address of this PC is open */
 	private String[] ownMove;
+	private long ownMoveTime;
+	/** Who was not seen again since then */
+	private final java.util.Set<String> waitedAfterMove = new java.util.HashSet<String>();
+	private String notBackShown = "";
+	private String shownLanguage = I18n.getLanguage();
 	/** Votes put off with "Later": out of the top of the window, still in their group and marked in the list */
 	private final Set<String> laterVotes = new HashSet<String>();
 	/** Votes already given, on their way to the group */
@@ -189,7 +195,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final ExecutorService transfers = daemon("SCPT-Link files", 0);
 	private final ExecutorService decoder = daemon("SCPT-Link pictures", 1);
 	private final ExecutorService saver = daemon("SCPT-Link saver", 1);
-	private final Timer typingTimer = new Timer(1000, e -> expireTyping());
+	private final Timer typingTimer = new Timer(1000, e -> {
+		expireTyping();
+		checkAway();
+		checkLanguage();
+	});
 	/** Writes what waits in the saved chats every half minute: a crash loses little even below the line threshold */
 	private final Timer autosaveTimer = new Timer(30000, e -> autosaveAll());
 	private Identity identity;
@@ -211,6 +221,15 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	/** Shows the settings; replaced by the tests. */
 	private java.util.function.Predicate<JComponent> settingsPrompt = form -> JOptionPane.showConfirmDialog(this, form, I18n.t("chat.settings_title"),
 			JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
+	/** Explains what a copy of the private key is worth, before making it; replaced by the tests. */
+	private java.util.function.Predicate<String> keyPrompt = text -> ChatParts.confirm(this, I18n.t("chat.key_export"), text, I18n.t("chat.key_export_yes"));
+	/** Where the copy of the private key goes, null when cancelled; replaced by the tests. */
+	private java.util.function.Supplier<File> keyTarget = () -> {
+		JFileChooser chooser = new NativeFileChooser();
+		chooser.setDialogTitle(I18n.t("chat.key_export"));
+		chooser.setSelectedFile(new File(KeysDialog.identityFile().getName()));
+		return chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION ? chooser.getSelectedFile() : null;
+	};
 	/** Asks to confirm the deletion of a chat; replaced by the tests. */
 	private java.util.function.Predicate<String> deletePrompt = text -> ChatParts.confirm(this, I18n.t("chat.delete_chat"), text, I18n.t("chat.delete_yes"));
 
@@ -232,6 +251,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	 * @param autosaveEvery lines that wait before a saved chat is written to disk (read each time); null = 50
 	 */
 	public static void open(Component owner, IntSupplier autosaveEvery) {
+		if (instance != null && instance.manager == null && instance.isDisplayable() && !instance.shownLanguage.equals(I18n.getLanguage())) {
+			instance.dispose(); // still locked, nothing is lost: made again in the language of now
+			instance = null;
+		}
 		if (instance == null || !instance.isDisplayable()) {
 			instance = new LinkChatFrame();
 			Window window = owner == null ? null : owner instanceof Window ? (Window) owner : SwingUtilities.getWindowAncestor(owner);
@@ -392,7 +415,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			try {
 				id = Identity.load(file, pw);
 			} catch (CryptoException | IOException ex) {
-				unlockMessage.setText(I18n.fmt("chat.wrong_password", ex.getMessage()));
+				unlockMessage.setText(I18n.fmt("chat.wrong_password", ChatParts.problem(ex.getMessage())));
 				return;
 			}
 			if (!id.isPostQuantum()) {
@@ -445,12 +468,12 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 					moveAllAside();
 				} catch (IOException e) {
 					id.clear();
-					unlockMessage.setText(e.getMessage());
+					unlockMessage.setText(ChatParts.problem(e.getMessage()));
 					return;
 				}
 			} catch (IOException e) {
 				id.clear();
-				unlockMessage.setText(e.getMessage());
+				unlockMessage.setText(ChatParts.problem(e.getMessage()));
 				return;
 			}
 		}
@@ -488,7 +511,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 						}
 					}
 				} catch (CryptoException | IOException e) {
-					status.error(I18n.fmt("chat.save_failed", e.getMessage()));
+					status.error(I18n.fmt("chat.save_failed", ChatParts.problem(e.getMessage())));
 				}
 			}
 		}
@@ -504,7 +527,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			try {
 				moveAllAside();
 			} catch (IOException e) {
-				unlockMessage.setText(e.getMessage());
+				unlockMessage.setText(ChatParts.problem(e.getMessage()));
 			}
 			password.setText("");
 			showUnlockFields();
@@ -754,7 +777,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		if (error != null) {
 			status.error(I18n.fmt("chat.save_failed", error));
-			return !withProgress || JOptionPane.showConfirmDialog(this, "<html><body style='width:380px'>" + I18n.fmt("chat.save_failed_close", escape(error)) + "</body></html>",
+			return !withProgress || JOptionPane.showConfirmDialog(this, "<html><body style='width:380px'>" + I18n.fmt("chat.save_failed_close", escape(ChatParts.problem(error))) + "</body></html>",
 					I18n.t("chat.title"), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
 		}
 		return true;
@@ -793,12 +816,17 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			final String id = item.groupId;
 			groupUnread.remove(id);
 			groupPanel.forget(id);
-			sender.execute(() -> groups.remove(id)); // the list is told when it is done
+			final LinkSessionManager m = manager;
+			sender.execute(() -> {
+				groups.remove(id); // the list is told when it is done
+				m.setFavourite(item.key(), false);
+			});
 			status.ok(I18n.fmt("chat.deleted", item.title));
 			return;
 		}
 		final LinkContact c = item.contact;
 		manager.remove(c);
+		manager.setFavourite(item.key(), false);
 		forgetConversation(c);
 		refreshContacts();
 		status.ok(I18n.fmt("chat.deleted", c.name()));
@@ -1055,9 +1083,16 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		for (String id : manager.groups().ids()) {
 			all.add(describe(new ChatItem(id)));
 		}
+		final List<String> favourites = manager.favourites();
+		for (ChatItem i : all) {
+			i.favourite = favourites.contains(i.key());
+		}
 		Collections.sort(all, new Comparator<ChatItem>() {
 			@Override
 			public int compare(ChatItem a, ChatItem b) {
+				if (a.favourite || b.favourite) { // on top, always in the order they were chosen
+					return !b.favourite ? -1 : !a.favourite ? 1 : Integer.compare(favourites.indexOf(a.key()), favourites.indexOf(b.key()));
+				}
 				int byTime = Long.compare(b.time, a.time);
 				return byTime != 0 ? byTime : a.title.compareToIgnoreCase(b.title);
 			}
@@ -1230,26 +1265,120 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	/** When a person stays unreachable for a while the chat says what to do about it, and does it with a button */
 	private void updateAway(final LinkContact c) {
-		long now = System.currentTimeMillis();
-		if (c.state() == LinkContact.State.ONLINE) {
-			awaySince.remove(c.id());
-		} else if (!awaySince.containsKey(c.id())) {
-			awaySince.put(c.id(), now);
-		}
-		Long since = awaySince.get(c.id());
-		String show = since != null && now - since >= AWAY_MILLIS ? c.id() + c.name() : "";
+		trackAway(c);
+		boolean alone = manager.meetsWithoutAddress(c);
+		String show = isAway(c) && !notBack().contains(c) ? c.id() + c.name() + alone : ""; // the notice about the move says it already
 		if (show.equals(awayShown)) {
 			return;
 		}
 		awayShown = show;
 		List<ChatBanner> banners = new ArrayList<ChatBanner>();
 		if (!show.isEmpty()) {
-			banners.add(new ChatBanner(NoticeBar.Level.INFO, I18n.fmt("chat.away_text", c.name())).action(I18n.t("chat.connect"), () -> {
+			ChatBanner b = new ChatBanner(NoticeBar.Level.INFO, I18n.fmt(alone ? "chat.away_alone" : "chat.away_text", c.name())).action(I18n.t("chat.connect"), () -> {
 				manager.connectNow(c);
 				status.setText(I18n.fmt("chat.calling", c.name()));
-			}).action(I18n.t("chat.invite_again"), this::inviteDialog));
+			});
+			banners.add(alone ? b : b.action(I18n.t("chat.invite_again"), () -> inviteAgain(c)));
 		}
 		contactBanners.show(banners);
+	}
+
+	/** Remembers since when somebody cannot be reached */
+	private void trackAway(LinkContact c) {
+		if (c.state() == LinkContact.State.ONLINE) {
+			awaySince.remove(c.id());
+		} else if (!awaySince.containsKey(c.id())) {
+			awaySince.put(c.id(), System.currentTimeMillis());
+		}
+	}
+
+	/** Not only for the moment it takes to connect again */
+	private boolean isAway(LinkContact c) {
+		Long since = awaySince.get(c.id());
+		return since != null && System.currentTimeMillis() - since >= AWAY_MILLIS;
+	}
+
+	/** Every second: who is away, and what the notices about it say */
+	private void checkAway() {
+		if (manager == null) {
+			return;
+		}
+		for (LinkContact c : manager.contacts()) {
+			trackAway(c);
+			if (ownMove != null && c.state() == LinkContact.State.ONLINE && c.lastSeen() > ownMoveTime) {
+				waitedAfterMove.remove(c.id());
+			}
+		}
+		if (!names(notBack()).equals(notBackShown)) {
+			refreshGlobal();
+		}
+		groupPanel.checkAway();
+	}
+
+	/** Labels and buttons change language by themselves; what is painted or made of several texts is written again here */
+	private void checkLanguage() {
+		if (manager == null || shownLanguage.equals(I18n.getLanguage())) {
+			return;
+		}
+		shownLanguage = I18n.getLanguage();
+		awayShown = "";
+		refreshContacts();
+		refreshGlobal();
+		updateHeader();
+		renderConversation();
+		groupPanel.languageChanged();
+		repaint();
+	}
+
+	/** Who was not found again since the address of this PC changed, and may need a new invite */
+	private List<LinkContact> notBack() {
+		List<LinkContact> out = new ArrayList<LinkContact>();
+		if (ownMove != null) {
+			for (LinkContact c : manager.contacts()) {
+				if (waitedAfterMove.contains(c.id()) && isAway(c) && !manager.meetsWithoutAddress(c)) {
+					out.add(c);
+				}
+			}
+		}
+		return out;
+	}
+
+	private static String names(List<LinkContact> people) {
+		StringBuilder sb = new StringBuilder();
+		for (LinkContact c : people) {
+			sb.append(sb.length() == 0 ? "" : ", ").append(c.name());
+		}
+		return sb.toString();
+	}
+
+	/** One button for each person: an invite is good for one only */
+	private ChatBanner withInvites(ChatBanner banner, List<LinkContact> people) {
+		for (final LinkContact c : people.subList(0, Math.min(MAX_INVITE_BUTTONS, people.size()))) {
+			String name = c.name().length() > 20 ? c.name().substring(0, 18) + "..." : c.name();
+			banner.action(I18n.fmt("chat.invite_again_who", name), () -> inviteAgain(c));
+		}
+		return banner;
+	}
+
+	/** What to do when nobody of a group can be reached, or null when there is nothing to say (a relay keeps the messages for who is away) */
+	ChatBanner groupAway(String group) {
+		screept.crypter.link.LinkGroups groups = manager.groups();
+		Integer members = groups.with(group, n -> n.members().size());
+		String relay = groups.with(group, n -> n.relay());
+		List<LinkContact> people = groups.contactsIn(group);
+		if (members == null || members < 2 || people.isEmpty() || (relay != null && !relay.isEmpty())) {
+			return null;
+		}
+		List<LinkContact> toInvite = new ArrayList<LinkContact>();
+		for (LinkContact c : people) {
+			if (!isAway(c)) {
+				return null;
+			}
+			if (!manager.meetsWithoutAddress(c)) {
+				toInvite.add(c);
+			}
+		}
+		return withInvites(new ChatBanner(NoticeBar.Level.INFO, I18n.t(toInvite.isEmpty() ? "chat.group_away_alone" : "chat.group_away")), toInvite);
 	}
 
 	/** What does not belong to one chat only: always in sight above the conversation until it is answered */
@@ -1281,8 +1410,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 						}));
 			}
 		}
-		if (ownMove != null && !manager.contacts().isEmpty()) {
-			banners.add(0, new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.moved_text", ownMove[0], ownMove[1])).action(I18n.t("chat.invite_again"), this::inviteDialog)
+		List<LinkContact> notBack = notBack();
+		notBackShown = names(notBack);
+		if (!notBack.isEmpty()) {
+			banners.add(0, withInvites(new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.moved_text", notBackShown, ownMove[0], ownMove[1])), notBack)
 					.action(I18n.t("chat.understood"), () -> {
 						ownMove = null;
 						refreshGlobal();
@@ -1293,7 +1424,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			banners = new ArrayList<ChatBanner>(banners.subList(0, MAX_BANNERS - (dataBannerOpen ? 1 : 0)));
 		}
 		if (dataBannerOpen) {
-			banners.add(new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.data_text", KeysDialog.folder().getAbsolutePath())).action(I18n.t("chat.data_open"), this::openDataFolder)
+			banners.add(new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.data_text", KeysDialog.folder().getAbsolutePath())).action(I18n.t("chat.data_files"), this::dataDialog)
+					.action(I18n.t("chat.data_open"), this::openDataFolder)
 					.action(I18n.t("chat.understood"), () -> {
 						dataBannerOpen = false;
 						refreshGlobal();
@@ -1331,6 +1463,60 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 		}
 		return out;
+	}
+
+	/** A copy of the private key where the user wants it, as it is on the disk: still encrypted with its password */
+	private void exportKey() {
+		if (!keyPrompt.test(I18n.fmt("chat.key_export_text", I18n.t("pubkeys.restore")))) {
+			return; // cancelled by user
+		}
+		File target = keyTarget.get();
+		if (target == null) {
+			return; // cancelled by user
+		}
+		try {
+			if (KeysDialog.folder().getCanonicalFile().equals(target.getCanonicalFile().getParentFile())) {
+				status.warn(I18n.t("chat.key_export_same")); // no copy there, and never over the files of the chat
+				return;
+			}
+			if (target.exists() && !ChatParts.confirm(this, I18n.t("chat.key_export"), I18n.fmt("chat.overwrite", target.getName()), I18n.t("chat.key_export_yes"))) {
+				return; // cancelled by user
+			}
+			Files.copy(KeysDialog.identityFile().toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			status.ok(I18n.fmt("chat.saved_to", target.getAbsolutePath()));
+		} catch (IOException e) {
+			status.error(I18n.fmt("chat.save_failed", ChatParts.problem(e.getMessage())));
+		}
+	}
+
+	private void dataDialog() {
+		JDialog d = buildDataDialog();
+		d.setVisible(true);
+		d.dispose();
+	}
+
+	/** File by file, what is in the data folder and what is lost without it: the private key is there too, and not only the chat uses it */
+	JDialog buildDataDialog() {
+		final JDialog d = new JDialog(this, I18n.t("chat.data_files_title"), true);
+		JPanel p = new JPanel(new MigLayout("insets 14, wrap 2", "[]16[grow, fill]", "[]8[]"));
+		p.add(ChatParts.wrapped(escape(I18n.fmt("chat.data_text", KeysDialog.folder().getAbsolutePath())), 520), "span 2, gapbottom 6");
+		String[][] files = { { "my_private_key.scptkey", "key" }, { "my_private_key_*.scptkey", "oldkeys" }, { "link_chat.state*", "state" }, { "link-groups.scpt", "groups" },
+				{ "link_chat_*.hist, *.blob", "history" }, { "contacts.properties", "people" }, { "*.old", "old" } };
+		for (String[] f : files) {
+			JLabel name = new JLabel(f[0]);
+			name.setFont(name.getFont().deriveFont(java.awt.Font.BOLD));
+			p.add(name, "top");
+			p.add(ChatParts.wrapped(I18n.t("chat.data_f_" + f[1]), 340));
+		}
+		p.add(ChatParts.wrapped(escape(I18n.fmt("chat.data_vault", screept.gui.vault.Vault.libraryDir().getAbsolutePath())), 520), "span 2, gaptop 6");
+		p.add(ChatParts.wrapped(I18n.t("chat.data_tip"), 520), "span 2");
+		p.add(ChatParts.button("chat.data_open", this::openDataFolder), "span 2, split 2, right, growx 0, gaptop 6");
+		p.add(ChatParts.button("chat.close", d::dispose), "growx 0");
+		d.setContentPane(p);
+		d.pack();
+		d.setResizable(false);
+		d.setLocationRelativeTo(this);
+		return d;
 	}
 
 	/** The folder with the keys, the contacts, the groups and the saved chats, in the file manager of the system */
@@ -1696,7 +1882,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			Files.write(target.toPath(), data);
 			status.ok(I18n.fmt("chat.saved_to", target.getAbsolutePath()));
 		} catch (IOException e) {
-			status.error(I18n.fmt("chat.save_failed", e.getMessage()));
+			status.error(I18n.fmt("chat.save_failed", ChatParts.problem(e.getMessage())));
 		}
 	}
 
@@ -1820,8 +2006,15 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	@Override
 	public void ownAddressChanged(final String before, final String now, boolean publicOne) {
 		SwingUtilities.invokeLater(() -> {
+			if (manager == null) {
+				return;
+			}
 			ownMove = new String[] { before, now };
-			refreshGlobal();
+			ownMoveTime = System.currentTimeMillis();
+			waitedAfterMove.clear();
+			for (LinkContact c : manager.contacts()) {
+				waitedAfterMove.add(c.id());
+			}
 		});
 	}
 
@@ -2144,7 +2337,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	@Override
 	public void problem(String message) {
-		SwingUtilities.invokeLater(() -> status.error(message));
+		SwingUtilities.invokeLater(() -> status.error(ChatParts.problem(message)));
 	}
 
 	// ------------------------------------------------------------------------------------------ dialogs
@@ -2235,14 +2428,28 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			add.addActionListener(a -> inviteDialog(item.groupId));
 			menu.add(add);
 		}
-		if (menu.getComponentCount() > 0) {
-			menu.addSeparator();
-		}
+		final boolean favourite = manager.favourites().contains(item.key());
+		boolean full = !favourite && manager.favourites().size() >= LinkSessionManager.MAX_FAVOURITES;
+		javax.swing.JMenuItem star = new javax.swing.JMenuItem(full ? I18n.fmt("chat.favourite_full", LinkSessionManager.MAX_FAVOURITES)
+				: I18n.t(favourite ? "chat.favourite_remove" : "chat.favourite_add"));
+		star.setName("chat.favourite");
+		star.setEnabled(!full);
+		star.addActionListener(a -> setFavourite(item, !favourite));
+		menu.add(star);
+		menu.addSeparator();
 		javax.swing.JMenuItem delete = new javax.swing.JMenuItem(I18n.t(item.isGroup() ? "chat.group_leave_delete" : "chat.delete_chat"));
 		delete.setName("chat.delete_chat");
 		delete.addActionListener(a -> deleteChat(item));
 		menu.add(delete);
 		return menu;
+	}
+
+	private void setFavourite(ChatItem item, boolean wanted) {
+		final LinkSessionManager m = manager;
+		sender.execute(() -> {
+			m.setFavourite(item.key(), wanted);
+			SwingUtilities.invokeLater(this::refreshContacts);
+		});
 	}
 
 	private static List<String> splitList(String text) {
@@ -2279,7 +2486,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 						status.warn(I18n.t("chat.profile_pic_bad"));
 					}
 				} catch (IOException ex) {
-					status.warn(String.valueOf(ex.getMessage()));
+					status.warn(ChatParts.problem(ex.getMessage()));
 				}
 			} // else cancelled by user
 		});
@@ -2325,7 +2532,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		general.add(notify);
 		general.add(onTop);
 		general.add(ChatParts.wrapped(I18n.fmt("chat.data_text", escape(KeysDialog.folder().getAbsolutePath())), 420), "gaptop 12");
-		general.add(ChatParts.button("chat.data_open", this::openDataFolder), "growx 0");
+		JPanel data = new JPanel(new MigLayout("insets 0"));
+		data.add(ChatParts.button("chat.data_files", this::dataDialog));
+		data.add(ChatParts.button("chat.data_open", this::openDataFolder));
+		data.add(ChatParts.button("chat.key_export", this::exportKey));
+		general.add(data);
 		JPanel network = tab();
 		network.add(upnp);
 		network.add(ChatParts.wrapped(I18n.t("chat.settings_hint"), 420), "gaptop 4");
@@ -2345,7 +2556,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		serverTab.add(serverUser);
 		serverTab.add(serverShare, "gaptop 6");
 		if (manager.serverEnabled() && !manager.serverStatus().isEmpty()) {
-			serverTab.add(ChatParts.wrapped(escape(I18n.fmt("chat.server_status", manager.serverStatus())), 420), "gaptop 4");
+			serverTab.add(ChatParts.wrapped(escape(I18n.fmt("chat.server_status", ChatParts.problem(manager.serverStatus()))), 420), "gaptop 4");
 		}
 		javax.swing.JTabbedPane form = new javax.swing.JTabbedPane();
 		form.addTab(I18n.t("chat.settings_general"), general);
@@ -2421,7 +2632,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			openWhenHere = "g" + manager.groups().create(name.getText().trim(), me.getText().trim().isEmpty() ? myName() : me.getText().trim());
 			refreshContacts();
 		} catch (IOException | CryptoException e) {
-			status.warn(String.valueOf(e.getMessage()));
+			status.warn(ChatParts.problem(e.getMessage()));
 		}
 	}
 
@@ -2437,8 +2648,20 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	}
 
 	/** The invite is ready as soon as the window opens: what is left to do is to send it. The rest is folded. */
-	JDialog buildInviteDialog(final String groupId) {
-		final JDialog d = new JDialog(this, groupId == null ? I18n.t("chat.invite_title") : I18n.fmt("chat.invite_title_group", manager.groups().title(groupId)), true);
+	JDialog buildInviteDialog(String groupId) {
+		return buildInviteDialog(groupId, null);
+	}
+
+	/** To somebody we already know, whose address got lost: the same chat goes on */
+	private void inviteAgain(LinkContact contact) {
+		if (manager != null) {
+			buildInviteDialog(null, contact).setVisible(true);
+		}
+	}
+
+	/** @param again who the invite is for when we already have a chat, or null */
+	JDialog buildInviteDialog(final String groupId, final LinkContact again) {
+		final JDialog d = new JDialog(this, again != null ? I18n.fmt("chat.invite_again_who", again.name()) : groupId == null ? I18n.t("chat.invite_title") : I18n.fmt("chat.invite_title_group", manager.groups().title(groupId)), true);
 		final JTextField address = new JTextField(lastAddress, 26);
 		final JCheckBox viaRelay = new JCheckBox(I18n.t("chat.invite_via_relay"));
 		viaRelay.setEnabled(!manager.relay().isEmpty());
@@ -2492,7 +2715,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			copy[0].setText(I18n.t("chat.invite_copied"));
 		});
 		JPanel form = new JPanel(new MigLayout("insets 16, wrap 1", "[grow, fill]"));
-		form.add(ChatParts.wrapped(I18n.t(groupId == null ? "chat.invite_text" : "chat.invite_text_group"), 440));
+		form.add(ChatParts.wrapped(again != null ? I18n.fmt("chat.invite_text_again", escape(again.name())) : I18n.t(groupId == null ? "chat.invite_text" : "chat.invite_text_group"), 440));
 		form.add(new JScrollPane(text), "gaptop 8, split 2, growy");
 		form.add(qr, "growx 0");
 		form.add(copy[0]);
@@ -2628,7 +2851,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 						}
 					} catch (Exception ex) {
 						Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-						result.setText(ChatParts.wrap(escape(I18n.fmt("chat.join_failed", cause.getMessage())) + "<br>" + I18n.t("chat.join_failed_help"), 420));
+						result.setText(ChatParts.wrap(escape(I18n.fmt("chat.join_failed", ChatParts.problem(cause.getMessage()))) + "<br>" + I18n.t("chat.join_failed_help"), 420));
 						go[0].setEnabled(true);
 						ChatParts.refit(d);
 					}
@@ -2701,7 +2924,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				acceptOffer(offer);
 			}
 		} catch (IOException e) {
-			result.setText(ChatParts.wrap(escape(String.valueOf(e.getMessage())), 420));
+			result.setText(ChatParts.wrap(escape(ChatParts.problem(e.getMessage())), 420));
 			ChatParts.refit(d);
 		}
 	}
@@ -2709,6 +2932,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	// ------------------------------------------------------------------------------------- list cells
 
 	/** Avatar with the state dot, name, the last line, its time; with something new the name is bright, the line too, and a number says how much. */
+	private static final Color STAR = new Color(0xF2B84B);
+
 	private final class ContactCell extends JPanel implements javax.swing.ListCellRenderer<ChatItem> {
 		private static final long serialVersionUID = 1L;
 		private ChatItem item;
@@ -2768,6 +2993,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			FontMetrics small = g2.getFontMetrics();
 			g2.setColor(fresh && !selected ? ChatStyle.accent() : sub);
 			g2.drawString(time, right - small.stringWidth(time), y + 16);
+			int star = item.favourite ? 20 : 0;
+			if (item.favourite) {
+				ChatStyle.glyph(g2, ChatStyle.Glyph.STAR, right - small.stringWidth(time) - (time.isEmpty() ? 16 : 21), y + 3, 16, STAR);
+			}
 			int badge = 0;
 			if (fresh) {
 				String s = item.asks ? "!" : item.unread > 99 ? "99+" : String.valueOf(item.unread);
@@ -2783,7 +3012,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			FontMetrics fm = g2.getFontMetrics();
 			g2.setColor(fg);
 			boolean verified = !item.isGroup() && item.contact.isVerified();
-			g2.drawString(clip(item.title + (verified ? "  \u2713" : ""), fm, right - tx - small.stringWidth(time) - 8), tx, y + 16);
+			g2.drawString(clip(item.title + (verified ? "  \u2713" : ""), fm, right - tx - small.stringWidth(time) - star - 8), tx, y + 16);
 			g2.setFont(ChatStyle.small().deriveFont(fresh ? Font.BOLD : Font.PLAIN, ChatStyle.small().getSize2D() + 1f));
 			fm = g2.getFontMetrics();
 			g2.setColor(fresh ? fg : sub);
@@ -2793,7 +3022,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 		private String listTime(long time) {
 			boolean today = new SimpleDateFormat("yyyyMMdd").format(new Date(time)).equals(new SimpleDateFormat("yyyyMMdd").format(new Date()));
-			return today ? new SimpleDateFormat("HH:mm").format(new Date(time)) : java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(new Date(time));
+			return today ? new SimpleDateFormat("HH:mm").format(new Date(time)) : ChatParts.date(java.text.DateFormat.SHORT, time);
 		}
 
 		private String clip(String s, FontMetrics fm, int width) {

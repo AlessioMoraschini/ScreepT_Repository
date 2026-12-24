@@ -1,11 +1,15 @@
-## 0.9.124 - 2026-12-23
+## 0.9.124 - 2026-12-24
 
 > Chat sécurisé refait : une seule fenêtre simple pour les personnes et les groupes, chats supprimables, non lus conservés et chats qui survivent à un changement d’adresse
 
 ### New
 - Chat sécurisé : clic droit sur un chat pour le supprimer avec tout ce qu’il a sur ce PC ; pour un groupe, cela signifie le quitter. Une confirmation dit ce qui est perdu.
 - Chat sécurisé : les messages non lus sont en gras avec un nombre dans la liste, même après avoir fermé et rouvert le chat ; la fenêtre montre la dernière présence d’une personne.
-- Chat sécurisé : à chaque accès, un avis dit où sont vos chats sur ce PC, avec un bouton pour ouvrir le dossier, et prévient que supprimer ces fichiers fait perdre les chats.
+- Chat sécurisé : à chaque accès, un avis indique où sont les données sur ce PC et prévient que le même dossier contient aussi votre clé privée. « Que contient-il ? » explique fichier par fichier ce qu’il ne faut jamais supprimer.
+- Chat sécurisé : les réglages permettent d’exporter une copie de votre clé privée, après un avertissement qui explique comment la garder en sécurité. La copie reste protégée par son mot de passe.
+- Chat sécurisé : jusqu’à 6 personnes ou groupes peuvent rester en haut de la liste, avec une étoile. Clic droit sur un chat > Ajouter aux favoris.
+- Chat sécurisé : les avis sur les personnes injoignables disent quand il n’y a rien à faire et quand il faut une nouvelle invitation, avec les noms et aussi pour les groupes. Avec un serveur ou un relais, ils ne demandent jamais d’invitation.
+- Chat sécurisé : le guide existe aussi en italien, et les messages qui apparaissaient en anglais suivent maintenant la langue de l’application, même si elle change avec le chat ouvert.
 - Chat sécurisé : quand l’adresse de ce PC change, vous êtes prévenu et vos contacts apprennent seuls la nouvelle. Une nouvelle invitation à quelqu’un que vous connaissez déjà continue le même chat, reconnu par sa clé.
 
 ### Improved

@@ -267,8 +267,10 @@ public class LinkRecoveryTest {
 		alice.connect(bob);
 		await("addresses on both sides", () -> !alice.contact(bob).addresses().isEmpty());
 		for (int i = 0; i < 12; i++) {
+			byte[] key = alice.contact(bob).latestKeyCopy();
 			alice.manager.disconnect(alice.contact(bob));
-			await("apart", () -> !alice.online(bob) && !bob.online(alice));
+			// they may call each other by themselves so soon that nobody sees them apart: then the key is another one
+			await("apart", () -> !alice.online(bob) && !bob.online(alice) || !Arrays.equals(key, alice.contact(bob).latestKeyCopy()));
 			alice.manager.connectNow(alice.contact(bob));
 			bob.manager.connectNow(bob.contact(alice));
 			await("together " + i, () -> alice.online(bob) && bob.online(alice));

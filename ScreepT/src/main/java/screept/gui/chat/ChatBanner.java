@@ -70,6 +70,15 @@ final class ChatBanner extends JPanel {
 		return this;
 	}
 
+	/** The text and the names of the buttons */
+	String plainText() {
+		StringBuilder sb = new StringBuilder(message());
+		for (Component c : buttons.getComponents()) {
+			sb.append('|').append(((JButton) c).getText());
+		}
+		return sb.toString();
+	}
+
 	String message() {
 		return text.getText();
 	}

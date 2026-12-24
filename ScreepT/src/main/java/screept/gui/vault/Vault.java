@@ -44,7 +44,7 @@ import screept.crypter.engine.CryptoProfile;
  * An open vault: its entries in memory, its file on disk always encrypted as a whole with the master password (the
  * Crypter engine, strongest profile). Every {@link #save()} replaces the file in one step.
  */
-final class Vault {
+public final class Vault {
 
 	static final String EXTENSION = ".screept-vault";
 	private static final int FORMAT = 1;
@@ -63,7 +63,7 @@ final class Vault {
 	}
 
 	/** Where the vaults live unless another file is chosen: in the user profile, never in the ScreepT folder */
-	static File libraryDir() {
+	public static File libraryDir() {
 		return new File(GeneralConfig.USER_PRIVATE_DATA_DIR, "vaults");
 	}
 

@@ -55,6 +55,8 @@ final class LinkStore {
 		byte[] profileAvatar;
 		boolean notify = true;
 		boolean alwaysOnTop;
+		/** The chats kept on top of the list, in this order: "c" + contact id or "g" + group id */
+		final List<String> favourites = new ArrayList<String>();
 		/** The addresses of this PC last time: in its network, and the public one when somebody told us. */
 		String ownLocal = "";
 		String ownPublic = "";
@@ -90,6 +92,9 @@ final class LinkStore {
 		state.profileName = p.getProperty("profileName", "");
 		state.notify = !"false".equals(p.getProperty("notify"));
 		state.alwaysOnTop = "true".equals(p.getProperty("onTop"));
+		for (int f = 0; f < LinkSessionManager.MAX_FAVOURITES && p.getProperty("favourite" + f) != null; f++) {
+			state.favourites.add(p.getProperty("favourite" + f));
+		}
 		state.serverUrl = p.getProperty("serverUrl", screept.crypter.link.server.LinkServerClient.DEFAULT_URL);
 		state.serverCode = p.getProperty("serverCode", "");
 		state.serverUsername = p.getProperty("serverUser", "");
@@ -152,6 +157,9 @@ final class LinkStore {
 		p.setProperty("profileName", state.profileName);
 		p.setProperty("notify", String.valueOf(state.notify));
 		p.setProperty("onTop", String.valueOf(state.alwaysOnTop));
+		for (int f = 0; f < state.favourites.size(); f++) {
+			p.setProperty("favourite" + f, state.favourites.get(f));
+		}
 		p.setProperty("ownLocal", state.ownLocal);
 		p.setProperty("ownPublic", state.ownPublic);
 		p.setProperty("serverUrl", state.serverUrl);

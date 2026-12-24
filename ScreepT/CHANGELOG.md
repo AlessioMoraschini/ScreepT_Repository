@@ -6,14 +6,18 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
-## 0.9.124 - 2026-12-23
+## 0.9.124 - 2026-12-24
 
 > Secure chat redone: one simple window for people and groups, delete a chat, unread messages kept, and chats that survive a change of address
 
 ### New
 - Secure chat: right-click a chat to delete it, with everything it has on this PC; for a group it means leaving it. A confirmation says what is lost.
 - Secure chat: unread messages are bold with a number in the list, also after closing and opening the chat again; the window shows when a person was last seen.
-- Secure chat: at each access a notice says where your chats are on this PC, with a button to open the folder, and warns that deleting those files means losing the chats.
+- Secure chat: at every access a notice says where the data are on this PC and warns that the same folder holds your private key too. "What is inside?" explains file by file what must never be deleted.
+- Secure chat: the settings can export a copy of your private key, after a warning that explains how to keep it safe. The copy stays protected by its password.
+- Secure chat: up to 6 people or groups can stay on top of the list, with a star. Right-click a chat > Add to favourites.
+- Secure chat: the notices about who cannot be reached say when there is nothing to do and when a new invite is needed, by name and for groups too. With a server or a relay they never ask for an invite.
+- Secure chat: the guide is in Italian too, and the messages that came in English now follow the language of the application, also when it is changed with the chat open.
 - Secure chat: when the address of this PC changes you are told, and your contacts learn the new one by themselves. A new invite to somebody you already know continues the same chat, recognised by their key.
 
 ### Improved

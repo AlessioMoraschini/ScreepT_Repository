@@ -1,11 +1,15 @@
-## 0.9.124 - 2026-12-23
+## 0.9.124 - 2026-12-24
 
 > Chat sicura rifatta: una sola finestra semplice per persone e gruppi, chat eliminabili, messaggi non letti conservati e chat che sopravvivono al cambio di indirizzo
 
 ### New
 - Chat sicura: clic destro su una chat per eliminarla, con tutto ciò che ha su questo PC; per un gruppo significa uscirne. Una conferma dice che cosa si perde.
 - Chat sicura: i messaggi non letti sono in grassetto con un numero nell’elenco, anche dopo aver chiuso e riaperto la chat; la finestra mostra l’ultimo accesso di una persona.
-- Chat sicura: a ogni accesso un avviso dice dove sono le chat su questo PC, con un pulsante per aprire la cartella, e avverte che eliminando quei file si perdono le chat.
+- Chat sicura: a ogni accesso un avviso dice dove sono i dati su questo PC e avverte che la stessa cartella contiene anche la tua chiave privata. "Cosa contiene?" spiega file per file cosa non va mai eliminato.
+- Chat sicura: dalle impostazioni puoi esportare una copia della tua chiave privata, dopo un avviso che spiega come tenerla al sicuro. La copia resta protetta dalla sua password.
+- Chat sicura: fino a 6 persone o gruppi possono restare in cima all’elenco, con una stellina. Clic destro su una chat > Aggiungi ai preferiti.
+- Chat sicura: gli avvisi su chi non è raggiungibile dicono quando non c’è niente da fare e quando serve un nuovo invito, con i nomi e anche per i gruppi. Con un server o un relay non chiedono mai un invito.
+- Chat sicura: la guida è anche in italiano, e i messaggi che comparivano in inglese ora seguono la lingua dell’applicazione, anche se la cambi con la chat aperta.
 - Chat sicura: quando l’indirizzo di questo PC cambia vieni avvisato e i contatti imparano da soli quello nuovo. Un nuovo invito a chi già conosci continua la stessa chat, riconosciuta dalla sua chiave.
 
 ### Improved
