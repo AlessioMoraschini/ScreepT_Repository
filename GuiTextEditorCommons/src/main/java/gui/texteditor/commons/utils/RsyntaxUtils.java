@@ -64,7 +64,8 @@ public class RsyntaxUtils {
 
 	public static Color spellCheckerUnderlineCol = GeneralConfig.SPELL_CHECKER_UNDERLINE_COL;
 
-	public static final String TEMP_SPELL_CHECK_FOLDER = GeneralConfig.TEMP_DIRECTORY + "SpellChecker/";
+	/** Words added by the user: with the private data, because the temp folder is emptied at every exit (tests change it) */
+	public static String userDictionaryFolder = GeneralConfig.USER_PRIVATE_DATA_DIR + "SpellChecker/";
 
 	public static final String THEME_DARK = "/org/fife/ui/rsyntaxtextarea/themes/dark.xml";
 	public static final String THEME_DEFAULT = "/org/fife/ui/rsyntaxtextarea/themes/default.xml";
@@ -531,9 +532,8 @@ public class RsyntaxUtils {
 	public static boolean removeAllParsers(RSyntaxTextArea textArea) {
 		boolean removed = false;
 		try {
-			for (int i = 0; i < textArea.getParserCount(); i++) {
-				Parser parserCurr = textArea.getParser(i);
-				textArea.removeParser(parserCurr);
+			for (int i = textArea.getParserCount() - 1; i >= 0; i--) {
+				textArea.removeParser(textArea.getParser(i));
 			}
 			removed = true;
 		} catch (Exception e) {
@@ -547,8 +547,9 @@ public class RsyntaxUtils {
 	public static File checkUserDirExistance() throws IOException {
 		File userDict;
 		try {
-			userDict = new File(TEMP_SPELL_CHECK_FOLDER + "spellDict_USER.txt");
+			userDict = new File(userDictionaryFolder, "spellDict_USER.txt");
 			if (!userDict.exists()) {
+				userDict.getParentFile().mkdirs(); // else the words added by the user end in a file never read again
 				userDict.createNewFile();
 			}
 		} catch (Exception e) {
@@ -560,6 +561,9 @@ public class RsyntaxUtils {
 
 	public static FileNamed[] getSpellCheckerDIctionaries() {
 		File[] dictionaries = GeneralConfig.SPELLCHECKER_DICT_FOLER_FILE.listFiles(CustomFileFilters.customTypeFilter(CustomFileFilters.FILE_ONLY));
+		if (dictionaries == null) {
+			return new FileNamed[0]; // folder missing
+		}
 		FileNamed[] converted = new FileNamed[dictionaries.length];
 		int i = 0;
 

@@ -265,7 +265,7 @@ public class EncryptedFilesScreepT implements EncryptedFileSupport {
 		@Override
 		public void write(String text, File target) throws IOException {
 			byte[] plain = text.getBytes(StandardCharsets.UTF_8);
-			File temp = new File(target.getAbsoluteFile().getParentFile(), target.getName() + ".tmp~");
+			File temp = new File(target.getAbsoluteFile().getParentFile(), target.getName() + "~.tmp"); // OneDrive does not sync .tmp files
 			try {
 				byte[] encrypted = withWaitCursor(parent, () -> CryptoEngine.encrypt(plain, key, profile));
 				Files.write(temp.toPath(), encrypted);

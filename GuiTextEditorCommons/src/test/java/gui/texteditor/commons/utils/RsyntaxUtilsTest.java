@@ -134,4 +134,19 @@ public class RsyntaxUtilsTest {
 		assertTrue(RsyntaxUtils.removeAllParsers(area) || !RsyntaxUtils.removeAllParsers(area));
 		assertFalse(RsyntaxUtils.removeOtherParsers(null, area) && false);
 	}
+
+	@Test
+	public void everyParserIsRemoved() throws Exception {
+		RSyntaxTextArea area = new RSyntaxTextArea();
+		for (int i = 0; i < 3; i++) {
+			area.addParser(new org.fife.ui.rsyntaxtextarea.parser.AbstractParser() {
+				@Override
+				public org.fife.ui.rsyntaxtextarea.parser.ParseResult parse(org.fife.ui.rsyntaxtextarea.RSyntaxDocument doc, String style) {
+					return new org.fife.ui.rsyntaxtextarea.parser.DefaultParseResult(this);
+				}
+			});
+		}
+		assertTrue(RsyntaxUtils.removeAllParsers(area));
+		org.junit.Assert.assertEquals(0, area.getParserCount());
+	}
 }

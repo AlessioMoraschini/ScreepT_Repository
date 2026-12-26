@@ -95,6 +95,7 @@ import gui.texteditor.commons.om.SupportedFileTextEditor;
 import gui.commons.tabs.TabContent;
 import gui.commons.tabs.TabImplementor;
 import gui.commons.tabs.TabImplementors;
+import gui.texteditor.commons.om.DiskStamp;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import initializer.configs.impl.INItializer;
 import resources.GeneralConfig;
@@ -583,6 +584,7 @@ public class CustomTabbedEditor implements ITabsManager {
 		if (file == null) {
 			return; // a new empty tab: nothing to read, the default encoding is used when it is saved
 		}
+		tab.diskStamp = DiskStamp.of(file); // before reading: a change made meanwhile is still seen
 		String encoding = tab.forcedEncoding != null ? tab.forcedEncoding : encodingFor(file);
 		tab.encoding = encoding;
 		tab.encodingConverted = false;
@@ -603,11 +605,18 @@ public class CustomTabbedEditor implements ITabsManager {
 		try {
 			if (tab.encrypted != null) {
 				tab.encrypted.write(text, target);
+				tab.diskStamp = DiskStamp.of(target);
 				return true;
+			}
+			if (!EncodingActions.confirmEncoding(this, tab, text)) {
+				return false; // cancelled by user
 			}
 			boolean written = FileWorker.writeStringToFileEncoded(text, target, true, tab.encoding);
 			if (written) {
 				gui.commons.treeutils.WrittenFiles.written(target);
+				if (tab.loadedFile == null || target.equals(tab.loadedFile)) {
+					tab.diskStamp = DiskStamp.of(target);
+				}
 			}
 			if (written && target.equals(tab.loadedFile) && (tab.encodingConverted || tab.forcedEncoding != null)) {
 				tab.forcedEncoding = tab.encoding; // chosen by hand: a reload of the file keeps it

@@ -663,6 +663,15 @@ public class TextEditorGuiTest {
 	}
 
 	@Test
+	public void renameChangingOnlyTheCaseDoesNotAskAndKeepsTheFile() throws Exception {
+		File f = newFile(tmp.getRoot(), "case.txt", "CONTENT");
+		assertTrue(editor.textEditorUtils.renameFile(f, "Case.txt", false));
+		flushEdt();
+		assertEquals(Arrays.asList("Case.txt"), Arrays.asList(tmp.getRoot().list()));
+		assertEquals("CONTENT", read(new File(tmp.getRoot(), "Case.txt")));
+	}
+
+	@Test
 	public void renameOfAnOpenUnsavedFileAsksFirst() throws Exception {
 		File f = newFile(tmp.getRoot(), "open.txt", "v1\n");
 		open(f);

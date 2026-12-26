@@ -135,6 +135,8 @@ public class TabTextEditorObject {
 
 	// Normal Pojo fields
 	public FileChangeMonitor fileMonitorManager;
+	/** The file as last read or written by this tab, null = not known: tells a real external change from an event without one */
+	public volatile DiskStamp diskStamp;
 	public File loadedFile;
 	/** Encoding the text of this tab was read with (detected or fixed): the file is saved with it again; null = the default one */
 	public String encoding;
@@ -406,17 +408,32 @@ public class TabTextEditorObject {
 	}
 
 	private int spellRequestId = 0;
+	private boolean spellCheckerOn = false;
+
+	/** Encoding the user accepted to save with even if some characters become '?' */
+	public String lossyEncodingAccepted;
+
+	/** Turns the spellchecker on (only if it is not already, with this dictionary) or off */
+	public void applySpellChecker(boolean on, String dictionaryPath) {
+		if (!on) {
+			disableSpellChecker();
+		} else if (!spellCheckerOn || !dictionaryPath.equals(lastLazyInitParserDict)) {
+			updateSpellCheckerParser(dictionaryPath, true);
+		}
+	}
 
 	public void updateSpellCheckerParser(String newDictionaryPath, boolean forceReload) {
 		detachSpellParser();
 		RsyntaxUtils.removeAllParsers(textArea);
 		final int id = ++spellRequestId;
+		spellCheckerOn = true;
 		lastLazyInitParserDict = newDictionaryPath;
 		RsyntaxUtils.createNapplySpellingParserAsync(newDictionaryPath, textArea, () -> id == spellRequestId, p -> currentParser = p);
 	}
 
 	public void disableSpellChecker() {
 		spellRequestId++;
+		spellCheckerOn = false;
 		detachSpellParser();
 		RsyntaxUtils.removeAllParsers(textArea);
 	}

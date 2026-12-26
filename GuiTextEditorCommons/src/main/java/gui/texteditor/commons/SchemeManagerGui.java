@@ -170,9 +170,12 @@ public class SchemeManagerGui extends JFrame {
 		JPanel header = new JPanel(new MigLayout("insets 0 10 4 8, gap 6", "[grow,fill][46!,center][46!,center][56!,center]", "[]"));
 		header.setOpaque(false);
 		header.add(ToolStyle.mutedLabel(I18n.t("common.element")));
-		header.add(ToolStyle.mutedLabel(I18n.t("common.text")));
-		header.add(ToolStyle.mutedLabel(I18n.t("editor.fill")));
-		header.add(ToolStyle.mutedLabel(I18n.t("editor.style")));
+		// the columns are as wide as the buttons under them: a longer word is shortened, in full in the tooltip
+		for (String title : new String[] { I18n.t("common.text"), I18n.t("editor.fill"), I18n.t("editor.style") }) {
+			JLabel label = ToolStyle.mutedLabel(title);
+			label.setToolTipText(title);
+			header.add(label, "wmin 0");
+		}
 		left.add(header, "growx, wrap");
 
 		listPanel = new JPanel(new MigLayout("insets 0, wrap 1, gap 0, hidemode 3", "[grow,fill]", ""));

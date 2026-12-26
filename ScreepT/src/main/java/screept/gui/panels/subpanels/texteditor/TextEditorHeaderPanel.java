@@ -123,6 +123,7 @@ public class TextEditorHeaderPanel extends JPanel{
 
 		chckbxAesShowKey = new JCheckBox("");
 		chckbxAesShowKey.setIcon(new ImageIcon(IconsPathConfigurator.ICON_INVISIBLE));
+		chckbxAesShowKey.setToolTipText(various.common.light.i18n.I18n.t("ui.show_or_hide_the_password"));
 		chckbxAesShowKey.setSelectedIcon(new ImageIcon(IconsPathConfigurator.ICON_VISIBLE));
 		chckbxAesShowKey.setRolloverIcon(chckbxAesShowKey.getIcon());
 		chckbxAesShowKey.setOpaque(false);

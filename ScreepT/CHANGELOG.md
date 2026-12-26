@@ -6,6 +6,26 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.125 - 2026-12-26
+
+> Files are safer: saving, renaming and deleting can no longer lose data, and OneDrive no longer triggers false "file modified" questions
+
+### Improved
+- Password vault: the window opened by the yellow Vault buttons is redone: clear fields, progress while it unlocks, title and user of each entry, search with arrows and Enter.
+- Text editor: saving a text with characters that the encoding of the file cannot hold now asks whether to use UTF-8, instead of writing "?".
+- Secondary texts are easier to read in every window, with dark and light themes; texts cut in some windows (metadata cleaner, file properties, color schemes) now show in full.
+- Deleting files from the tree tells which ones could not be deleted.
+
+### Fixed
+- Text editor: with OneDrive and similar programs the question "file modified, reload?" came back even if the content had not changed.
+- Text editor: a save that failed (full disk, for instance) could lose the file and be reported as done. The old content is now kept until the new one is completely written.
+- Renaming a file by changing only upper or lower case could delete it on Windows.
+- Delete by extension: an empty item in the list deleted every file; cancelling gave an error.
+- Deleting a folder no longer follows links and junctions into other folders.
+- Text editor: applying the options turned the spell checker off, and the words added to the dictionary were lost at every exit.
+- Closing the application after a failed "save all" no longer loses the unsaved text silently.
+- After a few errors the application stopped showing the next ones.
+
 ## 0.9.124 - 2026-12-24
 
 > Secure chat redone: one simple window for people and groups, delete a chat, unread messages kept, and chats that survive a change of address

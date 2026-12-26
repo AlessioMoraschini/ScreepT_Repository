@@ -244,6 +244,8 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		createControls();
 		createFooter();
 		buildLayout();
+		// long languages: the buttons are never cut
+		this.setMinimumSize(new Dimension(Math.max(680, footerPanel.getPreferredSize().width + 40), 460));
 
 		addHandlers();
 

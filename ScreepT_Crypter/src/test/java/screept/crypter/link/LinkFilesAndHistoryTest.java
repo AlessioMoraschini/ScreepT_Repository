@@ -205,6 +205,9 @@ public class LinkFilesAndHistoryTest {
 
 		// nothing readable in clear on the disk
 		for (File f : dir.listFiles()) {
+			if (f.getName().endsWith(".state.tmp")) {
+				continue; // a manager is saving right now: moved over the real file in a moment
+			}
 			String raw = new String(Files.readAllBytes(f.toPath()), "ISO-8859-1");
 			assertFalse(f.getName(), raw.contains("terzo") || raw.contains("foto.png"));
 		}

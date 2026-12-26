@@ -1000,11 +1000,7 @@ public class TextEditor extends ModulePanel {
 		subHeaderPanel.initGuiFromConfig(refreshTheme);
 
 		// SPELL CHECKER ON/OFF
-		if (txtOptions.spellChecker && !txtOptions.prefDictspellChecker.equals(getCurrentTabEditor().loadedTabObj.lastLazyInitParserDict)) {
-			loadedTabObj.updateSpellCheckerParser(txtOptions.prefDictspellChecker, true);
-		}else {
-			RsyntaxUtils.removeAllParsers(loadedTabObj.textArea);
-		}
+		loadedTabObj.applySpellChecker(txtOptions.spellChecker, txtOptions.prefDictspellChecker);
 
 		Font gutterFont = txtOptions.getFont().getSize() < 20 ?
 		txtOptions.getFont().deriveFont(txtOptions.getFont().getSize()-2) : txtOptions.getFont().deriveFont(20F);

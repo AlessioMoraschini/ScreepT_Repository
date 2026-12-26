@@ -65,6 +65,8 @@ public class CustomTabbedEditorTest {
 	private CustomTabbedEditor editor;
 	private EncryptedFileSupport support;
 	private final List<String> warnings = new ArrayList<String>();
+	private final List<String> questions = new ArrayList<String>();
+	private volatile boolean reloadAnswer = true;
 	/** Indexes of the tabs the stand-in user keeps when asked to close them */
 	private final java.util.Set<Integer> keptOnClose = new java.util.HashSet<Integer>();
 	/** The owner lets the tab switch refresh the current tab (off: the selection changes, the current tab object does not) */
@@ -175,6 +177,12 @@ public class CustomTabbedEditorTest {
 				public void warn(String msg, String title) {
 					warnings.add(msg);
 				}
+
+				@Override
+				public boolean yesOrNo(String msg, String title) {
+					questions.add(msg);
+					return reloadAnswer;
+				}
 			};
 			editor.addTab(null); // the application always starts with one empty tab
 		});
@@ -204,6 +212,88 @@ public class CustomTabbedEditorTest {
 		File f = new File(tmp.newFolder(), name);
 		Files.write(f.toPath(), content.getBytes(StandardCharsets.UTF_8));
 		return f;
+	}
+
+	// ------------------------------------------------------------------ changes made by other programs
+
+	/** As the focus on the text does, once the event had the time to arrive */
+	private int questionsAtNextFocus() throws Exception {
+		questions.clear();
+		Thread.sleep(400);
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				editor.changeMonManager.checkAndAdviceIfCurrentChanged(true, true);
+			} catch (Exception e) {
+				throw new IllegalStateException(e);
+			}
+		});
+		return questions.size();
+	}
+
+	@Test
+	public void attributesOrDateAloneAreNotAChange() throws Exception {
+		File f = write("cloud.txt", "same");
+		open(f);
+		for (int focus = 0; focus < 3; focus++) {
+			if (File.separatorChar == '\\') {
+				Files.setAttribute(f.toPath(), "dos:archive", focus % 2 == 1); // what a cloud client does after a sync
+			}
+			assertEquals("attributes, focus " + focus, 0, questionsAtNextFocus());
+		}
+		assertTrue(f.setLastModified(f.lastModified() - 60000));
+		assertEquals("date", 0, questionsAtNextFocus());
+		Files.write(f.toPath(), "same".getBytes(StandardCharsets.UTF_8));
+		assertEquals("same content written again", 0, questionsAtNextFocus());
+		Files.delete(f.toPath());
+		Files.write(f.toPath(), "same".getBytes(StandardCharsets.UTF_8));
+		assertEquals("replaced with the same content", 0, questionsAtNextFocus());
+		assertFalse(editor.loadedTabObj.unsaved);
+	}
+
+	@Test
+	public void aRealChangeIsAskedOnceAndReloaded() throws Exception {
+		File f = write("real.txt", "one");
+		open(f);
+		Files.write(f.toPath(), "two".getBytes(StandardCharsets.UTF_8)); // same length
+		assertEquals(1, questionsAtNextFocus());
+		assertEquals("two", editor.loadedTabObj.textArea.getText().trim());
+		assertEquals(0, questionsAtNextFocus());
+		Files.delete(f.toPath());
+		Files.write(f.toPath(), "three".getBytes(StandardCharsets.UTF_8));
+		assertEquals("replaced with another content", 1, questionsAtNextFocus());
+		assertEquals("three", editor.loadedTabObj.textArea.getText().trim());
+	}
+
+	@Test
+	public void aRefusedChangeIsNotAskedAgainButTheNextOneIs() throws Exception {
+		File f = write("refused.txt", "mine");
+		open(f);
+		reloadAnswer = false;
+		Files.write(f.toPath(), "theirs".getBytes(StandardCharsets.UTF_8));
+		assertEquals(1, questionsAtNextFocus());
+		assertTrue("the text differs from the file", editor.loadedTabObj.unsaved);
+		assertTrue(f.setLastModified(f.lastModified() - 60000));
+		assertEquals(0, questionsAtNextFocus());
+		Files.write(f.toPath(), "theirs again".getBytes(StandardCharsets.UTF_8));
+		assertEquals(1, questionsAtNextFocus());
+	}
+
+	@Test
+	public void afterASaveTheCloudClientDoesNotAskAnything() throws Exception {
+		File f = write("saved.txt", "old");
+		TabTextEditorObject tab = open(f);
+		SwingUtilities.invokeAndWait(() -> assertTrue(editor.writeTabToFile(tab, "new text", f)));
+		assertEquals(0, questionsAtNextFocus());
+		assertTrue(f.setLastModified(f.lastModified() - 60000));
+		assertEquals(0, questionsAtNextFocus());
+	}
+
+	@Test
+	public void aDeletedFileIsStillAsked() throws Exception {
+		File f = write("gone.txt", "x");
+		open(f);
+		Files.delete(f.toPath());
+		assertEquals(1, questionsAtNextFocus());
 	}
 
 	// ------------------------------------------------------------------ tabs restored at start (lazy)
@@ -798,4 +888,45 @@ public class CustomTabbedEditorTest {
 		javax.imageio.ImageIO.write(image, "png", new File(png));
 	}
 
+
+	/** answer of the dialog about the characters missing in the encoding of the file: the text saved must follow it */
+	private byte[] saveArrowIntoLatin1(int answer, boolean expectSaved) throws Exception {
+		File f = writeBytes("latin.txt", "caff\u00e8".getBytes("windows-1252"));
+		TabTextEditorObject tab = open(f);
+		tab.encoding = "windows-1252";
+		editor.dialogHelper = new JOptionHelperExtended(null, false) {
+			@Override
+			public int yesNoOrCanc(String msg, String title) {
+				return answer;
+			}
+		};
+		assertEquals(expectSaved, editor.writeTabToFile(tab, "\u00e8 \u2192 \u4e2d", f));
+		return Files.readAllBytes(f.toPath());
+	}
+
+	@Test
+	public void charactersMissingInTheEncodingAreNeverLostInSilence() throws Exception {
+		assertArrayEquals("\u00e8 \u2192 \u4e2d".getBytes(StandardCharsets.UTF_8), saveArrowIntoLatin1(JOptionHelperExtended.OK, true));
+		assertArrayEquals("\u00e8 ? ?".getBytes("windows-1252"), saveArrowIntoLatin1(JOptionHelperExtended.NO, true));
+		assertArrayEquals("caff\u00e8".getBytes("windows-1252"), saveArrowIntoLatin1(JOptionHelperExtended.CANC, false));
+	}
+
+	@Test
+	public void applyingTheOptionsAgainKeepsTheSpellcheckerOn() throws Exception {
+		File words = writeBytes("words.txt", "alpha\nbeta\n".getBytes(StandardCharsets.UTF_8));
+		TabTextEditorObject tab = open(writeBytes("spell.txt", "alpha".getBytes(StandardCharsets.UTF_8)));
+		gui.texteditor.commons.utils.RsyntaxUtils.userDictionaryFolder = new File(tmp.newFolder(), "missing/SpellChecker").getPath();
+		tab.lastLazyInitParserDict = words.getPath(); // as in a new tab: the dictionary of the options, nothing loaded yet
+		SwingUtilities.invokeAndWait(() -> tab.applySpellChecker(true, words.getPath()));
+		long end = System.currentTimeMillis() + 10_000;
+		while (tab.textArea.getParserCount() == 0 && System.currentTimeMillis() < end) {
+			Thread.sleep(20);
+		}
+		assertEquals(1, tab.textArea.getParserCount());
+		SwingUtilities.invokeAndWait(() -> tab.applySpellChecker(true, words.getPath()));
+		assertEquals(1, tab.textArea.getParserCount());
+		assertTrue("the folder of the user words is created", new File(gui.texteditor.commons.utils.RsyntaxUtils.userDictionaryFolder, "spellDict_USER.txt").isFile());
+		SwingUtilities.invokeAndWait(() -> tab.applySpellChecker(false, words.getPath()));
+		assertEquals(0, tab.textArea.getParserCount());
+	}
 }

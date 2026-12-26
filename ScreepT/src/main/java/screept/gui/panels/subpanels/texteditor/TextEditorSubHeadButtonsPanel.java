@@ -1389,12 +1389,16 @@ private void disableTextEntries(JPopupMenu menu) {
 						skipRefresh = true; // cancelled by user
 					} else if (parent.getCurrentTabEditor().writeTabToFile(loadedTabObj, outString, selectedFile)) {
 						// same writer of a normal save: encoding of the tab, encrypted again for an encrypted one
-						String msgOk = "File " + selectedFile.getName() + " succesfully saved!";
+						String msgOk = "File " + selectedFile.getName() + " successfully saved!";
 						dialogHelper.info(msgOk, "File Saved!");
 
 						if (loadedTabObj.isEncrypted()) {
 							loadedTabObj.loadedFile = selectedFile; // the next saves go to the new encrypted file
 							loadedTabObj.unsaved = false;
+						} else if (selectedFile.equals(loadedTabObj.loadedFile)) {
+							loadedTabObj.unsaved = false; // saved over its own file: a normal save
+							final File savedFile = selectedFile;
+							SwingUtilities.invokeLater(() -> parent.getCurrentTabEditor().changeMonManager.removePendingFiredChanges(savedFile));
 						}
 						if (loadedTabObj.loadedFile == null) {
 							// Set as current tabObject's file
@@ -1443,10 +1447,9 @@ private void disableTextEntries(JPopupMenu menu) {
 		textEditorUtils.applyFileFormatFromCombo(false);
 
 		if (currentConfiguration.getTextEditorOpt().spellChecker) {
-			RsyntaxUtils.removeAllParsers(loadedTabObj.textArea);
 			loadedTabObj.updateSpellCheckerParser(currentConfiguration.getTextEditorOpt().prefDictspellChecker, true);
 		}else {
-			RsyntaxUtils.removeAllParsers(loadedTabObj.textArea);
+			loadedTabObj.disableSpellChecker();
 		}
 
 		parent.getCurrentTabEditor().updateSavedLabelNTab(null);

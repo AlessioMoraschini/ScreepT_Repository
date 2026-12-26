@@ -132,7 +132,7 @@ public class ScreeptUtils {
 		long startTime = System.currentTimeMillis();
 		logger.info("deleteDirContentInclRoot -> Start...");
 		
-		File[] files = folder.listFiles();
+		File[] files = various.common.light.files.FileWorker.isFolderLink(folder) ? new File[0] : folder.listFiles();
 	    if(files!=null) { //some JVMs return null for empty dirs
 	        for(File f: files) {
 	            if(f.isDirectory()) {

@@ -168,11 +168,14 @@ public class FilesAndDirectoriesManagerGUI {
 		if (selected != null) {
 			String deleteExtensionMatch = dialog.askForStringNullable("Specify wich extensions you want to delete, separated by a comma (ex. 'jpg, txt, png')", "Specify extensions to delete");
 			
+			if (deleteExtensionMatch == null) {
+				return; // cancelled by user
+			}
 			if(deleteExtensionMatch.trim().equals("") && !askConfirmation("No extension specified: are you sure to delete all files in [" + selected.getName() + "] ?", null)) {
 				skippedAdvice();
 				return;
 			
-			} else if (deleteExtensionMatch == null || !askConfirmation("Are you sure to delete all matches ["+ deleteExtensionMatch +"] in [" + selected.getName() + "] ?", null)) {
+			} else if (!deleteExtensionMatch.trim().equals("") && !askConfirmation("Are you sure to delete all matches ["+ deleteExtensionMatch +"] in [" + selected.getName() + "] ?", null)) {
 				skippedAdvice();
 				return;
 			}

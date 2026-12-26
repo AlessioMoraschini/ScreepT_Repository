@@ -18,13 +18,14 @@
  */
 package screept.gui.vault;
 
-import java.awt.BorderLayout;
-import java.awt.CardLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dialog;
-import java.awt.FlowLayout;
-import java.awt.GridLayout;
+import java.awt.Font;
+import java.awt.Graphics;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
@@ -33,24 +34,34 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
-import javax.swing.BorderFactory;
+import javax.swing.AbstractAction;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.ListCellRenderer;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
+import gui.commons.frameutils.frame.arch.ToolIcons;
+import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.imagestudio.DialogFit;
+import net.miginfocom.swing.MigLayout;
 import various.common.light.gui.PasswordPicker;
 import various.common.light.i18n.I18n;
 
@@ -81,48 +92,111 @@ public final class VaultPicker implements PasswordPicker.Source {
 		return out;
 	}
 
-	private static final class Chooser extends JDialog {
+	/** Two steps in one window, each as big as its content: which vault and its master password, then which entry */
+	static final class Chooser extends JDialog {
 		private static final long serialVersionUID = 1L;
+		private static final int WIDTH = 440;
+		private static final int LIST_HEIGHT = 272;
 
-		private final CardLayout cards = new CardLayout();
-		private final JPanel root = new JPanel(cards);
-		private final JComboBox<String> names = new JComboBox<String>();
-		private final JPasswordField master = new JPasswordField(20);
-		private final JLabel status = new JLabel(" ");
-		private final JButton unlock = new JButton(I18n.t("vault.unlock"));
-		private final JTextField search = new JTextField();
-		private final DefaultListModel<VaultEntry> model = new DefaultListModel<VaultEntry>();
-		private final JList<VaultEntry> list = new JList<VaultEntry>(model);
+		final JComboBox<String> names = new JComboBox<String>();
+		final JPasswordField master = new JPasswordField();
+		final JLabel status = new JLabel();
+		private final JProgressBar progress = new JProgressBar();
+		final JButton unlock = ToolStyle.accent(new JButton(I18n.t("vault.unlock")), ToolStyle.GREEN);
+		final JTextField search = new JTextField();
+		final DefaultListModel<VaultEntry> model = new DefaultListModel<VaultEntry>();
+		final JList<VaultEntry> list = new JList<VaultEntry>(model) {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected void paintComponent(Graphics g) {
+				super.paintComponent(g);
+				if (model.isEmpty()) {
+					JLabel empty = ToolStyle.mutedLabel(I18n.t("picker.empty"));
+					empty.setHorizontalAlignment(SwingConstants.CENTER);
+					empty.setSize(getSize());
+					empty.paint(g);
+				}
+			}
+		};
+		final JButton insert = ToolStyle.accent(new JButton(I18n.t("password.insert")), ToolStyle.GREEN);
 		private final transient List<File> vaults;
+		private final Window owner;
 		private transient Vault open;
-		private char[] chosen;
+		char[] chosen;
 
 		Chooser(Window owner, List<File> vaults) {
 			super(owner, I18n.t("vault.title"), Dialog.ModalityType.APPLICATION_MODAL);
 			setName("VaultFrame");
+			this.owner = owner;
 			this.vaults = vaults;
 			setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 			for (File file : vaults) {
 				names.addItem(Vault.displayName(file));
 			}
+			ToolStyle.bindKey(this, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "close", this::dispose);
+			showStep(buildAsk(), unlock, master);
+		}
 
-			JPanel ask = new JPanel(new GridLayout(0, 1, 0, 6));
-			ask.setBorder(BorderFactory.createEmptyBorder(16, 18, 10, 18));
-			ask.add(names);
-			ask.add(new JLabel(I18n.t("picker.master")));
-			ask.add(master);
-			ask.add(status);
-			JPanel askButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-			askButtons.add(cancelButton());
-			askButtons.add(unlock);
-			ask.add(askButtons);
+		/** The window takes the size of the step */
+		private void showStep(JPanel step, JButton main, JComponent focus) {
+			setContentPane(step);
+			DialogFit.apply(this, owner, WIDTH, 0);
+			getRootPane().setDefaultButton(main);
+			focus.requestFocusInWindow();
+		}
+
+		private static JPanel page(String title) {
+			JPanel page = new JPanel(new MigLayout("wrap 1, insets 18 20 16 20, gapy 12, fill", "[grow,fill]"));
+			JLabel heading = plain(new JLabel(title));
+			heading.setFont(ToolStyle.font(4f, Font.BOLD));
+			page.add(heading, "w 10:10");
+			return page;
+		}
+
+		private JPanel footer(JButton main) {
+			JButton cancel = new JButton(I18n.t("common.cancel"));
+			cancel.addActionListener(e -> dispose());
+			JPanel footer = new JPanel(new MigLayout("insets 0, gapx 8", "push[][]"));
+			footer.add(cancel, "sizegroup b, wmin 96");
+			footer.add(main, "sizegroup b, wmin 96");
+			return footer;
+		}
+
+		private JPanel buildAsk() {
+			master.putClientProperty("FlatLaf.style", "showRevealButton: true");
+			names.addActionListener(e -> master.requestFocusInWindow());
 			unlock.addActionListener(e -> unlock());
-			master.addActionListener(e -> unlock());
-			root.add(ask, "ask");
+			progress.setIndeterminate(true);
+			progress.setVisible(false);
 
-			JPanel pick = new JPanel(new BorderLayout(0, 8));
-			pick.setBorder(BorderFactory.createEmptyBorder(12, 14, 10, 14));
+			JPanel fields = ToolStyle.card(new MigLayout("wrap 1, insets 4 4 2 4, gapy 4", "[grow,fill]"));
+			fields.add(ToolStyle.caption(I18n.t("picker.label")));
+			fields.add(names, "wmin 0, hmin 30");
+			fields.add(ToolStyle.caption(I18n.t("picker.master")), "gaptop 10");
+			fields.add(master, "wmin 0, hmin 30");
+			fields.add(progress, "gaptop 8, h 4!");
+
+			JPanel page = page(I18n.t("picker.tooltip"));
+			page.add(fields);
+			page.add(status, "w 10:10, h " + 2 * status.getFontMetrics(ToolStyle.font(0f, Font.PLAIN)).getHeight() + "!"); // room for two lines: the window never jumps
+			page.add(footer(unlock));
+			say(null, false);
+			return page;
+		}
+
+		private void say(String text, boolean error) {
+			status.setFont(ToolStyle.font(0f, Font.PLAIN));
+			status.setVerticalAlignment(SwingConstants.TOP);
+			status.setForeground(error ? ToolStyle.errorText() : ToolStyle.muted());
+			status.setText(text == null ? " " : "<html>" + text + "</html>");
+			master.putClientProperty("JComponent.outline", error ? "error" : null);
+		}
+
+		private JPanel buildPick() {
 			search.putClientProperty("JTextField.placeholderText", I18n.t("vault.search"));
+			search.putClientProperty("JTextField.leadingIcon", ToolIcons.of(ToolIcons.Kind.SEARCH, 16));
+			search.putClientProperty("JTextField.showClearButton", Boolean.TRUE);
 			search.getDocument().addDocumentListener(new DocumentListener() {
 				@Override
 				public void insertUpdate(DocumentEvent e) {
@@ -139,44 +213,68 @@ public final class VaultPicker implements PasswordPicker.Source {
 					refresh();
 				}
 			});
-			pick.add(search, BorderLayout.NORTH);
-			list.setFixedCellHeight(28);
+			moveWith(KeyEvent.VK_UP, -1);
+			moveWith(KeyEvent.VK_DOWN, 1);
+
+			list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+			list.setCellRenderer(new EntryRenderer());
+			list.setFixedCellWidth(1); // as wide as the window: a long title is cut, not scrolled
+			list.addListSelectionListener(e -> insert.setEnabled(list.getSelectedValue() != null));
 			list.addMouseListener(new MouseAdapter() {
 				@Override
 				public void mouseClicked(MouseEvent e) {
-					if (e.getClickCount() == 2) {
+					if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
 						insert();
 					}
 				}
 			});
-			pick.add(new JScrollPane(list), BorderLayout.CENTER);
-			JButton insert = new JButton(I18n.t("password.insert"));
 			insert.addActionListener(e -> insert());
-			JPanel pickButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-			pickButtons.add(cancelButton());
-			pickButtons.add(insert);
-			pick.add(pickButtons, BorderLayout.SOUTH);
-			root.add(pick, "pick");
 
-			setContentPane(root);
-			DialogFit.apply(this, owner, 380, 400);
+			JPanel page = page(String.valueOf(names.getSelectedItem()));
+			page.add(search, "hmin 32");
+			page.add(new JScrollPane(list), "h " + LIST_HEIGHT + ":" + LIST_HEIGHT + ", hmin 80, grow, pushy");
+			page.add(footer(insert));
+			refresh();
+			return page;
 		}
 
-		private JButton cancelButton() {
-			JButton cancel = new JButton(I18n.t("common.cancel"));
-			cancel.addActionListener(e -> dispose());
-			return cancel;
+		/** The arrows choose the entry while the user keeps typing in the search */
+		private void moveWith(int key, int step) {
+			search.getInputMap().put(KeyStroke.getKeyStroke(key, 0), "move" + step);
+			search.getActionMap().put("move" + step, new AbstractAction() {
+				private static final long serialVersionUID = 1L;
+
+				@Override
+				public void actionPerformed(ActionEvent e) {
+					if (!model.isEmpty()) {
+						int index = Math.max(0, Math.min(model.size() - 1, list.getSelectedIndex() + step));
+						list.setSelectedIndex(index);
+						list.ensureIndexIsVisible(index);
+					}
+				}
+			});
 		}
 
-		private void unlock() {
+		private void busy(boolean working) {
+			unlock.setEnabled(!working);
+			names.setEnabled(!working);
+			master.setEnabled(!working);
+			progress.setVisible(working);
+		}
+
+		void unlock() {
 			if (!unlock.isEnabled()) {
+				return;
+			}
+			if (master.getDocument().getLength() == 0) {
+				master.requestFocusInWindow();
 				return;
 			}
 			final File file = vaults.get(names.getSelectedIndex());
 			final char[] typed = master.getPassword();
 			master.setText("");
-			unlock.setEnabled(false);
-			status.setText(I18n.t("vault.working"));
+			say(I18n.t("vault.working"), false);
+			busy(true);
 			new SwingWorker<Vault, Void>() {
 				@Override
 				protected Vault doInBackground() throws Exception {
@@ -189,8 +287,8 @@ public final class VaultPicker implements PasswordPicker.Source {
 
 				@Override
 				protected void done() {
-					unlock.setEnabled(true);
-					status.setText(" ");
+					busy(false);
+					say(null, false);
 					try {
 						Vault result = get();
 						if (!isDisplayable()) {
@@ -198,11 +296,10 @@ public final class VaultPicker implements PasswordPicker.Source {
 							return;
 						}
 						open = result;
-						refresh();
-						cards.show(root, "pick");
-						search.requestFocusInWindow();
+						showStep(buildPick(), insert, search);
 					} catch (ExecutionException e) {
-						status.setText(I18n.t("vault.wrong_password"));
+						say(I18n.t("vault.wrong_password"), true);
+						master.requestFocusInWindow();
 					} catch (InterruptedException e) {
 						Thread.currentThread().interrupt();
 					}
@@ -220,6 +317,7 @@ public final class VaultPicker implements PasswordPicker.Source {
 			if (!model.isEmpty()) {
 				list.setSelectedIndex(0);
 			}
+			insert.setEnabled(!model.isEmpty());
 		}
 
 		private void insert() {
@@ -233,11 +331,46 @@ public final class VaultPicker implements PasswordPicker.Source {
 		@Override
 		public void dispose() {
 			model.clear();
+			master.setText("");
 			if (open != null) {
 				open.lock();
 				open = null;
 			}
 			super.dispose();
+		}
+	}
+
+	/** What the user wrote is shown as it is, never read as HTML */
+	private static JLabel plain(JLabel label) {
+		label.putClientProperty("html.disable", Boolean.TRUE);
+		return label;
+	}
+
+	/** Title, and below it the user name (or the address) */
+	private static final class EntryRenderer extends JPanel implements ListCellRenderer<VaultEntry> {
+		private static final long serialVersionUID = 1L;
+		private final JLabel title = plain(new JLabel());
+		private final JLabel detail = plain(new JLabel());
+
+		EntryRenderer() {
+			super(new MigLayout("wrap 1, insets 6 12 6 12, gapy 1", "[grow,fill]"));
+			title.setFont(ToolStyle.font(0f, Font.BOLD));
+			detail.setFont(ToolStyle.font(-1f, Font.PLAIN));
+			add(title, "wmin 0");
+			add(detail, "wmin 0");
+		}
+
+		@Override
+		public Component getListCellRendererComponent(JList<? extends VaultEntry> list, VaultEntry entry, int index, boolean selected, boolean focused) {
+			String second = entry.username.isEmpty() ? entry.url : entry.username;
+			title.setText(entry.title.isEmpty() ? " " : entry.title);
+			detail.setText(second.isEmpty() ? " " : second);
+			// always the active colors: the focus stays in the search, but this is what Enter takes
+			Color marked = UIManager.getColor("List.selectionForeground");
+			setBackground(selected ? UIManager.getColor("List.selectionBackground") : list.getBackground());
+			title.setForeground(selected ? marked : list.getForeground());
+			detail.setForeground(selected ? marked : ToolStyle.muted());
+			return this;
 		}
 	}
 }

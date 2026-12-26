@@ -29,6 +29,7 @@ import javax.swing.SwingUtilities;
 
 import org.apache.log4j.Logger;
 
+import gui.texteditor.commons.om.DiskStamp;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import resources.GeneralConfig;
 import various.common.light.files.FileVarious;
@@ -167,6 +168,16 @@ public class ChangeMonitorManager implements IChangeMonManager{
 				boolean isChanged = mainEditorRef.changesHistory.changedFiles.contains(mainEditorRef.loadedTabObj.loadedFile);
 				boolean isDeleted = mainEditorRef.changesHistory.removedFiles.contains(mainEditorRef.loadedTabObj.loadedFile);
 				boolean isCreated = mainEditorRef.changesHistory.addedFiles.contains(mainEditorRef.loadedTabObj.loadedFile);
+				final TabTextEditorObject tab = mainEditorRef.loadedTabObj;
+				if ((isChanged || isCreated || isDeleted) && tab.loadedFile.exists()) {
+					if (tab.diskStamp != null && tab.diskStamp.matches(tab.loadedFile)) {
+						cleanFromHistory(tab.loadedFile); // attributes or date only (OneDrive and similar): nothing to reload
+						return;
+					}
+					isChanged = true; // deleted and written again: a change, not a removal
+					isDeleted = false;
+					mainEditorRef.changesHistory.changedFiles.add(tab.loadedFile);
+				}
 				if (isDeleted && !isCreated) {
 					logger.info("\n\n ########################  DELETE EVENT REGISTERED! ###############################\n\n");
 
@@ -225,6 +236,7 @@ public class ChangeMonitorManager implements IChangeMonManager{
 						});
 
 					} else {
+						tab.diskStamp = DiskStamp.of(tab.loadedFile); // refused: the same change is not asked again
 						mainEditorRef.loadedTabObj.unsaved = true;
 						mainEditorRef.updateSavedLabelNTab(null);
 					}
@@ -232,7 +244,7 @@ public class ChangeMonitorManager implements IChangeMonManager{
 					cleanFromHistory(changed);
 				}
 			} catch (Exception e) {
-
+				logger.error("Cannot handle the external change of the current file", e);
 			} finally {
 				isAlreadyChecking.set(false);
 			}

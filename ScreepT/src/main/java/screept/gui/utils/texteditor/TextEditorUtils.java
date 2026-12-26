@@ -44,7 +44,6 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.log4j.Logger;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
@@ -618,19 +617,24 @@ public class TextEditorUtils {
 					: newName;
 			File newFile = new File(toRename.getParentFile().getCanonicalPath() + File.separator + newName);
 
-			if (newFile.exists()) {
-				logger.info("File already exists: " + toRename);
-				if(!dialogHelper.askOverwriteFile(newFile)) {
+			boolean overwrite = false;
+			if (newFile.exists() && !newFile.isDirectory() && !FileWorker.isCaseOnlyRename(toRename, newFile)) {
+				logger.info("File already exists: " + newFile);
+				overwrite = dialogHelper.askOverwriteFile(newFile);
+				if (!overwrite) {
 					newFile = FileVarious.uniqueJavaObjFile(newFile);
-					logger.info("User don't want to overwrite: " + toRename);
-				} else {
-					FileUtils.deleteQuietly(newFile);
-					logger.info("User has chosen to overwrite: " + toRename);
 				}
 			}
 
-			if(toRename.renameTo(newFile)) {
-				FileUtils.deleteQuietly(toRename);
+			boolean renamed = false;
+			try {
+				FileWorker.renameFile(toRename, newFile, overwrite);
+				renamed = true;
+			} catch (IOException | RuntimeException e) {
+				logger.error("Cannot rename " + toRename + " to " + newFile, e);
+			}
+
+			if (renamed) {
 				if (tabObj != null) {
 					tabObj.loadedFile = newFile;
 					SwingUtilities.invokeLater(() -> {

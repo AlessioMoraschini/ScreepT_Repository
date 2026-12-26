@@ -121,6 +121,11 @@ public final class UnsavedWorkGuard {
 				for (CustomTabbedEditor panel : ctx.textEditor().tabbedEditorsList) {
 					panel.saveAllUnsavedExisting();
 				}
+				for (TabTextEditorObject tabElement : allTabs()) {
+					if (tabElement.unsaved && tabElement.loadedFile != null && !tabElement.isEmbeddedViewer()) {
+						throw new IOException("Not saved: " + tabElement.loadedFile); // write failed, cancelled, or file no longer there
+					}
+				}
 			} catch (IOException e) {
 				logger.error("", e);
 				if(!MainGUI.dialogHelper.yesOrNo(I18n.t("app.oooops_an_error_occurred_continue_anyway"))) {

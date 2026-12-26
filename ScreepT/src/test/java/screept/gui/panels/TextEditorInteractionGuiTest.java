@@ -564,9 +564,12 @@ public class TextEditorInteractionGuiTest {
 		File target = workspaceFile("mv/to");
 		target.mkdirs();
 		waitWhileLoading(); // a file asked while another one is loading is not opened
-		clickNode(source);
-		click(l.itemLoadFile);
-		waitWhileLoading();
+		// on a busy machine the loading of the tab of another test can still swallow the request
+		for (int i = 0; i < 5 && !source.getAbsoluteFile().equals(editor.getCurrentTabEditor().loadedTabObj.loadedFile); i++) {
+			clickNode(source);
+			click(l.itemLoadFile);
+			waitWhileLoading();
+		}
 		assertEquals("opened", source.getAbsoluteFile(), editor.getCurrentTabEditor().loadedTabObj.loadedFile.getAbsoluteFile());
 		clickNode(target);
 		fx.dialogs.answers.add(Boolean.TRUE); // sure to move

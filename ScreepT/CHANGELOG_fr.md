@@ -1,3 +1,23 @@
+## 0.9.125 - 2026-12-26
+
+> Fichiers mieux protégés : enregistrer, renommer et supprimer ne peut plus faire perdre de données, et OneDrive ne provoque plus de fausses questions "fichier modifié"
+
+### Improved
+- Coffre de mots de passe : la fenêtre des boutons jaunes est refaite : champs clairs, progression pendant le déverrouillage, titre et utilisateur de chaque entrée, recherche avec les flèches et Entrée.
+- Éditeur de texte : si l’encodage du fichier ne peut pas contenir certains caractères, l’enregistrement propose UTF-8 au lieu d’écrire "?".
+- Textes secondaires plus lisibles dans toutes les fenêtres, en thème sombre et clair ; les textes coupés dans certaines fenêtres (nettoyage des métadonnées, propriétés du fichier, jeux de couleurs) s’affichent en entier.
+- La suppression de fichiers dans l’arborescence indique ceux qui n’ont pas pu être supprimés.
+
+### Fixed
+- Éditeur de texte : avec OneDrive et des programmes similaires, la question "fichier modifié, recharger ?" revenait même si le contenu n’avait pas changé.
+- Éditeur de texte : un enregistrement échoué (disque plein, par exemple) pouvait perdre le fichier et être annoncé comme réussi. L’ancien contenu est désormais conservé jusqu’à l’écriture complète du nouveau.
+- Renommer un fichier en changeant seulement la casse pouvait le supprimer sous Windows.
+- Supprimer par extension : un élément vide dans la liste supprimait tous les fichiers ; annuler donnait une erreur.
+- La suppression d’un dossier ne suit plus les liens et jonctions vers d’autres dossiers.
+- Éditeur de texte : appliquer les options désactivait le correcteur orthographique, et les mots ajoutés au dictionnaire étaient perdus à chaque fermeture.
+- Fermer l’application après un "tout enregistrer" échoué ne perd plus en silence le texte non enregistré.
+- Après quelques erreurs, l’application n’affichait plus les suivantes.
+
 ## 0.9.124 - 2026-12-24
 
 > Chat sécurisé refait : une seule fenêtre simple pour les personnes et les groupes, chats supprimables, non lus conservés et chats qui survivent à un changement d’adresse

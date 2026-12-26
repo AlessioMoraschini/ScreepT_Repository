@@ -70,9 +70,8 @@ public final class KillWatchdogLauncher {
 			command.add(I18n.getLanguage());
 			command.add(UIManager.getLookAndFeel().getClass().getName());
 
-			File out = File.createTempFile("screept_watchdog", ".log");
-			out.deleteOnExit();
-			// output goes to a file: a pipe nobody reads would fill up and stop the child
+			// output thrown away: a pipe nobody reads would fill up and stop the child, a file would outlive ScreepT (the child still holds it)
+			File out = new File(File.separatorChar == '\\' ? "NUL" : "/dev/null");
 			ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(out);
 			process = builder.start();
 			pipe = process.getOutputStream();

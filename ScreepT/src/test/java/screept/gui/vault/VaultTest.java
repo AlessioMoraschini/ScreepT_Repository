@@ -242,6 +242,57 @@ public class VaultTest {
 		assertTrue(VaultPicker.offered(vault.entries(), "bank").isEmpty());
 	}
 
+	/** Until the background work of the picker is over */
+	private static void waitFor(java.util.concurrent.Callable<Boolean> done) throws Exception {
+		long end = System.currentTimeMillis() + 15000;
+		boolean[] ok = new boolean[1];
+		while (!ok[0] && System.currentTimeMillis() < end) {
+			Thread.sleep(30);
+			javax.swing.SwingUtilities.invokeAndWait(() -> {
+				try {
+					ok[0] = done.call();
+				} catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			});
+		}
+		assertTrue("not finished in time", ok[0]);
+	}
+
+	@Test
+	public void thePickerRefusesAWrongMasterThenGivesTheChosenPassword() throws Exception {
+		org.junit.Assume.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+		login("bank", "first-pass");
+		login("mail", "second-pass");
+		VaultPicker.Chooser[] c = new VaultPicker.Chooser[1];
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			c[0] = new VaultPicker.Chooser(null, java.util.Collections.singletonList(file));
+			c[0].pack();
+			assertTrue("a combo as high as a combo", c[0].names.getPreferredSize().height < 50);
+			c[0].master.setText("not the password");
+			c[0].unlock();
+			assertFalse("one attempt at a time", c[0].unlock.isEnabled());
+		});
+		waitFor(() -> c[0].unlock.isEnabled());
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			assertEquals("error", c[0].master.getClientProperty("JComponent.outline"));
+			assertTrue(c[0].model.isEmpty());
+			c[0].master.setText(new String(MASTER));
+			c[0].unlock();
+		});
+		waitFor(() -> c[0].model.size() == 2);
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			c[0].search.setText("nothing like this");
+			assertFalse(c[0].insert.isEnabled());
+			c[0].search.setText("mail");
+			assertTrue(c[0].insert.isEnabled());
+			c[0].insert.doClick();
+		});
+		assertEquals("second-pass", new String(c[0].chosen));
+		assertFalse("closed", c[0].isDisplayable());
+		assertTrue("nothing left behind", c[0].model.isEmpty());
+	}
+
 	@Test
 	public void masterPasswordRules() {
 		assertEquals("vault.master_weak", VaultFrame.masterProblem("short".toCharArray(), "short".toCharArray()));

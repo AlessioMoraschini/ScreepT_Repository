@@ -402,6 +402,7 @@ public class CrypterPanel extends ModulePanel {
 		chckbxShowAesKey.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		chckbxShowAesKey.setForeground(Color.WHITE);
 		chckbxShowAesKey.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+		chckbxShowAesKey.setToolTipText(I18n.t("ui.show_or_hide_the_password"));
 		settingsRow.add(chckbxShowAesKey, "cell 8 0");
 
 		btnPasswordGenerator = new JButton(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN_PSW));

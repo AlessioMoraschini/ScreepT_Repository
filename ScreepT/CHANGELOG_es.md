@@ -1,3 +1,23 @@
+## 0.9.125 - 2026-12-26
+
+> Archivos más seguros: guardar, renombrar y eliminar ya no puede perder datos, y OneDrive ya no provoca falsas preguntas de "archivo modificado"
+
+### Improved
+- Bóveda de contraseñas: rehecha la ventana de los botones amarillos: campos claros, progreso al desbloquear, título y usuario de cada entrada, búsqueda con flechas e Intro.
+- Editor de texto: al guardar caracteres que la codificación del archivo no admite, ahora pregunta si usar UTF-8 en lugar de escribir "?".
+- Textos secundarios más legibles en todas las ventanas, con tema oscuro y claro; los textos cortados en algunas ventanas (limpieza de metadatos, propiedades del archivo, esquemas de color) ahora se ven completos.
+- Al eliminar archivos desde el árbol se indica cuáles no se pudieron eliminar.
+
+### Fixed
+- Editor de texto: con OneDrive y programas similares la pregunta "archivo modificado, ¿recargar?" volvía aunque el contenido no hubiera cambiado.
+- Editor de texto: un guardado fallido (por ejemplo, con el disco lleno) podía perder el archivo y darse por correcto. Ahora el contenido anterior se conserva hasta que el nuevo está escrito por completo.
+- Renombrar un archivo cambiando solo mayúsculas y minúsculas podía eliminarlo en Windows.
+- Eliminar por extensión: un elemento vacío en la lista eliminaba todos los archivos; cancelar daba error.
+- Eliminar una carpeta ya no sigue enlaces ni uniones hacia otras carpetas.
+- Editor de texto: aplicar las opciones apagaba el corrector ortográfico, y las palabras añadidas al diccionario se perdían en cada salida.
+- Cerrar la aplicación tras un "guardar todo" fallido ya no pierde en silencio el texto sin guardar.
+- Tras varios errores la aplicación dejaba de mostrar los siguientes.
+
 ## 0.9.124 - 2026-12-24
 
 > Chat seguro renovado: una sola ventana sencilla para personas y grupos, chats que se pueden eliminar, no leídos conservados y chats que sobreviven a un cambio de dirección

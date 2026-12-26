@@ -31,6 +31,7 @@ import javax.swing.JRadioButtonMenuItem;
 
 import gui.texteditor.commons.om.TabTextEditorObject;
 import various.common.light.files.EncodingDetector;
+import various.common.light.gui.dialogs.msg.JOptionHelper;
 import various.common.light.i18n.I18n;
 import various.common.light.utility.string.ListCharsets;
 
@@ -109,6 +110,32 @@ public final class EncodingActions {
 		tab.forcedEncoding = encoding;
 		editor.reloadCurrentTab(false);
 		tab.textArea.discardAllEdits();
+	}
+
+	/**
+	 * Before a save: when some characters do not exist in the encoding of the tab, the user chooses between UTF-8 and '?' in their place.
+	 * @return false when cancelled: nothing must be written
+	 */
+	static boolean confirmEncoding(CustomTabbedEditor editor, TabTextEditorObject tab, String text) {
+		String encoding = tab.encoding != null ? tab.encoding : System.getProperty("file.encoding");
+		if (encoding.equals(tab.lossyEncodingAccepted) || !Charset.isSupported(encoding)) {
+			return true;
+		}
+		Charset charset = Charset.forName(encoding);
+		if (charset.name().startsWith("UTF-") || !charset.canEncode() || charset.newEncoder().canEncode(text)) {
+			return true;
+		}
+		int answer = editor.dialogHelper.yesNoOrCanc(I18n.fmt("editor.save_lossy", encoding), I18n.t("editor.encoding_menu"));
+		if (answer == JOptionHelper.CANC) {
+			return false;
+		}
+		if (answer == JOptionHelper.OK) {
+			tab.encoding = "UTF-8";
+			tab.encodingConverted = true;
+		} else {
+			tab.lossyEncodingAccepted = encoding; // asked once for each tab
+		}
+		return true;
 	}
 
 	/** The text on screen will be saved with the given encoding: the tab is left unsaved, the file changes when it is saved */

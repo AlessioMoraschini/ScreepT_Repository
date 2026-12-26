@@ -1,3 +1,23 @@
+## 0.9.125 - 2026-12-26
+
+> Ficheiros mais seguros: guardar, mudar o nome e eliminar já não pode perder dados, e o OneDrive já não provoca falsas perguntas de "ficheiro modificado"
+
+### Improved
+- Cofre de palavras-passe: refeita a janela dos botões amarelos: campos claros, progresso ao desbloquear, título e utilizador de cada entrada, pesquisa com setas e Enter.
+- Editor de texto: ao guardar caracteres que a codificação do ficheiro não suporta, agora pergunta se deve usar UTF-8 em vez de escrever "?".
+- Textos secundários mais legíveis em todas as janelas, com tema escuro e claro; os textos cortados em algumas janelas (limpeza de metadados, propriedades do ficheiro, esquemas de cores) aparecem agora por inteiro.
+- Ao eliminar ficheiros na árvore é indicado quais não foi possível eliminar.
+
+### Fixed
+- Editor de texto: com o OneDrive e programas semelhantes a pergunta "ficheiro modificado, recarregar?" voltava mesmo sem alteração do conteúdo.
+- Editor de texto: uma gravação falhada (por exemplo, com o disco cheio) podia perder o ficheiro e ser dada como concluída. O conteúdo antigo mantém-se agora até o novo estar totalmente escrito.
+- Mudar o nome de um ficheiro alterando só maiúsculas e minúsculas podia eliminá-lo no Windows.
+- Eliminar por extensão: um item vazio na lista eliminava todos os ficheiros; cancelar dava erro.
+- Eliminar uma pasta já não segue ligações e junções para outras pastas.
+- Editor de texto: aplicar as opções desligava o corretor ortográfico, e as palavras adicionadas ao dicionário perdiam-se em cada saída.
+- Fechar a aplicação após um "guardar tudo" falhado já não perde em silêncio o texto não guardado.
+- Após alguns erros a aplicação deixava de mostrar os seguintes.
+
 ## 0.9.124 - 2026-12-24
 
 > Chat seguro refeito: uma única janela simples para pessoas e grupos, chats que podem ser eliminados, não lidos preservados e chats que sobrevivem a uma mudança de endereço

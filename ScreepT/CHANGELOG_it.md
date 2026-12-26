@@ -1,3 +1,23 @@
+## 0.9.125 - 2026-12-26
+
+> File più al sicuro: salvare, rinominare ed eliminare non può più far perdere dati, e OneDrive non provoca più false domande "file modificato"
+
+### Improved
+- Vault password: rifatta la finestra aperta dai pulsanti gialli Vault: campi chiari, avanzamento durante lo sblocco, titolo e utente di ogni voce, ricerca con frecce e Invio.
+- Editor di testo: se salvi caratteri che la codifica del file non può contenere, ora chiede se usare UTF-8 invece di scrivere "?".
+- Testi secondari più leggibili in tutte le finestre, con tema scuro e chiaro; i testi tagliati in alcune finestre (pulizia metadati, proprietà file, schemi di colore) ora si vedono per intero.
+- Eliminando file dall’albero viene detto quali non è stato possibile eliminare.
+
+### Fixed
+- Editor di testo: con OneDrive e programmi simili la domanda "file modificato, ricaricare?" tornava anche se il contenuto non era cambiato.
+- Editor di testo: un salvataggio fallito (per esempio a disco pieno) poteva far perdere il file e risultare riuscito. Ora il vecchio contenuto resta finché il nuovo non è scritto per intero.
+- Rinominare un file cambiando solo maiuscole e minuscole poteva eliminarlo su Windows.
+- Elimina per estensione: una voce vuota nell’elenco eliminava tutti i file; annullare dava errore.
+- L’eliminazione di una cartella non segue più collegamenti e giunzioni verso altre cartelle.
+- Editor di testo: applicare le opzioni spegneva il correttore ortografico, e le parole aggiunte al dizionario si perdevano a ogni uscita.
+- Chiudere l’applicazione dopo un "salva tutto" fallito non fa più perdere in silenzio il testo non salvato.
+- Dopo alcuni errori l’applicazione smetteva di mostrare i successivi.
+
 ## 0.9.124 - 2026-12-24
 
 > Chat sicura rifatta: una sola finestra semplice per persone e gruppi, chat eliminabili, messaggi non letti conservati e chat che sopravvivono al cambio di indirizzo

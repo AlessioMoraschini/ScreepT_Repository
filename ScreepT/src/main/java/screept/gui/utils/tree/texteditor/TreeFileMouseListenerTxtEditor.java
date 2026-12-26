@@ -637,6 +637,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 				logger.debug("Original deleted."+currentTabEditor().loadedTabObj.loadedFile);
 
 				currentTabEditor().loadedTabObj.loadedFile = result;
+				currentTabEditor().changeMonManager.updateCurrMonitor(result); // watch the new folder, not the old one
 				currentTabEditor().updateSavedLabelNTab(null);
 
 				textEditor.textEditorUtils.refreshMessageAndTabTooltip("File Moved");

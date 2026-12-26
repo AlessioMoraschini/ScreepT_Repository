@@ -1,3 +1,23 @@
+## 0.9.125 - 2026-12-26
+
+> Dateien sind sicherer: Speichern, Umbenennen und Löschen können keine Daten mehr verlieren, und OneDrive löst keine falschen Fragen "Datei geändert" mehr aus
+
+### Improved
+- Passwort-Tresor: Das Fenster der gelben Tresor-Schaltflächen ist neu: klare Felder, Fortschritt beim Entsperren, Titel und Benutzer jedes Eintrags, Suche mit Pfeiltasten und Enter.
+- Texteditor: Beim Speichern von Zeichen, die die Kodierung der Datei nicht enthält, wird nun nach UTF-8 gefragt, statt "?" zu schreiben.
+- Nebentexte sind in allen Fenstern besser lesbar, im dunklen und hellen Design; abgeschnittene Texte in einigen Fenstern (Metadaten-Bereinigung, Dateieigenschaften, Farbschemata) sind nun vollständig sichtbar.
+- Beim Löschen von Dateien im Baum wird angezeigt, welche nicht gelöscht werden konnten.
+
+### Fixed
+- Texteditor: Mit OneDrive und ähnlichen Programmen kam die Frage "Datei geändert, neu laden?" auch bei unverändertem Inhalt immer wieder.
+- Texteditor: Ein fehlgeschlagenes Speichern (etwa bei voller Festplatte) konnte die Datei verlieren und als erfolgreich gelten. Der alte Inhalt bleibt nun, bis der neue vollständig geschrieben ist.
+- Das Umbenennen einer Datei nur in Groß- und Kleinschreibung konnte sie unter Windows löschen.
+- Nach Erweiterung löschen: Ein leerer Eintrag in der Liste löschte alle Dateien; Abbrechen ergab einen Fehler.
+- Das Löschen eines Ordners folgt keinen Verknüpfungen und Junctions in andere Ordner mehr.
+- Texteditor: Das Anwenden der Optionen schaltete die Rechtschreibprüfung aus, und hinzugefügte Wörter gingen bei jedem Beenden verloren.
+- Das Schließen nach einem fehlgeschlagenen "Alles speichern" verliert ungespeicherten Text nicht mehr stillschweigend.
+- Nach einigen Fehlern zeigte die Anwendung die folgenden nicht mehr an.
+
 ## 0.9.124 - 2026-12-24
 
 > Sicherer Chat neu gemacht: ein einfaches Fenster für Personen und Gruppen, Chats löschen, Ungelesenes bleibt erhalten, und Chats überstehen einen Adresswechsel
