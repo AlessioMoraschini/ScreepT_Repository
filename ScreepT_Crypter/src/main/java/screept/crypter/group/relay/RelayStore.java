@@ -46,8 +46,17 @@ public final class RelayStore {
 
 	private final File dir;
 	private final Map<String, GroupLog> groups = new HashMap<String, GroupLog>();
+	private final Map<String, Long> sizes = new HashMap<String, Long>();
+	/** Everything is kept in memory: past this size the relay takes nothing new instead of stopping for everybody */
+	private final long maxBytes;
+	private long bytes;
 
 	public RelayStore(File dir) throws IOException {
+		this(dir, Runtime.getRuntime().maxMemory() / 5);
+	}
+
+	RelayStore(File dir, long maxBytes) throws IOException {
+		this.maxBytes = maxBytes;
 		this.dir = dir;
 		if (!dir.isDirectory() && !dir.mkdirs()) {
 			throw new IOException("Cannot create " + dir);
@@ -88,8 +97,18 @@ public final class RelayStore {
 			in.close();
 		}
 		if (log.isCreated()) {
-			groups.put(f.getName().substring(0, 64), log);
+			keep(f.getName().substring(0, 64), log);
 		}
+	}
+
+	private void keep(String key, GroupLog log) {
+		groups.put(key, log);
+		long now = 0;
+		for (GroupEvent e : log.all()) {
+			now += e.raw().length;
+		}
+		Long before = sizes.put(key, now);
+		bytes += now - (before == null ? 0 : before);
 	}
 
 	public synchronized int groupCount() {
@@ -103,35 +122,53 @@ public final class RelayStore {
 		if (existing == null && groups.size() >= MAX_GROUPS) {
 			return null;
 		}
-		final GroupLog log = existing != null ? existing : new GroupLog(groupId);
+		final GroupLog fresh = existing != null ? existing : new GroupLog(groupId);
 		return new GroupTarget() {
+			/** Two members can bring the same new group together: the second one adds to what the first one left */
+			private GroupLog log() {
+				synchronized (RelayStore.this) {
+					GroupLog kept = groups.get(key);
+					return kept != null ? kept : fresh;
+				}
+			}
+
 			@Override
 			public byte[] have() {
-				return log.have();
+				return log().have();
 			}
 
 			@Override
 			public List<byte[]> missingFor(byte[] theirHave) {
-				return log.missingFor(theirHave);
+				return log().missingFor(theirHave);
 			}
 
 			@Override
 			public int receive(List<byte[]> blobs) throws IOException {
 				synchronized (RelayStore.this) {
+					GroupLog log = log();
+					if (!groups.containsKey(key) && groups.size() >= MAX_GROUPS) {
+						return 0;
+					}
 					int before = log.size();
-					List<byte[]> room = blobs.size() + before > MAX_EVENTS_PER_GROUP
-							? blobs.subList(0, Math.max(0, MAX_EVENTS_PER_GROUP - before)) : blobs;
+					List<byte[]> room = new ArrayList<byte[]>();
+					long free = maxBytes - bytes;
+					for (byte[] blob : blobs) {
+						free -= blob.length;
+						if (free < 0 || room.size() + before >= MAX_EVENTS_PER_GROUP) {
+							break;
+						}
+						room.add(blob);
+					}
 					log.receive(room);
 					log.dropUnapplied();
 					int added = log.size() - before;
 					if (log.isCreated()) {
-						groups.put(key, log);
+						keep(key, log);
 						if (added > 0) {
 							save(key, log);
 						}
 					} else {
-						groups.remove(key);
-						return 0;
+						return 0; // not kept
 					}
 					return Math.max(0, added);
 				}

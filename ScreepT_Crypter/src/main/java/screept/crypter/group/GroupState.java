@@ -59,7 +59,7 @@ final class GroupState {
 			this.idHex = Hex.of(id);
 			this.boxPublic = boxPublic;
 			this.identity = identity;
-			this.name = name;
+			this.name = ShownName.of(name);
 			this.key = SignPublic.parse(signPublic);
 		}
 	}
@@ -187,7 +187,7 @@ final class GroupState {
 
 	private boolean applyCreate(GroupEvent ev, Set<String> verified) throws IOException, GeneralSecurityException {
 		DataInputStream in = new DataInputStream(new ByteArrayInputStream(ev.payload));
-		groupName = readString(in);
+		groupName = ShownName.of(readString(in));
 		byte[] signPublic = readBytes(in, 2);
 		byte[] boxPublic = new byte[32];
 		in.readFully(boxPublic);

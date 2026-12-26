@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 final class MarkupFormatter {
 	private static final Set<String> VOID = new HashSet<String>(Arrays.asList("area", "base", "br", "col", "embed", "hr", "img",
@@ -40,6 +41,8 @@ final class MarkupFormatter {
 	private static final Set<String> RAW = new HashSet<String>(Arrays.asList("pre", "textarea"));
 	/** Content formatted as code */
 	private static final Set<String> CODE = new HashSet<String>(Arrays.asList("script", "style"));
+
+	private static final Pattern PRESERVE = Pattern.compile("\\sxml:space\\s*=\\s*[\"']preserve[\"']");
 
 	/** A tag, a comment, a declaration or a piece of text */
 	static final class Token {
@@ -104,19 +107,67 @@ final class MarkupFormatter {
 		return end < 0 ? s.length() : end + marker.length();
 	}
 
-	/** One element per line; an element holding only a short text stays on one line */
+	/**
+	 * For each opening tag whose content must stay as written (it has some text, or xml:space="preserve") the position of its closing
+	 * tag, else 0. Null when a text is not inside a complete element (tags that do not match, a part of a document selected):
+	 * nobody can say where it belongs, and moving it could change it.
+	 */
+	private static int[] untouchable(List<Token> tokens) {
+		int[] closing = new int[tokens.size()];
+		int[] open = new int[tokens.size() + 1];
+		boolean[] text = new boolean[tokens.size() + 1];
+		boolean[] data = new boolean[tokens.size() + 1];
+		boolean[] elements = new boolean[tokens.size() + 1];
+		int depth = 0;
+		for (int i = 0; i < tokens.size(); i++) {
+			Token t = tokens.get(i);
+			if (!t.tag) {
+				text[depth] |= !t.text.trim().isEmpty();
+			} else if (t.text.startsWith("<![CDATA[")) {
+				data[depth] = true;
+			} else if (t.closing()) {
+				if (depth == 0) {
+					continue; // opened before the selected part
+				}
+				Token opening = tokens.get(open[depth]);
+				if (!opening.name().equals(t.name())) {
+					return null;
+				}
+				if (text[depth] || data[depth] && !elements[depth] || PRESERVE.matcher(opening.text).find()) {
+					closing[open[depth]] = i;
+				}
+				depth--;
+			} else if (!t.text.startsWith("<!") && !t.text.startsWith("<?")) {
+				elements[depth] = true;
+				if (!t.selfClosing()) {
+					open[++depth] = i;
+					text[depth] = false;
+					data[depth] = false;
+					elements[depth] = false;
+				}
+			}
+		}
+		for (; depth >= 0; depth--) {
+			if (text[depth]) {
+				return null;
+			}
+		}
+		return closing;
+	}
+
+	/** One element per line, the ones with a text as they are written; null when the text must stay as it is. An item can have several lines */
 	static List<String> xml(String source, String indent) {
 		List<Token> tokens = tokens(source);
+		int[] untouchable = untouchable(tokens);
+		if (untouchable == null) {
+			return null;
+		}
 		List<String> out = new ArrayList<String>();
 		int depth = 0;
 		for (int i = 0; i < tokens.size(); i++) {
 			Token t = tokens.get(i);
 			if (!t.tag) {
-				for (String line : t.text.split("\n")) {
-					if (!line.trim().isEmpty()) {
-						out.add(repeat(indent, depth) + line.trim());
-					}
-				}
+				continue; // only spaces between the tags
 			} else if (t.closing()) {
 				depth = Math.max(0, depth - 1);
 				out.add(repeat(indent, depth) + t.text);
@@ -124,9 +175,14 @@ final class MarkupFormatter {
 				out.add(repeat(indent, depth) + t.text); // character data stays as written
 			} else if (t.selfClosing() || t.text.startsWith("<!--")) {
 				addMultiline(out, repeat(indent, depth), t.text);
-			} else if (i + 2 < tokens.size() && !tokens.get(i + 1).tag && tokens.get(i + 2).closing() && tokens.get(i + 2).name().equals(t.name())
-					&& tokens.get(i + 1).text.trim().length() <= 80 && tokens.get(i + 1).text.indexOf('\n') < 0) {
-				out.add(repeat(indent, depth) + t.text + tokens.get(i + 1).text.trim() + tokens.get(i + 2).text);
+			} else if (untouchable[i] > 0) {
+				StringBuilder asWritten = new StringBuilder(repeat(indent, depth));
+				for (int last = untouchable[i]; i < last; i++) {
+					asWritten.append(tokens.get(i).text);
+				}
+				out.add(asWritten.append(tokens.get(i).text).toString());
+			} else if (i + 2 < tokens.size() && !tokens.get(i + 1).tag && tokens.get(i + 2).closing() && tokens.get(i + 1).text.indexOf('\n') < 0) {
+				out.add(repeat(indent, depth) + t.text + tokens.get(i + 1).text + tokens.get(i + 2).text); // its spaces are part of the value
 				i += 2;
 			} else if (i + 1 < tokens.size() && tokens.get(i + 1).closing()) {
 				out.add(repeat(indent, depth) + t.text + tokens.get(i + 1).text);

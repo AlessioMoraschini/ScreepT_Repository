@@ -2247,7 +2247,7 @@ public final class LinkSessionManager implements Closeable {
 
 	/** One line, no control characters, at most {@link #MAX_PROFILE_NAME} characters. */
 	static String cleanName(String name) {
-		String s = name == null ? "" : name.replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
+		String s = screept.crypter.group.ShownName.of(name).replaceAll("\\s+", " ");
 		return s.length() > MAX_PROFILE_NAME ? s.substring(0, MAX_PROFILE_NAME).trim() : s;
 	}
 
@@ -2300,7 +2300,7 @@ public final class LinkSessionManager implements Closeable {
 		return "Contact " + c.id().substring(0, 6);
 	}
 
-	/** Ends the connection with a goodbye; it is not called again until {@link #connectNow}. */
+	/** Ends the connection with a goodbye. The next automatic round (or {@link #connectNow}) calls the contact again. */
 	public void disconnect(LinkContact contact) {
 		Session session;
 		synchronized (lock) {

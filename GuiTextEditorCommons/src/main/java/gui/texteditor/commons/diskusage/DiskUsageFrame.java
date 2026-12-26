@@ -483,19 +483,9 @@ public final class DiskUsageFrame extends JFrame {
 	}
 
 	private void openShell(File folder) {
-		String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-		String[][] commands = os.contains("win") ? new String[][] { { "cmd.exe", "/c", "start", "cmd.exe" } }
-				: os.contains("mac") ? new String[][] { { "open", "-a", "Terminal", folder.getAbsolutePath() } }
-						: new String[][] { { "x-terminal-emulator" }, { "gnome-terminal" }, { "konsole" }, { "xterm" } };
-		for (String[] command : commands) {
-			try {
-				new ProcessBuilder(command).directory(folder).start();
-				return;
-			} catch (IOException e) {
-				logger.warn("Cannot start " + command[0] + ": " + e.getMessage());
-			}
+		if (!os.commons.utils.SysUtils.openTerminal(folder)) {
+			info.setText(I18n.t("diskusage.no_shell"));
 		}
-		info.setText(I18n.t("diskusage.no_shell"));
 	}
 
 	private void updateHeaders() {

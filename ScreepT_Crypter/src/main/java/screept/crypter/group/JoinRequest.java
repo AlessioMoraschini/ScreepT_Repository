@@ -188,8 +188,9 @@ public final class JoinRequest {
 		return identity.clone();
 	}
 
+	/** To show; the signed one stays as it was written */
 	public String name() {
-		return name;
+		return ShownName.of(name);
 	}
 
 	public boolean wantsHistory() {

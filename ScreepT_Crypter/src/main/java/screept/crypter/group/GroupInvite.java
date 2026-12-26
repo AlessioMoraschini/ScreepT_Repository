@@ -55,7 +55,7 @@ public final class GroupInvite {
 	}
 
 	public String name() {
-		return name;
+		return ShownName.of(name);
 	}
 
 	public String relay() {

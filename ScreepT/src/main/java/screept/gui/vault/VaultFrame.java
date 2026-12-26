@@ -221,6 +221,7 @@ public class VaultFrame extends JFrame {
 		left.add(search, BorderLayout.NORTH);
 		entryList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		entryList.setFixedCellHeight(28);
+		((javax.swing.JComponent) entryList.getCellRenderer()).putClientProperty("html.disable", Boolean.TRUE); // titles can come from an imported file
 		entryList.addListSelectionListener(e -> {
 			if (!e.getValueIsAdjusting() && entryList.getSelectedValue() != null) {
 				edit(entryList.getSelectedValue());

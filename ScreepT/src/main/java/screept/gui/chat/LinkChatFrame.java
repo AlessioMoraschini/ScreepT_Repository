@@ -173,7 +173,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final JTextArea input = new JTextArea(1, 20);
 	private final JScrollPane inputScroll = new JScrollPane(input);
 	private final JLabel avatar = new JLabel();
-	private final JLabel header = new JLabel(" ");
+	private final JLabel header = ChatParts.plain(new JLabel(" "));
 	private final JLabel subtitle = new JLabel(" ");
 	private final NoticeBar status = new NoticeBar();
 	private final JButton safety = new JButton(I18n.t("chat.safety"));

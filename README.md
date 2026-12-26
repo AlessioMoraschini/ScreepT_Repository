@@ -50,15 +50,20 @@ A dark look and feel with a dark title bar, interface size presets (Mini to XXL)
 - **File editor**: slim tabs you can pin (Ctrl+click) and drag, a file tree with a live name filter, syntax highlighting for many languages, rectangular selection (Alt+drag), search/replace, text transformations, spell checker, auto-completion, minimap, tail -f mode and automatic temp saves.
 - **Changes at a glance**: marks next to the line numbers show what changed since the last save (modified, new, removed lines); *Compare with saved file* opens the two versions side by side; `Ctrl+Shift+F` formats JSON, XML, HTML, SQL, Java, JavaScript, C-like languages and more.
 - **Search in files**: fast content search with filters, also from the command line with `scpt search` (see below).
-- **Crypter**: encrypt/decrypt text and files, optionally combined with a *key image* (steganographic second factor).
+- **Crypter (beta)**: files, folders and text with AES-256-GCM and ChaCha20-Poly1305, keys derived with Argon2id, an optional *key image* as second factor, public keys (X25519 + the post-quantum ML-KEM-768) to send files without sharing a password, and data hidden inside a picture. Not independently reviewed: the [research paper in the guide](ScreepT/ROOT_DIR_APP_FILES/Readme/ReadMe.html) lists what was measured and the known limits.
 - **Secure chat (beta)**: talk PC to PC with no account and no server in the middle, one to one or in groups of up to 8. The link mixes X25519 and ML-KEM-768 (post-quantum), messages use ChaCha20-Poly1305, and group events are signed with ECDSA and ML-DSA-65 together. Files and pictures, conversations kept encrypted on your PC, a safety number to check who you talk to, and an optional relay (a separate background process that only stores data it cannot read) so group members who are never online together still receive everything. The **?** button of the chat window explains how it works and how to use it; it has not been independently reviewed.
 - **LogSearch**: read-only viewer and searcher for huge files.
+- **Password vault**: logins, notes and key images in an encrypted file, one click away from every password field.
+- **Disk usage**: the heaviest files and folders while the scan runs; whole NTFS drives read from the Master File Table when run as administrator.
+- **Office viewer** (docx, odt, xlsx, ods, csv) and **PDF viewer** with editing, merge and extract.
+- **Media player and converter**: common audio and pictures out of the box, video and more formats with the FFmpeg plugin.
 - **Quick notes**: auto-saving to-do drawer in Markdown.
 - **Image Studio**: viewer and editor with 54 filters, batch conversion, Photoshop/Lightroom presets, PSD reading and a metadata cleaner that does not re-encode the image.
 - **Terminal** (Windows): an interactive terminal inside the app, with search.
 - **Utilities**: file hasher, password generator, color picker, calculator (keyboard friendly), clipboard history, code comparator, Markdown viewer, media converters, network info.
 - **Home assistant**: offline terminal that answers questions about ScreepT from its own guide and changelog.
-- **Plugins** and an **in-app updater**.
+- **Seven languages**: English, Italian, German, Spanish, French, Portuguese and Chinese (the full guide is in English and Italian).
+- **Plugins** and an **in-app updater** that installs only what the author signed.
 - **Safety net**: `Alt+F4` three times closes ScreepT even when it hangs, after deleting the decrypted temporary files.
 - Easter eggs, because why not.
 
@@ -109,7 +114,7 @@ scpt text snake "Payment Gateway Timeout"                  case conversions and 
 scpt path add                                              put scpt in the PATH of your user (also: the console button of the Shell window)
 ```
 
-Output goes to stdout and messages to stderr; exit code 0 done, 1 nothing found, 2 error. `scpt search` prints `path:line:column:text`, like ripgrep (`-i`, `-w`, `-e`, `-g`, `-c`, `-l`, `--sort`, `--stats`). The launchers are `bin/scpt.bat` and `bin/scpt` in the ScreepT folder. In the *Search in files* window, **Run in terminal** runs the same search in a terminal of ScreepT.
+Output goes to stdout and messages to stderr; exit code 0 done, 1 nothing found, 2 error. `scpt search` prints `path:line:column:text`, like ripgrep (`-i`, `-w`, `-e`, `-g`, `-c`, `-l`, `--sort`, `--stats`). The launchers are `bin/scpt.bat` and `bin/scpt` in the ScreepT folder. In the *Search in files* window, **Results in: Terminal** runs the same search in a terminal of ScreepT.
 
 Release notes: [`ScreepT/CHANGELOG.md`](ScreepT/CHANGELOG.md), also shown in the app under *Help > What's new*. News and articles: [am-design-development.com](https://www.am-design-development.com).
 
@@ -160,7 +165,7 @@ set MAVEN_OPTS=-Dfile.encoding=UTF-8
 mvn clean install -Dskip=true -Dproject.build.sourceEncoding=UTF-8
 ```
 
-- This also runs the whole test suite (about 5 minutes, see [Testing a change](#testing-a-change)); add `-DskipTests` for a quick build.
+- This also runs the whole test suite (about 8 minutes, see [Testing a change](#testing-a-change)); add `-DskipTests` for a quick build.
 - Add `-o` to work offline when dependencies are already in `~/.m2`.
 - Add `-P defaultAndEmbeddedPlugins` to also build the embedded plugins.
 - Outside Eclipse the two encoding flags are needed, because the poms use a custom `sourceEncoding` property.
@@ -222,7 +227,7 @@ The starters in `ScreepT/ROOT_DIR_APP_FILES` (`ScreepT.exe`, `ScreepT_64.exe`, `
 
 ### Testing a change
 
-About 1,600 JUnit 4 tests run with the normal build (`mvn clean install` without `-DskipTests`, about 5 minutes). Some open real windows, so they need a desktop session: don't use the PC while they run. The tiers for quick and scheduled runs (`run_tests.cmd quick | medium | full`) are described in [ScreepT-public/TESTING.md](https://github.com/AlessioMoraschini/ScreepT-public/blob/master/TESTING.md). A release is made only when the whole suite is green.
+About 2,900 JUnit 4 tests run with the normal build (`mvn clean install` without `-DskipTests`, about 8 minutes). Some open real windows, so they need a desktop session: don't use the PC while they run. The tiers for quick and scheduled runs (`run_tests.cmd quick | medium | full`) are described in [ScreepT-public/TESTING.md](https://github.com/AlessioMoraschini/ScreepT-public/blob/master/TESTING.md). A release is made only when the whole suite is green.
 
 Then start the app from `ScreepT_Build` and try the feature by hand, with the Dark theme and a light LAF. New logic should come with a test; for classes that use the main window, pass a fake `AppContext`.
 

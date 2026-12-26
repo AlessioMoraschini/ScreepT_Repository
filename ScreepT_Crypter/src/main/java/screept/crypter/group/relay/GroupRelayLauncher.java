@@ -35,6 +35,9 @@ import java.util.List;
 public final class GroupRelayLauncher {
 
 	private static final String PID_FILE = "relay.pid";
+	/** Locked by the relay for as long as it runs: a pid left behind by a power cut may belong to another program by now */
+	private static final String LOCK_FILE = "relay.lock";
+	private static java.nio.channels.FileLock running;
 
 	private GroupRelayLauncher() {
 	}
@@ -89,11 +92,40 @@ public final class GroupRelayLauncher {
 	/** Called by the relay process itself */
 	static void writePid(File dir) {
 		try {
+			running = lock(dir);
 			String name = ManagementFactory.getRuntimeMXBean().getName();
 			Files.write(new File(dir, PID_FILE).toPath(), name.substring(0, name.indexOf('@')).getBytes(StandardCharsets.US_ASCII));
 		} catch (IOException | RuntimeException e) {
 			// without it the relay cannot be stopped from the window, but it works
 		}
+	}
+
+	@SuppressWarnings("resource") // closed by the caller, or by the end of the relay
+	private static java.nio.channels.FileLock lock(File dir) throws IOException {
+		java.nio.channels.FileChannel channel = new java.io.RandomAccessFile(new File(dir, LOCK_FILE), "rw").getChannel();
+		java.nio.channels.FileLock lock = null;
+		try {
+			lock = channel.tryLock();
+		} catch (java.nio.channels.OverlappingFileLockException e) {
+			// held by this same process
+		}
+		if (lock == null) {
+			channel.close();
+		}
+		return lock;
+	}
+
+	/** False only when it is sure that no relay runs on that folder (one started by an older version leaves no lock file) */
+	static boolean mayBeRunning(File dir) throws IOException {
+		if (!new File(dir, LOCK_FILE).isFile()) {
+			return true;
+		}
+		java.nio.channels.FileLock lock = lock(dir);
+		if (lock == null) {
+			return true;
+		}
+		lock.acquiredBy().close();
+		return false;
 	}
 
 	/** Stops the relay that wrote its pid in {@code dir}; false if there was none to stop */
@@ -102,6 +134,10 @@ public final class GroupRelayLauncher {
 		try {
 			String pid = new String(Files.readAllBytes(file.toPath()), StandardCharsets.US_ASCII).trim();
 			if (!pid.matches("\\d{1,10}")) {
+				return false;
+			}
+			if (!mayBeRunning(dir)) {
+				file.delete();
 				return false;
 			}
 			boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");

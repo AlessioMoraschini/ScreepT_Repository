@@ -101,6 +101,11 @@ public final class GroupRelayServer implements java.io.Closeable {
 				if (closed) {
 					return;
 				}
+				try {
+					Thread.sleep(200); // no room for connections right now: try again, without spinning
+				} catch (InterruptedException interrupted) {
+					return;
+				}
 			}
 		}
 	}

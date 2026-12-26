@@ -56,6 +56,12 @@ import various.common.light.i18n.I18n;
 /** Pieces the chats with one person and with a group have in common. */
 final class ChatParts {
 
+	/** For texts that others can write (names, notices with names): never read as HTML, which could download an image */
+	static <T extends javax.swing.JComponent> T plain(T component) {
+		component.putClientProperty("html.disable", Boolean.TRUE);
+		return component;
+	}
+
 	private ChatParts() {
 	}
 

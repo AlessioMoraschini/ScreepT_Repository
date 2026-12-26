@@ -113,6 +113,7 @@ import various.common.light.utility.string.StringWorker;
 import various.common.light.utility.string.StringWorker.EOL;
 import various.common.light.utility.string.TextAreaStringEditor;
 import various.common.light.utility.time.AmAsyncAction;
+import various.common.light.gui.LinkOpener;
 
 public class TabTextEditorObject {
 
@@ -385,7 +386,9 @@ public class TabTextEditorObject {
 		if(tempFile == null || !tempFile.exists() || !tempFile.canWrite())
 			tempFile = AbstractPluginApplicationApi.getAvailableProviders().get(0).saveTempFileInApplicationFolder("tempFile.txt", true, "COMMON_DATA/TXT/");
 
-		FileWorker.writeStringToFile(textArea.getText(), tempFile, true, EOL.defaultEol);
+		if (!FileWorker.writeStringToFile(textArea.getText(), tempFile, true, EOL.defaultEol)) {
+			throw new IOException("Cannot write " + tempFile);
+		}
 
 		return tempFile;
 	}
@@ -1042,7 +1045,7 @@ public class TabTextEditorObject {
 
 				@Override
 				public void hyperlinkUpdate(HyperlinkEvent e) {
-					if(e != null && e.getURL() != null && canOpenAgain.get()) {
+					if(e != null && e.getURL() != null && canOpenAgain.get() && LinkOpener.isSafe(e.getURL().toString())) {
 						canOpenAgain.set(false);
 						timer.executeDelayedAsync();
 						SysUtils.openUrlInBrowserNative(e.getURL().toString());

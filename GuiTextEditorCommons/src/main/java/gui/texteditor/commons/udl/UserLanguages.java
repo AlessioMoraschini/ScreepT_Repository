@@ -98,15 +98,9 @@ public final class UserLanguages {
 			}
 			Collections.sort(sorted);
 			for (File f : sorted) {
-				Properties p = new Properties();
-				try (InputStream in = new FileInputStream(f)) {
-					p.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
-					UserLanguage language = UserLanguage.fromProperties(p);
-					if (language != null) {
-						loaded.put(language.name.toLowerCase(Locale.ROOT), language);
-					}
-				} catch (IOException | RuntimeException e) {
-					logger.warn("Cannot read the user language " + f.getName(), e);
+				UserLanguage language = read(f);
+				if (language != null) {
+					loaded.put(language.name.toLowerCase(Locale.ROOT), language);
 				}
 			}
 		}
@@ -164,7 +158,7 @@ public final class UserLanguages {
 	/** Writes the language (replacing the one with the same name) and reads the folder again */
 	public static void save(UserLanguage language) throws IOException {
 		Files.createDirectories(folder().toPath());
-		File file = new File(folder(), language.fileBaseName() + EXTENSION);
+		File file = fileOf(language);
 		try (OutputStream out = new FileOutputStream(file); OutputStreamWriter writer = new OutputStreamWriter(out, StandardCharsets.UTF_8)) {
 			language.toProperties().store(writer, null);
 		}
@@ -172,8 +166,39 @@ public final class UserLanguages {
 	}
 
 	public static void delete(UserLanguage language) throws IOException {
-		Files.deleteIfExists(new File(folder(), language.fileBaseName() + EXTENSION).toPath());
+		Files.deleteIfExists(fileOf(language).toPath());
 		reload();
+	}
+
+	/** The file that already has the language, else a free one: "C++" and "C#" give the same file name, and one would replace the other */
+	private static File fileOf(UserLanguage language) {
+		File[] files = folder().listFiles();
+		if (files != null) {
+			for (File f : files) {
+				if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(EXTENSION)) {
+					UserLanguage stored = read(f);
+					if (stored != null && stored.name.equalsIgnoreCase(language.name)) {
+						return f;
+					}
+				}
+			}
+		}
+		File free = new File(folder(), language.fileBaseName() + EXTENSION);
+		for (int i = 2; free.exists(); i++) {
+			free = new File(folder(), language.fileBaseName() + "_" + i + EXTENSION);
+		}
+		return free;
+	}
+
+	private static UserLanguage read(File f) {
+		Properties p = new Properties();
+		try (InputStream in = new FileInputStream(f)) {
+			p.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+			return UserLanguage.fromProperties(p);
+		} catch (IOException | RuntimeException e) {
+			logger.warn("Cannot read the user language " + f.getName(), e);
+			return null;
+		}
 	}
 
 	/** The factory of the text areas, with the user languages added to the ones of the library */

@@ -1,5 +1,6 @@
 package maingUI;
 
+import various.common.light.utility.OwnJava;
 import various.common.light.i18n.I18n;
 import java.awt.Window;
 import java.io.File;
@@ -487,20 +488,26 @@ public class MainGuiManager {
 
 		MainGUI.alreadyAskingForClose = true;
 
-		Window activeWindow = javax.swing.FocusManager.getCurrentManager().getActiveWindow();
+		try {
+			// null when ScreepT is not the program in front (exit asked from the tray icon)
+			Window activeWindow = javax.swing.FocusManager.getCurrentManager().getActiveWindow();
 
-		AppContext.live().app().getMainFrame().setVisible(true);
-		MainGUI.dialogHelper.setParentComponent(AppContext.live().app().getMainFrame());
-		if (MainGUI.dialogHelper.showYNDialog(I18n.t("mgr.really_want_to_exit"), I18n.t("mgr.exit_program"), JOptionHelperExtended.YES_OR_NO)) {
-			AppContext.live().app().getMainFrame().setAlwaysOnTop(true);
-			closeApplication(0);
-		}else {
-			AppContext.live().app().getMainFrame().setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-			activeWindow.toFront();
-			activeWindow.requestFocus();
+			AppContext.live().app().getMainFrame().setVisible(true);
+			MainGUI.dialogHelper.setParentComponent(AppContext.live().app().getMainFrame());
+			if (MainGUI.dialogHelper.showYNDialog(I18n.t("mgr.really_want_to_exit"), I18n.t("mgr.exit_program"), JOptionHelperExtended.YES_OR_NO)) {
+				AppContext.live().app().getMainFrame().setAlwaysOnTop(true);
+				closeApplication(0);
+			} else {
+				AppContext.live().app().getMainFrame().setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+				if (activeWindow != null) {
+					activeWindow.toFront();
+					activeWindow.requestFocus();
+				}
+			}
+		} finally {
+			// otherwise after an error the application could not be closed any more
+			MainGUI.alreadyAskingForClose = false;
 		}
-
-		MainGUI.alreadyAskingForClose = false;
 	}
 
 	public static boolean hasPendingPluginsToDelete(boolean checkAlsoToUpdate) {
@@ -515,9 +522,9 @@ public class MainGuiManager {
 
 	public static void restartFromLauncher() {
 		try {
-			String command = "java -Dsun.java2d.ddscale=false -Dsun.java2d.noddraw=true -Dsun.java2d.uiScale=1 -Dfile.encoding=utf8 -Xmx256m -Xms128m -jar ScreepT_Launcher.jar";
 			logger.info("Launching ScreepT Launcher jar application ...");
-			Runtime.getRuntime().exec(command);
+			OwnJava.start("-Dsun.java2d.ddscale=false", "-Dsun.java2d.noddraw=true", "-Dsun.java2d.uiScale=1", "-Dfile.encoding=utf8", "-Xmx256m", "-Xms128m",
+					"-jar", "ScreepT_Launcher.jar");
 			logger.info("ScreepT Launcher jar application launched!");
 		} catch (Exception e) {
 			logger.error("Cannot start ScreepT Launcher jar application, an error occurred!", e);
@@ -567,12 +574,10 @@ public class MainGuiManager {
 			if (MainGuiGeneralAppStarter.updatesManager.updatesReadyToInstall.get()) {
 				logger.info("Updates detected, starting updater jar application...");
 				if(MainGUI.updatesDownloaded != null) {
-					String command = "java -jar " + MainGUI.updatesDownloaded[0].getName()
-						+ " " + MainGUI.updatesDownloaded[0].getName()
-						+ " " + MainGUI.updatesDownloaded[1].getParentFile().getName() + File.separator + MainGUI.updatesDownloaded[1].getName()
-						+ " " + MainGUI.updatesDownloaded[2].getName();
-					logger.info("Launching java command to update with downloaded files: \n\n" + command + "\n\n");
-					Runtime.getRuntime().exec(command);
+					String updater = MainGUI.updatesDownloaded[0].getName();
+					String folder = MainGUI.updatesDownloaded[1].getParentFile().getName() + File.separator + MainGUI.updatesDownloaded[1].getName();
+					logger.info("Updating with the downloaded files: " + updater + ", " + folder + ", " + MainGUI.updatesDownloaded[2].getName());
+					OwnJava.start("-jar", updater, updater, folder, MainGUI.updatesDownloaded[2].getName());
 					logger.info("Updater jar application launched!");
 				}else {
 					logger.error("MainGUI.updatesDownloaded is null!");

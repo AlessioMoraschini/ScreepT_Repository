@@ -44,7 +44,7 @@ final class JsonPrinter {
 			p.value(0);
 			p.skipSpace();
 			return p.pos == text.length() ? p.out.append('\n').toString() : null;
-		} catch (RuntimeException e) {
+		} catch (RuntimeException | StackOverflowError e) { // not valid, or thousands of levels: the text stays as it is
 			return null;
 		}
 	}

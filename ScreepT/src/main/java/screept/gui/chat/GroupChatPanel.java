@@ -64,7 +64,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	private final ChatBanner.Stack banners = new ChatBanner.Stack();
 	private final JTextArea input = new JTextArea(1, 20);
 	private final JLabel avatar = new JLabel();
-	private final JLabel header = new JLabel(" ");
+	private final JLabel header = ChatParts.plain(new JLabel(" "));
 	private final JLabel subtitle = new JLabel(" ");
 	private final JButton invite;
 	private final JButton details;

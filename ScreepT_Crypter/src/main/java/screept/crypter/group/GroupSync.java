@@ -49,6 +49,11 @@ public final class GroupSync {
 	static final int PREFIXES_PER_PART = 1900;
 	static final int MAX_EVENTS_PER_ROUND = 20000;
 
+	/** Bytes one connection may leave here before its batch is complete: more is somebody filling the memory */
+	static final long MAX_PENDING_BYTES = Math.max(4L << 20, Math.min(64L << 20, Runtime.getRuntime().maxMemory() / 8));
+	/** What an entry costs besides its bytes */
+	private static final int ENTRY_COST = 64;
+
 	/** Where frames go */
 	public interface Out {
 		void send(byte[] frame) throws IOException;
@@ -72,6 +77,8 @@ public final class GroupSync {
 	private final Listener listener;
 	private final Map<String, ByteArrayOutputStream> haveParts = new HashMap<String, ByteArrayOutputStream>();
 	private final Map<String, List<byte[]>> batch = new HashMap<String, List<byte[]>>();
+	private long batchBytes;
+	private long haveBytes;
 
 	public GroupSync(Out out, Lookup lookup, Listener listener) {
 		this.out = out;
@@ -128,6 +135,7 @@ public final class GroupSync {
 					batch.put(key, list);
 				}
 				if (list.size() < MAX_EVENTS_PER_ROUND) {
+					batchBytes = room(batchBytes, body.length);
 					list.add(body);
 				}
 			}
@@ -141,6 +149,13 @@ public final class GroupSync {
 		default:
 			break;
 		}
+	}
+
+	private static long room(long pending, int more) throws IOException {
+		if (pending + more + ENTRY_COST > MAX_PENDING_BYTES) {
+			throw new IOException("Too much data without an end");
+		}
+		return pending + more + ENTRY_COST;
 	}
 
 	private void onHave(String key, byte[] groupId, byte[] body) throws IOException {
@@ -157,11 +172,15 @@ public final class GroupSync {
 				parts = new ByteArrayOutputStream();
 				haveParts.put(key, parts);
 			}
+			haveBytes = room(haveBytes, body.length);
 			parts.write(body, 5, body.length - 5);
 			if (index != total - 1) {
 				return;
 			}
 			haveParts.remove(key);
+			if (haveParts.isEmpty()) {
+				haveBytes = 0;
+			}
 		}
 		GroupTarget target = lookup.find(groupId);
 		if (target == null) {
@@ -181,6 +200,11 @@ public final class GroupSync {
 		List<byte[]> events;
 		synchronized (batch) {
 			events = batch.remove(key);
+			if (events != null) {
+				for (byte[] event : events) {
+					batchBytes -= event.length + ENTRY_COST;
+				}
+			}
 		}
 		GroupTarget target = lookup.find(groupId);
 		if (events == null || target == null) {

@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.List;
 
 import screept.crypter.engine.SecureLink;
+import screept.crypter.group.ShownName;
 
 /**
  * Someone the user chats with: the static key that was pinned at the first contact, where to call, and the continuity
@@ -82,7 +83,7 @@ public final class LinkContact {
 	final List<String> queue = Collections.synchronizedList(new ArrayList<String>());
 
 	LinkContact(String name, byte[] peerStatic, byte[] latestKey) {
-		this.name = name;
+		this.name = ShownName.of(name);
 		this.peerStatic = peerStatic.clone();
 		this.latestKey = latestKey == null ? null : latestKey.clone();
 		this.id = hex(SecureLink.fingerprint(peerStatic));
@@ -106,7 +107,7 @@ public final class LinkContact {
 	}
 
 	synchronized void setName(String name) {
-		this.name = name;
+		this.name = ShownName.of(name);
 	}
 
 	public synchronized String announcedName() {
@@ -114,7 +115,7 @@ public final class LinkContact {
 	}
 
 	synchronized void setAnnouncedName(String name) {
-		this.announcedName = name == null ? "" : name;
+		this.announcedName = ShownName.of(name);
 	}
 
 	public synchronized boolean isNameCustom() {

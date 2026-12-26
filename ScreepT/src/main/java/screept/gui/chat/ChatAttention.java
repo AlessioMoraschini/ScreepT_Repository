@@ -88,7 +88,8 @@ final class ChatAttention {
 		JPanel p = new JPanel(new MigLayout("insets 10 14 10 14, wrap 1", "[300!]"));
 		p.setBackground(ChatStyle.panel());
 		p.setBorder(BorderFactory.createLineBorder(ChatStyle.accent(), 1));
-		JLabel t = new JLabel(title);
+		JLabel t = ChatParts.plain(new JLabel());
+		t.setText(title);
 		t.setFont(t.getFont().deriveFont(Font.BOLD));
 		t.setForeground(ChatStyle.text());
 		JLabel b = new JLabel("<html><body style='width:290px'>" + escape(text) + "</body></html>");

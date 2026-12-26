@@ -46,6 +46,9 @@ public final class LinkListener implements Closeable {
 	}
 
 	private static final int MAX_PARALLEL_HANDSHAKES = 16;
+	/** For the whole handshake, however slowly the bytes come */
+	static final int HANDSHAKE_TOTAL_MILLIS = 30000;
+	static final int RETRY_MILLIS = 200;
 
 	private final Identity me;
 	private final Candidates candidates;
@@ -84,7 +87,10 @@ public final class LinkListener implements Closeable {
 			try {
 				socket = server.accept();
 			} catch (IOException e) {
-				return;
+				if (!pauseAfterError(server)) {
+					return;
+				}
+				continue;
 			}
 			if (!handshakes.tryAcquire()) {
 				closeQuietly(socket);
@@ -105,15 +111,27 @@ public final class LinkListener implements Closeable {
 		}
 	}
 
-	private void serve(Socket socket) {
+	/** A single failed accept (the system is short of sockets, for instance) must not leave the user unreachable. False: closed */
+	static boolean pauseAfterError(ServerSocket server) {
+		if (server.isClosed()) {
+			return false;
+		}
 		try {
+			Thread.sleep(RETRY_MILLIS);
+			return true;
+		} catch (InterruptedException e) {
+			return false;
+		}
+	}
+
+	private void serve(Socket socket) {
+		try (Deadline deadline = new Deadline(socket, HANDSHAKE_TOTAL_MILLIS)) {
 			SecureLink link = SecureLink.responder(me, candidates.current());
 			LinkConnection connection = LinkConnection.handshake(socket, link);
+			deadline.close();
 			handler.accepted(connection, link.matched());
-		} catch (IOException e) {
-			closeQuietly(socket); // cancelled or not ours: stay silent
-		} catch (CryptoException e) {
-			closeQuietly(socket);
+		} catch (IOException | CryptoException | RuntimeException e) {
+			closeQuietly(socket); // cancelled, malformed or not ours: stay silent
 		}
 	}
 

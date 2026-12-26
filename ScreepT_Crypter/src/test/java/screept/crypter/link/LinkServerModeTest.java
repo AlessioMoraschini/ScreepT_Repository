@@ -362,10 +362,14 @@ public class LinkServerModeTest {
 		alice.groups().acceptJoin(alice.groups().pendingOffers(id).get(0));
 		waitFor("bob in the group", () -> bob.groups().with(id, n -> n.isMember() && n.canWrite()));
 
-		alice.disconnect(a);
-		waitFor("offline", () -> a.state() != LinkContact.State.ONLINE && b.state() != LinkContact.State.ONLINE);
-		alice.setAddresses(a, Collections.<String>emptyList(), "");
-		bob.setAddresses(b, Collections.<String>emptyList(), "");
+		// the automatic round can call again right after the goodbye, before anybody sees them offline: then once more
+		waitFor("offline", () -> {
+			alice.setAddresses(a, Collections.<String>emptyList(), "");
+			bob.setAddresses(b, Collections.<String>emptyList(), "");
+			alice.disconnect(a);
+			Thread.sleep(50);
+			return a.state() != LinkContact.State.ONLINE && b.state() != LinkContact.State.ONLINE;
+		});
 		alice.groups().send(id, "while apart");
 		alice.connectNow(a);
 		bob.connectNow(b);

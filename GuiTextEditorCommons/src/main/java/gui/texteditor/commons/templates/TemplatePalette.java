@@ -966,6 +966,7 @@ public final class TemplatePalette extends JDialog {
 			name.setFont(ToolStyle.font(1f, Font.PLAIN));
 			extension.setFont(ToolStyle.font(-2f, Font.BOLD));
 			line.setFont(ToolStyle.mono(-2f));
+			line.putClientProperty("html.disable", Boolean.TRUE); // the first line of a web page is code to show, not a page to draw
 			add(name, "wmin 0");
 			add(extension);
 			add(line, "span 2, wmin 0");

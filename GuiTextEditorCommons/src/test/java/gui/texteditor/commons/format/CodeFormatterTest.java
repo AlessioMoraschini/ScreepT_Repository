@@ -109,6 +109,39 @@ public class CodeFormatterTest {
 	}
 
 	@Test
+	public void aJsonWithTooManyLevelsStaysAsItIs() {
+		char[] open = new char[200000];
+		java.util.Arrays.fill(open, '[');
+		String text = new String(open) + new String(open).replace('[', ']');
+		assertTrue(CodeFormatter.format(text, "json", "\t").contains("[]"));
+	}
+
+	/** Spaces and new lines inside a text are part of the document: they are not added, moved or removed */
+	@Test
+	public void theTextOfAnXmlIsNotChanged() {
+		String formatted = "<a>\n\t<b>one <i>two</i> <u>three</u></b>\n\t<psw> x </psw>\n\t<p xml:space=\"preserve\"> <i/> </p>\n\t<c>1</c>\n</a>";
+		assertEquals(formatted, CodeFormatter.format("<a><b>one <i>two</i> <u>three</u></b><psw> x </psw>\n<p xml:space=\"preserve\"> <i/> </p><c>1</c></a>", "xml", "\t"));
+		assertEquals(formatted, CodeFormatter.format(formatted, "xml", "\t"));
+		StringBuilder key = new StringBuilder();
+		while (key.length() < 200) {
+			key.append("AbC+/9");
+		}
+		for (String value : new String[] { key.toString(), "one\n   two  \n\n\n three", "<![CDATA[ x\n  y ]]>", "a\n <i>b</i>\n\n\n c" }) {
+			assertEquals("<a>\n\t<b>" + value + "</b>\n</a>", CodeFormatter.format("<a><b>" + value + "</b></a>", "xml", "\t"));
+			assertEquals("\t<a/>\n\t<b>" + value + "</b>\n", CodeFormatter.formatBlock("\t<a/><b>" + value + "</b>\n", "xml", "\t"));
+		}
+	}
+
+	@Test
+	public void aTextOutsideACompleteElementIsLeftWhereItIs() {
+		for (String part : new String[] { "<a>x<b>y</a>", "  two</i>   <u>three</u>\n", "<b>one   <i>two</i>\n" }) {
+			assertEquals(part, CodeFormatter.formatBlock(part, "xml", "\t"));
+			assertEquals(part, CodeFormatter.format(part, "xml", "\t"));
+		}
+		assertEquals("\t<c>1</c>\n</b>\n", CodeFormatter.formatBlock("\t<c>1</c></b>\n", "xml", "\t").replace("\t</b>", "</b>"));
+	}
+
+	@Test
 	public void xmlGetsOneElementPerLine() {
 		assertEquals(lines(
 				"<?xml version=\"1.0\"?>",

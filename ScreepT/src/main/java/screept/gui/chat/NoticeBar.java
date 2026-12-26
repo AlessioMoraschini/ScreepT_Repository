@@ -50,7 +50,7 @@ final class NoticeBar extends JPanel {
 		INFO, OK, WARN, ERROR
 	}
 
-	private final JLabel label = new JLabel(" ");
+	private final JLabel label = ChatParts.plain(new JLabel(" "));
 	private final JButton close = new JButton();
 	private final Timer hide = new Timer(8000, e -> clear());
 	private Level level = Level.INFO;

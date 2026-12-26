@@ -92,6 +92,9 @@ public final class CodeFormatter {
 			break;
 		case XML:
 			lines = MarkupFormatter.xml(source, indent);
+			if (lines == null) {
+				return source;
+			}
 			break;
 		case HTML:
 			lines = MarkupFormatter.html(source, indent);
@@ -120,6 +123,17 @@ public final class CodeFormatter {
 				base = line.substring(0, line.length() - line.replaceAll("^[ \t]+", "").length());
 				break;
 			}
+		}
+		if (familyOf(normalize(extension)) == Family.XML) {
+			// the indentation goes before the elements, never inside a text on several lines
+			List<String> lines = MarkupFormatter.xml(source, indent);
+			if (lines == null) {
+				return source;
+			}
+			for (int i = 0; i < lines.size(); i++) {
+				lines.set(i, base + lines.get(i));
+			}
+			return cleanup(lines, false, source.endsWith("\n"));
 		}
 		String formatted = format(source, extension, indent);
 		if (base.isEmpty() || familyOf(extension) == Family.PLAIN) {

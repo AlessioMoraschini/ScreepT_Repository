@@ -26,6 +26,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -51,19 +52,23 @@ public final class LinkRelay implements Closeable {
 	private static final int PIPE_IDLE_MILLIS = 120000;
 	private static final int MAX_WAITING = 256;
 	private static final int MAX_PAIRS = 128;
+	/** Threads that may be reading a first message, waiting or passing bytes */
+	static final int MAX_CONNECTIONS = 1024;
 
 	private static final class Slot {
 		final CountDownLatch paired = new CountDownLatch(1);
-		final Socket partner;
+		final Socket waiting;
+		volatile Socket partner;
 
-		Slot(Socket partner) {
-			this.partner = partner;
+		Slot(Socket waiting) {
+			this.waiting = waiting;
 		}
 	}
 
 	private final ServerSocket server;
 	private final Map<String, Slot> waiting = new ConcurrentHashMap<String, Slot>();
 	private final AtomicInteger pairs = new AtomicInteger();
+	private final AtomicInteger open = new AtomicInteger();
 	private volatile boolean closed;
 
 	public LinkRelay(String bindAddress, int port) throws IOException {
@@ -94,12 +99,24 @@ public final class LinkRelay implements Closeable {
 					try {
 						s = server.accept();
 					} catch (IOException e) {
-						return;
+						if (!LinkListener.pauseAfterError(server)) {
+							return;
+						}
+						continue;
+					}
+					if (open.incrementAndGet() > MAX_CONNECTIONS) {
+						open.decrementAndGet();
+						LinkListener.closeQuietly(s);
+						continue;
 					}
 					Thread h = new Thread(new Runnable() {
 						@Override
 						public void run() {
-							serve(s);
+							try {
+								serve(s);
+							} finally {
+								open.decrementAndGet();
+							}
 						}
 					}, "SCPT-Link relay");
 					h.setDaemon(true);
@@ -118,7 +135,9 @@ public final class LinkRelay implements Closeable {
 			s.setSoTimeout(FIRST_MESSAGE_TIMEOUT_MILLIS);
 			DataInputStream in = new DataInputStream(s.getInputStream());
 			byte[] head = new byte[MAGIC.length + TOKEN_BYTES];
-			in.readFully(head);
+			try (Deadline deadline = new Deadline(s, FIRST_MESSAGE_TIMEOUT_MILLIS)) {
+				in.readFully(head);
+			}
 			if (!Arrays.equals(Arrays.copyOf(head, MAGIC.length), MAGIC)) {
 				LinkListener.closeQuietly(s);
 				return;
@@ -129,65 +148,92 @@ public final class LinkRelay implements Closeable {
 				LinkListener.closeQuietly(s);
 				return;
 			}
-			// one atomic step: either this side waits, or it finds the one that waits (two arriving together must not miss each other)
-			Slot other = waiting.putIfAbsent(key, mine);
-			if (other == null) {
-				if (!mine.paired.await(LinkDialer.RELAY_WAIT_MILLIS, TimeUnit.MILLISECONDS)) {
-					waiting.remove(key);
-					LinkListener.closeQuietly(s);
+			// one atomic step: either this side waits, or it takes the one that waits (whoever removes it from the map has it: when
+			// three arrive together the third must not end up with a side that is already taken)
+			Slot other;
+			while ((other = waiting.putIfAbsent(key, mine)) != null) {
+				if (waiting.remove(key, other)) {
+					pair(other, s);
+					return;
 				}
-				return; // the second side's thread pipes both ways
 			}
-			waiting.remove(key, other);
-			Socket first = other.partner;
-			if (pairs.get() >= MAX_PAIRS) {
-				LinkListener.closeQuietly(first);
-				LinkListener.closeQuietly(s);
-				other.paired.countDown();
-				return;
-			}
-			pairs.incrementAndGet();
-			other.paired.countDown();
-			try {
-				first.getOutputStream().write(PAIRED);
-				first.getOutputStream().flush();
-				s.getOutputStream().write(PAIRED);
-				s.getOutputStream().flush();
-				first.setSoTimeout(PIPE_IDLE_MILLIS);
-				s.setSoTimeout(PIPE_IDLE_MILLIS);
-			} catch (IOException e) {
-				pairs.decrementAndGet();
-				LinkListener.closeQuietly(first);
-				LinkListener.closeQuietly(s);
-				return;
-			}
-			pipeBothWays(first, s);
+			waitAndPipe(key, mine);
 		} catch (IOException e) {
-			LinkListener.closeQuietly(s);
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
 			LinkListener.closeQuietly(s);
 		}
 	}
 
-	private void pipeBothWays(final Socket a, final Socket b) {
-		Thread back = new Thread(new Runnable() {
-			@Override
-			public void run() {
-				copy(b, a);
-			}
-		}, "SCPT-Link relay pipe");
-		back.setDaemon(true);
-		back.start();
-		copy(a, b);
-		pairs.decrementAndGet();
+	/**
+	 * The side that waits says nothing until it is paired: reading from it shows at once when it goes away (otherwise a person who
+	 * connects again would be paired with their own closed connection), and after the pairing this thread passes its bytes.
+	 */
+	private void waitAndPipe(String key, Slot mine) {
+		Socket s = mine.waiting;
+		byte[] buf = new byte[8192];
+		int n = -1;
+		try {
+			s.setSoTimeout(LinkDialer.RELAY_WAIT_MILLIS);
+			n = s.getInputStream().read(buf);
+		} catch (SocketTimeoutException e) {
+			n = 0;
+		} catch (IOException gone) {
+			// handled below as a closed connection
+		}
+		if (waiting.remove(key, mine)) {
+			LinkListener.closeQuietly(s); // nobody came, it went away, or it does not follow the rules
+			return;
+		}
+		Socket to;
+		try {
+			to = mine.paired.await(FIRST_MESSAGE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS) ? mine.partner : null;
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			to = null;
+		}
+		if (to == null || n < 0) {
+			LinkListener.closeQuietly(s);
+			LinkListener.closeQuietly(to);
+			return;
+		}
+		copy(s, to, buf, n);
 	}
 
-	private static void copy(Socket from, Socket to) {
-		byte[] buf = new byte[8192];
+	private void pair(Slot other, Socket s) {
+		Socket first = other.waiting;
+		if (pairs.incrementAndGet() > MAX_PAIRS) {
+			pairs.decrementAndGet();
+			LinkListener.closeQuietly(first);
+			LinkListener.closeQuietly(s);
+			other.paired.countDown();
+			return;
+		}
+		try {
+			first.setSoTimeout(PIPE_IDLE_MILLIS);
+			s.setSoTimeout(PIPE_IDLE_MILLIS);
+			first.getOutputStream().write(PAIRED);
+			first.getOutputStream().flush();
+			s.getOutputStream().write(PAIRED);
+			s.getOutputStream().flush();
+			// only now: what the first side sends must not arrive before the byte that says "paired"
+			other.partner = s;
+			other.paired.countDown();
+			copy(s, first, new byte[8192], 0);
+		} catch (IOException e) {
+			LinkListener.closeQuietly(first);
+			LinkListener.closeQuietly(s);
+		} finally {
+			other.paired.countDown();
+			pairs.decrementAndGet();
+		}
+	}
+
+	/** @param ready bytes of the buffer already read */
+	private static void copy(Socket from, Socket to, byte[] buf, int ready) {
 		try {
 			InputStream in = from.getInputStream();
 			OutputStream out = to.getOutputStream();
+			out.write(buf, 0, ready);
+			out.flush();
 			int n;
 			while ((n = in.read(buf)) >= 0) {
 				out.write(buf, 0, n);

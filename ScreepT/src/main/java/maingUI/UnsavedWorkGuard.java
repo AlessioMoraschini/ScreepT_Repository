@@ -49,10 +49,15 @@ public final class UnsavedWorkGuard {
 		return tab.textArea != null && !tab.textArea.getText().isEmpty();
 	}
 
-	/**
-	 * return false if not exit, true if has to exit;
-	 * @return
-	 */
+	/** @param kept the text was written in its temporary file, opened again at the next start */
+	static boolean mustAsk(TabTextEditorObject tab, boolean kept) {
+		return mustAsk(tab.unsaved, tab.loadedFile, tab.tempFile, hasText(tab), kept);
+	}
+
+	static boolean mustAsk(boolean unsaved, File file, File tempFile, boolean hasText, boolean kept) {
+		return unsaved && (file != null || !kept && (tempFile != null || hasText));
+	}
+
 	/** The tabs of every panel of the file editor (a second panel can be open beside the first) */
 	static List<TabTextEditorObject> allTabs() {
 		List<TabTextEditorObject> all = new ArrayList<>();
@@ -62,6 +67,7 @@ public final class UnsavedWorkGuard {
 		return all;
 	}
 
+	/** @return false if the user does not want to exit any more */
 	public static boolean askUnsavedTextFiles() {
 
 		TextEditor initTxtWriter = ctx.textEditor();
@@ -85,24 +91,21 @@ public final class UnsavedWorkGuard {
 		List<File> tempFiles = new ArrayList<>();
 
 		for (TabTextEditorObject tabElement : allTabs()) {
-			if (tabElement.unsaved) {
-				askCondition =
-						askCondition ||
-						tabElement.loadedFile != null ||
-						(tabElement.tempFile != null &&	!txtOpt.isAutosaveTempFiles());
-			}
+			boolean kept = false;
 			if (tabElement.loadedFile == null) {
 				atLeastOneTemp = true;
 				try {
 					if(txtOpt.autosaveTempFiles && tabElement.unsaved) {
 						File temp = tabElement.saveTempFile();
 						tempFiles.add(temp);
+						kept = true;
 						logger.debug("Temp file saved: " + temp);
 					}
 				} catch (IOException e) {
 					logger.error("can't add to tempFiles : " + tabElement.tempFile, e);
 				}
 			}
+			askCondition |= mustAsk(tabElement, kept);
 		}
 
 		Boolean choiceY = ctx.dialogs().askYorNPrecond(
@@ -149,14 +152,11 @@ public final class UnsavedWorkGuard {
 					}
 				}
 			}
-			return true;
-
-		}else {
-
-			ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "loadedTempFilesAtStart",
-					ctx.config().listToString(FileVarious.filesToPathList(tempFiles)));
-
-			return true;
 		}
+
+		// also after "yes": else the texts of the previous start, saved in a file by now, would come back
+		ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "loadedTempFilesAtStart",
+				ctx.config().listToString(FileVarious.filesToPathList(tempFiles)));
+		return true;
 	}
 }
