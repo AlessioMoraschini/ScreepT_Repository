@@ -690,7 +690,7 @@ public class LogSearchFrame extends JFrame {
 		JLabel title = new JLabel(I18n.t("log.matches"));
 		title.setFont(title.getFont().deriveFont(Font.BOLD, 13f));
 		if (Theme.dark) {
-			title.setForeground(Theme.text);
+			title.setForeground(new javax.swing.plaf.ColorUIResource(Theme.text)); // replaced if the look and feel changes
 			title.putClientProperty("screept.darkColors.exclude", Boolean.TRUE);
 		}
 		JPanel left = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
@@ -1396,9 +1396,9 @@ public class LogSearchFrame extends JFrame {
 			// invalid expression: the message stays
 			pillMatches.setText("");
 		} else if (current != null) {
-			pillMatches.setText(String.format("%,d match%s", grepModel.matchCount, grepModel.matchCount == 1 ? "" : "es"));
+			pillMatches.setText(grepModel.matchCount == 1 ? I18n.t("log.one_match") : I18n.fmt("log.n_matches", String.format("%,d", grepModel.matchCount)));
 		} else if (levelFilterActive() || dateFilterActive()) {
-			pillMatches.setText(String.format("%,d line%s", grepModel.matchCount, grepModel.matchCount == 1 ? "" : "s"));
+			pillMatches.setText(grepModel.matchCount == 1 ? I18n.t("log.one_line") : I18n.fmt("log.n_lines", String.format("%,d", grepModel.matchCount)));
 		} else {
 			pillMatches.setText(I18n.t("log.type_to_search"));
 		}

@@ -347,6 +347,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 
 		chckbxLockLanguage = new JCheckBox(I18n.t("app.lock"));
 		chckbxLockLanguage.setOpaque(false);
+		chckbxLockLanguage.setContentAreaFilled(false); // FlatLaf fills it otherwise, opaque or not
 		chckbxLockLanguage.setToolTipText(TextEditTooltips.tooltipChckbxLockLanguage);
 		chckbxLockLanguage.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		chckbxLockLanguage.setIconTextGap(2);

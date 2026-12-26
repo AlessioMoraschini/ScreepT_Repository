@@ -48,7 +48,7 @@ import various.common.light.utility.time.AmAsyncAction;
 public class FileNameSearchDialog extends ParentDialog {
 	private static final long serialVersionUID = 5026956746595091072L;
 
-	private static final String NO_SELECTION = "Nothing selected";
+	private static final String NO_SELECTION = " ";
 
 	private static final Long MAX_FILE_NUMBER_ALERT = 12000L;
 
