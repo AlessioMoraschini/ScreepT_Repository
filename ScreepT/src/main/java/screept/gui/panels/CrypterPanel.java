@@ -63,8 +63,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIDefaults;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
-import javax.swing.event.ChangeEvent;
-import javax.swing.event.ChangeListener;
 import javax.swing.event.TreeSelectionEvent;
 import javax.swing.event.TreeSelectionListener;
 import javax.swing.tree.TreeModel;
@@ -89,7 +87,10 @@ import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import screept.crypter.engine.SecurityRating;
 import screept.crypter.impl.aes.AesCipher;
+import various.common.light.files.watcher.FileChangeMonitor;
+import screept.gui.panels.crypter.PasswordCheck;
 import screept.gui.panels.crypter.PasswordTint;
+import screept.gui.panels.crypter.TempDecryptedFiles;
 import screept.gui.panels.crypter.CrypterAdvancedDialog;
 import screept.gui.panels.crypter.CrypterSettings;
 import screept.gui.panels.crypter.CrypterUi;
@@ -104,7 +105,6 @@ import screept.gui.panels.crypter.CrypterScore;
 import screept.gui.panels.crypter.CrypterOutputsPanel;
 import screept.crypter.impl.manager.ScreeptManagerFileOrFolder;
 import screept.crypter.om.CrypterResultDTO;
-import screept.crypter.util.ScreeptUtils;
 import screept.crypter.util.UpdateProgressPanelCrypter;
 import screept.gui.frames.KeyGenFrame;
 import screept.gui.utils.shortcutshandler.CrypterPanelShortcutsListener;
@@ -112,7 +112,6 @@ import screept.gui.utils.tree.crypter.TreeFileMouseListenerCrypter;
 import screept.gui.utils.tree.crypter.dragndrop.VirtualFileDropPane;
 import various.common.light.files.FileWorker;
 import various.common.light.files.watcher.ChangeDTO;
-import various.common.light.files.watcher.FileChangeMonitor;
 import various.common.light.om.BufferedImageType;
 import various.common.light.utility.manipulation.ConversionUtils;
 import various.common.light.utility.string.StringWorker;
@@ -280,8 +279,8 @@ public class CrypterPanel extends ModulePanel {
 	private File srcKeyImageFile;
 
 	// CODERS objects - shared by methods
-	private boolean flagCreateNewMonitor = false;
-	public FileChangeMonitor fileMonitor;
+	/** Files decrypted only until ScreepT closes */
+	public final TempDecryptedFiles tempDecrypted = new TempDecryptedFiles();
 	public FileChangeMonitor dictionaryMonitor;
 	private ScreeptManagerFileOrFolder screeptManagerFoF;
 
@@ -564,14 +563,14 @@ public class CrypterPanel extends ModulePanel {
 
 		JPanel creeptSide = new JPanel(new MigLayout("insets 0, fillx, hidemode 3, gapx 8, gapy 3", "[][grow,fill]"));
 		creeptSide.setOpaque(false);
-		creeptSide.add(CrypterUi.sectionTitle("Creept"), "span 2, growx, wrap");
+		creeptSide.add(CrypterUi.sectionTitle(I18n.t("crypter.creept_title")), "span 2, growx, wrap");
 		creeptSide.add(btnCreept, "aligny center");
 		pillsCreept = CrypterUi.pills(false);
 		creeptSide.add(pillsCreept, "w 0:0:, aligny center, wrap");
 		creeptSide.add(pictureRow, "skip 1, wmin 0");
 		JPanel decreeptSide = new JPanel(new MigLayout("insets 0, fillx, gapx 8, gapy 3", "[grow,fill][]"));
 		decreeptSide.setOpaque(false);
-		decreeptSide.add(CrypterUi.sectionTitle("DeCreept"), "span 2, growx, wrap");
+		decreeptSide.add(CrypterUi.sectionTitle(I18n.t("crypter.decreept_title")), "span 2, growx, wrap");
 		pillsDecreept = CrypterUi.pills(true);
 		decreeptSide.add(pillsDecreept, "w 0:0:, aligny center");
 		decreeptSide.add(btnDeCreept, "aligny center");
@@ -959,8 +958,6 @@ public class CrypterPanel extends ModulePanel {
 
 	@Override
 	public void finalize() throws Throwable {
-		if(fileMonitor != null)
-			fileMonitor.removeAllFromListener();
 		super.finalize();
 		isKilled = true;
 	}
@@ -1025,7 +1022,7 @@ public class CrypterPanel extends ModulePanel {
 					return;
 				}
 				// public keys need no password to encrypt (each recipient opens the file with its own)
-				if (publicKeys || ScreeptUtils.checkPasswordStrengthDynamic(currentConf.getAesOpt().getSecurityLevel(), AESKEYtext, 10)) {
+				if (publicKeys || PasswordCheck.accept(currentConf.getAesOpt().getSecurityLevel(), AESKEYtext, dialogHelper)) {
 					try {
 						screeptManagerFoF.setHashed(chckbxHashKey.isSelected());
 						screeptManagerFoF.setRecipients(recipients);
@@ -1260,18 +1257,16 @@ public class CrypterPanel extends ModulePanel {
 				// retrieve source file array from the pool of the files to DeCreept
 				srcFiles = panelVDragNDropPaneDecreept.getTreeNodes();
 
-				// ask user if he wants to delete decripted after closing ScreepT
-
-				if (dialogHelper.yesOrNo(I18n.t("crypter.delete_decripted_file_s_after_exiting"), I18n.t("crypter.delete_decripted_when_sw_will_be"))) {
+				int where = dialogHelper.choose(I18n.t("crypter.decrypt_where_question"), I18n.t("crypter.decrypt_where_title"),
+						I18n.t("crypter.decrypt_where_folder"), I18n.t("crypter.decrypt_where_temporary"));
+				if (where < 0) {
+					return; // cancelled by user
+				}
+				boolean temporary = where == 1;
+				if (temporary) {
 					appendMainTextArea(I18n.t("crypter.decripted_files_will_be_exported_to"));
 					// temporary mode: a folder of the user profile, wiped when ScreepT closes
 					destinationDir = new File(GeneralConfig.TEMP_DECRIPTED_ROOT_PATH);
-
-					if (fileMonitor == null) {
-						flagCreateNewMonitor = true;
-					} else {
-						flagCreateNewMonitor = false;
-					}
 				} else {
 					appendMainTextArea(I18n.t("crypter.waiting_input_from_user"));
 					// get output asking to user
@@ -1359,7 +1354,7 @@ public class CrypterPanel extends ModulePanel {
 				// INFORM USER ABOUT ESIT OF DECRYPT OPERATION
 				if (result.resultOK) {
 					String msg = I18n.t("crypter.operation_completed_succesfully_do_you_want");
-					if (dialogHelper.yesOrNo(msg, "SUCCESS!")) {
+					if (dialogHelper.yesOrNo(msg, I18n.t("crypter.done_title"))) {
 						removeTreeFiles(true);
 					}
 
@@ -1376,7 +1371,7 @@ public class CrypterPanel extends ModulePanel {
 
 					} else if (destinationDir != null) {
 						String msg = I18n.t("crypter.something_went_wrong") + outcome.failureReport();
-						dialogHelper.error(msg, (String)null);
+						dialogHelper.error(msg, I18n.t("crypter.an_error_occurred"));
 						appendLogTextArea("\n" + msg);
 
 						askUserIfWantsToDelete(destinationDir);
@@ -1389,8 +1384,8 @@ public class CrypterPanel extends ModulePanel {
 				appendMainTextArea(screeptManagerFoF.getOutputStats());
 				showOutputTab();
 
-				if (flagCreateNewMonitor && fileMonitor == null) {
-					fileMonitor = new FileChangeMonitor(destinationDir, null);
+				if (temporary) {
+					tempDecrypted.remember(destinationDir);
 				}
 
 				appendMainTextArea(I18n.t("crypter.completed"));
@@ -1537,7 +1532,7 @@ public class CrypterPanel extends ModulePanel {
 				// INFORM USER ABOUT ESIT OF CRYPT OPERATION
 				if(result.resultOK) {
 					String msg = I18n.t("crypter.operation_completed_succesfully_do_you_want");
-					if(dialogHelper.yesOrNo(msg,"SUCCESS!")) {
+					if(dialogHelper.yesOrNo(msg,I18n.t("crypter.done_title"))) {
 						removeTreeFiles(false);
 					}
 
@@ -1597,9 +1592,15 @@ public class CrypterPanel extends ModulePanel {
 	}
 
 	private void askUserIfWantsToDelete(File resultDirectory) {
-		if(resultDirectory != null && resultDirectory.isDirectory() && resultDirectory.exists()) {
+		if(resultDirectory != null && resultDirectory.isDirectory()) {
+			int written = TempDecryptedFiles.filesIn(resultDirectory).size();
+			if (written == 0) { // nothing was produced: no question and no empty folder left behind
+				FileWorker.deleteDirContentRecursive(resultDirectory);
+				resultDirectory.delete();
+				return;
+			}
 			logger.debug("Asking to user if he wants to delete directory: " + resultDirectory);
-			if(dialogHelper.yesOrNo(I18n.t("crypter.do_you_want_to_delete") + resultDirectory + I18n.t("crypter.s_content"), I18n.t("crypter.delete_content"))) {
+			if(dialogHelper.yesOrNo(I18n.fmt("crypter.delete_partial_question", written, resultDirectory), I18n.t("crypter.delete_content"))) {
 				boolean result = FileWorker.deleteDirContentRecursive(resultDirectory);
 
 				if(result) {

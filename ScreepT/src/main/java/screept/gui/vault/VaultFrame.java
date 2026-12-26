@@ -94,6 +94,8 @@ public class VaultFrame extends JFrame {
 	private final JPanel root = new JPanel(cards);
 	private final DefaultListModel<File> vaultModel = new DefaultListModel<File>();
 	private final JList<File> vaultList = new JList<File>(vaultModel);
+	private final JPanel libraryCards = new JPanel(new CardLayout());
+	private final JButton unlock = button("vault.unlock", this::unlockSelected);
 	private final DefaultListModel<VaultEntry> entryModel = new DefaultListModel<VaultEntry>();
 	final JList<VaultEntry> entryList = new JList<VaultEntry>(entryModel);
 	final JTextField search = new JTextField();
@@ -177,7 +179,11 @@ public class VaultFrame extends JFrame {
 				}
 			}
 		});
-		panel.add(new JScrollPane(vaultList), BorderLayout.CENTER);
+		vaultList.addListSelectionListener(e -> unlock.setEnabled(vaultList.getSelectedValue() != null));
+		libraryCards.add(new JScrollPane(vaultList), "list");
+		JLabel none = new JLabel(I18n.t("vault.none_yet"), JLabel.CENTER);
+		libraryCards.add(none, "none");
+		panel.add(libraryCards, BorderLayout.CENTER);
 		JPanel south = new JPanel(new BorderLayout(0, 6));
 		JLabel where = new JLabel(I18n.fmt("vault.stored_in", Vault.libraryDir().getAbsolutePath()));
 		where.setEnabled(false);
@@ -185,7 +191,8 @@ public class VaultFrame extends JFrame {
 		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
 		buttons.add(button("vault.new", this::createVault));
 		buttons.add(button("vault.open_file", this::openOtherFile));
-		buttons.add(button("vault.unlock", this::unlockSelected));
+		unlock.setEnabled(false);
+		buttons.add(unlock);
 		south.add(buttons, BorderLayout.SOUTH);
 		panel.add(south, BorderLayout.SOUTH);
 		return panel;
@@ -362,6 +369,7 @@ public class VaultFrame extends JFrame {
 		if (!vaultModel.isEmpty()) {
 			vaultList.setSelectedIndex(0);
 		}
+		((CardLayout) libraryCards.getLayout()).show(libraryCards, vaultModel.isEmpty() ? "none" : "list");
 	}
 
 	private char[] askPassword(String message) {

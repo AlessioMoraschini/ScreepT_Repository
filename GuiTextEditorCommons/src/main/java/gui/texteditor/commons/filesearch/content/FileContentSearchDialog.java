@@ -58,6 +58,7 @@ import org.fife.rsta.ui.search.SearchListener;
 import org.fife.ui.rtextarea.SearchContext;
 
 import gui.texteditor.commons.dialogs.AbstractFileSearchDialog;
+import gui.texteditor.commons.dialogs.ComboTextWatcher;
 import gui.texteditor.commons.dialogs.DialogOpacity;
 import gui.texteditor.commons.dialogs.DialogMaximize;
 import gui.texteditor.commons.filesearch.FileSearchActions;
@@ -632,16 +633,7 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 			}
 		});
 
-		new Thread(()-> {
-			while(true) {
-				checkComboWithText();
-				try {
-					Thread.sleep(250);
-				} catch (InterruptedException e1) {
-					e1.printStackTrace();
-				}
-			}
-		}).start();
+		ComboTextWatcher.watch(findTextCombo, this::checkComboWithText);
 	}
 
 	public static void updateNimbusSize(Component reference) {

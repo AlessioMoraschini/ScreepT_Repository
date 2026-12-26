@@ -4,6 +4,7 @@ import various.common.light.i18n.I18n;
 import java.awt.Window;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
@@ -36,7 +37,6 @@ import various.common.light.files.CustomFileFilters;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
 import various.common.light.files.ZipWorker;
-import various.common.light.files.watcher.ChangeDTO;
 import various.common.light.utility.log.SafeLogger;
 
 public class MainGuiManager {
@@ -266,8 +266,9 @@ public class MainGuiManager {
 			return;
 		}
 
-		if(MainGuiManager.doIfTempDecryptedChanged(mainFrameScreept)) {
+		if (staysForChangedTempFiles()) {
 			mainFrameScreept.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+			mainFrameScreept.setAlwaysOnTop(false);
 			return;
 		}
 
@@ -434,36 +435,28 @@ public class MainGuiManager {
 		logger.info("\n => Opened files in textEditor added to configuration");
 	}
 
-	public static boolean doIfTempDecryptedChanged(JFrame parent) {
-		logger.debug("Starting check on fileMonitor...");
-		CrypterPanel panelCrypter = AppContext.live().crypter();
-		boolean result = false;
-
-		try {
-			if (panelCrypter != null &&
-				panelCrypter.fileMonitor != null &&
-				panelCrypter.fileMonitor.rootMonitorDir.exists()) {
-
-				ChangeDTO changesTempDecrypted = panelCrypter.fileMonitor.checkForEverithing();
-				if (changesTempDecrypted.changedFiles.size() != 0) {
-					if(MainGUI.dialogHelper.yesOrNo(I18n.t("mgr.there_are_files_changed_after_decrypt")+changesTempDecrypted.changedFiles)) {
-						result = false;
-						MainMenuBar.mntmCreepter.doClick();
-						// add unsaved as source for crypterPanel
-						panelCrypter.panelVDragNDropPane.removeAll();
-						for(File unsaved : panelCrypter.fileMonitor.rootMonitorDir.listFiles()) {
-							panelCrypter.panelVDragNDropPane.addFileToTree(unsaved);
-						}
-					}else {
-						result = false;
-					}
-				}
-			}
-
-		} catch (Exception e) {
-			logger.error("Error getting changes on tempFolder decrypted", e);
+	/** The temporary decrypted files are wiped at the exit: whoever changed them can go back and encrypt or copy them. @return true to stay in ScreepT */
+	static boolean staysForChangedTempFiles() {
+		CrypterPanel crypter = AppContext.live().crypter();
+		List<File> changed = crypter == null ? Collections.<File>emptyList() : crypter.tempDecrypted.changed();
+		if (changed.isEmpty()) {
+			return false;
 		}
-		return result;
+		StringBuilder names = new StringBuilder();
+		for (File file : changed.subList(0, Math.min(changed.size(), 10))) {
+			names.append("\n  - ").append(file.getName());
+		}
+		if (changed.size() > 10) {
+			names.append("\n  ... +").append(changed.size() - 10);
+		}
+		if (!MainGUI.dialogHelper.yesOrNo(I18n.fmt("mgr.there_are_files_changed_after_decrypt", names), I18n.t("mgr.temp_files_changed_title"))) {
+			return false;
+		}
+		MainMenuBar.mntmCreepter.doClick();
+		for (File file : changed) {
+			crypter.addNewSourceFile(file); // ready to be encrypted again
+		}
+		return true;
 	}
 
 	public static void closeOpenBlockingFrames(){

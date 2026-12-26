@@ -6,6 +6,30 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.126 - 2026-12-26
+
+> Easier from the first minute: the home page starts what you need, menus and options speak plainly, and wrong passwords are explained
+
+### New
+- Home page: six buttons to write, open a file, search in files, encrypt, open your passwords and read the guide.
+- File menu: new file, open, save and save as (Ctrl+O works from every page). The configuration entries moved to Preferences > Configuration (advanced).
+- Password vault: with no vault yet, the window explains what it is and how to create the first one.
+
+### Improved
+- Launcher: the start options show only the ones that matter, the others are under "Advanced options"; the requirements window says plainly if something is missing.
+- Creept: before decrypting you choose between a folder and "only until ScreepT closes"; when it fails the message tells why (wrong password, for instance), and no empty folder is left behind.
+- Creept: long phrases are accepted as good passwords; "Password1234" no longer looks strong.
+- Options: clearer names (Apply, Password check, Tell me about errors).
+- Text editor: new files start as plain text; the empty password field is no longer red.
+
+### Fixed
+- Changes made to files decrypted "until ScreepT closes" were lost at the exit without a warning.
+- Text editor: the password was readable on screen when the field was reached with the keyboard.
+- Messages of more than one line lost their line breaks.
+- The speed of the text reader went back to 100 at every start.
+- Plugins: a download could fail when the PC was busy.
+- Launcher: a confirmation could open behind its window; "Reset" did not restore the garbage collector.
+
 ## 0.9.125 - 2026-12-26
 
 > Files are safer: saving, renaming and deleting can no longer lose data, and OneDrive no longer triggers false "file modified" questions

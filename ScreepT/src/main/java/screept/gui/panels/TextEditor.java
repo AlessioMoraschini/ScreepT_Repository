@@ -1343,12 +1343,7 @@ public class TextEditor extends ModulePanel {
 			tabSplit.restoreSecondPanel(currentConfiguration.getTextEditorOpt().getSecondPanelFileList());
 		} else if(currentConfiguration.getTextEditorOpt().firstTimeOpened){
 
-			currentTabbedEditor.loadedTabObj.textArea.setText(" Welcome to ScreepT's File Editor!\n\n\n"
-					+ "This functionality is made mainly for coding use, here you can find many useful functions, and remember:"
-					+ "\n\n 1) Take a look into documentation under \"help\" submenu to know everything about ScreepT"
-					+ "\n\n 2) Remember to hover with mouse on buttons and other interactive elements to have useful hints about functionalities"
-					+ "\n\n 3) Key shortcuts are awesome to speed-up your workflow, so ... better to learn them!"
-					+ "\n\n 4) Last but not last... Have a good time ;)");
+			currentTabbedEditor.loadedTabObj.textArea.setText(I18n.t("ui.welcome_to_screept_s_file_editor"));
 			currentTabbedEditor.loadedTabObj.unsaved = false;
 			currentTabbedEditor.updateSavedLabelNTab(0);
 

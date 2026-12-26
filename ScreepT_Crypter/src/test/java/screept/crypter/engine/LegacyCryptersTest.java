@@ -21,7 +21,6 @@ package screept.crypter.engine;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -120,13 +119,6 @@ public class LegacyCryptersTest {
 		} catch (Exception expected) {
 			// padding error
 		}
-	}
-
-	@Test
-	public void aesIsolatedStaticChecksDoNotAcceptWeakPasswords() {
-		assertNotNull(AesCipher.isPasswordSafeNoSpecials("abc".toCharArray(), 10));
-		assertNotNull(AesCipher.isPasswordSafeBestSecurity("abc".toCharArray(), 10));
-		assertNotNull(AesCipher.isPasswordSafeBestSecurity("password1".toCharArray(), 10));
 	}
 
 	@Test

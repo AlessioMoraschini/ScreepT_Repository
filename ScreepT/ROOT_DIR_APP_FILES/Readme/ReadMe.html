@@ -391,6 +391,8 @@ $link.Save()</code></pre>
 				<h2 id="funcFileSubMenu" class="sectionSubTitle"> 2.1 - FILE SUBMENU</h2>
 				<hr>
 				<p><ul>
+					The File menu holds <b>New file</b>, <b>Open file...</b> [Ctrl + O], <b>Save</b> [Ctrl + S] and <b>Save as...</b> [Ctrl + Shift + S]; the last two work when the file editor is shown.
+					The configuration entries described below are in <b>Preferences &gt; Configuration (advanced)</b>.<br><br>
 					In this section you can find all the functions to save/load configurations, that are accessible from the more detailed configuration manager view. You can save, export, load, reset, reload your favourite configuration, or even use the default one.<br>
 					In the tree view on the left you can find your saved configurations. You can save your configurations by clicking on export configuration and use default directory "INI_FILES", or even with right click on file tree and selecting "import configuration file or folder".
 					Remember that newer version of ScreepT can have some differences or not load some values, when loading configurations exported/saved in previous versions (in this case default ones will be used). 
@@ -400,7 +402,7 @@ $link.Save()</code></pre>
 				
 					<li id="toolConfigManager"><image class="iconImgTitleSect" src="Images/icons/manager.png"/> <span id="subSectTitleConfigManager" class="subMenuthirdLevel">CONFIGURATION MANAGER</span></li>
 						<p>
-						This contains a view of the loaded configuration, a text print with the values contained in the current one, and different functions that are basically the same you can find in the main menu bar items under the "File" element.
+						This contains a view of the loaded configuration, a text print with the values contained in the current one, and different functions that are basically the same you can find in the main menu bar items under the "Preferences &gt; Configuration (advanced)" element.
 						In this view you can also visualize the loaded settings (either in memory or in current/selected .ini file). <strong>By right clicking</strong> an element in the list, you can choose between different actions on the selected configuration from the loaded ones, such as select, delete, delete all or refresh.<br>
 						The actions that fire when clicking the action buttons are described in the next points.<br>
 						The first entry of the tree is the configuration in use, even when it is outside the INI_FILES folder: it cannot be deleted. Before loading another configuration (Load custom, Current volatile, or loading from the tree) ScreepT asks whether to save the unsaved changes: <b>Yes</b> saves them, <b>No</b> discards them, <b>Cancel</b> keeps everything as it is. Export copies the file as it is saved on disk. The text of the configuration is read-only: change the values in the application and use Save to write them.
@@ -452,7 +454,7 @@ $link.Save()</code></pre>
 						In this section you can choose the graphic settings that will be mapped into the configuration file currently loaded.
 						Options are grouped in sections (<b>Appearance</b> and <b>File editor</b>, with its subsections <b>Editing</b>, <b>Display</b> and <b>Brackets and occurrences</b>): click on a section title to collapse or expand it.
 						Use the <b>search field</b> on top (or [Ctrl + F]) to show only the options matching what you type: filtering only changes what you see, saving always saves all the options.
-						Every change is previewed immediately: <b>Save Values</b> writes it to the configuration file, <b>Use</b> keeps it for this session only, while <b>Discard</b> or closing the window restore the previous values.
+						Every change is previewed immediately: <b>Save</b> writes it to the configuration file, <b>Apply</b> keeps it for this session only, while <b>Discard</b> or closing the window restore the previous values.
 						The window opens sized to show all the options (up to 90% of the screen), and it can be resized or maximized.
 						</p>
 						<ul class="subList2">
@@ -865,6 +867,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<h2 id="funcHomeAssistant" class="sectionSubTitle"> 2.7 - HOME PAGE ASSISTANT (TERMINAL)</h2>
 				<hr>
 				<p><ul>
+					<li class="highLineHeigthList">The buttons of the home page start the most used functions: write, open a file, search in files, encrypt files, your passwords and this guide.</li>
 					<li class="highLineHeigthList">Type anywhere on the home page and the terminal wakes up: the home image dims with an animation so what you type and the answers stay readable, then it fades back after a few seconds of inactivity.</li>
 					<li class="highLineHeigthList">Ask in plain words, in English or Italian, about any ScreepT function ("how do I encrypt a file", "come cambio il tema"). The assistant is fully offline: it reads this guide and the changelog that ship with ScreepT, no cloud, no API keys, no cost.</li>
 					<li class="highLineHeigthList"><span class="highlightBolded">Commands: </span>help, news (what changed in the latest version), shortcuts [word] (keyboard shortcuts, optionally filtered), topics (sections of the guide), eggs, version, about, whoami, clear. You can also summon the hidden surprises by name: snake, puppynoid, cats, poem, matrix, bugs, cipher, typing, trivia, fortune, glitch.</li>
@@ -942,7 +945,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<h2 id="funcOptionHelp" class="sectionSubTitle"> 2.14 - OPTION DESCRIPTIONS</h2>
 				<hr>
 				<p><ul>
-					<li class="highLineHeigthList">In Graphic preferences and Generic options, rest the mouse on an option (its name, its control or its checkbox) to see a small card that explains it.</li>
+					<li class="highLineHeigthList">In Graphic preferences and General options, rest the mouse on an option (its name, its control or its checkbox) to see a small card that explains it.</li>
 					<li class="highLineHeigthList">The card closes with [Esc], with a click outside it, or when the mouse moves away from both the option and the card. When the mouse enters the card, the text takes the focus and scrolls with the wheel and the keys. Drag the edges or corners of the card to resize it; by default it is about a quarter of the width and of the height of the monitor.</li>
 				</ul></p>
 

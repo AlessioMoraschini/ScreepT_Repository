@@ -105,10 +105,9 @@ public class DependenciesManagerPanel extends JFrame{
 		getContentPane().setBackground(Color.DARK_GRAY);
 		getContentPane().setLayout(new MigLayout("", "[50%,grow][50%,grow][50%,grow]", "[50px:80px][grow][40px:n][40px:n]"));
 		
-		lblTitleHeaderMessage = new JLabel(I18n.t("launcher.if_some_dependencies_are_missing_and"));
+		lblTitleHeaderMessage = new JLabel();
 		lblTitleHeaderMessage.setForeground(new Color(211, 211, 211));
 		lblTitleHeaderMessage.setBackground(Color.BLACK);
-		lblTitleHeaderMessage.setBorder(new LineBorder(new Color(0, 0, 0), 2));
 		lblTitleHeaderMessage.setHorizontalAlignment(SwingConstants.CENTER);
 		lblTitleHeaderMessage.setHorizontalTextPosition(SwingConstants.CENTER);
 		lblTitleHeaderMessage.setOpaque(true);
@@ -168,9 +167,9 @@ public class DependenciesManagerPanel extends JFrame{
 		
 		checkCriticalMissingDependencies();
 		
-		updateDependencyIssueTable();
-		
 		addHandlers();
+		
+		updateDependencyIssueTable();
 		
 		GuiUtils.centerComponent(this,700, 450);
 		
@@ -211,16 +210,10 @@ public class DependenciesManagerPanel extends JFrame{
 			
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				parentStarterFrame.LAUNCHER.analyzeBeforeLauncher();
-				checkCriticalMissingDependencies();
-				dependeciesMissing = ScreepTLauncher.missingDependenciesList;
-				if(dependeciesMissing.size() == 0) {
+				analyzeAgain();
+				updateDependencyIssueTable();
+				if (!anyMissingCritical(dependeciesMissing)) {
 					dialogHelper.info(I18n.t("launcher.all_dependencies_are_ok_you_re"), I18n.t("launcher.no_missing_dependencies_found"));
-					parentStarterFrame.setEnabled(true);
-					active = false;
-					dispose();
-				}else {
-					updateDependencyIssueTable();
 				}
 			}
 		});
@@ -246,8 +239,7 @@ public class DependenciesManagerPanel extends JFrame{
 					
 					installDependencies(table.getSelectedRows());
 					
-					parentStarterFrame.LAUNCHER.analyzeBeforeLauncher();
-					checkCriticalMissingDependencies();
+					analyzeAgain();
 					updateDependencyIssueTable();
 				}
 			}
@@ -286,7 +278,10 @@ public class DependenciesManagerPanel extends JFrame{
 									I18n.t("launcher.click_to_install_using_local_installer") + selectedDependency.dependencyName);
 						}
 						// check remote URL for download
-						if (selectedDependency.URL == null || selectedDependency.URL.equals("")) {
+						if (!selectedDependency.isCritical) {
+							btnDownloadDependency.setEnabled(false);
+							btnDownloadDependency.setToolTipText(I18n.t("launcher.dep_nothing_to_do"));
+						} else if (selectedDependency.URL == null || selectedDependency.URL.equals("")) {
 							btnDownloadDependency.setEnabled(false);
 							btnDownloadDependency
 									.setToolTipText(I18n.t("launcher.there_is_no_url_specified_in")
@@ -315,6 +310,13 @@ public class DependenciesManagerPanel extends JFrame{
 	
 	// methods used to check dependency status and install //
 	
+	/** Looks for the requirements again: the table must show the new result, not the list read when the window was opened */
+	private void analyzeAgain() {
+		parentStarterFrame.LAUNCHER.analyzeBeforeLauncher();
+		dependeciesMissing = ScreepTLauncher.missingDependenciesList;
+		checkCriticalMissingDependencies();
+	}
+
 	private void checkCriticalMissingDependencies() {
 		if(!ScreepTLauncher.criticalDependenciesOK) {
 			// if critical problem then disable window closing possibility
@@ -382,7 +384,14 @@ public class DependenciesManagerPanel extends JFrame{
 		
 		for(DependencyModel currentDependency : dependeciesMissing) {
 			DefaultTableModel model = (DefaultTableModel) table.getModel();
-			model.addRow(new Object[]{currentDependency.dependencyName, String.valueOf(currentDependency.isCritical), currentDependency.solution});
+			model.addRow(new Object[]{currentDependency.dependencyName, I18n.t(currentDependency.isCritical ? "launcher.dep_missing" : "launcher.dep_found"),
+					currentDependency.isCritical ? currentDependency.solution : I18n.t("launcher.dep_nothing_to_do")});
+		}
+		lblTitleHeaderMessage.setText(I18n.t(anyMissingCritical(dependeciesMissing) ? "launcher.if_some_dependencies_are_missing_and" : "launcher.dep_all_found"));
+		btnIgnoreWarnings.setVisible(anyMissingCritical(dependeciesMissing));
+		// the buttons act on the selected row: there is always one
+		if (table.getRowCount() > 0) {
+			table.setRowSelectionInterval(0, 0);
 		}
 		table.revalidate();
 		table.repaint();
@@ -395,7 +404,8 @@ public class DependenciesManagerPanel extends JFrame{
 		checkbox.setOpaque(false);
 		Object[] params = {msg, checkbox};
 		if (dependeciesMissing.size() != 0) {
-			int response = JOptionPane.showConfirmDialog(parentStarterFrame, params, I18n.t("launcher.confirm_before_continue"), JOptionPane.WARNING_MESSAGE);
+			int response = JOptionPane.showConfirmDialog(this, params, I18n.t("launcher.confirm_before_continue"), JOptionPane.OK_CANCEL_OPTION,
+					JOptionPane.WARNING_MESSAGE);
 			if (response == JOptionPane.OK_OPTION) {
 				if (checkbox.isSelected()) {
 					IniFileManager iniFileManager = ScreepTLauncher.iniFileManager;
@@ -419,15 +429,16 @@ public class DependenciesManagerPanel extends JFrame{
 		String msg = I18n.t("launcher.are_you_sure_to_close_screept");
 		
 		if (dialogHelper.yesOrNo(msg, I18n.t("launcher.confirm_before_continue"))) {
+			logger.warn("Critical dependencies missing: Launcher closed by user");
 			System.exit(1);
-    		logger.warn("Critical dependencies missing: Launcher closed by user");
 		}else {
 			thisPanel.setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
 		}
 	}
 	
 	private void locateDependencies(int[] selectedDependenciesIndex) {
-		for(DependencyModel currentDependency : dependeciesMissing) {
+		for(int currentIndex : selectedDependenciesIndex) {
+			DependencyModel currentDependency = dependeciesMissing.get(currentIndex);
 			java.util.Date now = new java.util.Date();
 			final ActionListener locator = currentDependency.locateManually;
 			final ActionEvent event = new ActionEvent(new Button(), ActionEvent.ACTION_PERFORMED, "Anything", now.getTime(), 0);
@@ -435,8 +446,7 @@ public class DependenciesManagerPanel extends JFrame{
 				SwingUtilities.invokeLater(new Runnable() {
 					public void run() {
 						locator.actionPerformed(event);
-						parentStarterFrame.LAUNCHER.analyzeBeforeLauncher();
-						checkCriticalMissingDependencies();
+						analyzeAgain();
 						updateDependencyIssueTable();
 					}
 				});

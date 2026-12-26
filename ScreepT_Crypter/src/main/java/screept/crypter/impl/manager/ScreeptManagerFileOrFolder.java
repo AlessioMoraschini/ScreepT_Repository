@@ -166,6 +166,7 @@ public class ScreeptManagerFileOrFolder {
 			engineStats = "Encrypted " + src.getName() + " -> " + out.getName() + "  [" + profile.describe() + "]\n";
 			result.resultOK = true;
 		} catch (CryptoException | IOException | RuntimeException e) {
+			result.failure = e.getMessage();
 			engineStats = "Encryption failed: " + e.getMessage() + "\n";
 			logger.error("Encryption failed: " + e.getMessage());
 		} finally {
@@ -215,6 +216,7 @@ public class ScreeptManagerFileOrFolder {
 			engineStats = "Decrypted " + src.getName() + " -> " + out.getName() + (found != null ? "  [" + found.describe() + "]" : "") + "\n";
 			result.resultOK = true;
 		} catch (CryptoException | IOException | RuntimeException e) {
+			result.failure = e.getMessage();
 			engineStats = "Decryption failed: " + e.getMessage() + "\n";
 			logger.error("Decryption failed: " + e.getMessage());
 		} finally {

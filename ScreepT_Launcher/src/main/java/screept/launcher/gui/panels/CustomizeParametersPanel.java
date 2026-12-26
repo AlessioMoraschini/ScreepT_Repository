@@ -60,7 +60,6 @@ import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import javax.swing.JComboBox;
 import javax.swing.JCheckBox;
-import java.awt.Font;
 import javax.swing.JSlider;
 import javax.swing.JSeparator;
 
@@ -74,24 +73,21 @@ public class CustomizeParametersPanel extends JFrame{
 	private static final String TOOLTIP_GRAPHICS_SCALE = "<html>Choose general resize factor used for Graphics elements (GUI). <br>(This can have no effect with some java versions).</html>";
 	private static final String TOOLTIP_LEVEL_LOG = "Choose a value between 'OFF'(logging feature disabled) and 'ALL'. This can have an impact for overall speed and memory usage (OFF = max speed)";
 	private static final String TOOLTIP_STACK_SIZE = "This is the memory used by java JVM to store variables in ram memory called stack. \nHigh value = more reliability but less free memory for other dynamic values!";
-	private static final String TOOLTIP_WARN_DIFFERENT_XSS_XMX_ARGS = "It's recommended to use same value for max and minimum memory, different values can cause a performance decrease (use different values if you need dynamic memory allocation)";
 	private static final String TOOLTIP_MIN_RAM_SIZE = "This is the minimum heap ram value used bj JVM to start ScreepT dynamic data allocation";
 	private static final String TOOLTIP_MAX_RAM_SIZE = "This is the maximum heap ram value used bj JVM allocated to ScreepT for dynamic data allocation";
 	private static final String TOOLTIP_DISPLAY_SHELL = "When checked, the launcher will keep an open active command line shell with the logger's output";
-	private static final String TOOLTIP_LAUNCH_AS_JAR_WARN = "Works only with centralized build, pugins might not work with this configuration, use this only if you know what you're doing!)";
-	private static final String TOOLTIP_LAUNCH_AS_JAR = "ScreepT will be launched as Jar (works only with centralized build, pugins might not work with this configuration!)";
-	private static final String TOOLTIP_LAUNCH_AS_CLASS = "ScreepT will be launched as .Class (works with centralized build and even with multimodule)";
+	private static final String TOOLTIP_LAUNCH_AS_JAR_WARN = I18n.t("launcher.single_jar_tip");
+	private static final String TOOLTIP_LAUNCH_AS_JAR = I18n.t("launcher.single_jar_tip");
+	private static final String TOOLTIP_LAUNCH_AS_CLASS = I18n.t("launcher.single_jar_tip");
 	private final String TOOLTIP_INFO_JVM = I18n.t("launcher.select_your_preferred_but_remember_that")
 			+ IniFileManager.MIN_JRE_VERSION + " - " + IniFileManager.MAX_JRE_VERSION_FULL_COMPATIBILITY;
 	private final String TOOLTIP_WARN_JVM = I18n.t("launcher.it_seems_that_chosen_version_is")
 			+ IniFileManager.MIN_JRE_VERSION + " - " + IniFileManager.MAX_JRE_VERSION_FULL_COMPATIBILITY;
 	
-	private static final String TITLE_LAUNCH_AS_JAR = "Launch as .Jar:";
-	private static final String TITLE_LAUNCH_AS_CLASS = "Launch as .Class:";
+	private static final String TITLE_LAUNCH_AS_JAR = I18n.t("launcher.single_jar");
 	
 	private static final int DEF_FIXED_HEIGHT = 460;
 	private static final int DEF_FIXED_WIDTH = 780;
-	public static final Dimension DEF_DIMENSION = new Dimension(DEF_FIXED_WIDTH, DEF_FIXED_HEIGHT);
 	
 	public static boolean active = false;
 	private CustomizeParametersPanel thisPanel;
@@ -157,6 +153,9 @@ public class CustomizeParametersPanel extends JFrame{
 	
 	public boolean JVM_WARN = false;
 	private JLabel lblLaunchJarIconWarn;
+	private JPanel basicBox;
+	private JPanel advancedBox;
+	private JButton btnAdvanced;
 	private JLabel labelGuiScaleInfo;
 	
 	//ArrayList<String> foundJvmHomeList = SysUtils.findJvmVersionsInstalled(currentOS);
@@ -181,82 +180,89 @@ public class CustomizeParametersPanel extends JFrame{
 		// END CUSTOM SETTINGS
 		
 		getContentPane().setBackground(Color.DARK_GRAY);
-		getContentPane().setLayout(new MigLayout("", "[60px,grow][40px][:20px:20px][:60px:90px][25px:n:25px][100px:100px:100px,grow][:20px:20px][20px:n][80px,grow]", "[grow][grow][grow][][90:n:,grow][][][grow]"));
+		// what everybody understands on top, the technical values in a box opened on request
+		getContentPane().setLayout(new MigLayout("insets 16, fillx, hidemode 3, wrap 1, gapy 8", "[grow,fill]"));
+		basicBox = formBox();
+		advancedBox = formBox();
 		
 		lblMaxMemory = new JLabel(I18n.t("launcher.max_memory_mb"));
 		lblMaxMemory.setForeground(new Color(220, 220, 220));
-		getContentPane().add(lblMaxMemory, "cell 0 0 2 1,alignx center");
+		basicBox.add(lblMaxMemory);
 		
 		lblMaxWarninig = new JLabel("");
-		getContentPane().add(lblMaxWarninig, "cell 2 0");
+		
 		
 		lblMinMemory = new JLabel(I18n.t("launcher.min_memory_mb"));
 		lblMinMemory.setForeground(new Color(220, 220, 220));
-		getContentPane().add(lblMinMemory, "cell 0 1 2 1,alignx center");
+		advancedBox.add(lblMinMemory);
 		
 		lblMinWarninig = new JLabel("");
-		getContentPane().add(lblMinWarninig, "cell 2 1");
+		
 		
 		spinnerMaxMemoryMB = new JSpinner();
 		spinnerMaxMemoryMB.setOpaque(true);
 		spinnerMaxMemoryMB.setCursor(GuiUtils.CURSOR_HAND);
 		spinnerMaxMemoryMB.setModel(new SpinnerNumberModel(defaultMaxMemXmx, 128, SysUtils.getMaxMemoryAdmitted(), 20));
-		getContentPane().add(spinnerMaxMemoryMB, "cell 3 0,growx");
+		plainDigits(spinnerMaxMemoryMB);
+		basicBox.add(lblMaxWarninig);
+		basicBox.add(spinnerMaxMemoryMB, "w 110!");
 		
 		lblLogLevel = new JLabel(I18n.t("launcher.log_level"));
 		lblLogLevel.setForeground(new Color(220, 220, 220));
-		getContentPane().add(lblLogLevel, "cell 5 0,alignx right");
 		
 //		comboLogLevel = new JComboBox<String>(); // Windowbuilder workaround for tests
 		comboLogLevel = new JComboBox<String>(IniFileManager.getLogLevelsList());
 		comboLogLevel.setCursor(GuiUtils.CURSOR_HAND);
-		getContentPane().add(comboLogLevel, "cell 7 0 2 1,growx");
 		
 		spinnerMinMemoryMB = new JSpinner();
 		spinnerMinMemoryMB.setOpaque(true);
 		spinnerMinMemoryMB.setCursor(GuiUtils.CURSOR_HAND);
 		spinnerMinMemoryMB.setModel(new SpinnerNumberModel(defaultMinMemXms, 64, SysUtils.getMaxMemoryAdmitted(), 20));
-		getContentPane().add(spinnerMinMemoryMB, "cell 3 1,growx");
+		plainDigits(spinnerMinMemoryMB);
+		advancedBox.add(lblMinWarninig);
+		advancedBox.add(spinnerMinMemoryMB, "w 110!");
 		
 		lblLogLevelInfo = new JLabel("");
-		getContentPane().add(lblLogLevelInfo, "cell 6 0,alignx right");
+		advancedBox.add(lblLogLevel, "gapleft 24");
+		advancedBox.add(lblLogLevelInfo);
+		advancedBox.add(comboLogLevel, "growx");
 		
 		labelGuiScale = new JLabel(I18n.t("launcher.graphics_scale"));
 		labelGuiScale.setToolTipText(TOOLTIP_GRAPHICS_SCALE);
 		labelGuiScale.setForeground(new Color(220, 220, 220));
-		getContentPane().add(labelGuiScale, "cell 5 1,alignx right");
+		basicBox.add(labelGuiScale, "gapleft 24");
 		
 		labelGuiScaleInfo = new JLabel("");
 		labelGuiScaleInfo.setIcon(new ImageIcon(IconsPathConfigurator.ICON_ABOUT));
 		labelGuiScaleInfo.setToolTipText(TOOLTIP_GRAPHICS_SCALE);
 		labelGuiScaleInfo.setVisible(true);
-		getContentPane().add(labelGuiScaleInfo, "cell 6 1");
+		basicBox.add(labelGuiScaleInfo);
 		
 		dynLblScaleGui = new JLabel("1");
 		dynLblScaleGui.setForeground(new Color(220, 220, 220));
-		getContentPane().add(dynLblScaleGui, "cell 7 1,alignx center");
 		
 		sliderGuiScale = new JSlider();
 		sliderGuiScale.setMinimum(0);
 		sliderGuiScale.setMaximum(100);
 		sliderGuiScale.setCursor(GuiUtils.CURSOR_HAND);
-		getContentPane().add(sliderGuiScale, "cell 8 1");
+		sliderGuiScale.setOpaque(false);
+		basicBox.add(sliderGuiScale, "split 2, growx");
+		basicBox.add(dynLblScaleGui, "w 34!");
 		
 		lblStackSize = new JLabel(I18n.t("launcher.stack_size_mb"));
 		lblStackSize.setForeground(new Color(220, 220, 220));
-		getContentPane().add(lblStackSize, "cell 0 2 2 1,alignx center");
+		advancedBox.add(lblStackSize);
 		
 		lblSTackSizeInfo = new JLabel("");
-		getContentPane().add(lblSTackSizeInfo, "cell 2 2,alignx right");
+		advancedBox.add(lblSTackSizeInfo);
 		
 		spinnerXssMemory = new JSpinner();
 		spinnerXssMemory.setModel(new SpinnerNumberModel(defaultStackSize, 1, 256, 1));
 		spinnerXssMemory.setOpaque(true);
 		spinnerXssMemory.setCursor(GuiUtils.CURSOR_HAND);
-		getContentPane().add(spinnerXssMemory, "cell 3 2,growx");
+		advancedBox.add(spinnerXssMemory, "w 110!");
 		
 		lblLaunchJarIconWarn = new JLabel("");
-		getContentPane().add(lblLaunchJarIconWarn, "cell 4 2,alignx right");
 		
 		chckBoxLaunchAsJar = new JCheckBox(I18n.t("launcher.launch_as_jar"));
 		chckBoxLaunchAsJar.setOpaque(false);
@@ -264,16 +270,12 @@ public class CustomizeParametersPanel extends JFrame{
 		chckBoxLaunchAsJar.setToolTipText(TOOLTIP_LAUNCH_AS_JAR);
 		chckBoxLaunchAsJar.setCursor(GuiUtils.CURSOR_HAND);
 		chckBoxLaunchAsJar.setSelected(true);
-		chckBoxLaunchAsJar.setFont(new Font("SansSerif", Font.BOLD, 12));
-		getContentPane().add(chckBoxLaunchAsJar, "cell 5 2 2 1,alignx center,aligny center");
 		
 		chckbxActiveShell = new JCheckBox(I18n.t("launcher.display_shell"));
 		chckbxActiveShell.setOpaque(false);
 		chckbxActiveShell.setForeground(new Color(220, 220, 220));
 		chckbxActiveShell.setToolTipText(TOOLTIP_DISPLAY_SHELL);
 		chckbxActiveShell.setCursor(GuiUtils.CURSOR_HAND);
-		chckbxActiveShell.setFont(new Font("SansSerif", Font.BOLD, 12));
-		getContentPane().add(chckbxActiveShell, "cell 7 2 2 1,alignx center");
 		
 		lblPreferredJvm = new JLabel(I18n.t("launcher.preferred_jvm"));
 		lblPreferredJvm.setForeground(new Color(220, 220, 220));
@@ -330,38 +332,46 @@ public class CustomizeParametersPanel extends JFrame{
 		jvmInfoScroll.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 6, 0, 6));
 		jvmInfoScroll.setOpaque(false);
 		jvmInfoScroll.getViewport().setOpaque(false);
-		getContentPane().add(jvmInfoScroll, "cell 0 4 9 1,grow");
-		setupProfileControls();
 		
 		btnDownloadJava = new JButton(I18n.t("launcher.get_java") + JreDownloader.FEATURE_VERSION);
 		btnDownloadJava.setToolTipText(I18n.t("launcher.downloads_the_latest_java") + JreDownloader.FEATURE_VERSION + I18n.t("launcher.eclipse_temurin_jre_checksum_verified_into"));
 		btnDownloadJava.setCursor(GuiUtils.CURSOR_HAND);
 
 		// one line above the text: label, info icon, list of the Javas and download button
-		javax.swing.JPanel jvmHeader = new javax.swing.JPanel(new MigLayout("insets 0 6 0 6, gapx 8", "[][][grow,fill][]", "[]"));
+		javax.swing.JPanel jvmHeader = new javax.swing.JPanel(new MigLayout("insets 0, gapx 8", "[][][grow,fill][]", "[]"));
 		jvmHeader.setOpaque(false);
 		jvmHeader.add(lblPreferredJvm);
 		jvmHeader.add(lblJvmInfo);
 		jvmHeader.add(comboPrefJvm, "growx, wmin 120");
 		jvmHeader.add(btnDownloadJava);
-		getContentPane().add(jvmHeader, "cell 0 3 9 1,growx");
+		setupProfileControls();
+		advancedBox.add(chckbxActiveShell, "newline, span, split 3");
+		advancedBox.add(chckBoxLaunchAsJar, "gapleft 24");
+		advancedBox.add(lblLaunchJarIconWarn);
+		btnAdvanced = new JButton();
+		btnAdvanced.setCursor(GuiUtils.CURSOR_HAND);
+		btnAdvanced.addActionListener(e -> showAdvanced(!advancedBox.isVisible()));
+
+		getContentPane().add(basicBox);
+		getContentPane().add(jvmHeader);
+		getContentPane().add(jvmInfoScroll);
+		getContentPane().add(btnAdvanced, "growx 0, alignx left");
+		getContentPane().add(advancedBox);
 		
 		separator = new JSeparator();
-		getContentPane().add(separator, "cell 0 6 9 1,growx");
+		getContentPane().add(separator);
 		
 		btnExitConfiguration = new JButton(I18n.t("common.discard"));
-		btnExitConfiguration.setFont(new Font("Segoe UI Semibold", Font.BOLD, 12));
 		btnExitConfiguration.setBackground(new Color(207, 77, 70));
 		btnExitConfiguration.setIcon(new ImageIcon(IconsPathConfigurator.ICON_UNDO));
 		btnExitConfiguration.setCursor(GuiUtils.CURSOR_HAND);
 		// a row of their own: the columns of the form are too narrow for the longer translations
 		JPanel actions = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill][grow,fill][grow,fill][grow,fill]"));
 		actions.setOpaque(false);
-		getContentPane().add(actions, "cell 0 7 9 1,growx");
+		getContentPane().add(actions);
 		actions.add(btnExitConfiguration);
 		
 		btnReloadInitialConfig = new JButton(I18n.t("launcher.reset_to_initial_values"));
-		btnReloadInitialConfig.setFont(new Font("Segoe UI Semibold", Font.BOLD, 12));
 		btnReloadInitialConfig.setForeground(Color.WHITE);
 		btnReloadInitialConfig.setEnabled(true);
 		btnReloadInitialConfig.setBackground(Color.DARK_GRAY);
@@ -370,7 +380,6 @@ public class CustomizeParametersPanel extends JFrame{
 		actions.add(btnReloadInitialConfig);
 		
 		btnLoadScreeptDefault = new JButton();
-		btnLoadScreeptDefault.setFont(new Font("Segoe UI Semibold", Font.BOLD, 12));
 		btnLoadScreeptDefault.setForeground(Color.WHITE);
 		btnLoadScreeptDefault.setText(I18n.t("launcher.use_defaults"));
 		btnLoadScreeptDefault.setEnabled(true);
@@ -380,7 +389,6 @@ public class CustomizeParametersPanel extends JFrame{
 		actions.add(btnLoadScreeptDefault);
 
 		btnSaveConfig = new JButton(I18n.t("launcher.save_launch_options"));
-		btnSaveConfig.setFont(new Font("Segoe UI Semibold", Font.BOLD, 12));
 		btnSaveConfig.setBackground(new Color(85, 166, 66));
 		btnSaveConfig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_SAVE_CONF));
 		btnSaveConfig.setCursor(GuiUtils.CURSOR_HAND);
@@ -394,9 +402,9 @@ public class CustomizeParametersPanel extends JFrame{
 		
 		backupInitialValues();
 		
-		this.setMinimumSize(DEF_DIMENSION);
 		this.setResizable(false); // fixed: the window is sized to its content, no maximize
-		this.pack();
+		showAdvanced(false);
+		this.setLocationRelativeTo(parentStarterPanel);
 		
 		logger.info(this.getClass().getName() + " Started");
 		
@@ -406,6 +414,25 @@ public class CustomizeParametersPanel extends JFrame{
 		refreshCheckBoxLaunchAsJar();
 	}
 	
+	/** Label, information icon and value, twice on each row */
+	private static JPanel formBox() {
+		JPanel box = new JPanel(new MigLayout("insets 0, fillx, wrap 6, gapx 8, gapy 8", "[][20!][][][20!][grow,fill]"));
+		box.setOpaque(false);
+		return box;
+	}
+
+	/** 1536, not 1.536: with the separator of thousands it reads like one and a half */
+	private static void plainDigits(JSpinner spinner) {
+		spinner.setEditor(new JSpinner.NumberEditor(spinner, "0"));
+	}
+
+	private void showAdvanced(boolean visible) {
+		advancedBox.setVisible(visible);
+		btnAdvanced.setText(I18n.t(visible ? "launcher.hide_advanced" : "launcher.show_advanced"));
+		pack();
+		setSize(Math.max(getWidth(), DEF_FIXED_WIDTH), getHeight());
+	}
+
 	private void addHandlers() {
 		
 		// default close operation(same as reset) 
@@ -431,9 +458,9 @@ public class CustomizeParametersPanel extends JFrame{
 						spinnerMaxMemoryMB.setValue(GeneralConfig.DEFAULT_JVM_XMX);
 						spinnerMinMemoryMB.setValue(GeneralConfig.DEFAULT_JVM_XMS);
 						spinnerXssMemory.setValue(GeneralConfig.DEFAULT_JVM_XSS);
-							comboGc.setSelectedIndex(gcIndex(IniFileManager.DEFAULT_JVM_GC));
-							refreshGcInfo();
-							detectProfile();
+						comboGc.setSelectedIndex(gcIndex(IniFileManager.DEFAULT_JVM_GC));
+						refreshGcInfo();
+						detectProfile();
 						sliderGuiScale.setValue(getPercFromScale(GeneralConfig.DEFAULT_JVM_GUI));
 						comboLogLevel.setSelectedItem(GeneralConfig.DEFAULT_LOG_LEVEL);
 						chckBoxLaunchAsJar.setSelected(GeneralConfig.DEFAULT_JVM_JAR_MODE);
@@ -490,6 +517,8 @@ public class CustomizeParametersPanel extends JFrame{
 				spinnerMaxMemoryMB.setValue(backupMaxMemoryXmx);
 				spinnerMinMemoryMB.setValue(backupMinMemoryXms);		
 				spinnerXssMemory.setValue(backupStackSize);
+				comboGc.setSelectedIndex(gcIndex(backupGc));
+				detectProfile();
 				comboLogLevel.setSelectedItem(backupLogLevel);
 				chckbxActiveShell.setSelected(backupViewShell);
 				chckBoxLaunchAsJar.setSelected(backupLaunchAsJar);
@@ -558,8 +587,6 @@ public class CustomizeParametersPanel extends JFrame{
 				int max = (int)spinnerMaxMemoryMB.getValue();
 				int min = (int)spinnerMinMemoryMB.getValue();
 
-				checkWarningsAndTooltips(max, min);
-				
 				if(max < min) {
 					spinnerMinMemoryMB.setValue(max);
 				}
@@ -572,8 +599,6 @@ public class CustomizeParametersPanel extends JFrame{
 			public void stateChanged(ChangeEvent e) {
 				int max = (int)spinnerMaxMemoryMB.getValue();
 				int min = (int)spinnerMinMemoryMB.getValue();
-				
-				checkWarningsAndTooltips(max, min);
 				
 				if(max < min) {
 					spinnerMaxMemoryMB.setValue(min);
@@ -596,20 +621,6 @@ public class CustomizeParametersPanel extends JFrame{
 			}
 		});
 		
-	}
-	
-	private void checkWarningsAndTooltips(int max, int min) {
-		if(max != min) {
-			lblMaxWarninig.setToolTipText(TOOLTIP_WARN_DIFFERENT_XSS_XMX_ARGS);
-			lblMinWarninig.setToolTipText(TOOLTIP_WARN_DIFFERENT_XSS_XMX_ARGS);
-			lblMaxWarninig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GEN_WARNING));
-			lblMinWarninig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GEN_WARNING));
-		}else {
-			lblMaxWarninig.setToolTipText(TOOLTIP_MAX_RAM_SIZE);
-			lblMinWarninig.setToolTipText(TOOLTIP_MIN_RAM_SIZE);
-			lblMaxWarninig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_ABOUT));
-			lblMinWarninig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_ABOUT));
-		}
 	}
 	
 	/** Information box about the selected Java: path, version, vendor, parameters the launcher will use, documentation */
@@ -685,7 +696,7 @@ public class CustomizeParametersPanel extends JFrame{
 		} else {
 			lblLaunchJarIconWarn.setToolTipText("");
 			lblLaunchJarIconWarn.setIcon(new ImageIcon());
-			chckBoxLaunchAsJar.setText((TITLE_LAUNCH_AS_CLASS));
+			chckBoxLaunchAsJar.setText(TITLE_LAUNCH_AS_JAR);
 			chckBoxLaunchAsJar.setToolTipText(TOOLTIP_LAUNCH_AS_CLASS);
 		}
 	}
@@ -729,14 +740,11 @@ public class CustomizeParametersPanel extends JFrame{
 		gcInfoPane.setEditable(false);
 		gcInfoPane.setOpaque(false);
 
-		javax.swing.JPanel profileBox = new javax.swing.JPanel(new MigLayout("insets 0, wrap 4, gapx 6, gapy 2", "[][grow,fill][][grow,fill]", "[][grow,fill]"));
-		profileBox.setOpaque(false);
-		profileBox.add(lblProfile);
-		profileBox.add(comboProfile, "growx");
-		profileBox.add(lblGc);
-		profileBox.add(comboGc, "growx");
-		profileBox.add(gcInfoPane, "span 4, growx, h 34!");
-		getContentPane().add(profileBox, "cell 0 5 9 1,growx");
+		basicBox.add(lblProfile);
+		basicBox.add(comboProfile, "skip, span, growx");
+		advancedBox.add(lblGc, "gapleft 24");
+		advancedBox.add(comboGc, "skip, growx");
+		advancedBox.add(gcInfoPane, "newline, span, growx, h 34!");
 
 		comboProfile.addActionListener(e -> {
 			int index = comboProfile.getSelectedIndex();
@@ -879,7 +887,7 @@ public class CustomizeParametersPanel extends JFrame{
 		btnDownloadJava.setEnabled(false);
 
 		final javax.swing.JDialog dialog = new javax.swing.JDialog(this, "Java " + JreDownloader.FEATURE_VERSION, false);
-		final JLabel message = new JLabel("Starting...");
+		final JLabel message = new JLabel(I18n.t("launcher.looking_for_the_latest_java") + JreDownloader.FEATURE_VERSION);
 		final javax.swing.JProgressBar bar = new javax.swing.JProgressBar(0, 100);
 		bar.setIndeterminate(true);
 		javax.swing.JPanel content = new javax.swing.JPanel(new java.awt.BorderLayout(0, 10));

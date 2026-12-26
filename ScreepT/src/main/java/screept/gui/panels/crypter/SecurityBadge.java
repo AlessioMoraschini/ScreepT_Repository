@@ -32,6 +32,11 @@ import screept.crypter.engine.SecurityRating;
  */
 public final class SecurityBadge extends JLabel {
 
+	/** Bits of a fair password, of a good and of a strong one: below the first it is weak */
+	static final int FAIR_BITS = 40;
+	static final int GOOD_BITS = 60;
+	static final int STRONG_BITS = 80;
+
 	private static final long serialVersionUID = 1L;
 	private static final String GREEN = "#6bd96b";
 	private static final String AMBER = "#ffb347";
@@ -96,11 +101,11 @@ public final class SecurityBadge extends JLabel {
 		int bits = estimateBits(password);
 		// the joke of the level, the same of the Password Generator
 		String joke = I18n.tr(PasswordStrength.levelFor(bits).getTitle());
-		if (bits < 40) {
+		if (bits < FAIR_BITS) {
 			return line(RED, "Password weak", joke + ": " + I18n.tr("use a longer one, with different kinds of characters."));
-		} else if (bits < 60) {
+		} else if (bits < GOOD_BITS) {
 			return line(AMBER, "Password fair", joke + ": " + I18n.tr("a few more characters would help."));
-		} else if (bits < 80) {
+		} else if (bits < STRONG_BITS) {
 			return line(GREEN, "Password good", joke);
 		}
 		return line(GREEN, "Password strong", joke);
@@ -112,7 +117,7 @@ public final class SecurityBadge extends JLabel {
 		return "<b style='color:" + color + "'>&#9679; " + head + "</b>" + (tail.isEmpty() ? "" : " <span style='color:" + GREY + "'>" + tail + "</span>");
 	}
 
-	/** Rough estimate: length times the size of the alphabet used, reduced for repeated characters. */
+	/** Rough estimate: length times the size of the alphabet used, reduced for repeated characters and for the passwords everybody tries first */
 	static int estimateBits(char[] pw) {
 		boolean lower = false;
 		boolean upper = false;
@@ -133,7 +138,7 @@ public final class SecurityBadge extends JLabel {
 		}
 		int pool = (lower ? 26 : 0) + (upper ? 26 : 0) + (digit ? 10 : 0) + (other ? 33 : 0);
 		double perChar = Math.log(Math.max(pool, 2)) / Math.log(2);
-		double effectiveLength = Math.min(pw.length, distinct.size() * 1.5);
+		double effectiveLength = Math.min(pw.length - PasswordStrength.famousChars(pw), distinct.size() * 1.5);
 		return (int) (effectiveLength * perChar * 0.8);
 	}
 }

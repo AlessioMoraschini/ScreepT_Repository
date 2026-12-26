@@ -39,6 +39,9 @@ public final class StartupDialogs {
 	/** Highest JVM (included) on which the plugins based on native libraries (hardware info...) are enabled: 21 is the last supported */
 	private static final String MIN_JVM_LIMIT = "21.99.0";
 
+	/** Longest user name: it goes in the window title */
+	static final int MAX_NAME_LENGTH = 26;
+
 	/** Application state; package tests may swap it for a fake */
 	static AppContext ctx = AppContext.live();
 
@@ -48,8 +51,8 @@ public final class StartupDialogs {
 	public static void askNameAtStartIfNotDefined(JFrame parent) {
 		INItializer currentConfiguration = MainGUI.getCurrentConfInterface().getInitializer();
 		GenericOption genOpt = currentConfiguration.getGenOpt();
-		if (genOpt.getUserName().equals("") || genOpt.getUserName().length() > 20) {
-			logger.info("Current user input initialization: void user or lenght>20 detected!");
+		if (!isValidName(genOpt.getUserName())) {
+			logger.info("Current user input initialization: missing or too long user name!");
 			genOpt.setUserName(askUsername(parent));
 			currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "userName", genOpt.getUserName());
 			logger.info("Current userName: " + genOpt.getUserName());
@@ -75,9 +78,8 @@ public final class StartupDialogs {
 						e.printStackTrace();
 					}
 
-					String msg = "<html>Hi " + genOpt.getUserName() + ", and welcome to " + GeneralConfig.APPLICATION_NAME
-							+ "!<br/>I suggest you to take a look to documentation before to start, do you want to open it now?</html>";
-					if (ctx.dialogs().showYNDialog(msg, "Welcome to " + GeneralConfig.APPLICATION_NAME, JOptionHelperExtended.QUESTION)) {
+					String msg = I18n.fmt("app.first_welcome", genOpt.getUserName());
+					if (ctx.dialogs().showYNDialog(msg, I18n.t("app.first_welcome_title"), JOptionHelperExtended.QUESTION)) {
 						ctx.app().windowCreator.newTutorialFrame(true);
 					}
 				}
@@ -89,16 +91,16 @@ public final class StartupDialogs {
 
 	public static String askUsername(JFrame parent) {
 		INItializer currentConfiguration = MainGUI.getCurrentConfInterface().getInitializer();
-		boolean end=false;
-		String input="";
+		boolean end = false;
+		String input = "";
 		do {
-			input = new JOptionHelperExtended(parent).askForStringNullable("Please insert your name:", "Hi, what's your name? :)", "", new Object[]{"Confirm"});
-
-			if (input != null && (input.equals("") || input.length() > 26)) {
-				MainGUI.dialogHelper.warn(I18n.t("app.username_must_be_between_1_26"), "UserName length Error");
-				logger.error("Error in user input, redo.");
+			input = new JOptionHelperExtended(parent).askForStringNullable(I18n.t("app.please_insert_your_name"), I18n.t("app.name_title"), "",
+					new Object[] { I18n.t("app.name_confirm") });
+			input = input == null ? "U-Sir" : input.trim();
+			if (!isValidName(input)) {
+				MainGUI.dialogHelper.warn(I18n.t("app.username_must_be_between_1_26"), I18n.t("app.name_title"));
+				logger.warn("User name not valid, asked again");
 			} else {
-				input = (input == null) ? "U-Sir" : input;
 				currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "userName", input);
 				currentConfiguration.getGenOpt().setUserName(input);
 				end = true;
@@ -106,6 +108,11 @@ public final class StartupDialogs {
 		} while (!end);
 		logger.info("Name selected and saved username: "+input);
 		return input;
+	}
+
+	/** The same rule when the name is asked and at every start: a name accepted once is never asked again */
+	static boolean isValidName(String name) {
+		return name != null && !name.trim().isEmpty() && name.length() <= MAX_NAME_LENGTH;
 	}
 
 	public static boolean checkJavaVersionMaxCompatibility() {

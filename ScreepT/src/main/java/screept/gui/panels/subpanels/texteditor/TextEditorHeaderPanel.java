@@ -31,19 +31,18 @@ import java.awt.Font;
 import java.awt.SystemColor;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseListener;
 import java.util.Arrays;
 
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.JSlider;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
@@ -59,8 +58,10 @@ import resources.IconsPathConfigurator;
 import screept.crypter.engine.CryptoKey;
 import screept.crypter.engine.CryptoProfile;
 import screept.crypter.engine.TextCrypter;
+import gui.commons.frameutils.frame.arch.ToolStyle;
 import screept.crypter.impl.aes.AesCipher;
-import screept.crypter.util.ScreeptUtils;
+import screept.gui.panels.crypter.PasswordCheck;
+import screept.gui.panels.crypter.PasswordTint;
 import gui.texteditor.commons.encrypted.EncryptedFileSupport;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import maingUI.MainGuiGeneralAppStarter;
@@ -81,7 +82,6 @@ public class TextEditorHeaderPanel extends JPanel{
 	// TextEditorHeaderPanel logger creation
 	static Logger logger = Logger.getLogger(TextEditorHeaderPanel.class);
 	
-	public static final String AES_KEY_PLACEHOLDER = "";
 	public static final char DEFAULT_PSW_CHAR = '\u25CF';
 	
 	public TextEditor parent;
@@ -89,6 +89,7 @@ public class TextEditorHeaderPanel extends JPanel{
 	public INItializer currentConfiguration;
 	
 	private JLabel lblVoiceSpeed;
+	private JPanel voicePanel;
 	private JLabel lblEncState;
 	public JButton btnSaveEncrypted;
 	public JSlider sliderSpokenSpeed;
@@ -140,17 +141,29 @@ public class TextEditorHeaderPanel extends JPanel{
 		txtAesKey.putClientProperty("JPasswordField.cutCopyAllowed",true);
 		txtAesKey.setMinimumSize(new Dimension(12, 25));
 		txtAesKey.setHorizontalAlignment(SwingConstants.CENTER);
-		txtAesKey.setEchoChar((char) 0);
-		txtAesKey.setText(AES_KEY_PLACEHOLDER);
-		txtAesKey.setToolTipText(I18n.t("enc.key_field_tip"));
 		txtAesKey.setPreferredSize(new Dimension(UIScale.scale(200), UIScale.scale(28)));
 		add(txtAesKey);
 		txtAesKey.setColumns(10);
 		txtAesKey.setFont(GeneralConfig.BUTTON_DEFAULT_FONT.deriveFont(Font.PLAIN).deriveFont(15f));
 		txtAesKey.setEchoChar(DEFAULT_PSW_CHAR);
-		AesCipher.check(txtAesKey);
-		// set default placeholder visible
-		txtAesKey.setEchoChar((char) 0);
+		txtAesKey.getDocument().addDocumentListener(new DocumentListener() {
+			@Override
+			public void insertUpdate(DocumentEvent e) {
+				tintKey();
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e) {
+				tintKey();
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e) {
+				// styles only: the password did not change
+			}
+		});
+		txtAesKey.addPropertyChangeListener("UI", e -> tintKey());
+		tintKey();
 
 		JButton btnPasswordGenerator = new JButton(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN_PSW));
 		btnPasswordGenerator.setToolTipText(I18n.t("app.generate_password"));
@@ -187,7 +200,7 @@ public class TextEditorHeaderPanel extends JPanel{
 		lblVoiceSpeed = new JLabel(I18n.t("app.voice_rate_text_speaker_plugin"));
 		lblVoiceSpeed.setFont(new Font("Segoe UI", Font.PLAIN, 12));
 		lblVoiceSpeed.setForeground(Color.GRAY);
-		JPanel voicePanel = new JPanel(new BorderLayout(UIScale.scale(4), 0));
+		voicePanel = new JPanel(new BorderLayout(UIScale.scale(4), 0));
 		voicePanel.setOpaque(false);
 		voicePanel.putClientProperty(WrapRowLayout.GROUP, true);
 		voicePanel.add(lblVoiceSpeed, BorderLayout.WEST);
@@ -195,8 +208,8 @@ public class TextEditorHeaderPanel extends JPanel{
 
 		sliderSpokenSpeed = new JSlider();
 		sliderSpokenSpeed.setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
+		sliderSpokenSpeed.setMaximum(400); // before the value: the default maximum (100) would cut it
 		sliderSpokenSpeed.setValue(currentConfiguration.getTextEditorOpt().getVoiceRate());
-		sliderSpokenSpeed.setMaximum(400);
 		sliderSpokenSpeed.setOpaque(false);
 		sliderSpokenSpeed.setPreferredSize(new Dimension(UIScale.scale(90), UIScale.scale(26)));
 		voicePanel.add(sliderSpokenSpeed, BorderLayout.CENTER);
@@ -226,59 +239,23 @@ public class TextEditorHeaderPanel extends JPanel{
 		addHandlers();
 		refreshEncryptionState(null);
 		
-		startAesKeyCheckThread();
-		
 		logger.info(this.getClass().getName() + ": ready!");
 	}
 	
-	private void startAesKeyCheckThread() {
-		// this thread will check every 0.2s the value contained in the textfield
-		new Thread(new Runnable() {
-
-			@Override
-			public void run() {
-				while (true) {
-					AesCipher.check(txtAesKey);
-					try {
-						Thread.sleep(400);
-					} catch (InterruptedException e) {
-						logger.error("ERROR in AES checker!", e);
-					}
-				}
-			}
-		}).start();
+	/** The voice speed is of no use without the plugin that reads the texts aloud */
+	public void setVoiceAvailable(boolean available) {
+		voicePanel.setVisible(available);
 	}
-	
+
+	/** Quiet colour for the length of the password, at every change of the text or of the theme */
+	private void tintKey() {
+		PasswordTint.apply(txtAesKey, ToolStyle.isDark());
+		if (txtAesKey.getDocument().getLength() == 0) {
+			txtAesKey.setToolTipText(I18n.t("enc.key_field_tip"));
+		}
+	}
+
 	private void addHandlers() {
-		
-		// PLACEHOLDER AES KEY MANAGER
-		txtAesKey.addMouseListener(new MouseListener() {
-			public void mouseReleased(MouseEvent e) {
-			}
-
-			public void mousePressed(MouseEvent e) {
-				if (txtAesKey.getDocument().getLength() == AES_KEY_PLACEHOLDER.length()) {
-					char[] pw = txtAesKey.getPassword(); // compared and wiped: never turned into a String
-					boolean placeholder = Arrays.equals(pw, AES_KEY_PLACEHOLDER.toCharArray());
-					Arrays.fill(pw, ' ');
-					if (placeholder) {
-						txtAesKey.setText("");
-						if (!chckbxAesShowKey.isSelected()) {
-							txtAesKey.setEchoChar(DEFAULT_PSW_CHAR);
-						}
-					}
-				}
-			}
-
-			public void mouseExited(MouseEvent e) {
-			}
-
-			public void mouseEntered(MouseEvent e) {
-			}
-
-			public void mouseClicked(MouseEvent e) {
-			}
-		});
 		
 		// SHOW/HIDE PASSWORD DISPLAYED
 		chckbxAesShowKey.addActionListener(new ActionListener() {
@@ -297,11 +274,10 @@ public class TextEditorHeaderPanel extends JPanel{
 				
 				TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 
-				if (!isCrypterOn && ScreeptUtils.checkPasswordStrengthDynamic(currentConfiguration.getAesOpt().getSecurityLevel(), txtAesKey, 10)) {
+				if (!isCrypterOn && PasswordCheck.accept(currentConfiguration.getAesOpt().getSecurityLevel(), txtAesKey, parent.dialogHelper)) {
 					loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
 					btnCrypt.setCursor(GuiUtilsExtended.CURSOR_WAIT);
 					isCrypterOn = true;
-					AesCipher.check(txtAesKey);
 					String encoded = "";
 					if (txtAesKey.getDocument().getLength() != 0) {
 						// authenticated engine (SCP2, Argon2id + AES-256-GCM): the whole text in one block, line breaks kept
@@ -349,7 +325,6 @@ public class TextEditorHeaderPanel extends JPanel{
 					loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
 					btnDecrypt.setCursor(GuiUtilsExtended.CURSOR_WAIT);
 					isCrypterOn = true;
-					AesCipher.check(txtAesKey);
 					String decoded = "";
 					if (txtAesKey.getDocument().getLength() != 0) {
 						char[] pw = txtAesKey.getPassword();
@@ -378,7 +353,7 @@ public class TextEditorHeaderPanel extends JPanel{
 							if (legacy != null) {
 								legacy.clearSensitiveData(); // also wipes pw
 							}
-							Arrays.fill(pw, ' ');
+							Arrays.fill(pw, '\0');
 							parentUtils.updateCurrentUnsavedFromFileRead();
 							parent.getCurrentTabEditor().revalidateFoldingPainted(loadedTabObj.textArea);
 						}

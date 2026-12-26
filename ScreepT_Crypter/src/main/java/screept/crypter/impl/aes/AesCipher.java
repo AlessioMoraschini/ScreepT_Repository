@@ -18,8 +18,6 @@
  */
 package screept.crypter.impl.aes;
 
-import various.common.light.i18n.I18n;
-import java.awt.Color;
 import java.io.UnsupportedEncodingException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -37,14 +35,12 @@ import javax.crypto.IllegalBlockSizeException;
 import javax.crypto.NoSuchPaddingException;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import javax.swing.JPasswordField;
 import javax.swing.text.BadLocationException;
 
 import various.common.light.utility.bytes.BitWorker;
 import various.common.light.utility.hash.SafeHasher;
 import various.common.light.utility.hash.SafeHasher.HashAlgorithm;
 import various.common.light.utility.hash.SafeHasher.IterationsLevel;
-import various.common.light.utility.manipulation.ConversionUtils;
 import various.common.light.utility.manipulation.EncodingUtils;
 import various.common.light.utility.manipulation.EntrophyzerUtils;
 import various.common.light.utility.string.StringWorker;
@@ -285,28 +281,7 @@ public class AesCipher {
 		
 		return EntrophyzerUtils.reorderBackArrayByKey(shuffled, EntrophyzerUtils.byteArrayToInt(arrayReorderingKey));
 	}
-	
-	// used with JTextField to check password strenght
-	public static void check(JPasswordField aesKey) {
-		
-		if(aesKey == null) {
-			return;
-		}
-			
-		// the length from the document: getPassword() would leave a copy of the password in memory at every check
-		int n = aesKey.getDocument().getLength();
-		if (n == 0) {
-			aesKey.setBackground(new Color(209, 73, 73));
-			aesKey.setToolTipText(I18n.t("crypter.password_is_empty_fill_password_text"));
-		} else if (n < 12) {
-			aesKey.setBackground(Color.orange);
-			aesKey.setToolTipText("A longer password is much safer: 12 characters or more. The whole password is used.");
-		} else {
-			aesKey.setBackground(new Color(107, 219, 105));
-			aesKey.setToolTipText("Good length: the whole password is used (the old Legacy modes use only the first 16 characters).");
-		}
-	}
-	
+
 	private static byte[] generateIV(int length) {
 		SecureRandom sRand = new SecureRandom();
 		byte[] iv = new byte[length];
@@ -441,44 +416,4 @@ public class AesCipher {
 		this.displayedKey = displayedKey;
 	}
 
-	/**
-	 * Password mst be more than 10 characters long, containing both symbols, uppercase, lowercase, symbols, specials, and digits.
-	 * @param password
-	 * @return
-	 */
-	public static String isPasswordSafeNoSpecials(char[] password, int minLengthIncluded) {
-		if(password.length <= minLengthIncluded || 
-				!StringWorker.containsOneOfMatchesChar(password, ConversionUtils.numberCharacters) ||
-				!StringWorker.containsOneOfMatchesChar(password, ConversionUtils.baseUppercase) ||
-				!StringWorker.containsOneOfMatchesChar(password, ConversionUtils.baseLowercase)) {
-			return "<html><u>Your password is not safe enough</u>, it should be more than " + minLengthIncluded + 
-					" characters, containing uppercase, lowercase, and digits."
-					+ "<br>(To have the best secured password, symbols and special characters should be used too!)"
-					+ "<br><br><b>Are you sure to use this password?</b></html>";
-		} else {
-			return "";
-		}
-	}
-
-	/**
-	 * Password mst be more than 10 characters long, containing both symbols, uppercase, lowercase, symbols, specials, and digits.
-	 * @param password
-	 * @return
-	 */
-	public static String isPasswordSafeBestSecurity(char[] password, int minLengthIncluded) {
-		if(password.length <= minLengthIncluded || 
-				!StringWorker.containsOneOfMatchesChar(password, ConversionUtils.symbolCharacters) ||
-				!StringWorker.containsOneOfMatchesChar(password, ConversionUtils.specialCharacters) ||
-				!StringWorker.containsOneOfMatchesChar(password, ConversionUtils.numberCharacters) ||
-				!StringWorker.containsOneOfMatchesChar(password, ConversionUtils.baseUppercase) ||
-				!StringWorker.containsOneOfMatchesChar(password, ConversionUtils.baseLowercase)) {
-			return "<html><u>Your password is not safe enough</u>, it should be more than " + minLengthIncluded + 
-					" characters, containing uppercase, lowercase, symbols, special characters, and digits."
-					+ "<br>("+ ConversionUtils.specialString + ConversionUtils.symbolString +")"
-					+ "<br><br><b>Are you sure to use this password?</b></html>";
-		} else {
-			return "";
-		}
-	}
-		
 }

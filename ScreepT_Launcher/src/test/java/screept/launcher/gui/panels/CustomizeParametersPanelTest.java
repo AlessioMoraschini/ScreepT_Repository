@@ -250,6 +250,31 @@ public class CustomizeParametersPanelTest {
 	}
 
 	@Test
+	public void initialValuesBringBackTheCollectorToo() throws Exception {
+		final JComboBox<?> gc = f("comboGc");
+		int before = gc.getSelectedIndex();
+		final int other = (before + 1) % gc.getItemCount();
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				gc.setSelectedIndex(other);
+			}
+		});
+		click((JButton) f("btnReloadInitialConfig"));
+		assertEquals(before, gc.getSelectedIndex());
+	}
+
+	@Test
+	public void technicalValuesOpenOnRequest() throws Exception {
+		javax.swing.JPanel advanced = f("advancedBox");
+		assertFalse(advanced.isVisible());
+		int height = panel.getHeight();
+		click((JButton) f("btnAdvanced"));
+		assertTrue(advanced.isVisible());
+		assertTrue("the window grows with them", panel.getHeight() > height);
+	}
+
+	@Test
 	public void exitButtonClosesTheWindow() throws Exception {
 		JButton exit = f("btnExitConfiguration");
 		click(exit);

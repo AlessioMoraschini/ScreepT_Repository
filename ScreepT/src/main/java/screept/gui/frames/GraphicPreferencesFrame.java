@@ -363,7 +363,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	private void createFooter() {
 		btnResetValues = newFooterButton(I18n.t("app.reset_initial_values"), new Color(240, 230, 140));
 		btnSaveConf = newFooterButton(I18n.t("app.save_values"), new Color(169, 169, 169));
-		btnUseSettings = newFooterButton("Use", new Color(169, 169, 169));
+		btnUseSettings = newFooterButton(I18n.t("gui.apply"), new Color(169, 169, 169));
 		btnDiscard = newFooterButton(I18n.t("common.discard"), new Color(205, 92, 92));
 
 		footerPanel = new JPanel(new MigLayout("insets 10 18 12 18", "[][grow][][][]"));
@@ -374,7 +374,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 		OptionHelp.attach(I18n.t("app.reset_initial_values"), I18n.t("app.brings_every_option_of_this_window"), btnResetValues);
 		OptionHelp.attach(I18n.t("app.save_values"), I18n.t("app.closes_the_window_keeps_the_current"), btnSaveConf);
-		OptionHelp.attach("Use", I18n.t("app.closes_the_window_and_uses_the"), btnUseSettings);
+		OptionHelp.attach(I18n.t("gui.apply"), I18n.t("app.closes_the_window_and_uses_the"), btnUseSettings);
 		OptionHelp.attach(I18n.t("common.discard"), I18n.t("app.closes_the_window_and_drops_every"), btnDiscard);
 	}
 

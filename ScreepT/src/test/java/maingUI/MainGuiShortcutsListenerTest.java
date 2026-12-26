@@ -126,6 +126,26 @@ public class MainGuiShortcutsListenerTest {
 		listener = new MainGuiShortcutsListener(host, ctx);
 	}
 
+	/** The menu tells the keys that really work */
+	@Test
+	public void menuHintsAreTheKeysOfTheShortcuts() {
+		host.menu.addMenuShortcutsTips();
+		StringBuilder wrong = new StringBuilder();
+		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
+			if (b.item == null) {
+				continue;
+			}
+			javax.swing.JMenuItem item = (javax.swing.JMenuItem) b.item.apply(host.menu);
+			int modifiers = (b.mods.ctrl ? ShortcutKeys.MENU_MASK : 0) | (b.mods.alt ? java.awt.event.InputEvent.ALT_MASK : 0)
+					| (b.mods.shift ? java.awt.event.InputEvent.SHIFT_MASK : 0);
+			javax.swing.KeyStroke expected = javax.swing.KeyStroke.getKeyStroke(b.key, modifiers);
+			if (!expected.equals(item.getAccelerator())) {
+				wrong.append(expected).append(" shown as ").append(item.getAccelerator()).append('\n');
+			}
+		}
+		org.junit.Assert.assertEquals("", wrong.toString());
+	}
+
 	@After
 	public void tearDown() throws Exception {
 		for (Map.Entry<Field, Object> saved : savedStatics.entrySet()) {
@@ -173,7 +193,7 @@ public class MainGuiShortcutsListenerTest {
 	}
 
 	private KeyEvent released(Binding b) {
-		return key(KeyEvent.KEY_RELEASED, b.key, b.mods.ctrl, true, b.mods.shift);
+		return key(KeyEvent.KEY_RELEASED, b.key, b.mods.ctrl, b.mods.alt, b.mods.shift);
 	}
 
 	private int totalClicks() {
@@ -191,16 +211,18 @@ public class MainGuiShortcutsListenerTest {
 		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
 			assertTrue("duplicated " + b.mods + " + " + KeyEvent.getKeyText(b.key), seen.add(b.mods + "/" + b.key));
 		}
-		assertEquals(47, MainGuiShortcutsListener.BINDINGS.size());
+		assertEquals(48, MainGuiShortcutsListener.BINDINGS.size());
 	}
 
 	@Test
 	public void eachEventFindsExactlyItsOwnBindingAndNoModifierVariant() {
 		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
 			assertSame(KeyEvent.getKeyText(b.key) + " " + b.mods, b, MainGuiShortcutsListener.find(released(b)));
-			// without Alt, with an extra Shift or without Shift where it is needed: nothing else matches this key by chance
-			assertNull("no Alt", MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, b.key, b.mods.ctrl, false, b.mods.shift)));
-			Binding other = MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, b.key, !b.mods.ctrl, true, b.mods.shift));
+			// with the other state of Alt or of Ctrl this binding is never found
+			Binding otherAlt = MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, b.key, b.mods.ctrl, !b.mods.alt, b.mods.shift));
+			assertTrue("Alt is part of the shortcut", otherAlt != b);
+			assertTrue("only Ctrl + O works without Alt", b.mods.alt || b.key == KeyEvent.VK_O);
+			Binding other = MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, b.key, !b.mods.ctrl, b.mods.alt, b.mods.shift));
 			assertTrue(other == null || other != b);
 		}
 	}

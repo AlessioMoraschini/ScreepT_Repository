@@ -389,7 +389,7 @@ public class MainGuiUtils {
 	 * Runs the action once the text editor is shown and has finished restoring its session: while it restores, encrypted
 	 * files are refused without a word (no password prompt at launch).
 	 */
-	private void whenTextEditorReady(Runnable action) {
+	void whenTextEditorReady(Runnable action) {
 		if(!ctx.navigator().isTextEditorActive(false)) {
 			ctx.navigator().startTextEditor(ctx.textEditor() == null);
 		}

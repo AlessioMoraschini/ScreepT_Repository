@@ -257,6 +257,28 @@ public class LogSearchFrameTest {
 		mouse(list, java.awt.event.MouseEvent.MOUSE_RELEASED, to, 0, 1);
 	}
 
+	/** With no file the size and lines labels are empty: the header left the last button out of the window */
+	@Test
+	public void openButtonIsWholeWithNoFileLoaded() throws Exception {
+		edt(() -> {
+			Constructor<LogSearchFrame> c = LogSearchFrame.class.getDeclaredConstructor(Component.class, boolean.class);
+			c.setAccessible(true);
+			LogSearchFrame empty = c.newInstance(null, false);
+			try {
+				empty.pack();
+				empty.setSize(1200, 800);
+				empty.validate();
+				Field field = LogSearchFrame.class.getDeclaredField("btnOpenFile");
+				field.setAccessible(true);
+				Component open = (Component) field.get(empty);
+				assertTrue(open.getBounds() + " in " + open.getParent().getSize(), open.getX() + open.getWidth() <= open.getParent().getWidth());
+			} finally {
+				empty.dispose();
+			}
+			return null;
+		});
+	}
+
 	@Test
 	public void draggingSelectsTextAndKeepsTheLinesSelected() throws Exception {
 		edt(() -> {

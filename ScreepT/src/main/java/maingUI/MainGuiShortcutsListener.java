@@ -72,15 +72,17 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 		}
 	}
 
-	/** Modifiers of a shortcut (Alt is always down): Ctrl is Cmd on macOS */
+	/** Modifiers of a shortcut: Ctrl is Cmd on macOS */
 	enum Mods {
-		A_S(false, true), C_A(true, false), C_A_S(true, true);
+		A_S(false, true, true), C_A(true, true, false), C_A_S(true, true, true), C(true, false, false);
 
 		final boolean ctrl;
+		final boolean alt;
 		final boolean shift;
 
-		Mods(boolean ctrl, boolean shift) {
+		Mods(boolean ctrl, boolean alt, boolean shift) {
 			this.ctrl = ctrl;
+			this.alt = alt;
 			this.shift = shift;
 		}
 	}
@@ -100,7 +102,7 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 		}
 
 		boolean matches(KeyEvent e) {
-			return e.getKeyCode() == key && e.isAltDown() && ShortcutKeys.isCtrlDown(e) == mods.ctrl && e.isShiftDown() == mods.shift;
+			return e.getKeyCode() == key && e.isAltDown() == mods.alt && ShortcutKeys.isCtrlDown(e) == mods.ctrl && e.isShiftDown() == mods.shift;
 		}
 	}
 
@@ -120,6 +122,12 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 
 	static final List<Binding> BINDINGS = Collections.unmodifiableList(Arrays.asList(
 		item(KeyEvent.VK_ENTER, Mods.A_S, m -> m.mntmFullScreenMode),
+		// the editor has its own Ctrl+O (it can be changed there): this one is for the other pages
+		action(KeyEvent.VK_O, Mods.C, l -> {
+			if (!l.ctx.navigator().isTextEditorActive(false)) {
+				l.host.menu().mntmOpenFile.doClick();
+			}
+		}),
 		action(KeyEvent.VK_M, Mods.A_S, l -> SwingUtilities.invokeLater(() -> l.ctx.navigator().immersiveModeToggle())),
 		item(KeyEvent.VK_1, Mods.A_S, m -> m.getMntmInspectCurrentConfiguration()),
 		item(KeyEvent.VK_E, Mods.C_A_S, m -> m.getMntmExportPrjSub()),

@@ -40,6 +40,8 @@ import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.frame.ImageViewerFrame;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.commons.handlers.AlwaysOnTopManager;
+import gui.texteditor.commons.om.TabTextEditorObject;
+import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import initializer.configs.impl.INItializer;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
@@ -76,6 +78,33 @@ final class MenuActions {
 	MenuActions(MainGUI gui, AppContext ctx) {
 		this.gui = gui;
 		this.ctx = ctx;
+	}
+
+	/** A blank page to write on; the editor that has just started already has one */
+	void newFile() {
+		boolean editorShown = ctx.navigator().isTextEditorActive(false);
+		ctx.navigator().whenTextEditorReady(() -> {
+			CustomTabbedEditor tabs = ctx.textEditor().getCurrentTabEditor();
+			if (editorShown || !isBlank(tabs.loadedTabObj)) {
+				tabs.addTab(null);
+			}
+			tabs.loadedTabObj.textArea.requestFocusInWindow();
+		});
+	}
+
+	static boolean isBlank(TabTextEditorObject tab) {
+		return tab != null && tab.loadedFile == null && tab.textArea.getDocument().getLength() == 0;
+	}
+
+	/** The same choice of file as the toolbar of the editor, from any page */
+	void openFile() {
+		ctx.navigator().whenTextEditorReady(() -> ctx.textEditor().subHeaderPanel.btnLoadTextFile.doClick());
+	}
+
+	void saveFile(boolean as) {
+		if (ctx.navigator().isTextEditorActive(false)) {
+			(as ? ctx.textEditor().subHeaderPanel.btnSaveTextFileAs : ctx.textEditor().subHeaderPanel.btnSaveTextFile).doClick();
+		}
 	}
 
 	private static JOptionHelperExtended dialogs() {

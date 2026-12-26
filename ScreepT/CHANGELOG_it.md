@@ -1,3 +1,27 @@
+## 0.9.126 - 2026-12-26
+
+> Più facile dal primo minuto: la home avvia quello che ti serve, menu e opzioni parlano chiaro e le password sbagliate vengono spiegate
+
+### New
+- Home: sei pulsanti per scrivere, aprire un file, cercare nei file, criptare, aprire le tue password e leggere la guida.
+- Menu File: nuovo file, apri, salva e salva con nome (Ctrl+O funziona da ogni pagina). Le voci di configurazione sono in Preferenze > Configurazione (avanzata).
+- Vault password: se non ne hai ancora uno, la finestra spiega cos'è e come crearlo.
+
+### Improved
+- Launcher: le opzioni di avvio mostrano solo quelle che contano, le altre sono in "Opzioni avanzate"; la finestra dei requisiti dice chiaramente se manca qualcosa.
+- Creept: prima di decriptare scegli tra una cartella e "solo finché ScreepT è aperto"; se non riesce, il messaggio dice perché (ad esempio password sbagliata) e non restano cartelle vuote.
+- Creept: le frasi lunghe sono accettate come buone password; "Password1234" non sembra più robusta.
+- Opzioni: nomi più chiari (Applica, Controllo delle password, Avvisami degli errori).
+- Editor di testo: i file nuovi partono come testo semplice; il campo password vuoto non è più rosso.
+
+### Fixed
+- Le modifiche ai file decriptati "solo finché ScreepT è aperto" andavano perse alla chiusura senza avviso.
+- Editor di testo: la password si leggeva a schermo quando si arrivava al campo con la tastiera.
+- I messaggi su più righe perdevano gli a capo.
+- La velocità della lettura vocale tornava a 100 a ogni avvio.
+- Plugin: un download poteva fallire con il PC molto occupato.
+- Launcher: una conferma poteva aprirsi dietro la sua finestra; "Reset" non ripristinava il garbage collector.
+
 ## 0.9.125 - 2026-12-26
 
 > File più al sicuro: salvare, rinominare ed eliminare non può più far perdere dati, e OneDrive non provoca più false domande "file modificato"

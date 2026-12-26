@@ -31,13 +31,14 @@ final class CrypterBatchOutcome {
 	private static final int MAX_LISTED = 15;
 
 	private final List<String> failed = new ArrayList<>();
+	private final List<String> reasons = new ArrayList<>();
 	private int total;
 	private boolean interrupted;
 
-	/** @param result null when the file could not even be tried */
 	/** Missing, renamed or foreign files, summed over the folders and zips of this run. */
 	final screept.crypter.engine.FolderReport report = new screept.crypter.engine.FolderReport();
 
+	/** @param result null when the file could not even be tried */
 	void record(File file, CrypterResultDTO result) {
 		total++;
 		if (result != null) {
@@ -48,6 +49,7 @@ final class CrypterBatchOutcome {
 		}
 		if (result == null || !result.resultOK || result.interrupted) {
 			failed.add(file.getName());
+			reasons.add(result == null || result.failure == null ? "" : I18n.tr(result.failure));
 		}
 	}
 
@@ -59,14 +61,17 @@ final class CrypterBatchOutcome {
 		return new CrypterResultDTO(total > 0 && failed.isEmpty(), interrupted);
 	}
 
-	/** Names of the files that failed, to append to the error message; empty when there is nothing to add */
+	/** The files that failed and why, to append to the error message; empty when there is nothing to add */
 	String failureReport() {
-		if (failed.isEmpty() || total < 2) {
+		if (failed.isEmpty()) {
 			return "";
+		}
+		if (total == 1) {
+			return reasons.get(0).isEmpty() ? "" : "\n\n" + reasons.get(0);
 		}
 		StringBuilder out = new StringBuilder("\n\n").append(I18n.fmt("crypter.batch_failed", failed.size(), total));
 		for (int i = 0; i < Math.min(failed.size(), MAX_LISTED); i++) {
-			out.append("\n  - ").append(failed.get(i));
+			out.append("\n  - ").append(failed.get(i)).append(reasons.get(i).isEmpty() ? "" : ": " + reasons.get(i));
 		}
 		if (failed.size() > MAX_LISTED) {
 			out.append("\n  ... +").append(failed.size() - MAX_LISTED);

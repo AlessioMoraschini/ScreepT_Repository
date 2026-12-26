@@ -55,6 +55,7 @@ import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -91,6 +92,8 @@ import multimedia.conversion.media.ui.MediaConverterFrame;
 import multimedia.conversion.media.ui.MediaPlayerPanel;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.TextEditor;
+import screept.gui.panels.home.HomeActions;
+import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
 import screept.plugins.ScreepTApplicationApi;
 import various.common.light.files.om.FileNamed;
 import various.common.light.gui.GuiUtils;
@@ -149,6 +152,7 @@ public class MainMenuBar {
 
 	JMenu mnVarious;
 	JMenu mnFilesAndDirectories;
+	JMenu mnConfiguration;
 	JMenu mnPlugins;
 		CustomJmenuItem mntmLookForPlugins;
 		CustomJmenuItem mntmUpdateAllPlugins;
@@ -167,6 +171,10 @@ public class MainMenuBar {
 			JMenuItem mntmLanguage;
 			JMenuItem mntmContextHelp;
 
+	CustomJmenuItem mntmNewFile;
+	CustomJmenuItem mntmOpenFile;
+	CustomJmenuItem mntmSaveFile;
+	CustomJmenuItem mntmSaveFileAs;
 	static CustomJmenuItem mntmInspectCurrentConfiguration;
 	CustomJmenuItem mntmloadPrjSub;
 	CustomJmenuItem mntmImportFromOtherScreepTPrjSub;
@@ -254,6 +262,7 @@ public class MainMenuBar {
 		menuBar.setOpaque(true);
 
 		mnFile = new JMenu(I18n.t("common.file"));
+			mnConfiguration = new JMenu(I18n.t("app.configuration_menu"));
 		mnPreferences = new JMenu(I18n.t("app.preferences"));
 		mnCryptoSteg = new JMenu("CreepT");
 		mnTextEditor = new JMenu(I18n.t("app.text_editor"));
@@ -420,21 +429,34 @@ public class MainMenuBar {
 		mntmContextHelp.setMargin(menuEntryMargin);
 
 			// SUB-MENU
-			mnFile.add(mntmInspectCurrentConfiguration);
+			mnFile.add(mntmNewFile);
+			mnFile.add(mntmOpenFile);
 			mnFile.add(new JSeparator());
-			mnFile.add(mntmReloadPrjSub);
-			mnFile.add(mntmloadPrjSub);
-			mnFile.add(mntmImportFromOtherScreepTPrjSub);
-			mnFile.add(mntmExportPrjSub);
-			mnFile.add(new JSeparator());
-			mnFile.add(mntmSaveCurrent);
-			mnFile.add(mntmSaveCurrentAs);
-			mnFile.add(new JSeparator());
-			mnFile.add(mntmloadSrcrYptDefaultConf);
+			mnFile.add(mntmSaveFile);
+			mnFile.add(mntmSaveFileAs);
+			// there is something to save only while the editor is shown
+			onSelected(mnFile, () -> {
+				boolean editing = ctx.navigator().isTextEditorActive(false);
+				mntmSaveFile.setEnabled(editing);
+				mntmSaveFileAs.setEnabled(editing);
+			});
 
 			mnPreferences.add(mntmCustomizeUIView);
 			mnPreferences.add(mntmGenOpt);
 			mnPreferences.add(mntmLauncherSettings);
+			mnPreferences.add(mnConfiguration);
+				mnConfiguration.add(mntmInspectCurrentConfiguration);
+				mnConfiguration.add(new JSeparator());
+				mnConfiguration.add(mntmReloadPrjSub);
+				mnConfiguration.add(mntmloadPrjSub);
+				mnConfiguration.add(mntmImportFromOtherScreepTPrjSub);
+				mnConfiguration.add(mntmExportPrjSub);
+				mnConfiguration.add(new JSeparator());
+				mnConfiguration.add(mntmSaveCurrent);
+				mnConfiguration.add(mntmSaveCurrentAs);
+				mnConfiguration.add(new JSeparator());
+				mnConfiguration.add(mntmloadSrcrYptDefaultConf);
+			mnPreferences.add(new JSeparator());
 			mnPreferences.add(mntmFullScreenMode);
 			mnPreferences.add(mntmImmersiveMode);
 
@@ -597,6 +619,7 @@ public class MainMenuBar {
 
 		// SUBDIRECTORIES
 		mnFilesAndDirectories.setFont(subMenuFont);
+		mnConfiguration.setFont(subMenuFont);
 
 		// FILE SECTION
 		mntmInspectCurrentConfiguration.setFont(menuItemFont);
@@ -691,6 +714,17 @@ public class MainMenuBar {
 		mntmRestart.setFont(menuItemFont);
 		mntmRestartAsAdmin.setFont(menuItemFont);
 		mntmExit.setFont(menuItemFont);
+	}
+
+	/** What a new user looks for first, offered by the home page: the same entries of the menus */
+	List<HomeActions.Entry> homeActions() {
+		return Arrays.asList(
+				new HomeActions.Entry(I18n.t("home.write"), EditorIcons.Kind.NEW_FILE, mntmNewFile),
+				new HomeActions.Entry(I18n.t("home.open"), EditorIcons.Kind.OPEN, mntmOpenFile),
+				new HomeActions.Entry(I18n.t("home.search"), EditorIcons.Kind.SEARCH_FILES, mntmFileContentSearch),
+				new HomeActions.Entry(I18n.t("home.encrypt"), EditorIcons.Kind.LOCK, mntmCreepter),
+				new HomeActions.Entry(I18n.t("home.passwords"), EditorIcons.Kind.KEY, mntmPasswordVault),
+				new HomeActions.Entry(I18n.t("home.guide"), EditorIcons.Kind.INFO, mntmUserDocumentation));
 	}
 
 	void addMenuIcons() {
@@ -813,6 +847,9 @@ public class MainMenuBar {
 	void addMenuShortcutsTips() {
 
 		// file submenu
+		mntmOpenFile.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_O, MENU_MASK));
+		mntmSaveFile.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_S, MENU_MASK));
+		mntmSaveFileAs.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_S, MENU_MASK | SHIFT_MASK));
 		mntmInspectCurrentConfiguration.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_1, ALT_MASK | SHIFT_MASK));
 		mntmExportPrjSub.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_E, MENU_MASK | ALT_MASK | SHIFT_MASK));
 		mntmloadPrjSub.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_O, MENU_MASK | ALT_MASK | SHIFT_MASK));
@@ -868,7 +905,7 @@ public class MainMenuBar {
 		// Help submenu
 		mntmAboutScreept.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_PERIOD, ALT_MASK | SHIFT_MASK));
 		mntmExportLog.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_E, ALT_MASK | SHIFT_MASK));
-		mntmEraseLogs.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_CANCEL, ALT_MASK | SHIFT_MASK));
+		mntmEraseLogs.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_DELETE, ALT_MASK | SHIFT_MASK));
 		mntmReturnToWelcome.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_H, ALT_MASK | SHIFT_MASK));
 		mntmViewWebsite.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_4, MENU_MASK | ALT_MASK | SHIFT_MASK));
 		mntmLookForUpdates.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_5, MENU_MASK | ALT_MASK | SHIFT_MASK));
@@ -1654,6 +1691,10 @@ public class MainMenuBar {
 
 	/** Entries that show a module inside the main window */
 	private void createModuleEntries() {
+		mntmNewFile = item(I18n.t("app.new_file"), actions::newFile);
+		mntmOpenFile = item(I18n.t("app.open_file"), actions::openFile);
+		mntmSaveFile = item(I18n.t("common.save"), () -> actions.saveFile(false));
+		mntmSaveFileAs = item(I18n.t("editor.save_as"), () -> actions.saveFile(true));
 		MainMenuBar.mntmCreepter = item(I18n.t("app.creepter_module_crypt_and_decrypt_files"), () -> MainGUI.mainGuiUtils.startCrypterPanel(false));
 		MainMenuBar.mntmInspectCurrentConfiguration = item(I18n.t("app.configuration_manager_module"), () -> MainGUI.mainGuiUtils.startConfigManagerPanel(false));
 		MainMenuBar.mntmTextEditor = item(I18n.t("app.text_editor_module"), () -> MainGUI.mainGuiUtils.startTextEditor(false));

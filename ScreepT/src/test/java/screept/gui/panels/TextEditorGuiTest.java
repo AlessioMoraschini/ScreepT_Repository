@@ -94,6 +94,14 @@ public class TextEditorGuiTest {
 		return tabs().mainTabList.getTabCount();
 	}
 
+	/** The first of the list is Assembly: a new note was colored like code */
+	@Test
+	public void aNewTabIsPlainText() throws Exception {
+		click(editor.subHeaderPanel.btnNewTab);
+		assertEquals(org.fife.ui.rsyntaxtextarea.SyntaxConstants.SYNTAX_STYLE_NONE, tab().textArea.getSyntaxEditingStyle());
+		assertEquals(gui.texteditor.commons.om.SupportedFileTextEditor.TXT, editor.subHeaderPanel.comboFileFormat.getSelectedItem());
+	}
+
 	private static void click(final JButton b) throws Exception {
 		edt(new Runnable() {
 			@Override

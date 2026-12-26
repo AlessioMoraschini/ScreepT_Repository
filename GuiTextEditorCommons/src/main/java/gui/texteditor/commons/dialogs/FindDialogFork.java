@@ -125,20 +125,7 @@ public class FindDialogFork extends AbstractFindReplaceDialog {
 		}
 		
 		addComboListener();
-		Thread t = new Thread(()-> {
-			try {
-				Thread.sleep(150);
-				while(true) {
-					Thread.sleep(150);
-					checkComboWithText();
-				}
-			} catch (InterruptedException e) {
-				e.printStackTrace();
-			}
-		});
-		
-		t.setDaemon(true);
-		t.start();
+		ComboTextWatcher.watch(findTextCombo, this::checkComboWithText);
 	}
 
 

@@ -70,7 +70,6 @@ import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import resources.ImagesPathConfigurator;
-import screept.crypter.util.ScreeptUtils;
 import screept.general.utils.WindowCreator;
 import screept.gui.frames.GeneralOptionsFrame;
 import screept.gui.frames.GraphicPreferencesFrame;
@@ -300,9 +299,6 @@ public class MainGUI {
 		if (textEditorPanel != null && textEditorPanel.dialogHelper != null) {
 			textEditorPanel.dialogHelper.setLastKnownLocation(location);
 		}
-		if (ScreeptUtils.dialogHelper != null) {
-			ScreeptUtils.dialogHelper.setLastKnownLocation(location);
-		}
 	}
 
 	/** Files passed at start open in the text editor; otherwise the module used last is shown again */
@@ -412,6 +408,9 @@ public class MainGUI {
 
 		MainGuiGeneralAppStarter.loaderGraphics.update("Defining handlers...", 40);
 		menu.createEntries(this, actions);
+		if (homePanel != null) {
+			homePanel.setQuickActions(menu.homeActions());
+		}
 
 		MainGuiGeneralAppStarter.loaderGraphics.update("Adding ActionHandlers...", 50);
 		installFrameHandlers();
@@ -593,6 +592,9 @@ public class MainGUI {
 				readBackgroundImage();
 			}
 			homePanel = new MatrixHomePanel(APPLICATION_MAIN_BCKG_IMAGE);
+			if (menu.mntmNewFile != null) { // at the start the page comes before the menus
+				homePanel.setQuickActions(menu.homeActions());
+			}
 			JPanel contentPane = (JPanel) mainFrameScreept.getContentPane();
 			contentPane.removeAll();
 			contentPane.add(homePanel);

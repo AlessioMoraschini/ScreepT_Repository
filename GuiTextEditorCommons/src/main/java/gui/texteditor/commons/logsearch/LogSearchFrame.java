@@ -2926,16 +2926,19 @@ public class LogSearchFrame extends JFrame {
 
 		Pill() {
 			setOpaque(false);
+			// an empty one that stays visible makes FlowLayout count the gaps wrong: the last button was cut
+			setVisible(false);
 		}
 
 		Pill(String text) {
 			this();
-			this.text = text;
+			setText(text);
 		}
 
 		void setText(String value) {
 			if (!value.equals(text)) {
 				text = value;
+				setVisible(!text.isEmpty());
 				revalidate();
 				repaint();
 			}

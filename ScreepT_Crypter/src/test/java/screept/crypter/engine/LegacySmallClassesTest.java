@@ -28,7 +28,6 @@ import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Random;
 
-import javax.swing.JPasswordField;
 
 import org.junit.Test;
 
@@ -113,15 +112,8 @@ public class LegacySmallClassesTest {
 
 	@Test
 	public void passwordFieldCheckHandlesPlaceholderAndText() throws Exception {
-		JPasswordField field = new JPasswordField("");
-		AesCipher.check(field);
-		field.setText("something typed");
-		AesCipher.check(field);
-		assertEquals("something typed", new String(field.getPassword()));
 		javax.swing.JTextField text = new javax.swing.JTextField("plain");
 		AesCipher256.check(text);
-		assertNotNull(AesCipher.isPasswordSafeNoSpecials("A-very-Long-and-Strong-1234".toCharArray(), 10));
-		assertNotNull(AesCipher.isPasswordSafeBestSecurity("A-very-Long-and-Strong-1234!".toCharArray(), 10));
 	}
 
 	@Test

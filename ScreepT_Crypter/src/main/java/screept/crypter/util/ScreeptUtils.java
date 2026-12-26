@@ -22,58 +22,10 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 
-import javax.swing.JPasswordField;
 
-import screept.crypter.impl.aes.AesCipher;
-import various.common.light.gui.dialogs.msg.JOptionHelper;
-import various.common.light.om.SecurityLevel;
 import various.common.light.utility.log.SafeLogger;
 
 public class ScreeptUtils {
-	
-	public static JOptionHelper dialogHelper = new JOptionHelper(null);
-	
-	public static boolean checkPasswordStrengthDynamic(SecurityLevel level, JPasswordField passwordField, int minLengthIncluded) {
-		if(level.equals(SecurityLevel.MAX)) {
-			return checkPasswordStrengthHighSecurity(passwordField, minLengthIncluded);
-			
-		} else if(level.equals(SecurityLevel.MID)) {
-			return checkPasswordStrengthMidSecurity(passwordField, minLengthIncluded);
-			
-		} else {
-			return true;
-		}
-	}
-	
-	public static boolean checkPasswordStrengthMidSecurity(JPasswordField passwordField, int minLengthIncluded) {
-		boolean useAnyway = false; 
-		char[] pw = passwordField.getPassword();
-		String advice = AesCipher.isPasswordSafeNoSpecials(pw, minLengthIncluded);
-		java.util.Arrays.fill(pw, '\0'); // never leave copies of the password around
-				
-		if("".equals(advice)) {
-			useAnyway = true;
-		} else {
-			useAnyway = dialogHelper.yesOrNo(advice, "Unsafe Password");
-		}
-		
-		return useAnyway;
-	}
-	
-	public static boolean checkPasswordStrengthHighSecurity(JPasswordField passwordField, int minLengthIncluded) {
-		boolean problemFound = true; 
-		char[] pw = passwordField.getPassword();
-		String advice = AesCipher.isPasswordSafeBestSecurity(pw, minLengthIncluded);
-		java.util.Arrays.fill(pw, '\0'); // never leave copies of the password around
-		
-		if("".equals(advice)) {
-			problemFound = false;
-		} else {
-			problemFound = dialogHelper.yesOrNo(advice, "Unsafe Password");
-		}
-		
-		return problemFound;
-	}
 	
 	/**
 	 * this method change name of java File variable until the result is a non existent file

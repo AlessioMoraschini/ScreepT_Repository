@@ -46,6 +46,16 @@ public class CrypterBatchOutcomeTest {
 	}
 
 	@Test
+	public void theReasonIsTold() {
+		CrypterResultDTO wrong = ko();
+		wrong.failure = "Wrong password or key image, or the file is damaged or has been modified";
+		record("a.scpt", wrong);
+		assertTrue(outcome.failureReport().contains(various.common.light.i18n.I18n.tr(wrong.failure)));
+		record("b.scpt", ok());
+		assertTrue(outcome.failureReport().contains("a.scpt: "));
+	}
+
+	@Test
 	public void aFailureOnTheFirstFile() {
 		record("a.txt", ko());
 		record("b.txt", ok());

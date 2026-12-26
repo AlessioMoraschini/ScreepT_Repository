@@ -25,6 +25,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.event.HierarchyEvent;
@@ -32,12 +33,14 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 
 import javax.swing.JPanel;
 import javax.swing.Timer;
 
+import screept.gui.panels.home.HomeActions;
 import screept.gui.panels.home.HomeTerminalView;
 
 /**
@@ -74,6 +77,8 @@ public class MatrixHomePanel extends JPanel {
 
 	private final Image source;
 	private final HomeTerminalView terminal = new HomeTerminalView(this);
+	/** Buttons for the first steps, hidden while the console is open */
+	private HomeActions quickActions;
 	private final Random random = new Random();
 	private final Timer timer;
 	private final Color[] trailShades = new Color[TRAIL_SHADES];
@@ -114,7 +119,8 @@ public class MatrixHomePanel extends JPanel {
 		this.source = source;
 		setOpaque(true);
 		setBackground(Color.BLACK);
-		
+		setLayout(null); // the only child is placed by doLayout
+
 		for (int i = 0; i < TRAIL_SHADES; i++) {
 			int alpha = TRAIL_MAX_ALPHA * (TRAIL_SHADES - i) / TRAIL_SHADES;
 			trailShades[i] = new Color(RAIN_BODY.getRed(), RAIN_BODY.getGreen(), RAIN_BODY.getBlue(), alpha);
@@ -135,7 +141,7 @@ public class MatrixHomePanel extends JPanel {
 		});
 
 		// easter egg: after 30 seconds on the home page Feo and Nano come to play, then leave together
-		various.common.light.easteregg.cats.CatsVisit.attach(this, 10, terminal::promptBounds);
+		various.common.light.easteregg.cats.CatsVisit.attach(this, 10, this::textAndButtonsBounds);
 
 		addMouseListener(new MouseAdapter() {
 			@Override
@@ -145,6 +151,30 @@ public class MatrixHomePanel extends JPanel {
 				}
 			}
 		});
+	}
+
+	public void setQuickActions(List<HomeActions.Entry> entries) {
+		removeAll();
+		quickActions = new HomeActions(entries);
+		add(quickActions);
+		revalidate();
+	}
+
+	/** Under the logos, above the line of the prompt */
+	@Override
+	public void doLayout() {
+		if (quickActions != null) {
+			quickActions.arrange(getWidth(), Math.round(getHeight() * 0.78f));
+		}
+	}
+
+	/** What the cats never cover: the text being typed and the buttons */
+	private Rectangle textAndButtonsBounds() {
+		Rectangle prompt = terminal.promptBounds();
+		if (quickActions == null || !quickActions.isVisible()) {
+			return prompt;
+		}
+		return prompt == null ? quickActions.getBounds() : prompt.union(quickActions.getBounds());
 	}
 
 	@Override
@@ -216,6 +246,9 @@ public class MatrixHomePanel extends JPanel {
 		}
 
 		terminal.tick();
+		if (quickActions != null) {
+			quickActions.setVisible(terminal.overlayAmount() < 0.05f);
+		}
 		sceneDirty = true;
 		if (SYNC_SCREEN) {
 			Toolkit.getDefaultToolkit().sync();

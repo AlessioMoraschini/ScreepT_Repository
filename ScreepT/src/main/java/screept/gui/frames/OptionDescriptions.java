@@ -128,17 +128,17 @@ public final class OptionDescriptions {
 	static Map<String, String> general() {
 		Map<String, String> m = new HashMap<String, String>();
 		m.put("User name", "The name ScreepT uses to customize messages, dialogs and advices. It is also the name the home assistant calls you by.");
-		m.put("Language", "Language of the application. Not implemented yet: for now ScreepT speaks English.");
+		m.put("Language", "Language of menus, windows and messages. It changes at once.");
 		m.put("Volume", "Volume of the startup theme, the only sound of ScreepT. The number beside the slider is the current value.");
 		m.put("Save chats every", "Secure chat: a conversation marked \"Save this chat\" is written to disk, encrypted with your key, after this many new messages and always when the chat window is closed. A lower number loses less if the PC stops suddenly; a higher one writes less often.");
 		m.put("Startup sound", "Plays a 4 second theme when ScreepT starts. ScreepT makes no other sound.");
-		m.put("Exception advices", "Shows an advice window when an exception happens inside ScreepT, so you know that something went wrong.\n\nErrors are written to the log in any case.");
-		m.put("Default EOL", "Line ending used for new files: LF (Linux / macOS), CRLF (Windows) or CR.\n\nWith \"Keep original line endings\" on, existing files keep their own.");
+		m.put("Tell me about errors", "Shows a window when an unexpected error happens inside ScreepT, so you know that something went wrong.\n\nErrors are written to the log in any case.");
+		m.put("Line endings of new files (EOL)", "Line ending used for new files: LF (Linux / macOS), CRLF (Windows) or CR.\n\nWith \"Keep original line endings\" on, existing files keep their own.");
 		m.put("Keep original line endings", "On: a file is saved with the line endings it already has (the most frequent ones, if mixed), and the default EOL is used only for new files. "
 				+ "Normalize End Of Line in the right click menu still converts a file.\n\nOff: every file you save is converted to the default EOL.");
 		m.put("Configuration autosave", "When checked, ScreepT writes its configuration to the ini file automatically every given number of seconds, "
-				+ "and also when it closes.\n\nWhen unchecked, the configuration is saved only when you ask for it with Save Values.");
-		m.put("Password security", "Security level used when ScreepT checks passwords (for example in the crypter).");
+				+ "and also when it closes.\n\nWhen unchecked, the configuration is saved only when you ask for it with Save.");
+		m.put("Password check", "Security level used when ScreepT checks passwords (for example in the crypter).");
 		m.put("Network", "Opens the network options, where you can set the proxy ScreepT uses to reach the internet (for example for the updates check).");
 		m.put("Autostart", "Launch ScreepT automatically when you log in to the system. The button beside it opens the autostart folder of your system.");
 		m.put("Log level", "Verbosity of the application log, chosen when the application starts. A more detailed level helps to investigate problems but writes more.");

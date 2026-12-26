@@ -338,6 +338,8 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		comboFileFormat.setToolTipText(TextEditTooltips.tooltipComboFileFormat);
 		comboFileFormat.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		comboFileFormat.setModel(new DefaultComboBoxModel<SupportedFileTextEditor>(SupportedFileTextEditor.values()));
+		// the first of the list is Assembly: a new tab is plain text
+		comboFileFormat.setSelectedItem(SupportedFileTextEditor.TXT);
 		comboFileFormat.setFont(GeneralConfig.BUTTON_DEFAULT_FONT.deriveFont(10).deriveFont(Font.PLAIN));
 		comboFileFormat.setMinimumSize(new Dimension(UIScale.scale(70), UIScale.scale(26)));
 		comboFileFormat.setPreferredSize(new Dimension(UIScale.scale(112), UIScale.scale(26)));
@@ -1491,6 +1493,7 @@ private void disableTextEntries(JPopupMenu menu) {
 
 	public void enableDependenciesFunctions() {
 		String koMsg = " not found on this installation: update your libraries plugin to use this function!";
+		parent.headerPanel.setVoiceAvailable(MainGuiGeneralAppStarter.voiceSpeakerAvailable);
 		enableDependency(btnSpeak, MainGuiGeneralAppStarter.voiceSpeakerAvailable, TextEditTooltips.tooltipSpeak, "TextToSpeech" + koMsg);
 		enableDependency(btnParseImageText, MainGuiGeneralAppStarter.tesseractAvailable, TextEditTooltips.tooltipParseImage, "Tesseract" + koMsg);
 		enableDependency(btnParsePdfText, MainGuiGeneralAppStarter.tesseractAvailable, TextEditTooltips.tooltipParsePdfTxt, "Tesseract" + koMsg);

@@ -249,6 +249,15 @@ public class GeneralOptionsFrame extends ParentFrame{
 		lblIntMinutes = new JLabel("(0 Minutes + 0 Seconds)");
 
 		comboSecurityLevels = new JComboBox<SecurityLevel>(SecurityLevel.values());
+		comboSecurityLevels.setRenderer(new javax.swing.DefaultListCellRenderer() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index, boolean selected, boolean focus) {
+				Object text = value == null ? "" : I18n.t("app.password_check_" + ((SecurityLevel) value).name().toLowerCase(java.util.Locale.ROOT));
+				return super.getListCellRendererComponent(list, text, index, selected, focus);
+			}
+		});
 		comboSecurityLevels.setToolTipText(I18n.t("app.choose_security_level_used_for_passwords"));
 
 		btnNetworkConfig = new JButton(I18n.t("app.proxy_settings"));
@@ -309,7 +318,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 	private void createFooter() {
 		btnResetValues = newFooterButton(I18n.t("app.reset_initial_values"), null, new Color(240, 230, 140));
 		btnSaveConf = newFooterButton(I18n.t("app.save_values"), I18n.t("app.close_this_dialog_and_use_current"), new Color(169, 169, 169));
-		btnUseSettings = newFooterButton("Use", I18n.t("app.close_this_dialog_and_use_current_2"), new Color(169, 169, 169));
+		btnUseSettings = newFooterButton(I18n.t("gui.apply"), I18n.t("app.close_this_dialog_and_use_current_2"), new Color(169, 169, 169));
 		btnDiscard = newFooterButton(I18n.t("common.discard"), I18n.t("app.close_this_dialog_and_discard_every"), new Color(205, 92, 92));
 
 		footerPanel = new JPanel(new MigLayout("insets 10 18 12 18", "[][grow][][][]"));
@@ -320,7 +329,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 
 		OptionHelp.attach(I18n.t("app.reset_initial_values"), I18n.t("app.brings_every_option_of_this_window"), btnResetValues);
 		OptionHelp.attach(I18n.t("app.save_values"), I18n.t("app.closes_the_window_keeps_the_current"), btnSaveConf);
-		OptionHelp.attach("Use", I18n.t("app.closes_the_window_and_uses_the"), btnUseSettings);
+		OptionHelp.attach(I18n.t("gui.apply"), I18n.t("app.closes_the_window_and_uses_the"), btnUseSettings);
 		OptionHelp.attach(I18n.t("common.discard"), I18n.t("app.closes_the_window_and_drops_every"), btnDiscard);
 	}
 
@@ -466,7 +475,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 			public void stateChanged(ChangeEvent e) {
 				int AUTOSAVE_INTERVAL = (int)spinnerInterval.getValue();
 				currentConfiguration.getFileOpt().setAutosaveInterval(AUTOSAVE_INTERVAL*1000);
-				lblIntMinutes.setText("("+AUTOSAVE_INTERVAL/60 +" Minutes + "+ AUTOSAVE_INTERVAL%60+" Seconds)");
+				lblIntMinutes.setText(I18n.fmt("app.minutes_and_seconds", AUTOSAVE_INTERVAL / 60, AUTOSAVE_INTERVAL % 60));
 			}
 		});
 

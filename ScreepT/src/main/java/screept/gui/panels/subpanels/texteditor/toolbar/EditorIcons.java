@@ -91,6 +91,7 @@ public final class EditorIcons implements Icon {
 		TAIL("p:M2 12Q12 3 22 12Q12 21 2 12Z", "F:12,12,3.2"),
 	FULLSCREEN("p:M4 9V4H9", "p:M15 4H20V9", "p:M20 15V20H15", "p:M9 20H4V15"),
 		LOCK("r:5,11,14,10,2", "p:M8 11V8Q8 4 12 4Q16 4 16 8V11", "F:12,16,1.3"),
+		KEY("c:8,12,4", "p:M12 12H21", "p:M17.5 12V16", "p:M21 12V15"),
 		SCREEPT("r:3,3,18,18,5", "t:S,12,17,13"),
 		TRASH("p:M4 7H20", "p:M9 7V4H15V7", "p:M6 7L7 20H17L18 7", "p:M10 11V16", "p:M14 11V16"),
 		SORT("p:M3.5 6H10", "p:M3.5 11H14", "p:M3.5 16H18", "p:M20.5 5V18", "p:M18 15.5L20.5 18L23 15.5"),

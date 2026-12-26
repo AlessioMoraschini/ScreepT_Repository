@@ -50,6 +50,7 @@ import javax.swing.JPasswordField;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 
 import org.junit.After;
 import org.junit.Assume;
@@ -203,7 +204,12 @@ public class LinkChatWindowTest {
 		return (JList<ChatItem>) GuiTestSupport.get(frame, "list");
 	}
 
+	/** The list is emptied and filled again on the interface thread: read elsewhere, a contact can be missing for an instant */
 	private ChatItem item(String title) throws Exception {
+		return SwingUtilities.isEventDispatchThread() ? find(title) : GuiTestSupport.edt(() -> find(title));
+	}
+
+	private ChatItem find(String title) throws Exception {
 		DefaultListModel<ChatItem> m = model();
 		for (int i = 0; i < m.size(); i++) {
 			if (m.get(i).title.equals(title)) {

@@ -31,10 +31,10 @@ public final class PasswordTint {
 			tip = I18n.t("crypter.password_is_empty_fill_password_text");
 		} else if (n < 12) {
 			back = dark ? new Color(0x4A3A12) : new Color(0xFFF0C2);
-			tip = "A longer password is much safer: 12 characters or more. The whole password is used.";
+			tip = I18n.t("crypter.password_short_tip");
 		} else {
 			back = dark ? new Color(0x1E4429) : new Color(0xD9F2DC);
-			tip = "Good length: the whole password is used (the old Legacy modes use only the first 16 characters).";
+			tip = I18n.t("crypter.password_good_tip");
 		}
 		Color text = dark ? new Color(0xF2F2F2) : new Color(0x1E1F22);
 		field.setBackground(back);
