@@ -31,7 +31,7 @@
 		<licenses>
 			<license>
 				<name>Modified BSD License</name>
-				<url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt
+				<url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE
 				</url>
 				<distribution>repo</distribution>
 			</license>
@@ -45,7 +45,7 @@
 		<licenses>
 			<license>
 				<name>Modified BSD License</name>
-				<url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt
+				<url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE
 				</url>
 				<distribution>repo</distribution>
 			</license>
@@ -74,7 +74,7 @@
 		<licenses>
 			<license>
 				<name>Modified BSD License</name>
-				<url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt
+				<url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE
 				</url>
 				<distribution>repo</distribution>
 			</license>
@@ -168,7 +168,7 @@
 		<groupId>log4j</groupId>
 		<artifactId>log4j</artifactId>
 		<version>1.2.17</version>
-		<sources_url>https://logging.apache.org/log4j/2.x/source-repository.html
+		<sources_url>https://github.com/apache/logging-log4j1
 		</sources_url>
 		<licenses>
 			<license>
@@ -283,7 +283,7 @@
 		<groupId>GuiTextEditorCommons</groupId>
 		<artifactId>GuiTextEditorCommons</artifactId>
 		<version>1.0</version>
-		<sources_url>Closed Source</sources_url>
+		<sources_url>https://github.com/AlessioMoraschini/ScreepT_Repository</sources_url>
 		<licenses>
 			<license>
 				<name>Apache License, Version 2.0</name>

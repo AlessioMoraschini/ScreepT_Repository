@@ -71,7 +71,7 @@
 		<licenses>
 			<license>
 				<name>Modified BSD License</name>
-				<url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt
+				<url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE
 				</url>
 				<distribution>repo</distribution>
 			</license>
@@ -85,7 +85,7 @@
 		<licenses>
 			<license>
 				<name>Modified BSD License</name>
-				<url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt
+				<url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE
 				</url>
 				<distribution>repo</distribution>
 			</license>
@@ -94,7 +94,7 @@
 	<dependency>
 		<groupId>com.fifesoft</groupId>
 		<artifactId>rsyntaxtextarea</artifactId>
-		<version>3.1.2</version>
+		<version>3.5.4</version>
 		<sources_url>https://github.com/bobbylight/RSyntaxTextArea
 		</sources_url>
 		<licenses>
@@ -114,7 +114,7 @@
 		<licenses>
 			<license>
 				<name>Modified BSD License</name>
-				<url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt
+				<url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE
 				</url>
 				<distribution>repo</distribution>
 			</license>
@@ -194,7 +194,7 @@
 		<groupId>com.jmeld (Used in Code Comparator plugin)</groupId>
 		<artifactId>JMeld</artifactId>
 		<version>3.4</version>
-		<sources_url>https://github.com/albfan/jmeld/releases</sources_url>
+		<sources_url>https://github.com/AlessioMoraschini/ScreepT-public/tree/master/CodeComparator/jmeld-src</sources_url>
 		<licenses>
 			<license>
 				<name>LGPL</name>
@@ -400,53 +400,11 @@
 		<groupId>log4j</groupId>
 		<artifactId>log4j</artifactId>
 		<version>1.2.17</version>
-		<sources_url>https://logging.apache.org/log4j/2.x/source-repository.html
+		<sources_url>https://github.com/apache/logging-log4j1
 		</sources_url>
 		<licenses>
 			<license>
 				<name>The Apache Software License, Version 2.0</name>
-				<url>http://www.apache.org/licenses/LICENSE-2.0.txt</url>
-				<distribution>repo</distribution>
-				<file>the apache software license, version 2.0 - license-2.0.txt
-				</file>
-			</license>
-		</licenses>
-	</dependency>
-	<dependency>
-		<groupId>net.java.dev.jna (Used by hardware-info plugin)</groupId>
-		<artifactId>jna-platform</artifactId>
-		<version>5.2.0</version>
-		<sources_url>https://github.com/java-native-access/jna</sources_url>
-		<licenses>
-			<license>
-				<name>LGPL, version 2.1</name>
-				<url>http://www.gnu.org/licenses/licenses.html</url>
-				<distribution>repo</distribution>
-				<file>lgpl, version 2.1 - licenses.html</file>
-			</license>
-			<license>
-				<name>Apache License v2.0</name>
-				<url>http://www.apache.org/licenses/LICENSE-2.0.txt</url>
-				<distribution>repo</distribution>
-				<file>the apache software license, version 2.0 - license-2.0.txt
-				</file>
-			</license>
-		</licenses>
-	</dependency>
-	<dependency>
-		<groupId>net.java.dev.jna (Used by hardware-info plugin)</groupId>
-		<artifactId>jna</artifactId>
-		<version>5.1.0</version>
-		<sources_url>https://github.com/java-native-access/jna</sources_url>
-		<licenses>
-			<license>
-				<name>LGPL, version 2.1</name>
-				<url>http://www.gnu.org/licenses/licenses.html</url>
-				<distribution>repo</distribution>
-				<file>lgpl, version 2.1 - licenses.html</file>
-			</license>
-			<license>
-				<name>Apache License v2.0</name>
 				<url>http://www.apache.org/licenses/LICENSE-2.0.txt</url>
 				<distribution>repo</distribution>
 				<file>the apache software license, version 2.0 - license-2.0.txt
@@ -515,7 +473,7 @@
 	<dependency>
 		<groupId>org.apache.httpcomponents</groupId>
 		<artifactId>httpclient</artifactId>
-		<version>4.5.7</version>
+		<version>4.5.14</version>
 		<sources_url>https://github.com/apache/httpcomponents-client
 		</sources_url>
 		<licenses>
@@ -531,7 +489,7 @@
 	<dependency>
 		<groupId>org.apache.httpcomponents</groupId>
 		<artifactId>httpcore</artifactId>
-		<version>4.4.11</version>
+		<version>4.4.16</version>
 		<sources_url>https://github.com/apache/httpcomponents-core
 		</sources_url>
 		<licenses>
@@ -753,7 +711,7 @@
 	<dependency>
 		<groupId>org.slf4j</groupId>
 		<artifactId>slf4j-api</artifactId>
-		<version>1.7.25</version>
+		<version>1.7.36</version>
 		<sources_url>https://github.com/qos-ch/slf4j</sources_url>
 		<licenses>
 			<license>
@@ -772,9 +730,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>MIT</name>
-				<url>https://www.am-design-development.com/ScreepT/Plugins/License-MIT.txt
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
     </dependency>
@@ -786,9 +743,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>MIT</name>
-				<url>https://www.am-design-development.com/ScreepT/Plugins/License-MIT.txt
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -800,9 +756,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>MIT</name>
-				<url>https://www.am-design-development.com/ScreepT/Plugins/License-MIT.txt
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -814,9 +769,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>SceepT EULA - Copyright</name>
-				<url>https://www.am-design-development.com/ScreepT/Updates/License_ScreepT.html
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -824,12 +778,11 @@
 		<groupId>GuiTextEditorCommons</groupId>
 		<artifactId>GuiTextEditorCommons</artifactId>
 		<version>1.0</version>
-		<sources_url>Closed Source</sources_url>
+		<sources_url>https://github.com/AlessioMoraschini/ScreepT_Repository</sources_url>
 		<licenses>
 			<license>
-				<name>SceepT EULA - Copyright</name>
-				<url>https://www.am-design-development.com/ScreepT/Updates/License_ScreepT.html
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -841,9 +794,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>MIT</name>
-				<url>https://www.am-design-development.com/ScreepT/Plugins/License-MIT.txt
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -855,9 +807,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>MIT</name>
-				<url>https://www.am-design-development.com/ScreepT/Plugins/License-MIT.txt
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -869,9 +820,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>MIT</name>
-				<url>https://www.am-design-development.com/ScreepT/Plugins/License-MIT.txt
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -879,12 +829,11 @@
 		<groupId>NetworkCommons</groupId>
 		<artifactId>NetworkCommons</artifactId>
 		<version>1.0</version>
-		<sources_url>Closed Source</sources_url>
+		<sources_url>https://github.com/AlessioMoraschini/ScreepT_Repository</sources_url>
 		<licenses>
 			<license>
-				<name>SceepT EULA - Copyright</name>
-				<url>https://www.am-design-development.com/ScreepT/Updates/License_ScreepT.html
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -896,9 +845,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>MIT</name>
-				<url>https://www.am-design-development.com/ScreepT/Plugins/License-MIT.txt
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -910,9 +858,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>SceepT EULA - Copyright</name>
-				<url>https://www.am-design-development.com/ScreepT/Updates/License_ScreepT.html
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -920,12 +867,11 @@
 		<groupId>ScreepT_Crypter</groupId>
 		<artifactId>ScreepT_Crypter</artifactId>
 		<version>1.0</version>
-		<sources_url>Closed Source</sources_url>
+		<sources_url>https://github.com/AlessioMoraschini/ScreepT_Repository</sources_url>
 		<licenses>
 			<license>
-				<name>SceepT EULA - Copyright</name>
-				<url>https://www.am-design-development.com/ScreepT/Updates/License_ScreepT.html
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -933,12 +879,11 @@
 		<groupId>ScreepT_Launcher</groupId>
 		<artifactId>ScreepT_Launcher</artifactId>
 		<version>1.1-SNAPSHOT</version>
-		<sources_url>Closed Source</sources_url>
+		<sources_url>https://github.com/AlessioMoraschini/ScreepT_Repository</sources_url>
 		<licenses>
 			<license>
-				<name>SceepT EULA - Copyright</name>
-				<url>https://www.am-design-development.com/ScreepT/Updates/License_ScreepT.html
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -964,9 +909,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>SceepT EULA - Copyright</name>
-				<url>https://www.am-design-development.com/ScreepT/Updates/License_ScreepT.html
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -978,9 +922,8 @@
 		</sources_url>
 		<licenses>
 			<license>
-				<name>MIT</name>
-				<url>https://www.am-design-development.com/ScreepT/Plugins/License-MIT.txt
-				</url>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
 			</license>
 		</licenses>
 	</dependency>
@@ -995,6 +938,134 @@
 				<name>LGPL</name>
 				<url>https://www.am-design-development.com/ScreepT/Plugins/License-LGPL.txt
 				</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>com.formdev</groupId>
+		<artifactId>flatlaf</artifactId>
+		<version>3.7.2</version>
+		<sources_url>https://github.com/JFormDesigner/FlatLaf</sources_url>
+		<licenses>
+			<license>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>net.java.dev.jna</groupId>
+		<artifactId>jna</artifactId>
+		<version>5.13.0</version>
+		<sources_url>https://github.com/java-native-access/jna</sources_url>
+		<licenses>
+			<license>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			</license>
+			<license>
+				<name>GNU Lesser General Public License (LGPL), version 2.1 or later</name>
+				<url>https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>net.java.dev.jna</groupId>
+		<artifactId>jna-platform</artifactId>
+		<version>5.13.0</version>
+		<sources_url>https://github.com/java-native-access/jna</sources_url>
+		<licenses>
+			<license>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			</license>
+			<license>
+				<name>GNU Lesser General Public License (LGPL), version 2.1 or later</name>
+				<url>https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.jetbrains</groupId>
+		<artifactId>annotations</artifactId>
+		<version>20.1.0</version>
+		<sources_url>https://github.com/JetBrains/java-annotations</sources_url>
+		<licenses>
+			<license>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.jetbrains.pty4j</groupId>
+		<artifactId>pty4j</artifactId>
+		<version>0.12.10-jdk8</version>
+		<sources_url>https://github.com/JetBrains/pty4j</sources_url>
+		<licenses>
+			<license>
+				<name>Eclipse Public License 1.0</name>
+				<url>https://www.eclipse.org/legal/epl-v10.html</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.jetbrains.pty4j</groupId>
+		<artifactId>purejavacomm</artifactId>
+		<version>0.0.11.1</version>
+		<sources_url>https://github.com/nyholku/purejavacomm</sources_url>
+		<licenses>
+			<license>
+				<name>BSD License</name>
+				<url>https://github.com/nyholku/purejavacomm/blob/master/LICENSE.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.jsoup</groupId>
+		<artifactId>jsoup</artifactId>
+		<version>1.23.2</version>
+		<sources_url>https://github.com/jhy/jsoup</sources_url>
+		<licenses>
+			<license>
+				<name>MIT License</name>
+				<url>https://jsoup.org/license</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.mozilla</groupId>
+		<artifactId>rhino</artifactId>
+		<version>1.7.14.1</version>
+		<sources_url>https://github.com/mozilla/rhino</sources_url>
+		<licenses>
+			<license>
+				<name>Mozilla Public License, Version 2.0</name>
+				<url>https://www.mozilla.org/media/MPL/2.0/index.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.mozilla</groupId>
+		<artifactId>rhino-engine</artifactId>
+		<version>1.7.14.1</version>
+		<sources_url>https://github.com/mozilla/rhino</sources_url>
+		<licenses>
+			<license>
+				<name>Mozilla Public License, Version 2.0</name>
+				<url>https://www.mozilla.org/media/MPL/2.0/index.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.xhtmlrenderer</groupId>
+		<artifactId>flying-saucer-core</artifactId>
+		<version>9.4.0</version>
+		<sources_url>https://github.com/flyingsaucerproject/flyingsaucer</sources_url>
+		<licenses>
+			<license>
+				<name>GNU Lesser General Public License (LGPL), version 2.1 or later</name>
+				<url>https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt</url>
 			</license>
 		</licenses>
 	</dependency>

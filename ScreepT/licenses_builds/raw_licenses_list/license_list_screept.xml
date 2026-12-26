@@ -173,7 +173,7 @@
       <licenses>
         <license>
           <name>Modified BSD License</name>
-          <url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt</url>
+          <url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE</url>
           <distribution>repo</distribution>
         </license>
       </licenses>
@@ -185,7 +185,7 @@
       <licenses>
         <license>
           <name>Modified BSD License</name>
-          <url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt</url>
+          <url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE</url>
           <distribution>repo</distribution>
         </license>
       </licenses>
@@ -193,7 +193,7 @@
     <dependency>
       <groupId>com.fifesoft</groupId>
       <artifactId>rsyntaxtextarea</artifactId>
-      <version>3.1.2</version>
+      <version>3.5.4</version>
       <licenses>
         <license>
           <name>BSD-3-Clause</name>
@@ -208,7 +208,7 @@
       <licenses>
         <license>
           <name>Modified BSD License</name>
-          <url>http://fifesoft.com/rsyntaxtextarea/RSyntaxTextArea.License.txt</url>
+          <url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE</url>
           <distribution>repo</distribution>
         </license>
       </licenses>
@@ -346,7 +346,7 @@
     <dependency>
       <groupId>org.apache.httpcomponents</groupId>
       <artifactId>httpclient</artifactId>
-      <version>4.5.7</version>
+      <version>4.5.14</version>
       <licenses>
         <license>
           <name>Apache License, Version 2.0</name>
@@ -358,7 +358,7 @@
     <dependency>
       <groupId>org.apache.httpcomponents</groupId>
       <artifactId>httpcore</artifactId>
-      <version>4.4.11</version>
+      <version>4.4.16</version>
       <licenses>
         <license>
           <name>Apache License, Version 2.0</name>
@@ -416,7 +416,7 @@
     <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-api</artifactId>
-      <version>1.7.25</version>
+      <version>1.7.36</version>
       <licenses>
         <license>
           <name>MIT License</name>
@@ -425,5 +425,133 @@
         </license>
       </licenses>
     </dependency>
+  <dependency>
+		<groupId>com.formdev</groupId>
+		<artifactId>flatlaf</artifactId>
+		<version>3.7.2</version>
+		<sources_url>https://github.com/JFormDesigner/FlatLaf</sources_url>
+		<licenses>
+			<license>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>net.java.dev.jna</groupId>
+		<artifactId>jna</artifactId>
+		<version>5.13.0</version>
+		<sources_url>https://github.com/java-native-access/jna</sources_url>
+		<licenses>
+			<license>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			</license>
+			<license>
+				<name>GNU Lesser General Public License (LGPL), version 2.1 or later</name>
+				<url>https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>net.java.dev.jna</groupId>
+		<artifactId>jna-platform</artifactId>
+		<version>5.13.0</version>
+		<sources_url>https://github.com/java-native-access/jna</sources_url>
+		<licenses>
+			<license>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			</license>
+			<license>
+				<name>GNU Lesser General Public License (LGPL), version 2.1 or later</name>
+				<url>https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.jetbrains</groupId>
+		<artifactId>annotations</artifactId>
+		<version>20.1.0</version>
+		<sources_url>https://github.com/JetBrains/java-annotations</sources_url>
+		<licenses>
+			<license>
+				<name>Apache License, Version 2.0</name>
+				<url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.jetbrains.pty4j</groupId>
+		<artifactId>pty4j</artifactId>
+		<version>0.12.10-jdk8</version>
+		<sources_url>https://github.com/JetBrains/pty4j</sources_url>
+		<licenses>
+			<license>
+				<name>Eclipse Public License 1.0</name>
+				<url>https://www.eclipse.org/legal/epl-v10.html</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.jetbrains.pty4j</groupId>
+		<artifactId>purejavacomm</artifactId>
+		<version>0.0.11.1</version>
+		<sources_url>https://github.com/nyholku/purejavacomm</sources_url>
+		<licenses>
+			<license>
+				<name>BSD License</name>
+				<url>https://github.com/nyholku/purejavacomm/blob/master/LICENSE.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.jsoup</groupId>
+		<artifactId>jsoup</artifactId>
+		<version>1.23.2</version>
+		<sources_url>https://github.com/jhy/jsoup</sources_url>
+		<licenses>
+			<license>
+				<name>MIT License</name>
+				<url>https://jsoup.org/license</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.mozilla</groupId>
+		<artifactId>rhino</artifactId>
+		<version>1.7.14.1</version>
+		<sources_url>https://github.com/mozilla/rhino</sources_url>
+		<licenses>
+			<license>
+				<name>Mozilla Public License, Version 2.0</name>
+				<url>https://www.mozilla.org/media/MPL/2.0/index.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.mozilla</groupId>
+		<artifactId>rhino-engine</artifactId>
+		<version>1.7.14.1</version>
+		<sources_url>https://github.com/mozilla/rhino</sources_url>
+		<licenses>
+			<license>
+				<name>Mozilla Public License, Version 2.0</name>
+				<url>https://www.mozilla.org/media/MPL/2.0/index.txt</url>
+			</license>
+		</licenses>
+	</dependency>
+  <dependency>
+		<groupId>org.xhtmlrenderer</groupId>
+		<artifactId>flying-saucer-core</artifactId>
+		<version>9.4.0</version>
+		<sources_url>https://github.com/flyingsaucerproject/flyingsaucer</sources_url>
+		<licenses>
+			<license>
+				<name>GNU Lesser General Public License (LGPL), version 2.1 or later</name>
+				<url>https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt</url>
+			</license>
+		</licenses>
+	</dependency>
   </dependencies>
 </licenseSummary>
