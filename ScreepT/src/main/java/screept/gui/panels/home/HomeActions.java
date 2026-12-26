@@ -19,17 +19,18 @@
 package screept.gui.panels.home;
 
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
-import java.awt.RenderingHints;
 import java.util.List;
 
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JPanel;
 
@@ -93,8 +94,11 @@ public class HomeActions extends JPanel {
 	private static final class HomeButton extends JButton {
 		private static final long serialVersionUID = 1L;
 
+		private final CachedDrawing face = new CachedDrawing(g -> drawFace(g, BACKGROUND, BORDER));
+		private final CachedDrawing hoverFace = new CachedDrawing(g -> drawFace(g, BACKGROUND_HOVER, ACCENT));
+
 		HomeButton(Entry entry) {
-			super(entry.label, EditorIcons.of(entry.icon, 18, ACCENT));
+			super(entry.label, cached(EditorIcons.of(entry.icon, 18, ACCENT)));
 			setForeground(TEXT);
 			setFont(getFont().deriveFont(Font.PLAIN, 14f));
 			setBorder(BorderFactory.createEmptyBorder(9, 16, 9, 16));
@@ -108,14 +112,35 @@ public class HomeActions extends JPanel {
 
 		@Override
 		protected void paintComponent(Graphics graphics) {
-			Graphics2D g = (Graphics2D) graphics.create();
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(getModel().isRollover() ? BACKGROUND_HOVER : BACKGROUND);
-			g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
-			g.setColor(getModel().isRollover() ? ACCENT : BORDER);
-			g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
-			g.dispose();
+			(getModel().isRollover() ? hoverFace : face).paint(graphics, 0, 0, getWidth(), getHeight());
 			super.paintComponent(graphics);
+		}
+
+		private void drawFace(Graphics2D g, Color background, Color border) {
+			g.setColor(background);
+			g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+			g.setColor(border);
+			g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+		}
+
+		private static Icon cached(Icon icon) {
+			CachedDrawing drawing = new CachedDrawing(g -> icon.paintIcon(null, g, 0, 0));
+			return new Icon() {
+				@Override
+				public void paintIcon(Component c, Graphics g, int x, int y) {
+					drawing.paint(g, x, y, getIconWidth(), getIconHeight());
+				}
+
+				@Override
+				public int getIconWidth() {
+					return icon.getIconWidth();
+				}
+
+				@Override
+				public int getIconHeight() {
+					return icon.getIconHeight();
+				}
+			};
 		}
 	}
 }

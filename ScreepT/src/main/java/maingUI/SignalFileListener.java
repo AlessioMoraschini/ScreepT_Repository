@@ -73,9 +73,15 @@ public final class SignalFileListener {
 								loadFilesFromSignal(TextEditor.class);
 								logger.info("Detected new files LOADED into TextEditor!");
 							}
-							Thread.sleep(GeneralConfig.SIGNAL_LISTENER_PERIOD);
 						} catch (Exception e) {
-							logger.error("Cannot wait timeout to check for signal changes", e);
+							logger.error("Cannot check for signal changes", e);
+						}
+						// outside of the check: an error that repeats must not turn this into a loop without pauses
+						try {
+							Thread.sleep(GeneralConfig.SIGNAL_LISTENER_PERIOD);
+						} catch (InterruptedException e) {
+							logger.error("Signal listener interrupted", e);
+							return;
 						}
 					}
 				}

@@ -22,12 +22,14 @@ import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
+import java.awt.Window;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -98,6 +100,7 @@ public class MatrixHomePanel extends JPanel {
 	private BufferedImage fittedImage; // source fitted and centered on black, panel sized
 	private BufferedImage glyphLayer; // revealed glyphs, transparent elsewhere
 	private BufferedImage frameBase; // fittedImage + glyphLayer, rebuilt only when dirty
+	private BufferedImage screenBase; // frameBase at screen resolution: once the image is revealed it changes much less than the rain
 	private BufferedImage scene; // the whole frame (base, rain, terminal) at screen resolution, drawn in one shot
 	private boolean sceneDirty;
 	private Graphics2D glyphGraphics;
@@ -116,6 +119,7 @@ public class MatrixHomePanel extends JPanel {
 	// animation state
 	private long startNanos;
 	private long lastFlickerMs;
+	private boolean skipNext;
 	private boolean completed;
 
 	public MatrixHomePanel(Image source) {
@@ -140,6 +144,7 @@ public class MatrixHomePanel extends JPanel {
 		addHierarchyListener(e -> {
 			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) {
 				scene = null;
+				screenBase = null;
 			}
 		});
 
@@ -211,9 +216,16 @@ public class MatrixHomePanel extends JPanel {
 	////////// ANIMATION ////////////////
 
 	private void tick() {
-		if (!isShowing() || fittedImage == null) {
+		if (!isShowing() || fittedImage == null || isMinimized()) {
 			return;
 		}
+		// another window is being used: half of the frames, with double steps, look the same from the corner of the eye
+		boolean background = completed && !isWindowActive();
+		skipNext = background && !skipNext;
+		if (skipNext) {
+			return;
+		}
+		float pace = background ? PACE * 2 : PACE;
 		if (startNanos == 0) {
 			startNanos = System.nanoTime();
 		}
@@ -221,7 +233,7 @@ public class MatrixHomePanel extends JPanel {
 
 		for (int c = 0; c < cols; c++) {
 			int before = (int) dropRow[c];
-			dropRow[c] += dropSpeed[c] * PACE;
+			dropRow[c] += dropSpeed[c] * pace;
 			int after = (int) dropRow[c];
 			for (int r = Math.max(0, before + 1); r <= after && r < rows; r++) {
 				revealCell(r * cols + c, false);
@@ -232,7 +244,7 @@ public class MatrixHomePanel extends JPanel {
 		}
 
 		// the rain glyphs mutate slowly, like a live terminal
-		for (int i = (int) (rainGlyphs.length * PACE / 200); i >= 0; i--) {
+		for (int i = (int) (rainGlyphs.length * pace / 200); i >= 0; i--) {
 			rainGlyphs[random.nextInt(rainGlyphs.length)] = randomGlyph();
 		}
 
@@ -257,6 +269,17 @@ public class MatrixHomePanel extends JPanel {
 			Toolkit.getDefaultToolkit().sync();
 		}
 		repaint();
+	}
+
+	/** A minimized window still counts as showing: nobody sees the animation, no reason to use the processor */
+	private boolean isMinimized() {
+		Window window = SwingUtilities.getWindowAncestor(this);
+		return window instanceof Frame && (((Frame) window).getExtendedState() & Frame.ICONIFIED) != 0;
+	}
+
+	private boolean isWindowActive() {
+		Window window = SwingUtilities.getWindowAncestor(this);
+		return window == null || window.isActive();
 	}
 
 	private long elapsedMs() {
@@ -476,17 +499,39 @@ public class MatrixHomePanel extends JPanel {
 	}
 
 	private void composeScene(Graphics2D screen, double scale, int width, int height) {
+		boolean baseChanged = baseDirty;
 		if (baseDirty) {
 			composeBase();
 		}
 		Graphics2D g = scene.createGraphics();
 		g.addRenderingHints(screen.getRenderingHints());
-		g.scale(scale, scale);
-		g.drawImage(frameBase, 0, 0, null);
+		if (completed && scale != 1d) {
+			// scaling the whole page is the heaviest step: only when the base changes, not at each frame of the rain
+			g.drawImage(baseAtScreenSize(screen, scale, baseChanged), 0, 0, null);
+			g.scale(scale, scale);
+		} else {
+			g.scale(scale, scale);
+			g.drawImage(frameBase, 0, 0, null);
+		}
 		paintRain(g);
 		terminal.paint(g, width, height);
 		g.dispose();
 		sceneDirty = false;
+	}
+
+	private BufferedImage baseAtScreenSize(Graphics2D screen, double scale, boolean baseChanged) {
+		boolean resized = screenBase == null || screenBase.getWidth() != scene.getWidth() || screenBase.getHeight() != scene.getHeight();
+		if (resized) {
+			screenBase = new BufferedImage(scene.getWidth(), scene.getHeight(), BufferedImage.TYPE_INT_RGB);
+		}
+		if (resized || baseChanged) {
+			Graphics2D g = screenBase.createGraphics();
+			g.addRenderingHints(screen.getRenderingHints());
+			g.scale(scale, scale);
+			g.drawImage(frameBase, 0, 0, null);
+			g.dispose();
+		}
+		return screenBase;
 	}
 
 	private void composeBase() {
