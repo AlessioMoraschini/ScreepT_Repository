@@ -1,3 +1,26 @@
+## 0.9.127 - 2026-12-26
+
+> Las ventanas se abren mucho más rápido, un tema claro acompaña al oscuro y desaparecen varias formas de perder una nota o elegir los archivos equivocados
+
+### New
+- **ScreepT Light**: el gemelo claro de ScreepT Dark, en Preferencias > Personalizar gráficos > Estilo de la interfaz. El predeterminado no cambia.
+- Chat seguro: quien invita elige cuánto dura la invitación, de 10 minutos a 24 horas.
+
+### Improved
+- Las ventanas se abren mucho más rápido la primera vez: editor, Creept, preferencias, Image Studio, uso del disco. Minimizado, ScreepT casi no usa el procesador.
+- Buscar en archivos: una ventana más clara (qué, dónde, opciones). La búsqueda por nombre responde mientras se lee la carpeta y avisa cuando no encuentra nada.
+- "Guardar como" sigue con el archivo nuevo: los siguientes guardados van allí y el primero queda como estaba. Un archivo abierto en otra pestaña no se sobrescribe.
+- Eliminar por extensión no distingue mayúsculas: jpg también vale para JPG.
+- El convertidor multimedia y la barra inferior del editor se leen mejor; se han traducido los títulos de las ventanas y muchos textos que seguían en inglés.
+
+### Fixed
+- Notas rápidas: una nota con ciertos caracteres pegados de la web desaparecía al reiniciar; un archivo de notas ilegible se aparta en lugar de sobrescribirse.
+- Portapapeles: un texto que no se podía guardar se perdía al cambiar de archivo.
+- Buscar en archivos: los filtros podían incluir u omitir los archivos equivocados.
+- Exportar un espacio de trabajo: si ya no existía, se exportaba el elegido antes.
+- Archivos zip: un archivo ilegible se omitía sin avisar.
+- Chat seguro: quien invita a través de un relay también lo recuerda, y los dos se reencuentran cuando se corta la línea.
+
 ## 0.9.126 - 2026-12-26
 
 > Arranca más rápido y es más fácil desde el primer minuto: la página de inicio abre lo que necesitas, menús y opciones hablan claro y se explican las contraseñas incorrectas

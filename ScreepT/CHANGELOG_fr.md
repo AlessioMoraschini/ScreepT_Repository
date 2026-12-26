@@ -1,3 +1,26 @@
+## 0.9.127 - 2026-12-26
+
+> Les fenêtres s’ouvrent bien plus vite, un thème clair rejoint le sombre, et plusieurs façons de perdre une note ou de prendre les mauvais fichiers ont disparu
+
+### New
+- **ScreepT Light** : le jumeau clair de ScreepT Dark, dans Préférences > Personnaliser l’affichage > Style de l’interface. Le style par défaut ne change pas.
+- Chat sécurisé : celui qui invite choisit la durée de l’invitation, de 10 minutes à 24 heures.
+
+### Improved
+- Les fenêtres s’ouvrent bien plus vite la première fois : éditeur, Creept, préférences, Image Studio, utilisation du disque. Réduit, ScreepT n’utilise presque pas le processeur.
+- Rechercher dans les fichiers : une fenêtre plus claire (quoi, où, options). La recherche par nom répond pendant la lecture du dossier et le dit quand rien n’est trouvé.
+- « Enregistrer sous » continue avec le nouveau fichier : les enregistrements suivants y vont et le premier reste tel quel. Un fichier ouvert dans un autre onglet n’est pas écrasé.
+- Supprimer par extension ignore la casse : jpg vaut aussi pour JPG.
+- Le convertisseur multimédia et la barre du bas de l’éditeur sont plus lisibles ; les titres des fenêtres et beaucoup de textes restés en anglais sont traduits.
+
+### Fixed
+- Notes rapides : une note avec certains caractères collés du web disparaissait au redémarrage ; un fichier de notes illisible est mis de côté au lieu d’être écrasé.
+- Presse-papiers : un texte impossible à enregistrer était perdu en changeant de fichier.
+- Rechercher dans les fichiers : les filtres pouvaient inclure ou ignorer les mauvais fichiers.
+- Export d’un espace de travail : s’il n’existait plus, celui choisi avant était exporté.
+- Fichiers zip : un fichier illisible était ignoré sans rien dire.
+- Chat sécurisé : celui qui invite par un relais s’en souvient aussi, et les deux se retrouvent quand la ligne tombe.
+
 ## 0.9.126 - 2026-12-26
 
 > Démarrage plus rapide et prise en main plus facile : la page d’accueil ouvre ce dont vous avez besoin, menus et options sont clairs et les mots de passe erronés sont expliqués

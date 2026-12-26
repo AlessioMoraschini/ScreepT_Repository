@@ -391,7 +391,7 @@ $link.Save()</code></pre>
 				<h2 id="funcFileSubMenu" class="sectionSubTitle"> 2.1 - FILE SUBMENU</h2>
 				<hr>
 				<p><ul>
-					The File menu holds <b>New file</b>, <b>Open file...</b> [Ctrl + O], <b>Save</b> [Ctrl + S] and <b>Save as...</b> [Ctrl + Shift + S]; the last two work when the file editor is shown.
+					The File menu holds <b>New file</b>, <b>Open file...</b> [Ctrl + O], <b>Save</b> [Ctrl + S] and <b>Save as...</b> [Ctrl + Shift + S]; the last two work when the file editor is shown. After <b>Save as...</b> the tab goes on with the new file, and the first one stays as it was.
 					The configuration entries described below are in <b>Preferences &gt; Configuration (advanced)</b>.<br><br>
 					In this section you can find all the functions to save/load configurations, that are accessible from the more detailed configuration manager view. You can save, export, load, reset, reload your favourite configuration, or even use the default one.<br>
 					In the tree view on the left you can find your saved configurations. You can save your configurations by clicking on export configuration and use default directory "INI_FILES", or even with right click on file tree and selecting "import configuration file or folder".
@@ -459,7 +459,7 @@ $link.Save()</code></pre>
 						</p>
 						<ul class="subList2">
 
-							<li><b>GUI style:</b> choose between the available look and feel options. <b>ScreepT Dark</b> (default on new installations) is a modern dark theme in IntelliJ IDEA style, with dark title bar; with dark styles also the custom colors of the application are adapted to stay readable. If supported, you can choose between different themes for a single style;</li>
+							<li><b>GUI style:</b> choose between the available look and feel options. <b>ScreepT Dark</b> (default on new installations) is a modern dark theme in IntelliJ IDEA style, with dark title bar; with dark styles also the custom colors of the application are adapted to stay readable. <b>ScreepT Light</b> is its light twin. If supported, you can choose between different themes for a single style;</li>
 							<li><b>Interface size:</b> choose the general size of the interface between Mini, Small (the default), Medium, Big and XXL: fonts, menus, toolbars and (with ScreepT Dark) all graphic elements are resized, and open windows are resized and kept centered. Click on <b>Customize...</b> to see or set the single values (font family, general text, menus, toolbars, graphic elements): changing a value switches to <b>Custom</b> mode;</li>
 							<li><b>Menu and log text size:</b> these will modify the size of menu bar text, and some of the log text used in crypter and other modules;</li>
 							<li><b>File editor font:</b> font family and size used by the file editor, applied immediately to all open tabs. Use a monospaced font (e.g. Consolas) to have perfectly aligned rectangular selections;</li>
@@ -794,7 +794,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 							<strong>You can select only folders in this function.</strong>
 							</li>
 							
-							<li class="highLineHeigthList"><image class="iconImg" src="Images/icons/targetedDelete.png"/> <span class="highlightBolded">Delete files by extension </span>click this if you want to delete all files that end with specified extension, which can include the end charachters of filename. If no extension is provided, all contained files will be deleted.
+							<li class="highLineHeigthList"><image class="iconImg" src="Images/icons/targetedDelete.png"/> <span class="highlightBolded">Delete files by extension </span>click this if you want to delete all files that end with specified extension, which can include the end charachters of filename. Upper and lower case are the same (jpg also means JPG). If no extension is provided, all contained files will be deleted.
 							<strong>You can select only files in this function.</strong>
 							</li>
 							
@@ -976,6 +976,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<hr>
 				<p><ul>
 					<li class="highLineHeigthList">Search in files ([Ctrl + Alt + F], Find group of the file editor toolbar) looks for a text, or a regular expression, in the content of all the files of a folder and its sub folders. Binary files are skipped.</li>
+					<li class="highLineHeigthList"><b>Which files.</b> In the filter <code>*</code> is any text and <code>?</code> one character; separate more filters with a comma, and write <code>&lt;&gt;</code> before the ones to leave out: <code>*.java, &lt;&gt;*Test.java</code>. A filter without <code>/</code> is compared with the name of the file, in any folder.</li>
 					<li class="highLineHeigthList"><b>Speed.</b> The <b>Speed</b> combo chooses how much of the PC the search uses: Gentle, Balanced, Fast or Maximum (more threads, memory and disk; the higher levels can slow down the PC while searching). The choice is remembered. Files are read in big pieces by several threads at once; when the files are fewer than the threads, a big file is split in parts searched by every thread together, so a single huge log is searched with all the cores. A regular expression with a fixed part runs only on the lines that contain it.</li>
 					<li class="highLineHeigthList"><b>Results.</b> The results are a tree of files and lines, with the matches highlighted. The files open by themselves while you scroll through them and close when they go out of view; the ones you open or close by hand stay as you left them. A very large number of matches is capped, so the memory does not run out.</li>
 					<li class="highLineHeigthList"><b>Filter the results.</b> The bar under the results shows only the lines that contain a text, with Ignore case, Whole word and Wildcard (* is any text, ? is one character) and the count of lines and files.</li>
@@ -1328,7 +1329,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<p><img src="Images/chat-invite.png" width="664" height="522" alt="The invite, ready to be copied"></p>
 				<p><b>3. Your friend joins.</b> In the same window on their PC they press <b>I have an invite</b>, paste the text and press <b>Connect</b>.</p>
 				<p><img src="Images/chat-join.png" width="582" height="292" alt="The invite pasted by the friend"></p>
-				<p><b>4. Accept.</b> A question appears on your PC: write the name you want to give your friend and press <b>Accept</b>. Done: write below and press Enter. An invite works for one person only and expires (after 30 minutes unless you change it).</p>
+				<p><b>4. Accept.</b> A question appears on your PC: write the name you want to give your friend and press <b>Accept</b>. Done: write below and press Enter. An invite works for one person only and expires: <b>Valid for</b>, in the invite window, goes from 10 minutes to 24 hours (30 minutes to start with). If you change it send the new text; it works only while your chat stays open.</p>
 
 				<h3 id="chatHowTo">The chat window</h3>
 				<p><img src="Images/chat-window.png" width="940" height="601" alt="People and groups in one list, the open chat on the right"></p>

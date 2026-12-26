@@ -1,3 +1,26 @@
+## 0.9.127 - 2026-12-26
+
+> Fenster öffnen sich viel schneller, ein helles Design ergänzt das dunkle, und mehrere Wege, eine Notiz zu verlieren oder die falschen Dateien zu treffen, sind beseitigt
+
+### New
+- **ScreepT Light**: der helle Zwilling von ScreepT Dark, unter Einstellungen > Darstellung anpassen > Oberflächenstil. Der Standard bleibt gleich.
+- Sicherer Chat: Wer einlädt, wählt die Gültigkeit der Einladung, von 10 Minuten bis 24 Stunden.
+
+### Improved
+- Fenster öffnen sich beim ersten Mal viel schneller: Editor, Creept, Einstellungen, Image Studio, Speicherplatz. Minimiert braucht ScreepT fast keine Prozessorleistung.
+- In Dateien suchen: ein klareres Fenster (was, wo, Optionen). Die Suche nach Namen antwortet schon, während der Ordner gelesen wird, und sagt, wenn nichts gefunden wurde.
+- „Speichern unter“ arbeitet mit der neuen Datei weiter: Spätere Speicherungen gehen dorthin, die erste Datei bleibt unverändert. Eine in einem anderen Tab geöffnete Datei wird nicht überschrieben.
+- Löschen nach Endung ignoriert Groß- und Kleinschreibung: jpg gilt auch für JPG.
+- Medienkonverter und untere Leiste des Editors sind besser lesbar; Fenstertitel und viele noch englische Texte sind übersetzt.
+
+### Fixed
+- Schnellnotizen: Eine Notiz mit bestimmten aus dem Web eingefügten Zeichen verschwand beim nächsten Start; eine unlesbare Notizdatei wird beiseitegelegt statt überschrieben.
+- Zwischenablage: Ein Text, der nicht gespeichert werden konnte, ging beim Wechsel der Datei verloren.
+- In Dateien suchen: Die Filter konnten falsche Dateien einschließen oder überspringen.
+- Export eines Arbeitsbereichs: Gab es ihn nicht mehr, wurde der zuvor gewählte exportiert.
+- Zip-Dateien: Eine unlesbare Datei wurde stillschweigend übersprungen.
+- Sicherer Chat: Auch wer über ein Relay einlädt, merkt es sich, sodass sich beide nach einem Abbruch wiederfinden.
+
 ## 0.9.126 - 2026-12-26
 
 > Schneller gestartet und von der ersten Minute an einfacher: Die Startseite öffnet, was Sie brauchen, Menüs und Optionen sind klar formuliert, und falsche Passwörter werden erklärt

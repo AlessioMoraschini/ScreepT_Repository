@@ -6,6 +6,29 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.127 - 2026-12-26
+
+> Windows open much faster, a light theme joins the dark one, and several ways of losing a note or picking the wrong files are gone
+
+### New
+- **ScreepT Light**: the light twin of ScreepT Dark, in Preferences > Customize Graphics > GUI style. The default does not change.
+- Secure chat: who invites chooses how long the invite lasts, from 10 minutes to 24 hours.
+
+### Improved
+- The windows open much faster the first time: the file editor, Creept, the preferences, Image Studio, Disk usage. Minimized, ScreepT uses almost no processor.
+- Search in files: a clearer window (what, where, options). File name search answers while the folder is still being read, and says when nothing is found.
+- "Save as" goes on with the new file: the next saves go there, and the first file stays as it was. A file open in another tab is not overwritten.
+- Delete by extension ignores upper and lower case: jpg also means JPG.
+- Media converter and bottom bar of the editor are easier to read; window titles and many texts that were still in English are translated.
+
+### Fixed
+- Quick notes: a note with certain characters pasted from the web disappeared at the next start; a notes file that cannot be read is put aside instead of being overwritten.
+- Clipboard tool: a text that could not be saved was lost when changing file.
+- Search in files: the filters could include or skip the wrong files (a dot was any character, exclusions after a comma and a space were ignored).
+- Export of a workspace: with a workspace that no longer exists, the one chosen before was exported.
+- Zip files: a file that could not be read was skipped without a word.
+- Secure chat: who invites through a relay remembers it too, so the two meet again after the line drops.
+
 ## 0.9.126 - 2026-12-26
 
 > Faster to start and easier from the first minute: the home page starts what you need, menus and options speak plainly, and wrong passwords are explained

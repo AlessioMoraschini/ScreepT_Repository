@@ -1,3 +1,26 @@
+## 0.9.127 - 2026-12-26
+
+> Finestre molto più veloci ad aprirsi, un tema chiaro accanto a quello scuro, e diversi modi di perdere una nota o prendere i file sbagliati non ci sono più
+
+### New
+- **ScreepT Light**: il gemello chiaro di ScreepT Dark, in Preferenze > Personalizza grafica > Stile dell'interfaccia. Il predefinito non cambia.
+- Chat sicura: chi invita sceglie quanto dura l'invito, da 10 minuti a 24 ore.
+
+### Improved
+- Le finestre si aprono molto più in fretta la prima volta: editor, Creept, preferenze, Image Studio, spazio su disco. Ridotto a icona, ScreepT non usa quasi processore.
+- Cerca nei file: finestra più chiara (cosa, dove, opzioni). La ricerca per nome risponde mentre la cartella viene ancora letta, e dice quando non trova niente.
+- "Salva con nome" prosegue sul nuovo file: i salvataggi successivi vanno lì e il primo file resta com'era. Un file aperto in un'altra scheda non viene sovrascritto.
+- Elimina per estensione ignora maiuscole e minuscole: jpg vale anche per JPG.
+- Convertitore multimediale e barra in basso dell'editor più leggibili; tradotti i titoli delle finestre e molti testi rimasti in inglese.
+
+### Fixed
+- Note rapide: una nota con certi caratteri incollati dal web spariva al riavvio; un file delle note illeggibile viene messo da parte invece di essere sovrascritto.
+- Appunti: un testo che non si riusciva a salvare andava perso cambiando file.
+- Cerca nei file: i filtri potevano includere o saltare i file sbagliati (il punto valeva qualsiasi carattere, le esclusioni dopo virgola e spazio erano ignorate).
+- Esportazione di un workspace: con un workspace che non esiste più veniva esportato quello scelto prima.
+- File zip: un file illeggibile veniva saltato senza dirlo.
+- Chat sicura: anche chi invita tramite un relay lo ricorda, così i due si ritrovano quando cade la linea.
+
 ## 0.9.126 - 2026-12-26
 
 > Più veloce ad avviarsi e più facile dal primo minuto: la home avvia quello che ti serve, menu e opzioni parlano chiaro e le password sbagliate vengono spiegate
