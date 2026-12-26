@@ -1805,7 +1805,7 @@ public class FileContentSearch {
 	public static String removeExclusionFlag(String filter) {
 
 		if(isExclusionFilter(filter)) {
-			return filter.substring(NEGATION_FILTER.length(), filter.length()).trim();
+			return filter.trim().substring(NEGATION_FILTER.length()).trim(); // "*.java, <>*.log": the space is not part of it
 		}
 
 		return filter;
@@ -1839,17 +1839,21 @@ public class FileContentSearch {
 		return filtered;
 	}
 
-	/** Same wildcards as {@link StringWorker#checkWildcardMatch}: ? one optional character, * any text, on the whole path */
+	/**
+	 * Same wildcards as {@link StringWorker#checkWildcardMatch}: ? one optional character, * any text, on the whole path.
+	 * Every other character is itself ("notes (1).txt"); on Windows upper and lower case are the same, as for its files.
+	 */
 	private static Pattern[] compileWildcards(String[] filters) {
 		List<Pattern> patterns = new ArrayList<>();
 		for(String filter : filters) {
 			if(filter == null || filter.trim().isEmpty())
 				continue; // an empty filter matches nothing
-			try {
-				patterns.add(Pattern.compile(filter.trim().replace("?", ".?").replace("*", ".*?")));
-			} catch (RuntimeException e) {
-				logger.warn("File filter ignored (invalid): " + filter);
-			}
+			boolean windows = File.separatorChar != '/';
+			String wildcards = windows ? filter.trim().replace(File.separatorChar, '/') : filter.trim();
+			StringBuilder regex = new StringBuilder(wildcards.indexOf('/') < 0 ? "(?:.*/)?" : ""); // without folders: also the name alone
+			for(char c : wildcards.toCharArray())
+				regex.append(c == '?' ? ".?" : c == '*' ? ".*?" : Pattern.quote(String.valueOf(c)));
+			patterns.add(Pattern.compile(regex.toString(), windows ? Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE : 0));
 		}
 		return patterns.toArray(new Pattern[0]);
 	}

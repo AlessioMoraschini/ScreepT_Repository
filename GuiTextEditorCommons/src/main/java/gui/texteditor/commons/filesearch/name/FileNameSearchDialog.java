@@ -370,7 +370,8 @@ public class FileNameSearchDialog extends ParentDialog {
 		final FileNameIndex fresh = new FileNameIndex(rootDir);
 		index = fresh;
 		setPopUpWarning(I18n.t("fsearch.reading_the_files_of_the_folder"));
-		searchExecutor.execute(() -> {
+		// its own thread: what is typed meanwhile is searched in the names read so far
+		Thread reader = new Thread(() -> {
 			fresh.build();
 			if (fresh.isReady()) {
 				INDEX_CACHE.put(key, fresh);
@@ -382,13 +383,22 @@ public class FileNameSearchDialog extends ParentDialog {
 				setPopUpWarning(fresh.isTruncated() ? I18n.t("fsearch.this_folder_has_a_huge_number") + fresh.size() + I18n.t("fsearch.are_searched_use_a_subfolder_as") : "");
 				searchCurrent();
 			});
-		});
+		}, "file-name-index");
+		reader.setDaemon(true);
+		reader.start();
 	}
 
 	private void searchCurrent() {
 		final String searchString = textField.getText();
-		if(StringWorker.isEmpty(searchString))
+		if(StringWorker.isEmpty(searchString)) {
+			searchSequence.incrementAndGet(); // the results of the text just deleted do not come back
+			SwingUtilities.invokeLater(() -> {
+				fileDropList.setFiles(new java.util.ArrayList<File>());
+				if (index != null && index.isReady() && !index.isTruncated())
+					setPopUpWarning(null);
+			});
 			return;
+		}
 
 		final FileNameIndex current = index;
 		if (current == null || (!current.isReady() && current.size() == 0)) {
@@ -411,8 +421,12 @@ public class FileNameSearchDialog extends ParentDialog {
 				}
 				if (matches.size() >= limit)
 					setPopUpWarning(I18n.t("fsearch.result_number_limited_to") + matches.size() + I18n.t("fsearch.results"));
+				else if (!current.isReady())
+					setPopUpWarning(I18n.t("fsearch.reading_the_files_of_the_folder"));
+				else if (current.isTruncated())
+					setPopUpWarning(I18n.t("fsearch.huge_folder_only_the_first") + current.size() + I18n.t("fsearch.files_are_searched"));
 				else
-					setPopUpWarning(current.isTruncated() ? I18n.t("fsearch.huge_folder_only_the_first") + current.size() + I18n.t("fsearch.files_are_searched") : null);
+					setPopUpWarning(matches.isEmpty() ? I18n.t("fsearch.no_file_with_this_name") : null);
 
 				fileDropList.setFiles(matches);
 			});

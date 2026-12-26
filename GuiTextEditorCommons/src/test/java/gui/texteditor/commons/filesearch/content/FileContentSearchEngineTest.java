@@ -407,13 +407,40 @@ public class FileContentSearchEngineTest {
 	}
 
 	@Test
-	public void blankAndInvalidFiltersAreIgnored() {
+	public void blankFiltersAreIgnored() {
 		List<File> all = files("a.txt", "b.txt");
 		assertEquals(names(all), names(FileContentSearch.applyFilters(all, filterDto("   "))));
-		assertEquals(names(all), names(FileContentSearch.applyFilters(all, filterDto("("))));
+		assertEquals(Arrays.asList("a.txt"), names(FileContentSearch.applyFilters(all, filterDto(" ", "a*"))));
+	}
+
+	/** They were read as regular expressions: "." was any character, "(1)" a group, "(" made the filter disappear */
+	@Test
+	public void onlyTheWildcardsAreSpecial() {
+		List<File> all = files("notes (1).txt", "notes 1.txt", "a.cpp", "xcpp", "C++/b.txt");
+		assertEquals(Arrays.asList("notes (1).txt"), names(FileContentSearch.applyFilters(all, filterDto("*(1).txt"))));
+		assertEquals(Arrays.asList("a.cpp"), names(FileContentSearch.applyFilters(all, filterDto("*.cpp"))));
+		assertEquals(Arrays.asList("C++/b.txt"), names(FileContentSearch.applyFilters(all, filterDto("*C++/*"))));
 		assertEquals(names(all), names(FileContentSearch.applyFilters(all, filterDto("<>("))));
-		// a valid filter next to an invalid one still applies
-		assertEquals(Arrays.asList("a.txt"), names(FileContentSearch.applyFilters(all, filterDto("(", "a*"))));
+	}
+
+	/** As the example of the tooltip is written: a space after the comma */
+	@Test
+	public void spaceBeforeTheExclusionSign() {
+		List<File> all = files("src/A.java", "DIR/B.java");
+		assertEquals(Arrays.asList("src/A.java"), names(FileContentSearch.applyFilters(all, filterDto("*.java", " <>*DIR/*"))));
+	}
+
+	@Test
+	public void aNameWithoutFoldersMatchesTheFileWhereverItIs() {
+		List<File> all = files("src/A.java", "src/test/A.java", "src/BA.java");
+		assertEquals(Arrays.asList("src/A.java", "src/test/A.java"), names(FileContentSearch.applyFilters(all, filterDto("A.java"))));
+	}
+
+	@Test
+	public void onWindowsCaseAndSeparatorsAreTheOnesOfTheSystem() {
+		org.junit.Assume.assumeTrue(File.separatorChar != '/');
+		List<File> all = files("src/IMG.JPG", "src/a.txt");
+		assertEquals(Arrays.asList("src/IMG.JPG"), names(FileContentSearch.applyFilters(all, filterDto("*src" + File.separator + "*.jpg"))));
 	}
 
 	@Test

@@ -116,7 +116,6 @@ public class LogSearchFrame extends JFrame {
 	/** Results processed for each tick of the timer: the window stays responsive whatever the number of matches */
 	private static final int SYNC_BUDGET = 150000;
 	private static final int[] CONTEXTS = { 0, 1, 2, 3, 5, 8 };
-	private static final String[] CONTEXT_LABELS = { "No context", "± 1 line", "± 2 lines", "± 3 lines", "± 5 lines", "± 8 lines" };
 	private static final Color MATCH_COLOR = new Color(255, 170, 40);
 	private static final Color BOOKMARK_COLOR = new Color(80, 160, 255);
 	private static final Color[] LABEL_COLORS = { new Color(0, 188, 212), new Color(76, 175, 80), new Color(233, 30, 99), new Color(255, 235, 59),
@@ -162,7 +161,8 @@ public class LogSearchFrame extends JFrame {
 	private final LevelChip[] chips = new LevelChip[LogLevel.COUNT];
 	private final Strip strip = new Strip();
 	private final Pill pillMatches = new Pill();
-	private final ContextChooser cmbContext = new ContextChooser(CONTEXT_LABELS);
+	private final ContextChooser cmbContext = new ContextChooser(new String[] { I18n.t("log.context_none"), I18n.t("log.context_one"),
+			I18n.fmt("log.context_lines", 2), I18n.fmt("log.context_lines", 3), I18n.fmt("log.context_lines", 5), I18n.fmt("log.context_lines", 8) });
 	private final JLabel lblStatus = new FooterLabel();
 	private final JLabel lblCaret = new FooterLabel();
 
