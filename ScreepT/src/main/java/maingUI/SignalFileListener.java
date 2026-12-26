@@ -21,6 +21,7 @@ package maingUI;
 import various.common.light.i18n.I18n;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JFrame;
@@ -28,10 +29,10 @@ import javax.swing.SwingUtilities;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import resources.GeneralConfig;
 import screept.gui.panels.TextEditor;
+import various.common.light.files.InstanceSignal;
 import various.common.light.files.watcher.ChangeDTO;
 import various.common.light.files.watcher.FileChangeMonitor;
 import various.common.light.gui.GuiUtils;
-import various.common.light.utility.properties.PropertiesManager;
 import various.common.light.utility.log.SafeLogger;
 
 /**
@@ -85,32 +86,19 @@ public final class SignalFileListener {
 	}
 
 	public static void loadFilesFromSignal(Class<?> targetFrameClass) {
-		PropertiesManager signalManager = new PropertiesManager(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_PATH);
-		boolean breakLoop = false;
-		int i = 0;
-		List<Integer> toDelete = new ArrayList<>();
-		while(!breakLoop) {
-			String target = signalManager.getProperty(GeneralConfig.SIGNAL_FILE_TO_LAUNCH_PROP_PREFIX + i);
-			logger.info("Loading " + target + " into TextEditor...");
-
-			breakLoop = target == null || "".equals(target.trim());
-
-			File targetFile = new File(target);
-			loadFile(targetFrameClass, targetFile);
-
-			toDelete.add(i);
-
-			i++;
+		List<File> files;
+		try {
+			files = InstanceSignal.takeFiles(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE, GeneralConfig.SIGNAL_FILE_TO_LAUNCH_PROP_PREFIX);
+		} catch (IOException e) {
+			logger.error("Cannot read the files to open", e);
+			return;
 		}
-
-		// Disabled because of ping-pong with listener
-//		GuiUtils.launchRunnable(()->{
-//			signalManager.readFromFile();
-//			for(int k = 0; k < toDelete.size(); k++) {
-//				// Save on file only after having removed all
-//				signalManager.removeProperty(GeneralConfig.SIGNAL_FILE_TO_LAUNCH_PROP_PREFIX + toDelete.get(k), k >= (toDelete.size() - 1));
-//			}
-//		}, true, false, false);
+		if (files.isEmpty()) {
+			return; // the change was our own removal of the files already taken
+		}
+		for (File file : files) {
+			loadFile(targetFrameClass, file);
+		}
 
 		GuiUtilsExtended.extendFramesAndMoveToTop(ctx.frame(), ctx.frame(), JFrame.MAXIMIZED_BOTH);
 		ctx.frame().requestFocus();

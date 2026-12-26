@@ -126,7 +126,12 @@ public class ChangeMonitorManager implements IChangeMonManager{
 				try {
 					Thread.sleep(GeneralConfig.TAIL_CHECKER_REFRESH_PERIOD);
 					if(mainEditorRef.loadedTabObj.getTailMode().get()) {
-						checkChanges();
+						// the tab is read again: on the interface thread, or a tab chosen meanwhile would get the text of this one
+						SwingUtilities.invokeAndWait(() -> {
+							if(mainEditorRef.loadedTabObj != null && mainEditorRef.loadedTabObj.getTailMode().get()) {
+								checkChanges();
+							}
+						});
 					}
 				} catch (InterruptedException e) {
 					logger.error("Can't wait end of cycle of tail checker", e);

@@ -606,7 +606,10 @@ public class TextEditorUtils {
 			if(tabObj != null && tabObj.unsaved) {
 				int choice = dialogHelper.yesNoOrCanc(I18n.t("app.file_is_not_saved_do_you"), "File changed");
 				if (choice == JOptionHelper.OK) {
-					currentTextEditor.subHeaderPanel.btnSaveTextFile.doClick();
+					// this file, not the tab in front
+					if (!currentTextEditor.getCurrentTabEditor().saveTab(tabObj)) {
+						return false;
+					}
 				} else if(choice == JOptionHelper.CANC) {
 					return false;
 				}

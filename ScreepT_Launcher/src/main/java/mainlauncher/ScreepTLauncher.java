@@ -56,7 +56,9 @@ import updater.module.plugins.PluginDTO;
 import updater.module.plugins.PluginManager;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
+import various.common.light.files.InstanceSignal;
 import various.common.light.gui.GuiUtils;
+import screept.launcher.gui.utils.LauncherTheme;
 import various.common.light.gui.LightLicenseViewer;
 import various.common.light.gui.LightLicenseViewer.UserLicenseChoice;
 import various.common.light.gui.UpdateProgressPanel;
@@ -87,6 +89,7 @@ import various.common.light.utility.string.StringWorker;
  *
  */
 public class ScreepTLauncher {
+
 
 	// ScreepTLauncher logger
 	public static SafeLogger logger = new SafeLogger(ScreepTLauncher.class);
@@ -187,6 +190,8 @@ public class ScreepTLauncher {
 		if (args.length > 0 && ARG_SETTINGS_ONLY.equals(args[0])) {
 			settingsOnly = true;
 			args = new String[0];
+		} else {
+			StartupIntegrityDialog.begin();
 		}
 
 		logger.setLoggerAvailable(false);
@@ -215,8 +220,10 @@ public class ScreepTLauncher {
 
 		// FAST START: with "hide launcher at start" the starter written by the last clean launch is reused, without building the launcher.
 		// The full launcher (below) runs when the starter is missing or outdated, or the application does not come up.
+		boolean iniRead = false;
 		if (!settingsOnly && ARGS.length == 0 && GeneralConfig.LICENSE_ACCEPTED) {
 			iniFileManager.initFromINIFile();
+			iniRead = true;
 			if (iniFileManager.isHiddenForThisStart()) {
 				try {
 					startPendingPluginsCleanerThread();
@@ -232,15 +239,22 @@ public class ScreepTLauncher {
 			}
 		}
 
-		loaderGraphics = new LauncherLoaderFrame(I18n.t("launcher.loading_launcher"), ImagesPathConfigurator.LAUNCHER_BACK_IMAGE_PATH, null);
-		loaderGraphics.setIconImage(new ImageIcon(ImagesPathConfigurator.MAIN_APP_ICON).getImage());
-		loaderGraphics.update(I18n.t("launcher.reading_configuration"), 5);
-		loaderGraphics.indeterminate(true);
+		// a window is needed: its classes and the native access are loaded in background meanwhile
+		various.common.light.startup.ClassPreloader.start("/startup/launcher_classes.txt", ScreepTLauncher.class);
+		gui.commons.guistyle.laf.LafWarmUp.start();
+
+		if (!iniRead) {
+			iniFileManager.initFromINIFile();
+		}
+		LauncherTheme.apply();
+		// the loading window only when the launcher window will not appear: opening both would only delay it
+		if (!settingsOnly && GeneralConfig.LICENSE_ACCEPTED && (ARGS.length != 0 || iniFileManager.isHiddenForThisStart())) {
+			loaderGraphics = new LauncherLoaderFrame(I18n.t("launcher.loading_launcher"), ImagesPathConfigurator.LAUNCHER_BACK_IMAGE_PATH, null);
+			loaderGraphics.setIconImage(new ImageIcon(ImagesPathConfigurator.MAIN_APP_ICON).getImage());
+			loaderGraphics.indeterminate(true);
+		}
 
 		GuiUtils.setupTooltips(500, 30000, new Font("Segoe UI", Font.PLAIN, 17));
-
-		loaderGraphics.update(I18n.t("launcher.checking_license_status"), 10);
-		loaderGraphics.indeterminate(true);
 
 		// SHOW LICENSE IF MARKED AS UNACCEPTED
 		if (!GeneralConfig.LICENSE_ACCEPTED) {
@@ -248,7 +262,6 @@ public class ScreepTLauncher {
 			LightLicenseViewer licenseViewer;
 			UserLicenseChoice choice;
 			do {
-				loaderGraphics.setVisible(false);
 				LightLicenseViewer.offerLanguageChoice = true;
 				licenseViewer = new LightLicenseViewer(
 						GeneralConfig.LICENSE_FILE,
@@ -273,25 +286,28 @@ public class ScreepTLauncher {
 		PropertyConfigurator.configure(GeneralConfig.LAUNCHER_LOG_PROPS_PATH);
 		appLogStart();
 
-		loaderGraphics.setVisible(true);
-		loaderGraphics.indeterminate(false, I18n.t("launcher.deleting_pending_updates_plugins_files_to"));
+		progress(I18n.t("launcher.deleting_pending_updates_plugins_files_to"), 5);
 		if (!settingsOnly) {
 			startPendingPluginsCleanerThread();
 		}
 
 		JVM_ARGS = " -Djava.library.path=\"./" + GeneralConfig.RESOURCES_DIR + "lib" + File.pathSeparator + "\"";
 
-		loaderGraphics.update(I18n.t("launcher.initializing_launcher"), 10);
+		progress(I18n.t("launcher.initializing_launcher"), 10);
 
-		loaderGraphics.update(I18n.t("launcher.reading_configuration_file") + DEFAULT_INI_PATH, 15);
-		iniFileManager.initFromINIFile();
-
-		loaderGraphics.update(I18n.t("launcher.starting_launcher"), 25);
+		progress(I18n.t("launcher.starting_launcher"), 25);
 		start();
 
-		loaderGraphics.update(I18n.t("launcher.launcher_ready"), 100, 0);
+		progress(I18n.t("launcher.launcher_ready"), 100);
 
 	}// end main
+
+	/** Text and percentage of the loading window, when there is one */
+	private static void progress(String text, int percent) {
+		if (loaderGraphics != null) {
+			loaderGraphics.update(text, percent);
+		}
+	}
 
 	public static File[] getFileArrayFromStrings(String[] filePaths) {
 		try {
@@ -333,13 +349,18 @@ public class ScreepTLauncher {
 	public ScreepTLauncher() {
 
 		jvmHelper = new JvmHelper(IniFileManager.MAX_JRE_VERSION, IniFileManager.MIN_JRE_VERSION);
+		// Java chosen by hand in a previous start, unless another one was preferred later
+		File manualJvm = new File(iniFileManager.manualPathJvm);
+		if (!iniFileManager.manualPathJvm.isEmpty() && iniFileManager.manualPathJvm.equals(iniFileManager.preferredJvm) && manualJvm.isDirectory()) {
+			jvmHelper.manualPath_Jvm = manualJvm.getAbsolutePath();
+		}
 		commandsAssembler = new CommandsAssembler(jvmHelper);
 
-		loaderGraphics.update(I18n.t("launcher.defining_listeners"), 35);
+		progress(I18n.t("launcher.defining_listeners"), 35);
 
 		defineActionListeners();
 
-		loaderGraphics.update(I18n.t("launcher.analyzing_system"), 45);
+		progress(I18n.t("launcher.analyzing_system"), 45);
 		analyzeBeforeLauncher();
 
 		// if there aren't blocking problems and direct launch configured or args are
@@ -358,7 +379,7 @@ public class ScreepTLauncher {
 
 			SysUtils.launchBatchOrBash(generatedNativeLauncherPath, !ScreepTLauncher.iniFileManager.viewShellAfterStart);
 
-			loaderGraphics.update(I18n.t("launcher.launcher_ready"), 101);
+			progress(I18n.t("launcher.launcher_ready"), 101);
 
 			try {
 				Thread.sleep(1000);
@@ -403,7 +424,7 @@ public class ScreepTLauncher {
 		}
 		logger.info(this.getClass().getName() + " Loaded");
 
-		loaderGraphics.update(I18n.t("launcher.preparing_launch"), 85);
+		progress(I18n.t("launcher.preparing_launch"), 85);
 	}
 
 	/**
@@ -480,7 +501,10 @@ public class ScreepTLauncher {
 		logger.info("Creating launcher file : " + initFilePath);
 
 		// write commands to build bash/batch starter file
-		boolean written = FileWorker.writeStringToFile(commandList, new File(initFilePath), true);
+		boolean accents = !java.nio.charset.StandardCharsets.US_ASCII.newEncoder().canEncode(commandList);
+		boolean written = currentOS.isWindows() && accents
+				? FileWorker.writeStringToFileEncoded(commandList, new File(initFilePath), true, SysUtils.consoleEncoding())
+				: FileWorker.writeStringToFile(commandList, new File(initFilePath), true);
 
 		String msg = (written) ? I18n.t("launcher.write_completed_correctly") : I18n.t("launcher.write_not_succeded_for_some_error");
 		logger.info(msg);
@@ -509,12 +533,22 @@ public class ScreepTLauncher {
 				if (tempManualJvm != null && tempManualJvm.exists()) {
 					jvmHelper.manualPath_Jvm = tempManualJvm.getAbsolutePath();
 					ScreepTLauncher.iniFileManager.manualPathJvm = jvmHelper.manualPath_Jvm;
-					if (jvmHelper.checkSingleJavaVersionOK(jvmHelper.manualPath_Jvm.replace("\bin", ""))) {
+					if (jvmHelper.isOKManualJVM()) {
 						ScreepTLauncher.iniFileManager.preferredJvm = jvmHelper.manualPath_Jvm;
+						rememberManualJvm(jvmHelper.manualPath_Jvm);
 					}
 				}
 			}
 		};
+	}
+
+	private static void rememberManualJvm(String binFolder) {
+		try {
+			iniFileManager.writeValueToIniConfiguration(IniFileManager.INI_JVM_OPT, "manualPathJvm", binFolder);
+			iniFileManager.writeValueToIniConfiguration(IniFileManager.INI_JVM_OPT, "preferredJvm", binFolder);
+		} catch (Exception e) {
+			logger.error("Cannot remember the Java chosen by hand", e);
+		}
 	}
 
 	private static void appLogStart() {
@@ -681,6 +715,7 @@ public class ScreepTLauncher {
 		}
 
 		try {
+			applySavedProxy();
 
 			ArrayList<PluginDTO> pluginsListFromWeb = manager.discoverLatestPlugins();
 
@@ -694,6 +729,7 @@ public class ScreepTLauncher {
 						// only this plugin is refused: the other pending updates go on
 						logger.error(e.getMessage());
 						new JOptionHelper(null).error(e.getMessage());
+						manager.removeFromPendingPluginUpdate(dto.getName());
 						continue;
 					}
 					manager.updateCache(downloadedDto);
@@ -706,9 +742,8 @@ public class ScreepTLauncher {
 		} catch (Throwable e) {
 			logger.error("Cannot update pending plugins installations! Try to launch Application and manually reinstall them", e);
 			new JOptionHelper(null).error(I18n.t("launcher.cannot_update_pending_plugins_installations"));
-		} finally {
-			manager.removeAllFromPendingPluginUpdate();
 		}
+		// the plugins not installed (no network, server down) stay pending: their old files are already gone, the next start tries again
 	}
 
 	// Do other operations such as modify registry or stuff like this
@@ -759,26 +794,28 @@ public class ScreepTLauncher {
 		logger.setLoggerAvailable(oldLogger);
 	}
 
+	/** The launcher downloads too: behind a proxy it needs the settings the application applies at its start */
+	private static void applySavedProxy() {
+		try {
+			various.common.light.network.proxy.ProxySettingsGUI.applySaved(GeneralConfig.DEF_PROXY_CONFIG_STRING);
+		} catch (Exception e) {
+			logger.warn("Cannot apply the saved network settings", e);
+		}
+	}
+
 	/**
 	 * Check if there is already an instance running, and in that case show a
 	 * message to inform user or open the file into runnig instance
 	 */
 	public static void checkAlreadyRunning() {
-		boolean alreadyRunning = GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE != null && GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE.exists();
+		boolean alreadyRunning = GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE != null && InstanceSignal.isRunning(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE);
 		if (alreadyRunning) {
 
 			boolean runNewInstance = false;
 
 			if (argumentsFiles != null && argumentsFiles.length > 0) {
 				try {
-					int i = 0;
-					PropertiesManager propertyManager = new PropertiesManager(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE);
-					for (File currentToOpen : argumentsFiles) {
-						propertyManager.dynamicFileBindingsDef.setProperty(GeneralConfig.SIGNAL_FILE_TO_LAUNCH_PROP_PREFIX + i,
-								currentToOpen.getCanonicalPath());
-						i++;
-					}
-					propertyManager.saveAllProperties();
+					InstanceSignal.sendFiles(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE, GeneralConfig.SIGNAL_FILE_TO_LAUNCH_PROP_PREFIX, argumentsFiles);
 				} catch (IOException e) {
 					logger.error("{}", e);
 				}

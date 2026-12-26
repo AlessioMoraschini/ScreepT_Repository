@@ -878,7 +878,7 @@ public class CustomizeParametersPanel extends JFrame{
 	
 	private int getPercFromScale(float scale) {
 		int base = 1;
-		int result = (int)((scale - base)*100);
+		int result = Math.round((scale - base)*100);
 		return result;
 	}
 	

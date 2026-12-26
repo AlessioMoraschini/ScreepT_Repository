@@ -206,6 +206,8 @@ public class LauncherMainPanel extends JFrame{
 	private static JComboBox<I18n.Language> languageCombo() {
 		JComboBox<I18n.Language> combo = new JComboBox<>(I18n.LANGUAGES.toArray(new I18n.Language[0]));
 		combo.setSelectedItem(I18n.getLanguageInfo(I18n.getLanguage()));
+		// the width of a name in Latin letters: measuring the Chinese one loads its fonts and delays the window (about 300 ms)
+		combo.setPrototypeDisplayValue(I18n.getLanguageInfo("pt"));
 		combo.addActionListener(e -> {
 			I18n.setLanguage(((I18n.Language) combo.getSelectedItem()).code);
 			ScreepTLauncher.rememberInterfaceLanguage();

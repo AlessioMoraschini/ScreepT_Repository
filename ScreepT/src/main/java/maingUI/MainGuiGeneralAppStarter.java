@@ -100,6 +100,12 @@ public class MainGuiGeneralAppStarter {
 
 	public static final String MAIN_SIGNAL_PROPERTY = "MAIN_APP_IS_ACTIVE";
 
+	static {
+		// first of all: the rest of the start finds its classes and the native access already loaded
+		various.common.light.startup.ClassPreloader.start("/startup/app_classes.txt", MainGuiGeneralAppStarter.class);
+		gui.commons.guistyle.laf.LafWarmUp.start();
+	}
+
 	public static final Benchmarker SCREEPT_BENCHMARKER = new Benchmarker(true);
 	static {
 		SCREEPT_BENCHMARKER.start();
@@ -145,10 +151,15 @@ public class MainGuiGeneralAppStarter {
 
 	private static long startTime;
 
+	/** Reads CONFIG.ini while the loading window is prepared (null result: it is read again, showing the problem) */
+	private static volatile INItializer earlyConfiguration;
+	private static final Thread configurationReader = new Thread(MainGuiGeneralAppStarter::readConfigurationEarly, "configuration-reader");
+
 	public static void main(String[] args) {
 		System.setProperty("sun.java2d.dpiaware", "true");
 		startTime = System.currentTimeMillis();
 		logger.setLoggerAvailable(false);
+		configurationReader.start();
 		various.common.light.gui.IsolatedHtmlKit.primeSwingLabels();
 		installWindowIcons();
 
@@ -315,7 +326,7 @@ public class MainGuiGeneralAppStarter {
 		try {
 			step("network config loading started");
 			loaderGraphics.update("Preloading Network configuration", 1);
-			new ProxySettingsGUI(ModalityType.TOOLKIT_MODAL, true, GeneralConfig.DEF_PROXY_CONFIG_STRING);
+			ProxySettingsGUI.applySaved(GeneralConfig.DEF_PROXY_CONFIG_STRING);
 			step("network config loading finished");
 			logger.info("Network configuration applied");
 		} catch (Exception e) {
@@ -336,13 +347,33 @@ public class MainGuiGeneralAppStarter {
 		}
 	}
 
+	private static void readConfigurationEarly() {
+		try {
+			if (!GeneralConfig.LICENSE_ACCEPTED) {
+				return; // the language chosen with the license is written in the same file: read it after
+			}
+			// first the general values: the ones of the user replace them (e.g. the biggest file the editor opens)
+			GeneralConfig.initLazyGeneralConfig();
+			INItializer configuration = new INItializer(new Wini(new File(GeneralConfig.DEFAULT_INI)));
+			configuration.readConfigIniFile();
+			earlyConfiguration = configuration;
+		} catch (Exception e) {
+			logger.warn("Configuration not read in advance: " + e);
+		}
+	}
+
 	/** Module: user configuration (CONFIG.ini) and what depends on it: language, window placement, themes, tab viewers */
 	private static void loadUserConfiguration() {
 		try {
 			loaderGraphics.update("Initializing user configuration", 1);
-			currentConfiguration = new INItializer(new Wini(new File(GeneralConfig.DEFAULT_INI)));
-			currentConfiguration.readConfigIniFile();
-		} catch (IOException e) {
+			configurationReader.join();
+			INItializer configuration = earlyConfiguration;
+			if (configuration == null) {
+				configuration = new INItializer(new Wini(new File(GeneralConfig.DEFAULT_INI)));
+				configuration.readConfigIniFile();
+			}
+			currentConfiguration = configuration;
+		} catch (IOException | InterruptedException e) {
 			logger.error("Exception happened during loading of file [ " + GeneralConfig.RESOURCES_DIR + "CONFIG.ini]!", e);
 			throw new RuntimeException(e);
 		}
@@ -573,6 +604,7 @@ public class MainGuiGeneralAppStarter {
 		try {
 			GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE.createNewFile();
 			FileWorker.writeStringToFile(MAIN_SIGNAL_PROPERTY, GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE, true);
+			various.common.light.files.InstanceSignal.holdAlive(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE);
 		} catch (Exception e) {
 			logger.error("Error writing signal file [" + GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE.getAbsolutePath() + "]");
 		}

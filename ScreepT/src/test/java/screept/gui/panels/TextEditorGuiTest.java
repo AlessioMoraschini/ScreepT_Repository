@@ -366,6 +366,45 @@ public class TextEditorGuiTest {
 		assertEquals("changed outside\n!", txt(tab()));
 	}
 
+	/** The tab was emptied before reading: with the file locked, the first save replaced its content with nothing */
+	@Test
+	public void aFileThatCannotBeReadKeepsTheTextAndIsNeverAnEmptyTab() throws Exception {
+		Assume.assumeTrue("only Windows refuses to read a locked file", File.separatorChar == '\\');
+		File f = newFile(tmp.getRoot(), "locked.txt", "precious\n");
+		File other = newFile(tmp.getRoot(), "other.txt", "too\n");
+		open(f);
+		int before = tabCount();
+		try (java.io.RandomAccessFile a = new java.io.RandomAccessFile(f, "rw"); java.nio.channels.FileLock la = a.getChannel().lock();
+				java.io.RandomAccessFile b = new java.io.RandomAccessFile(other, "rw"); java.nio.channels.FileLock lb = b.getChannel().lock()) {
+			edt(() -> {
+				tabs().reloadCurrentTab(false);
+				return null;
+			});
+			assertEquals("precious\n", txt(tab()));
+			assertEquals(1, fx.dialogs.errors());
+			assertNull(edt(() -> tabs().addTab(other)));
+			assertEquals(before, tabCount());
+			assertEquals(2, fx.dialogs.errors());
+		}
+	}
+
+	/** "Yes, save" saved the tab in front instead of the renamed one */
+	@Test
+	public void renamingAFileInAnotherTabSavesThatOneOnly() throws Exception {
+		File back = newFile(tmp.getRoot(), "back.txt", "back\n");
+		File front = newFile(tmp.getRoot(), "front.txt", "front\n");
+		open(back);
+		append(tab(), "edit B");
+		open(front);
+		append(tab(), "edit A");
+		fx.dialogs.answers.add(Boolean.TRUE);
+		assertTrue(edt(() -> editor.textEditorUtils.renameFile(back, "renamed.txt", false)));
+		flushEdt();
+		assertEquals("back\nedit B", read(new File(tmp.getRoot(), "renamed.txt")).replace("\r\n", "\n"));
+		assertEquals("the tab in front was not asked about", "front\n", read(front).replace("\r\n", "\n"));
+		assertTrue(tab().unsaved);
+	}
+
 	@Test
 	public void reloadOfATabWithoutFileIsReportedNotSilentlyIgnored() throws Exception {
 		edt(new Runnable() {

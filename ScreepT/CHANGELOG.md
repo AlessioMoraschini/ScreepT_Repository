@@ -8,7 +8,7 @@
 
 ## 0.9.126 - 2026-12-26
 
-> Easier from the first minute: the home page starts what you need, menus and options speak plainly, and wrong passwords are explained
+> Faster to start and easier from the first minute: the home page starts what you need, menus and options speak plainly, and wrong passwords are explained
 
 ### New
 - Home page: six buttons to write, open a file, search in files, encrypt, open your passwords and read the guide.
@@ -16,6 +16,7 @@
 - Password vault: with no vault yet, the window explains what it is and how to create the first one.
 
 ### Improved
+- ScreepT and its launcher start much faster: on our test PC the window is ready in about half the time.
 - Launcher: the start options show only the ones that matter, the others are under "Advanced options"; the requirements window says plainly if something is missing.
 - Creept: before decrypting you choose between a folder and "only until ScreepT closes"; when it fails the message tells why (wrong password, for instance), and no empty folder is left behind.
 - Creept: long phrases are accepted as good passwords; "Password1234" no longer looks strong.
@@ -29,6 +30,13 @@
 - The speed of the text reader went back to 100 at every start.
 - Plugins: a download could fail when the PC was busy.
 - Launcher: a confirmation could open behind its window; "Reset" did not restore the garbage collector.
+- Opening a file could put back, in the configuration file, the options as they were when ScreepT started.
+- Text editor: a file that cannot be read (locked by another program, for instance) is reported, instead of opening as an empty tab.
+- Pasting files in the tree asks before replacing the ones already there; a copy that is not complete is reported.
+- Image Studio: saving a smaller image over a bigger one left remains of the old one; images not saved are asked about at the exit.
+- Opening a file while ScreepT is running brings its window to the front, and ScreepT opens again normally after a crash.
+- Launcher: files with accents or % in the name open; the Java chosen by hand and the proxy are remembered.
+- Updates: when a file is in use you can try again, instead of getting an incomplete update.
 
 ## 0.9.125 - 2026-12-26
 

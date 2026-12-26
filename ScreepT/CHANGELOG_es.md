@@ -1,3 +1,35 @@
+## 0.9.126 - 2026-12-26
+
+> Arranca más rápido y es más fácil desde el primer minuto: la página de inicio abre lo que necesitas, menús y opciones hablan claro y se explican las contraseñas incorrectas
+
+### New
+- Página de inicio: seis botones para escribir, abrir un archivo, buscar en los archivos, cifrar, abrir tus contraseñas y leer la guía.
+- Menú Archivo: nuevo archivo, abrir, guardar y guardar como (Ctrl+O funciona desde cualquier página). Las entradas de configuración están ahora en Preferencias, en Configuración (avanzada).
+- Almacén de contraseñas: si aún no tienes ninguno, la ventana explica qué es y cómo crear el primero.
+
+### Improved
+- ScreepT y su launcher arrancan mucho más rápido: en nuestro PC de pruebas la ventana está lista en cerca de la mitad de tiempo.
+- Launcher: las opciones de inicio muestran solo las importantes, las demás están en las opciones avanzadas; la ventana de requisitos dice claramente si falta algo.
+- Creept: antes de descifrar eliges entre una carpeta y "solo hasta cerrar ScreepT"; si falla, el mensaje dice por qué (por ejemplo, contraseña incorrecta) y no queda ninguna carpeta vacía.
+- Creept: las frases largas se aceptan como buenas contraseñas; "Password1234" ya no parece segura.
+- Opciones: nombres más claros.
+- Editor de texto: los archivos nuevos empiezan como texto simple; el campo de contraseña vacío ya no es rojo.
+
+### Fixed
+- Los cambios en archivos descifrados solo hasta cerrar ScreepT se perdían al salir sin aviso.
+- Editor de texto: la contraseña se podía leer en pantalla al llegar al campo con el teclado.
+- Abrir un archivo podía devolver, en el archivo de configuración, las opciones que había al iniciar ScreepT.
+- Editor de texto: un archivo que no se puede leer (por ejemplo, bloqueado por otro programa) se comunica, en lugar de abrirse como pestaña vacía.
+- Pegar archivos en el árbol pregunta antes de reemplazar los existentes; una copia incompleta se comunica.
+- Image Studio: guardar una imagen más pequeña sobre otra más grande dejaba restos de la antigua; al salir se pregunta por las imágenes sin guardar.
+- Abrir un archivo con ScreepT en marcha trae su ventana al frente, y tras un fallo ScreepT se abre de nuevo con normalidad.
+- Launcher: se abren los archivos con acentos o % en el nombre; se recuerdan el Java elegido a mano y el proxy.
+- Launcher: una confirmación podía abrirse detrás de su ventana; "Restablecer" no restauraba el recolector de basura.
+- Actualizaciones: si un archivo está en uso puedes reintentar, en lugar de quedarte con una actualización incompleta.
+- Plugins: una descarga podía fallar con el PC muy ocupado.
+- Los mensajes de varias líneas perdían los saltos de línea.
+- La velocidad del lector de texto volvía a 100 en cada inicio.
+
 ## 0.9.125 - 2026-12-26
 
 > Archivos más seguros: guardar, renombrar y eliminar ya no puede perder datos, y OneDrive ya no provoca falsas preguntas de "archivo modificado"

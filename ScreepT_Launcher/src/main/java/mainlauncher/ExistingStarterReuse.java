@@ -26,6 +26,7 @@ import java.util.List;
 
 import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
+import various.common.light.files.InstanceSignal;
 
 /**
  * Fast start: when the launcher is set to start directly ("hide launcher at start") the starter file written by a previous
@@ -105,17 +106,17 @@ public final class ExistingStarterReuse {
 		}
 		long deadline = System.currentTimeMillis() + APP_START_TIMEOUT_MS;
 		while (System.currentTimeMillis() < deadline) {
-			if (signal.exists()) {
+			if (InstanceSignal.isRunning(signal)) {
 				return true;
 			}
 			try {
 				Thread.sleep(POLL_MS);
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
-				return signal.exists();
+				return InstanceSignal.isRunning(signal);
 			}
 		}
-		return signal.exists();
+		return InstanceSignal.isRunning(signal);
 	}
 
 	/** The Java the starter was generated for must still be there (empty path means "the one in the PATH") */

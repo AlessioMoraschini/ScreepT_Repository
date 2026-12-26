@@ -580,6 +580,18 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	/** Reads the file into the text area of the tab; the tab remembers the encoding, to save the file with the same one */
+	/** A file locked by another program or on a lost network drive: an empty tab bound to it would replace its content at the first save */
+	private boolean canBeRead(File file) {
+		try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+			in.read();
+			return true;
+		} catch (IOException e) {
+			logger.error("Cannot read " + file, e);
+			dialogHelper.error(I18n.fmt("editor.cannot_read_file", file.getName()), I18n.t("editor.cannot_read_file_title"));
+			return false;
+		}
+	}
+
 	private void readFileIntoTab(TabTextEditorObject tab, File file, boolean goToStart) {
 		if (file == null) {
 			return; // a new empty tab: nothing to read, the default encoding is used when it is saved
@@ -907,7 +919,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			return;
 		}
 		// the same check of the immediate load: too big a file asks what to do, and its tab goes away if it is not loaded here
-		if (!validateFileToOpen(file, true)) {
+		if (!validateFileToOpen(file, true) || !canBeRead(file)) {
 			SwingUtilities.invokeLater(() -> removeTab(indexOfTab(tab)));
 			return;
 		}
@@ -965,6 +977,9 @@ public class CustomTabbedEditor implements ITabsManager {
 	public TabTextEditorObject addTab(File file) {
 		if (isEncryptedFile(file)) {
 			logger.warn("Encrypted file not loaded as plain text: " + file);
+			return null;
+		}
+		if (file != null && file.isFile() && !canBeRead(file)) {
 			return null;
 		}
 		try {
@@ -1029,6 +1044,11 @@ public class CustomTabbedEditor implements ITabsManager {
 				loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
 				alreadyLoading = false;
 				return;
+			}
+
+			if (!canBeRead(loadedTabObj.loadedFile)) {
+				loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
+				return; // the text stays as it was
 			}
 
 			alreadyLoading = true;
@@ -1547,7 +1567,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			}
 			if (!tab.isEmbeddedViewer()) {
 				tab.textArea.setEditable(true);
-				if (!validateFileToOpen(file, true)) {
+				if (!validateFileToOpen(file, true) || !canBeRead(file)) {
 					SwingUtilities.invokeLater(() -> removeTab(indexOfTab(tab)));
 					return;
 				}
@@ -1844,19 +1864,28 @@ public class CustomTabbedEditor implements ITabsManager {
 		boolean done = true;
 		for (TabTextEditorObject element : loadedList.getList()) {
 			if (element.unsaved && !element.isEmbeddedViewer() && element.loadedFile != null && element.loadedFile.exists()) {
-				String text = StringWorker.normalizeStringToEol(element.textArea.getText(), eolFor(element));
-				if (!writeTabToFile(element, text, element.loadedFile)) {
-					done = false;
-				} else {
-					element.unsaved = false;
-					SwingUtilities.invokeLater(() -> {
-						changeMonManager.removePendingFiredChanges(element.loadedFile);
-					});
-				}
+				done &= writeOverItsFile(element);
 			}
 		}
 		updateAllTabHeaders();
 		return done;
+	}
+
+	/** Saves one tab over its file, also when it is not the tab in front; false if it could not be written */
+	public boolean saveTab(TabTextEditorObject tab) {
+		boolean done = writeOverItsFile(tab);
+		updateAllTabHeaders();
+		return done;
+	}
+
+	private boolean writeOverItsFile(TabTextEditorObject tab) {
+		String text = StringWorker.normalizeStringToEol(tab.textArea.getText(), eolFor(tab));
+		if (!writeTabToFile(tab, text, tab.loadedFile)) {
+			return false;
+		}
+		tab.unsaved = false;
+		SwingUtilities.invokeLater(() -> changeMonManager.removePendingFiredChanges(tab.loadedFile));
+		return true;
 	}
 
 	/** Tab switch must be instant: heavy work (theme, options, folding, file check) is coalesced and runs when the user stops switching */

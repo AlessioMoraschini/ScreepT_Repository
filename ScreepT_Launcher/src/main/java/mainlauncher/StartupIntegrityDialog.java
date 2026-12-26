@@ -23,12 +23,14 @@ import java.io.File;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Future;
 
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 
 import resources.GeneralConfig;
 import updater.signing.SecurityPolicy;
+import updater.signing.AppIntegrity;
 import updater.signing.StartupCheck;
 import various.common.light.i18n.I18n;
 import various.common.light.utility.log.SafeLogger;
@@ -41,7 +43,14 @@ final class StartupIntegrityDialog {
 
 	private static final SafeLogger logger = new SafeLogger(StartupIntegrityDialog.class);
 
+	private static Future<AppIntegrity.Report> started;
+
 	private StartupIntegrityDialog() {
+	}
+
+	/** Starts reading the program files; {@link #checkOrExit} waits for the result */
+	static void begin() {
+		started = StartupCheck.verifyInBackground(new File("").getAbsoluteFile());
 	}
 
 	/**
@@ -64,7 +73,7 @@ final class StartupIntegrityDialog {
 			return;
 		}
 		String version = SecurityPolicy.stricter(StartupIntegrityDialog.class.getPackage().getImplementationVersion(), GeneralConfig.APP_VERSION);
-		String problem = StartupCheck.problem(appDir, version, System.getenv("SCREEPT_DEV") != null, ScreepTLauncher.iniFileManager.configuredJar());
+		String problem = StartupCheck.problem(appDir, version, System.getenv("SCREEPT_DEV") != null, ScreepTLauncher.iniFileManager.configuredJar(), started);
 		if (problem == null) {
 			return;
 		}

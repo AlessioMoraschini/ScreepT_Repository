@@ -612,6 +612,11 @@ public class MainGuiUtils {
 
 		if(ctx.textEditor() != null && !isTextEditorActive(false) && isAllSavedInTextEditor()) {
 			try {
+				MainGuiManager.backupOpenedFilesInConfig(); // the same tabs come back when the editor is opened again
+			} catch (RuntimeException e) {
+				logger.error("Cannot remember the open files", e);
+			}
+			try {
 				ctx.textEditor().finalize();
 			} catch (Throwable e) {
 				logger.warn("Cannot finalize text editor panel", e);

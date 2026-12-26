@@ -38,6 +38,7 @@ import java.util.Locale;
 import java.util.Random;
 
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 import screept.gui.panels.home.HomeActions;
@@ -92,6 +93,8 @@ public class MatrixHomePanel extends JPanel {
 	private char[] rainGlyphs;
 
 	// layers
+	/** The image is being fitted in background: until then there are no cells to reveal and nothing to fade in */
+	private boolean fitting;
 	private BufferedImage fittedImage; // source fitted and centered on black, panel sized
 	private BufferedImage glyphLayer; // revealed glyphs, transparent elsewhere
 	private BufferedImage frameBase; // fittedImage + glyphLayer, rebuilt only when dirty
@@ -322,21 +325,13 @@ public class MatrixHomePanel extends JPanel {
 		rows = (height + cellH - 1) / cellH;
 
 		fittedImage = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-		Graphics2D g = fittedImage.createGraphics();
-		g.setColor(Color.BLACK);
-		g.fillRect(0, 0, width, height);
-		int srcW = source == null ? -1 : source.getWidth(null);
-		int srcH = source == null ? -1 : source.getHeight(null);
-		if (srcW > 0 && srcH > 0) {
-			double scale = Math.min((double) width / srcW, (double) height / srcH);
-			int w = (int) Math.round(srcW * scale);
-			int h = (int) Math.round(srcH * scale);
-			g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-			g.drawImage(source, (width - w) / 2, (height - h) / 2, w, h, null);
+		cellColors = new Color[cols * rows];
+		if (completed) {
+			// the page is already drawn: the new size must be complete at once
+			cellColors = fit(fittedImage, cols, rows);
+		} else {
+			fitInBackground(fittedImage, cols, rows);
 		}
-		g.dispose();
-
-		sampleCellColors(width, height);
 
 		if (glyphGraphics != null) {
 			glyphGraphics.dispose();
@@ -370,10 +365,59 @@ public class MatrixHomePanel extends JPanel {
 		scene = null;
 	}
 
+	/** Scaling the image takes about 100 ms: the rain starts at once and finds the cells as soon as they are ready */
+	private void fitInBackground(BufferedImage target, int targetCols, int targetRows) {
+		fitting = true;
+		Thread worker = new Thread(() -> {
+			Color[] colors = null;
+			try {
+				colors = fit(target, targetCols, targetRows);
+			} finally {
+				Color[] ready = colors;
+				SwingUtilities.invokeLater(() -> {
+					if (target != fittedImage) {
+						return; // resized meanwhile: another one is on its way
+					}
+					fitting = false;
+					if (ready != null) {
+						cellColors = ready;
+					}
+					if (completed) {
+						revealAll();
+					}
+					baseDirty = true;
+				});
+			}
+		}, "home-image");
+		worker.setDaemon(true);
+		worker.start();
+	}
+
+	/** Draws the source, fitted and centered, on the target and returns the color of each cell */
+	private Color[] fit(BufferedImage target, int targetCols, int targetRows) {
+		int width = target.getWidth(), height = target.getHeight();
+		Graphics2D g = target.createGraphics();
+		g.setColor(Color.BLACK);
+		g.fillRect(0, 0, width, height);
+		int srcW = source == null ? -1 : source.getWidth(null);
+		int srcH = source == null ? -1 : source.getHeight(null);
+		if (srcW > 0 && srcH > 0) {
+			double scale = Math.min((double) width / srcW, (double) height / srcH);
+			int w = (int) Math.round(srcW * scale);
+			int h = (int) Math.round(srcH * scale);
+			g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+			g.drawImage(source, (width - w) / 2, (height - h) / 2, w, h, null);
+		}
+		g.dispose();
+
+		return sampleCellColors(target, targetCols, targetRows);
+	}
+
 	/** Averages the fitted image under each cell; dark cells stay null and never get a glyph. */
-	private void sampleCellColors(int width, int height) {
-		int[] pixels = ((DataBufferInt) fittedImage.getRaster().getDataBuffer()).getData();
-		cellColors = new Color[cols * rows];
+	private Color[] sampleCellColors(BufferedImage image, int cols, int rows) {
+		int width = image.getWidth(), height = image.getHeight();
+		int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+		Color[] colors = new Color[cols * rows];
 		float[] hsb = new float[3];
 
 		for (int r = 0; r < rows; r++) {
@@ -396,10 +440,11 @@ public class MatrixHomePanel extends JPanel {
 				Color.RGBtoHSB((int) (red / count), (int) (green / count), (int) (blue / count), hsb);
 				if (hsb[2] >= MIN_CELL_BRIGHTNESS) {
 					// boost: thin strokes average to dark tones
-					cellColors[r * cols + c] = Color.getHSBColor(hsb[0], hsb[1], Math.min(1f, hsb[2] * 2.2f + 0.15f));
+					colors[r * cols + c] = Color.getHSBColor(hsb[0], hsb[1], Math.min(1f, hsb[2] * 2.2f + 0.15f));
 				}
 			}
 		}
+		return colors;
 	}
 
 	////////// PAINT ////////////////
@@ -447,7 +492,7 @@ public class MatrixHomePanel extends JPanel {
 	private void composeBase() {
 		float imageAlpha = completed ? 1f
 				: Math.max(0f, Math.min(1f, (elapsedMs() - REVEAL_MS) / (float) FADE_MS));
-		if (startNanos == 0) {
+		if (startNanos == 0 || fitting) {
 			imageAlpha = 0f;
 		}
 

@@ -1,3 +1,35 @@
+## 0.9.126 - 2026-12-26
+
+> Schneller gestartet und von der ersten Minute an einfacher: Die Startseite öffnet, was Sie brauchen, Menüs und Optionen sind klar formuliert, und falsche Passwörter werden erklärt
+
+### New
+- Startseite: sechs Schaltflächen zum Schreiben, Datei öffnen, Suchen in Dateien, Verschlüsseln, Öffnen der Passwörter und Lesen der Anleitung.
+- Menü Datei: neue Datei, öffnen, speichern und speichern unter (Strg+O funktioniert auf jeder Seite). Die Konfigurationseinträge sind jetzt in den Einstellungen unter Konfiguration (erweitert).
+- Passwort-Tresor: Gibt es noch keinen Tresor, erklärt das Fenster, was er ist und wie man den ersten anlegt.
+
+### Improved
+- ScreepT und sein Launcher starten viel schneller: Auf unserem Test-PC ist das Fenster in etwa der Hälfte der Zeit bereit.
+- Launcher: Die Startoptionen zeigen nur das Wichtige, der Rest steht unter den erweiterten Optionen; das Fenster der Voraussetzungen sagt klar, ob etwas fehlt.
+- Creept: Vor dem Entschlüsseln wählen Sie zwischen einem Ordner und "nur bis ScreepT geschlossen wird"; schlägt es fehl, nennt die Meldung den Grund (zum Beispiel falsches Passwort), und es bleibt kein leerer Ordner zurück.
+- Creept: Lange Sätze gelten als gute Passwörter; "Password1234" wirkt nicht mehr stark.
+- Optionen: klarere Namen.
+- Texteditor: Neue Dateien beginnen als reiner Text; das leere Passwortfeld ist nicht mehr rot.
+
+### Fixed
+- Änderungen an Dateien, die nur bis zum Schließen von ScreepT entschlüsselt waren, gingen beim Beenden ohne Warnung verloren.
+- Texteditor: Das Passwort war lesbar, wenn das Feld mit der Tastatur erreicht wurde.
+- Das Öffnen einer Datei konnte in der Konfigurationsdatei die Optionen vom Start von ScreepT wiederherstellen.
+- Texteditor: Eine nicht lesbare Datei (zum Beispiel von einem anderen Programm gesperrt) wird gemeldet, statt als leerer Tab zu öffnen.
+- Einfügen von Dateien im Baum fragt vor dem Ersetzen vorhandener Dateien; eine unvollständige Kopie wird gemeldet.
+- Image Studio: Beim Speichern eines kleineren Bildes über ein größeres blieben Reste des alten; beim Beenden wird nach nicht gespeicherten Bildern gefragt.
+- Das Öffnen einer Datei bei laufendem ScreepT bringt das Fenster nach vorn, und nach einem Absturz öffnet sich ScreepT wieder normal.
+- Launcher: Dateien mit Akzenten oder % im Namen werden geöffnet; das von Hand gewählte Java und der Proxy werden gemerkt.
+- Launcher: Eine Rückfrage konnte hinter dem Fenster erscheinen; "Zurücksetzen" stellte den Garbage Collector nicht wieder her.
+- Aktualisierungen: Ist eine Datei in Benutzung, können Sie es erneut versuchen, statt eine unvollständige Aktualisierung zu erhalten.
+- Plugins: Ein Download konnte auf einem ausgelasteten PC fehlschlagen.
+- Mehrzeilige Meldungen verloren ihre Zeilenumbrüche.
+- Die Geschwindigkeit der Vorlesefunktion ging bei jedem Start auf 100 zurück.
+
 ## 0.9.125 - 2026-12-26
 
 > Dateien sind sicherer: Speichern, Umbenennen und Löschen können keine Daten mehr verlieren, und OneDrive löst keine falschen Fragen "Datei geändert" mehr aus

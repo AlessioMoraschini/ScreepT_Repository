@@ -1,6 +1,6 @@
 ## 0.9.126 - 2026-12-26
 
-> Più facile dal primo minuto: la home avvia quello che ti serve, menu e opzioni parlano chiaro e le password sbagliate vengono spiegate
+> Più veloce ad avviarsi e più facile dal primo minuto: la home avvia quello che ti serve, menu e opzioni parlano chiaro e le password sbagliate vengono spiegate
 
 ### New
 - Home: sei pulsanti per scrivere, aprire un file, cercare nei file, criptare, aprire le tue password e leggere la guida.
@@ -8,6 +8,7 @@
 - Vault password: se non ne hai ancora uno, la finestra spiega cos'è e come crearlo.
 
 ### Improved
+- ScreepT e il suo launcher si avviano molto più in fretta: sul nostro PC di prova la finestra è pronta in circa metà tempo.
 - Launcher: le opzioni di avvio mostrano solo quelle che contano, le altre sono in "Opzioni avanzate"; la finestra dei requisiti dice chiaramente se manca qualcosa.
 - Creept: prima di decriptare scegli tra una cartella e "solo finché ScreepT è aperto"; se non riesce, il messaggio dice perché (ad esempio password sbagliata) e non restano cartelle vuote.
 - Creept: le frasi lunghe sono accettate come buone password; "Password1234" non sembra più robusta.
@@ -21,6 +22,13 @@
 - La velocità della lettura vocale tornava a 100 a ogni avvio.
 - Plugin: un download poteva fallire con il PC molto occupato.
 - Launcher: una conferma poteva aprirsi dietro la sua finestra; "Reset" non ripristinava il garbage collector.
+- Aprire un file poteva rimettere, nel file di configurazione, le opzioni com'erano all'avvio di ScreepT.
+- Editor di testo: un file che non si può leggere (ad esempio bloccato da un altro programma) viene segnalato, invece di aprirsi come scheda vuota.
+- Incollare file nell'albero chiede prima di sostituire quelli già presenti; una copia incompleta viene segnalata.
+- Image Studio: salvare un'immagine più piccola sopra una più grande lasciava resti della vecchia; alla chiusura viene chiesto delle immagini non salvate.
+- Aprire un file con ScreepT già aperto porta davanti la sua finestra, e dopo un crash ScreepT si riapre normalmente.
+- Launcher: si aprono i file con accenti o % nel nome; il Java scelto a mano e il proxy vengono ricordati.
+- Aggiornamenti: se un file è in uso puoi riprovare, invece di ottenere un aggiornamento incompleto.
 
 ## 0.9.125 - 2026-12-26
 

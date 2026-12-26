@@ -242,7 +242,7 @@ public class MainGUI {
 		mainFrameScreept.setBackground(mainFrameScreept.getContentPane().getBackground());
 		mainFrameScreept.validate();
 		// transparent until painted, then a short fade: no small white window growing (Windows open animation)
-		screept.general.utils.WindowTransitions.showFadingIn(mainFrameScreept, fadingOut, 320, whenShown);
+		screept.general.utils.WindowTransitions.showFadingIn(mainFrameScreept, fadingOut, 180, whenShown);
 		if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("linux")) {
 			// X11 applies the state only to a shown window
 			ScreenMemory.maximizeOnLastScreen(mainFrameScreept);
@@ -337,6 +337,7 @@ public class MainGUI {
 		GuiUtils.forceToFront(mainFrameScreept, mainFrameScreept);
 		// separate process: Ctrl+Shift+Alt+F4 x4 kills ScreepT even when it is frozen (started with the look and feel in use)
 		screept.watchdog.KillWatchdogLauncher.start();
+		warmUpGuideFonts();
 
 		firstStartEver = currentConfiguration.getGenOpt().isFirstAccess();
 		try {
@@ -350,6 +351,21 @@ public class MainGUI {
 		} finally {
 			startCompleted = true;
 		}
+	}
+
+	/** The guide and the help windows need the list of the system fonts: read now, off the EDT, they open at once later */
+	private static void warmUpGuideFonts() {
+		Thread fonts = new Thread(() -> {
+			try {
+				Thread.sleep(2000);
+				java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}, "guide-fonts");
+		fonts.setDaemon(true);
+		fonts.setPriority(Thread.MIN_PRIORITY);
+		fonts.start();
 	}
 
 	/** Software first, then plugins (not when a new version is already waiting to be installed) */
@@ -420,9 +436,6 @@ public class MainGUI {
 		// menus (also the nested ones) open on hover, without a click
 		MenuHoverOpener.install(menu.menuBar);
 		menu.disableUnsupportedEntries();
-
-		// the user guide is read in the background: it opens at once when asked
-		SwingUtilities.invokeLater(() -> windowCreator.newTutorialFrame(false));
 
 		mainFrameScreept.requestFocus();
 		logger.debug("MainGui instance initialized");

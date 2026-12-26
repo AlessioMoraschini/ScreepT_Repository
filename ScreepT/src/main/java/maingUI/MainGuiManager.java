@@ -266,7 +266,7 @@ public class MainGuiManager {
 			return;
 		}
 
-		if (staysForChangedTempFiles()) {
+		if (staysForChangedTempFiles() || !gui.commons.frameutils.frame.ImageViewerFrame.confirmUnsavedImages()) {
 			mainFrameScreept.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 			mainFrameScreept.setAlwaysOnTop(false);
 			return;

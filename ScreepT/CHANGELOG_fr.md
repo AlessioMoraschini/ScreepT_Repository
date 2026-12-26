@@ -1,3 +1,35 @@
+## 0.9.126 - 2026-12-26
+
+> Démarrage plus rapide et prise en main plus facile : la page d’accueil ouvre ce dont vous avez besoin, menus et options sont clairs et les mots de passe erronés sont expliqués
+
+### New
+- Page d’accueil : six boutons pour écrire, ouvrir un fichier, chercher dans les fichiers, chiffrer, ouvrir vos mots de passe et lire le guide.
+- Menu Fichier : nouveau fichier, ouvrir, enregistrer et enregistrer sous (Ctrl+O fonctionne depuis chaque page). Les entrées de configuration sont maintenant dans les Préférences, sous Configuration (avancée).
+- Coffre de mots de passe : sans coffre, la fenêtre explique ce que c’est et comment créer le premier.
+
+### Improved
+- ScreepT et son launcher démarrent beaucoup plus vite : sur notre PC de test, la fenêtre est prête en environ la moitié du temps.
+- Launcher : les options de démarrage ne montrent que l’essentiel, le reste est dans les options avancées ; la fenêtre des prérequis dit clairement s’il manque quelque chose.
+- Creept : avant de déchiffrer, vous choisissez entre un dossier et "seulement jusqu’à la fermeture de ScreepT" ; en cas d’échec, le message dit pourquoi (mot de passe erroné, par exemple) et aucun dossier vide ne reste.
+- Creept : les phrases longues sont acceptées comme bons mots de passe ; "Password1234" ne paraît plus robuste.
+- Options : noms plus clairs.
+- Éditeur de texte : les nouveaux fichiers commencent en texte simple ; le champ de mot de passe vide n’est plus rouge.
+
+### Fixed
+- Les modifications des fichiers déchiffrés seulement jusqu’à la fermeture de ScreepT étaient perdues à la sortie sans avertissement.
+- Éditeur de texte : le mot de passe était lisible à l’écran quand on atteignait le champ au clavier.
+- Ouvrir un fichier pouvait remettre, dans le fichier de configuration, les options telles qu’elles étaient au démarrage de ScreepT.
+- Éditeur de texte : un fichier illisible (verrouillé par un autre programme, par exemple) est signalé, au lieu de s’ouvrir comme onglet vide.
+- Coller des fichiers dans l’arborescence demande avant de remplacer ceux déjà présents ; une copie incomplète est signalée.
+- Image Studio : enregistrer une image plus petite sur une plus grande laissait des restes de l’ancienne ; à la sortie, une question est posée pour les images non enregistrées.
+- Ouvrir un fichier quand ScreepT est lancé amène sa fenêtre au premier plan, et après un plantage ScreepT se rouvre normalement.
+- Launcher : les fichiers avec des accents ou % dans le nom s’ouvrent ; le Java choisi à la main et le proxy sont mémorisés.
+- Launcher : une confirmation pouvait s’ouvrir derrière sa fenêtre ; "Réinitialiser" ne rétablissait pas le ramasse-miettes.
+- Mises à jour : si un fichier est utilisé, vous pouvez réessayer, au lieu d’obtenir une mise à jour incomplète.
+- Plugins : un téléchargement pouvait échouer sur un PC très occupé.
+- Les messages de plusieurs lignes perdaient leurs retours à la ligne.
+- La vitesse de la lecture vocale revenait à 100 à chaque démarrage.
+
 ## 0.9.125 - 2026-12-26
 
 > Fichiers mieux protégés : enregistrer, renommer et supprimer ne peut plus faire perdre de données, et OneDrive ne provoque plus de fausses questions "fichier modifié"

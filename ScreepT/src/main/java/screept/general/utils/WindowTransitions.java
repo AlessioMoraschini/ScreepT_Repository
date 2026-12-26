@@ -142,7 +142,7 @@ public final class WindowTransitions {
 			long took = System.currentTimeMillis() - asked;
 			trace.append(took).append(' ');
 			quickInARow = took < QUICK_ANSWER_MS ? quickInARow + 1 : 0;
-			Thread.sleep(40);
+			Thread.sleep(10);
 		}
 		logger.debug("Window ready after " + (System.currentTimeMillis() - begin) + " ms, EDT answers: " + trace);
 	}
