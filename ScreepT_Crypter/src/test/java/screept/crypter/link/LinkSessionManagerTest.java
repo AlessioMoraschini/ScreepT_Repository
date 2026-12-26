@@ -399,7 +399,7 @@ public class LinkSessionManagerTest {
 
 			// afterwards both only know the relay: whoever has the smaller fingerprint calls, the other waits
 			assertEquals(relayAddress, b.relay());
-			alice.setAddresses(a, Collections.<String>emptyList(), relayAddress);
+			assertEquals("who invites remembers it too", relayAddress, a.relay());
 			bob.disconnect(b);
 			waitFor("both offline", () -> a.state() == LinkContact.State.OFFLINE && b.state() == LinkContact.State.OFFLINE);
 			alice.connectNow(a);

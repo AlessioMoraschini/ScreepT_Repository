@@ -1386,6 +1386,11 @@ private void disableTextEntries(JPopupMenu menu) {
 
 					String outString = StringWorker.normalizeStringToEol(loadedTabObj.textArea.getText(), lineSeparator == null ? parent.getCurrentTabEditor().eolFor(loadedTabObj) : lineSeparator);
 
+					if (parent.getCurrentTabEditor().isOpenInAnotherTab(loadedTabObj, selectedFile)) {
+						skipRefresh = true;
+						dialogHelper.warn(I18n.fmt("editor.save_as_already_open", selectedFile.getName()), I18n.t("editor.save_as"));
+						return;
+					}
 					boolean overwriteDeclined = selectedFile.exists()
 							&& !dialogHelper.yesOrNo(I18n.fmt("app.file_x_exists_overwrite_it", selectedFile.getName()), I18n.t("common.overwrite"));
 					if (overwriteDeclined) {
@@ -1395,35 +1400,21 @@ private void disableTextEntries(JPopupMenu menu) {
 						String msgOk = "File " + selectedFile.getName() + " successfully saved!";
 						dialogHelper.info(msgOk, "File Saved!");
 
-						if (loadedTabObj.isEncrypted()) {
-							loadedTabObj.loadedFile = selectedFile; // the next saves go to the new encrypted file
-							loadedTabObj.unsaved = false;
-						} else if (selectedFile.equals(loadedTabObj.loadedFile)) {
-							loadedTabObj.unsaved = false; // saved over its own file: a normal save
-							final File savedFile = selectedFile;
-							SwingUtilities.invokeLater(() -> parent.getCurrentTabEditor().changeMonManager.removePendingFiredChanges(savedFile));
-						}
-						if (loadedTabObj.loadedFile == null) {
-							// Set as current tabObject's file
-							loadedTabObj.loadedFile = selectedFile;
-							if (parent.getCurrentTabEditor().loadedTabObj.fileMonitorManager == null) {
-								if (loadedTabObj.loadedFile != null && loadedTabObj.loadedFile.exists()) {
-									parent.getCurrentTabEditor().changeMonManager.updateCurrMonitor(loadedTabObj.loadedFile);
-								}
-							} else {
-								parent.getCurrentTabEditor().changeMonManager.removePendingFiredChanges(loadedTabObj.loadedFile);
-							}
-							loadedTabObj.unsaved = false;
-						}
-						parent.getCurrentTabEditor().updateSavedLabelNTab(null);
+						// the next saves go to the new file
+						final File savedFile = selectedFile;
+						parent.getCurrentTabEditor().followSavedFile(loadedTabObj, savedFile);
+						SwingUtilities.invokeLater(() -> {
+							parent.getCurrentTabEditor().changeMonManager.removePendingFiredChanges(savedFile);
+							parent.getCurrentTabEditor().tabRefreshAfterUpdate(); // as after a rename: the tools of the new kind of file
+						});
 
 						parent.footerPanel.lblCurrentFile.setText(loadedTabObj.loadedFile.getName());
 						parent.footerPanel.lblCurrentFile.setToolTipText(loadedTabObj.loadedFile.getCanonicalPath());
-						textEditorUtils.refreshMessageAndTabTooltip("[File copy saved]");
+						textEditorUtils.refreshMessageAndTabTooltip("[File saved]");
 						currentConfiguration.getFileOpt().setLastDstFolderPath(FileVarious.getParentPath(loadedTabObj.loadedFile));
 					} else {
 						skipRefresh = true;
-						textEditorUtils.errorAdvice("[Error while saving a copy]");
+						textEditorUtils.errorAdvice("[Error - not saved]");
 					}
 				}
 

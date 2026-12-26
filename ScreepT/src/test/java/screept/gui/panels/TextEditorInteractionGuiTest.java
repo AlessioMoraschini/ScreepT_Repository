@@ -557,6 +557,72 @@ public class TextEditorInteractionGuiTest {
 		click(l.selectAllItem);
 	}
 
+	/** The save dialog answers with this file */
+	private static void saveAs(final File chosen) throws Exception {
+		gui.commons.dialogutils.GenericFileChooserDialog real = maingUI.MainGuiGeneralAppStarter.fileDialogHelper;
+		maingUI.MainGuiGeneralAppStarter.fileDialogHelper = new gui.commons.dialogutils.GenericFileChooserDialog(fx.conf) {
+			@Override
+			public File fileWrite(javax.swing.JFrame parent, String name, File dir, gui.commons.dialogutils.ExtensionFileFilter[] filters) {
+				return chosen;
+			}
+		};
+		try {
+			edt(() -> {
+				editor.subHeaderPanel.saveCurrentFileAs(null);
+				return null;
+			});
+			flushEdt();
+		} finally {
+			maingUI.MainGuiGeneralAppStarter.fileDialogHelper = real;
+		}
+	}
+
+	private static String read(File file) throws Exception {
+		return new String(Files.readAllBytes(file.toPath()), "UTF-8").trim();
+	}
+
+	@Test
+	public void saveAsGoesOnWithTheNewFile() throws Exception {
+		final File original = write("saveas/original.txt", "original");
+		final File other = write("saveas/other.txt", "other");
+		final File copy = workspaceFile("saveas/copy.txt");
+		edt(() -> {
+			editor.getCurrentTabEditor().loadFile(other);
+			return null;
+		});
+		flushEdt();
+		edt(() -> {
+			editor.getCurrentTabEditor().loadFile(original);
+			return null;
+		});
+		flushEdt();
+		edt(() -> {
+			editor.getCurrentTabEditor().loadedTabObj.textArea.setText("edited");
+			return null;
+		});
+		flushEdt();
+		TabTextEditorObject tab = editor.getCurrentTabEditor().loadedTabObj;
+		saveAs(copy);
+		assertEquals("edited", read(copy));
+		assertEquals("the first file stays as it was", "original", read(original));
+		assertEquals(copy, tab.loadedFile);
+		assertFalse(tab.unsaved);
+		edt(() -> {
+			tab.textArea.setText("edited again");
+			assertTrue(editor.getCurrentTabEditor().saveTab(tab));
+			return null;
+		});
+		assertEquals("edited again", read(copy));
+		assertEquals("original", read(original));
+
+		// a file shown by another tab is refused: two tabs would overwrite each other
+		fx.dialogs.reset();
+		saveAs(other);
+		assertEquals(1, fx.dialogs.warnings());
+		assertEquals("other", read(other));
+		assertEquals(copy, tab.loadedFile);
+	}
+
 	@Test
 	public void movingTheCurrentFileIntoAnotherFolder() throws Exception {
 		TreeFileMouseListenerTxtEditor l = editor.mouseListenerTreeFilePanel;

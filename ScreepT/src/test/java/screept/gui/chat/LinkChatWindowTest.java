@@ -712,6 +712,29 @@ public class LinkChatWindowTest {
 	}
 
 	@Test(timeout = 120000)
+	public void whoInvitesChoosesHowLongItLasts() throws Exception {
+		JDialog d = GuiTestSupport.edt(() -> frame.buildInviteDialog(null));
+		javax.swing.JComboBox<?> minutes = (javax.swing.JComboBox<?>) named(d, "inviteMinutes");
+		JTextArea text = (JTextArea) named(d, "inviteText");
+		LinkInvite first = LinkInvite.parse(GuiTestSupport.edt(() -> text.getText()));
+		GuiTestSupport.edt(() -> {
+			minutes.setSelectedItem(24 * 60);
+			return null;
+		});
+		LinkInvite day = LinkInvite.parse(GuiTestSupport.edt(() -> text.getText()));
+		long left = day.expiresAtSeconds() - System.currentTimeMillis() / 1000;
+		assertTrue("" + left, left > 86400 - 60 && left <= 86400);
+		assertTrue(manager().isPending(day));
+		assertFalse("the one it replaces is not good any more", manager().isPending(first));
+		fits(d);
+		shot(d, "9-invite-duration");
+		dispose(d);
+		JDialog next = GuiTestSupport.edt(() -> frame.buildInviteDialog(null));
+		assertEquals("the last choice is proposed again", (Object) (24 * 60), ((javax.swing.JComboBox<?>) named(next, "inviteMinutes")).getSelectedItem());
+		dispose(next);
+	}
+
+	@Test(timeout = 120000)
 	public void whoComesBackAfterTheMoveIsNotInANotice() throws Exception {
 		bob();
 		frame.ownAddressChanged("192.168.1.5", "10.0.0.7", false);

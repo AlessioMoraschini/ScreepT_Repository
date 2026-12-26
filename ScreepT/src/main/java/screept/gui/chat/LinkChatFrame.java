@@ -206,6 +206,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private LinkSessionManager manager;
 	private LinkHistory history;
 	private String lastAddress = "";
+	/** The last duration chosen for an invite: proposed again */
+	private int lastMinutes = 30;
 	private boolean syncingUi;
 	private long typingSentAt;
 	private IntSupplier autosaveEvery = () -> DEFAULT_AUTOSAVE_EVERY;
@@ -2659,14 +2661,30 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 	}
 
+	/** How long an invite can last. No more than a day: it lives in the memory, and is gone when the chat is closed */
+	static final Integer[] INVITE_MINUTES = { 10, 30, 60, 6 * 60, 12 * 60, 24 * 60 };
+
+	static String duration(int minutes) {
+		return minutes < 60 ? I18n.fmt("chat.invite_minutes", minutes) : minutes == 60 ? I18n.t("chat.invite_hour") : I18n.fmt("chat.invite_hours", minutes / 60);
+	}
+
 	/** @param again who the invite is for when we already have a chat, or null */
 	JDialog buildInviteDialog(final String groupId, final LinkContact again) {
 		final JDialog d = new JDialog(this, again != null ? I18n.fmt("chat.invite_again_who", again.name()) : groupId == null ? I18n.t("chat.invite_title") : I18n.fmt("chat.invite_title_group", manager.groups().title(groupId)), true);
 		final JTextField address = new JTextField(lastAddress, 26);
 		final JCheckBox viaRelay = new JCheckBox(I18n.t("chat.invite_via_relay"));
 		viaRelay.setEnabled(!manager.relay().isEmpty());
-		final JComboBox<Integer> minutes = new JComboBox<Integer>(new Integer[] { 10, 30, 60 });
-		minutes.setSelectedItem(30);
+		final JComboBox<Integer> minutes = new JComboBox<Integer>(INVITE_MINUTES);
+		minutes.setName("inviteMinutes");
+		minutes.setRenderer(new javax.swing.DefaultListCellRenderer() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index, boolean selected, boolean focus) {
+				return super.getListCellRendererComponent(list, value instanceof Integer ? duration((Integer) value) : value, index, selected, focus);
+			}
+		});
+		minutes.setSelectedItem(lastMinutes);
 		final JTextArea text = new JTextArea(6, 30);
 		text.setName("inviteText");
 		text.setLineWrap(true);
@@ -2720,6 +2738,17 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		form.add(qr, "growx 0");
 		form.add(copy[0]);
 		form.add(state, "gaptop 4");
+		form.add(new JLabel(I18n.t("chat.invite_valid")), "split 3, growx 0");
+		form.add(minutes, "growx 0");
+		form.add(ChatParts.hint(I18n.t("chat.invite_valid_tip"), 400), "gapleft 6");
+		minutes.addActionListener(e -> {
+			lastMinutes = (Integer) minutes.getSelectedItem();
+			LinkInvite inv = current[0];
+			if (inv == null || manager.isPending(inv) || inv.isExpired(System.currentTimeMillis() / 1000)) { // not after it was used
+				create.run();
+				copy[0].setText(I18n.t("chat.invite_copy"));
+			}
+		});
 		final JLabel reach = new JLabel();
 		final Runnable sayReach = () -> reach.setText(ChatParts.wrap(I18n.t(viaRelay.isSelected() ? "chat.invite_reach_relay"
 				: manager.publicAddress() != null ? "chat.invite_reach_ok" : "chat.invite_reach_lan"), 440));
@@ -2756,8 +2785,6 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		extra.add(address);
 		extra.add(ChatParts.hint(I18n.t("chat.invite_address_tip"), 440));
 		extra.add(viaRelay);
-		extra.add(new JLabel(I18n.t("chat.invite_valid")), "split 2, growx 0");
-		extra.add(minutes, "growx 0");
 		extra.add(ChatParts.button("chat.invite_create", () -> {
 			create.run();
 			copy[0].setText(I18n.t("chat.invite_copy"));

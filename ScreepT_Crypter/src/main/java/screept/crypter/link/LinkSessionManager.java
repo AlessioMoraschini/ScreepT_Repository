@@ -802,6 +802,8 @@ public final class LinkSessionManager implements Closeable {
 		LinkContact friend = known(connection.session().peerStatic());
 		if (friend != null) {
 			// their key is the one we have: it is them, whatever address they come from. Same chat, nothing to ask
+			rememberRelay(friend, pending.invite);
+			persist();
 			events.notice(friend, NOTICE_REUNITED);
 			runSession(friend, connection, false, null);
 			return;
@@ -819,9 +821,17 @@ public final class LinkSessionManager implements Closeable {
 		}
 		LinkContact contact = contactFor(connection.session().peerStatic(), request.name);
 		contact.setViaServer(request.viaServer && serverEnabled());
+		rememberRelay(contact, pending.invite);
 		persist();
 		events.contactsChanged();
 		runSession(contact, connection, false, null);
+	}
+
+	/** Who joins keeps the relay of the invite (see acceptInvite): so do we, or the two never meet again once the line drops */
+	private static void rememberRelay(LinkContact contact, LinkInvite invite) {
+		if (invite.isBehindNat() && !invite.hints().isEmpty()) {
+			contact.setRelay(invite.hints().get(0));
+		}
 	}
 
 	// ------------------------------------------------------------------------------------ the connection

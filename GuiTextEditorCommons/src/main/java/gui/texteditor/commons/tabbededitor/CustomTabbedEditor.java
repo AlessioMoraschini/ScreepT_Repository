@@ -652,6 +652,41 @@ public class CustomTabbedEditor implements ITabsManager {
 		}
 	}
 
+	/** After "Save as": the tab is the new file from now on, and the old one stays as it was on the disk */
+	public void followSavedFile(TabTextEditorObject tab, File file) {
+		tab.loadedFile = file;
+		tab.unsaved = false;
+		if (tab.encrypted == null) {
+			tab.diskStamp = DiskStamp.of(file);
+			if (tab.encodingConverted || tab.forcedEncoding != null) {
+				tab.forcedEncoding = tab.encoding; // chosen by hand: a reload of the file keeps it
+			}
+		}
+		if (tab.diffGutter != null) {
+			tab.diffGutter.refresh();
+		}
+		if (tab == loadedTabObj) {
+			changeMonManager.updateCurrMonitor(file);
+		}
+		currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(file, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");
+		if (tab.pinned) {
+			persistPinnedTabs();
+		}
+		updateSavedLabelNTab(indexOfTab(tab));
+	}
+
+	/** True when another tab, of any panel, shows that file: two tabs on one file would overwrite each other */
+	public boolean isOpenInAnotherTab(TabTextEditorObject tab, File file) {
+		for (CustomTabbedEditor editor : allEditors()) {
+			for (TabTextEditorObject other : editor.loadedList.getList()) {
+				if (other != null && other != tab && other.loadedFile != null && FileVarious.checkIfSameFile(other.loadedFile, file)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	public void applyStyleToTabs() {
 		if (mainTabList != null) {
 			try {
