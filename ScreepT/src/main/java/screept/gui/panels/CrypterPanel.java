@@ -1190,7 +1190,7 @@ public class CrypterPanel extends ModulePanel {
 
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				mainApplication.menu.getMntmgenerateKeyImageSub().doClick();
+				mainApplication.menu.getMntmgenerateKeyImageSub().doClick(0);
 			}
 		});
 
@@ -2464,7 +2464,7 @@ public class CrypterPanel extends ModulePanel {
 
 	public void showMessageImageNotSupported() {
 		if(dialogHelper.yesOrNo(I18n.t("app.image_type_not_supported_do_you"), I18n.t("crypter.image_not_supported"))) {
-			mainApplication.menu.getMntmImageViewer().doClick();
+			mainApplication.menu.getMntmImageViewer().doClick(0);
 		}
 	}
 

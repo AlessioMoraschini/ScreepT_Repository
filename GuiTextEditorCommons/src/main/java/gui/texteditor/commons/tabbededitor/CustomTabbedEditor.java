@@ -1240,7 +1240,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			}
 			JButton closeTabButton = (JButton) (getPanelFromTabHeader(index))
 					.getComponent(TabUtils.TAB_BUTTON_CLOSE_ORDER);
-			closeTabButton.doClick();
+			closeTabButton.doClick(0);
 
 			SwingUtilities.invokeLater(new Runnable() {
 				@Override

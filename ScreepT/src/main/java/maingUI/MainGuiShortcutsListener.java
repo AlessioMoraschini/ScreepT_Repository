@@ -112,12 +112,12 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 
 	/** Click on a menu entry */
 	private static Binding item(int key, Mods mods, Function<MainMenuBar, AbstractButton> item) {
-		return new Binding(key, mods, l -> item.apply(l.host.menu()).doClick(), item);
+		return new Binding(key, mods, l -> item.apply(l.host.menu()).doClick(0), item);
 	}
 
 	/** Click on a menu entry after the current event (entries that open windows) */
 	private static Binding itemLater(int key, Mods mods, Function<MainMenuBar, AbstractButton> item) {
-		return new Binding(key, mods, l -> SwingUtilities.invokeLater(() -> item.apply(l.host.menu()).doClick()), item);
+		return new Binding(key, mods, l -> SwingUtilities.invokeLater(() -> item.apply(l.host.menu()).doClick(0)), item);
 	}
 
 	static final List<Binding> BINDINGS = Collections.unmodifiableList(Arrays.asList(
@@ -125,7 +125,7 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 		// the editor has its own Ctrl+O (it can be changed there): this one is for the other pages
 		action(KeyEvent.VK_O, Mods.C, l -> {
 			if (!l.ctx.navigator().isTextEditorActive(false)) {
-				l.host.menu().mntmOpenFile.doClick();
+				l.host.menu().mntmOpenFile.doClick(0);
 			}
 		}),
 		action(KeyEvent.VK_M, Mods.A_S, l -> SwingUtilities.invokeLater(() -> l.ctx.navigator().immersiveModeToggle())),
@@ -258,7 +258,7 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 		if (host.fullScreenOn() && !host.immersiveModeOn()) {
 			try {
 				if (ctx.navigator().isMainFrameFocused()) {
-					host.menu().mntmFullScreenMode.doClick();
+					host.menu().mntmFullScreenMode.doClick(0);
 					logger.debug("FullScreenMode exit triggered with \"esc\": current mainFrame is active!");
 				} else {
 					logger.warn("FullScreenMode esc skipped: current mainFrame is not active!");

@@ -149,6 +149,8 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	private ArrayList<PlasticTheme> themes;
 	private JComboBox<PlasticTheme> comboTheme;
 	private JComboBox<LookAndFeelInfoCustom> comboStyleLaF;
+	/** The controls are being filled from the configuration: nothing was chosen by the user */
+	private boolean showingSaved;
 	private JComboBox<FileNamed> comboSpellcheckerDictionary;
 
 	private JButton btnDiscard;
@@ -249,16 +251,11 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 		addHandlers();
 
-		styleBasedThemesSelectorToggle((LookAndFeelInfoCustom) comboStyleLaF.getSelectedItem());
-		styleBasedDarkNimbusToggle((LookAndFeelInfoCustom) comboStyleLaF.getSelectedItem());
-		styleBasedSizeNimbusToggle((LookAndFeelInfoCustom) comboStyleLaF.getSelectedItem());
-
 		initGuiFromConfig();
 
 		SwingUtilities.invokeLater(new Runnable() {
 			@Override
 			public void run() {
-				MainGUI.updateGuiFromCurrConfig();
 				GuiUtils.launchRunnable(()->{
 					GuiUtils.giveFocusToComponent(thisFrame);
 				}, true, true, true);
@@ -507,7 +504,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		if (currentEditor != null) {
 			try {
 				if (currentEditor.headerPanel.chkCutWordsTo.isSelected() != adapt) {
-					currentEditor.headerPanel.chkCutWordsTo.doClick();
+					currentEditor.headerPanel.chkCutWordsTo.doClick(0);
 				}
 			} catch (Exception e) {
 				logger.warn("Cannot refresh text editor word wrap", e);
@@ -605,7 +602,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 					boolean res = GUIStyleSettingsExtended.setDarkNimbus(currentConfiguration.getGuiOpt().nimbusSize);
 					currentConfiguration.getGuiOpt().setDarkGuiNimbus(res);
 				}
-				SwingUtilities.invokeLater(styleChangedRunnable());
+				styleChanged();
 			}
 		});
 
@@ -811,7 +808,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		comboStyleLaF.addActionListener(new ActionListener() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				SwingUtilities.invokeLater(styleChangedRunnable());
+				styleChanged();
 			}
 		});
 
@@ -823,7 +820,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 				} catch (Exception e1) {
 					logger.warn("Canot update current selected theme", e1);
 				}
-				SwingUtilities.invokeLater(styleChangedRunnable());
+				styleChanged();
 			}
 		});
 
@@ -1330,7 +1327,23 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	}
 
 	public void initGuiFromConfig() {
-		updateGUI(false);
+		showingSaved = true;
+		try {
+			updateGUI(false);
+		} finally {
+			showingSaved = false;
+		}
+		LookAndFeelInfoCustom laf = (LookAndFeelInfoCustom) comboStyleLaF.getSelectedItem();
+		styleBasedThemesSelectorToggle(laf);
+		styleBasedDarkNimbusToggle(laf);
+		styleBasedSizeNimbusToggle(laf);
+	}
+
+	/** Applies the style chosen by the user; the one already in use, just shown in the controls, has nothing to change */
+	private void styleChanged() {
+		if (!showingSaved) {
+			SwingUtilities.invokeLater(styleChangedRunnable());
+		}
 	}
 
 	private void antialiasingApply(boolean antialiasing) {

@@ -646,7 +646,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 				dialogHelper.error(I18n.t("app.an_error_occurred_moving_file_so"), I18n.t("app.cannot_move"));
 			}
 
-			refreshItem.doClick();
+			refreshItem.doClick(0);
 			currentTabEditor().loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
 		};
 	}
@@ -695,7 +695,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 					dialogHelper.error(I18n.t("app.an_error_occurred_copying_file_so"), I18n.t("app.cannot_copy"));
 				}
 
-				refreshItem.doClick();
+				refreshItem.doClick(0);
 
 				currentTabEditor().loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_TEXT);
 			}
@@ -837,13 +837,13 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 
 				}
 			} else if (event.isAltDown() && ShortcutKeys.isCtrlDown(event) && !event.isShiftDown() && event.getKeyCode() == KeyEvent.VK_F5) {
-				refreshItem.doClick();
+				refreshItem.doClick(0);
 
 			} else if (event.isAltDown() && ShortcutKeys.isCtrlDown(event) && !event.isShiftDown() && event.getKeyCode() == KeyEvent.VK_U) {
-				hashingItem.doClick();
+				hashingItem.doClick(0);
 
 			} else if (!event.isAltDown() && ShortcutKeys.isCtrlDown(event) && !event.isShiftDown() && event.getKeyCode() == KeyEvent.VK_ENTER) {
-				propertiesItem.doClick();
+				propertiesItem.doClick(0);
 			}
 
 		}

@@ -264,7 +264,7 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 
 	@Override
 	public void openColorPicker() {
-		AppContext.live().app().menu.getMntmColorPicker().doClick();
+		AppContext.live().app().menu.getMntmColorPicker().doClick(0);
 	}
 
 }

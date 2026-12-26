@@ -1077,7 +1077,7 @@ public class MainMenuBar {
 
 					// IF text editor not opened open it
 					if(ctx.textEditor() == null || !ctx.textEditor().isVisible()) {
-						mntmTextEditor.doClick();
+						mntmTextEditor.doClick(0);
 					}
 
 					// now load file from history
@@ -1107,7 +1107,7 @@ public class MainMenuBar {
 
 					// IF text editor not opened open it
 					if(ctx.textEditor() == null || !ctx.textEditor().isVisible()) {
-						mntmTextEditor.doClick();
+						mntmTextEditor.doClick(0);
 					}
 
 					// now load file from history

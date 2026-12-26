@@ -74,18 +74,18 @@ public class MainGuiUtils {
 			public void run() {
 				// start correct panel
 				if(isTextEditorActive(true)) {
-					mainAppReference.menu.mntmFullScreenMode.doClick();
+					mainAppReference.menu.mntmFullScreenMode.doClick(0);
 					fullScreenToggleMenuBar();
 
 				}else if(isTextEditorActive(true)) {
 					ctx.textEditor().textEditorUtils.toggleImmersiveMode();
 
 				}else if(isCrypterActive(true)) {
-					mainAppReference.menu.mntmFullScreenMode.doClick();
+					mainAppReference.menu.mntmFullScreenMode.doClick(0);
 					fullScreenToggleMenuBar();
 
 				}else {
-					mainAppReference.menu.mntmFullScreenMode.doClick();
+					mainAppReference.menu.mntmFullScreenMode.doClick(0);
 					fullScreenToggleMenuBar();
 				}
 
@@ -139,13 +139,13 @@ public class MainGuiUtils {
 
 				// Now select last selected before refresh
 				if (txtEditor) {
-					mainAppReference.menu.getMntmTextEditor().doClick();
+					mainAppReference.menu.getMntmTextEditor().doClick(0);
 				} else if (crypter) {
-					mainAppReference.menu.getMntmCrypter().doClick();
+					mainAppReference.menu.getMntmCrypter().doClick(0);
 				} else if (configuration) {
-					mainAppReference.menu.getMntmInspectCurrentConfiguration().doClick();
+					mainAppReference.menu.getMntmInspectCurrentConfiguration().doClick(0);
 				} else if (home) {
-					mainAppReference.menu.getMntmReturnToWelcome().doClick();
+					mainAppReference.menu.getMntmReturnToWelcome().doClick(0);
 				}
 
 				mainAppReference.menu.menuBar.revalidate();

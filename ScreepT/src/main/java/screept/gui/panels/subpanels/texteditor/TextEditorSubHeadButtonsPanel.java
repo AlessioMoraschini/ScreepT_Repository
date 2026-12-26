@@ -398,7 +398,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		if(currentConfiguration.getTextEditorOpt().spellChecker) {
 			// Initially not selected
 			boolean last = toggleButtonSpellCheck.isSelected();
-			toggleButtonSpellCheck.doClick();
+			toggleButtonSpellCheck.doClick(0);
 			toggleButtonSpellCheck.setSelected(!last);
 		}
 

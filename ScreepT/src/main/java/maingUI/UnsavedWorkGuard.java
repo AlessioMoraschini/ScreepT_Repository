@@ -130,12 +130,12 @@ public final class UnsavedWorkGuard {
 				logger.error("", e);
 				if(!MainGUI.dialogHelper.yesOrNo(I18n.t("app.oooops_an_error_occurred_continue_anyway"))) {
 					MainGUI.dialogHelper.error(I18n.t("app.procedure_aborted"), I18n.t("app.procedure_aborted"));
-					MainMenuBar.mntmTextEditor.doClick();
+					MainMenuBar.mntmTextEditor.doClick(0);
 					return false; // no -> don't exit after error
 				}
 			}
 			if(atLeastOneTemp) {
-				MainMenuBar.mntmTextEditor.doClick();
+				MainMenuBar.mntmTextEditor.doClick(0);
 				for(TabTextEditorObject tabElement : allTabs()) {
 					if(tabElement.unsaved && tabElement.loadedFile == null) {
 						for (CustomTabbedEditor panel : ctx.textEditor().tabbedEditorsList) {

@@ -337,7 +337,7 @@ public class MainGUI {
 		GuiUtils.forceToFront(mainFrameScreept, mainFrameScreept);
 		// separate process: Ctrl+Shift+Alt+F4 x4 kills ScreepT even when it is frozen (started with the look and feel in use)
 		screept.watchdog.KillWatchdogLauncher.start();
-		warmUpGuideFonts();
+		warmUpWindows();
 
 		firstStartEver = currentConfiguration.getGenOpt().isFirstAccess();
 		try {
@@ -353,19 +353,25 @@ public class MainGUI {
 		}
 	}
 
-	/** The guide and the help windows need the list of the system fonts: read now, off the EDT, they open at once later */
-	private static void warmUpGuideFonts() {
-		Thread fonts = new Thread(() -> {
+	/**
+	 * The first opening of the editor, of the preferences and of the tools was slow only because their classes were still to be
+	 * loaded, with the interface blocked. Read now, off the EDT, as the list of the system fonts needed by the guide.
+	 */
+	private static void warmUpWindows() {
+		Thread warmUp = new Thread(() -> {
 			try {
-				Thread.sleep(2000);
+				Thread.sleep(700);
+				// the search of the font of the editor alone took 0.2 s
+				org.fife.ui.rtextarea.FontUtil.getDefaultMonospacedFont().getFamily();
+				various.common.light.startup.ClassPreloader.loadNow("/startup/window_classes.txt", MainGUI.class);
 				java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts();
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}
-		}, "guide-fonts");
-		fonts.setDaemon(true);
-		fonts.setPriority(Thread.MIN_PRIORITY);
-		fonts.start();
+		}, "windows-warm-up");
+		warmUp.setDaemon(true);
+		warmUp.setPriority(Thread.MIN_PRIORITY);
+		warmUp.start();
 	}
 
 	/** Software first, then plugins (not when a new version is already waiting to be installed) */

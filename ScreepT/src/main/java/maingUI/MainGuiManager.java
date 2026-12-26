@@ -452,7 +452,7 @@ public class MainGuiManager {
 		if (!MainGUI.dialogHelper.yesOrNo(I18n.fmt("mgr.there_are_files_changed_after_decrypt", names), I18n.t("mgr.temp_files_changed_title"))) {
 			return false;
 		}
-		MainMenuBar.mntmCreepter.doClick();
+		MainMenuBar.mntmCreepter.doClick(0);
 		for (File file : changed) {
 			crypter.addNewSourceFile(file); // ready to be encrypted again
 		}

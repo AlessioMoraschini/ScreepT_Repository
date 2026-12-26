@@ -274,7 +274,7 @@ public class SchemeManagerGui extends JFrame {
 
 		ToolStyle.bindKey(this, javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_S, various.common.light.gui.ShortcutKeys.MENU_DOWN_MASK), "saveTheme", () -> {
 			if (btnSaveTheme.isEnabled()) {
-				btnSaveTheme.doClick();
+				btnSaveTheme.doClick(0);
 			}
 		});
 

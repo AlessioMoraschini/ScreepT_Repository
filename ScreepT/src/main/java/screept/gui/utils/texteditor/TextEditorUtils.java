@@ -361,7 +361,7 @@ public class TextEditorUtils {
 					: currentTextEditor.footerPanel.lblCurrentFile.getText();
 			int choice = dialogHelper.yesNoOrCanc(various.common.light.i18n.I18n.fmt("app.x_is_not_saved_do_you", currFileName), null);
 			if (choice == JOptionHelperExtended.OK) {
-				currentTextEditor.subHeaderPanel.btnSaveTextFile.doClick();
+				currentTextEditor.subHeaderPanel.btnSaveTextFile.doClick(0);
 			} else if (choice == JOptionHelperExtended.CANC) {
 				return;
 			}
@@ -742,7 +742,7 @@ public class TextEditorUtils {
 
 		// WORKSPACE VALIDATION
 		if(workspaceRoot == null || workspaceRoot.getName().equals("") || !workspaceRoot.exists()) {
-			currentTextEditor.toggleButtonFileTreeNewWorkspace.doClick();
+			currentTextEditor.toggleButtonFileTreeNewWorkspace.doClick(0);
 			logger.info("Tree refresh from workspace skipped, workspace is null or it doese not exist. Redirecting to new workspace selection");
 			return;
 		}
@@ -1017,7 +1017,10 @@ public class TextEditorUtils {
 			public void run() {
 				CustomTabbedEditor currentTabEditor = currentTextEditor.getCurrentTabEditor();
 				GUIStyleSettingsExtended.applyNimbusSize(null, editor.currentConfiguration.getGuiOpt().nimbusSize);
-				GUIStyleSettingsExtended.updateAllWindowsLaf();
+				// only Nimbus has a size to apply again; with the others it rebuilt every component of every window for nothing
+				if (GUIStyleSettingsExtended.isNimbus(editor.currentConfiguration.getGuiOpt().getPreferredStyle())) {
+					GUIStyleSettingsExtended.updateAllWindowsLaf();
+				}
 				resetDividerColor();
 				currentTabEditor.applyStyleToTabs();
 				try {

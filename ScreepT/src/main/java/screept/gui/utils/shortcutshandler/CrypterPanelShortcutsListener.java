@@ -67,21 +67,21 @@ public class CrypterPanelShortcutsListener implements KeyEventDispatcher{
 				 *  Creept FILE -> CTRL+S
 				 */
 				if (e.getKeyCode() == 83 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e)	&& !e.isShiftDown()) {
-					currentGui.btnCreept.doClick();
+					currentGui.btnCreept.doClick(0);
 				}
 
 				/*
 				 *  Decreept FILE -> CTRL+D
 				 */
 				if (e.getKeyCode() == 68 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e)	&& !e.isShiftDown()) {
-					currentGui.btnDeCreept.doClick();
+					currentGui.btnDeCreept.doClick(0);
 				}
 
 				/*
 				 *  LOAD FILE -> CTRL+L
 				 */
 				if (e.getKeyCode() == 76 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e)	&& !e.isShiftDown()) {
-					currentGui.btnAddSourceFile.doClick();
+					currentGui.btnAddSourceFile.doClick(0);
 				}
 
 			}

@@ -98,12 +98,12 @@ final class MenuActions {
 
 	/** The same choice of file as the toolbar of the editor, from any page */
 	void openFile() {
-		ctx.navigator().whenTextEditorReady(() -> ctx.textEditor().subHeaderPanel.btnLoadTextFile.doClick());
+		ctx.navigator().whenTextEditorReady(() -> ctx.textEditor().subHeaderPanel.btnLoadTextFile.doClick(0));
 	}
 
 	void saveFile(boolean as) {
 		if (ctx.navigator().isTextEditorActive(false)) {
-			(as ? ctx.textEditor().subHeaderPanel.btnSaveTextFileAs : ctx.textEditor().subHeaderPanel.btnSaveTextFile).doClick();
+			(as ? ctx.textEditor().subHeaderPanel.btnSaveTextFileAs : ctx.textEditor().subHeaderPanel.btnSaveTextFile).doClick(0);
 		}
 	}
 

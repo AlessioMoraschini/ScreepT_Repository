@@ -329,49 +329,49 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				//case Ctrl+shift+R -> reload current file from Disk
 				else if (!currentTabEditor().alreadySaving && e.getKeyCode() == 82 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e)
 						&& e.isShiftDown()) {
-					subHeaderPanel.btnReloadFromDisk.doClick();
+					subHeaderPanel.btnReloadFromDisk.doClick(0);
 				}
 				/*
 				 *  SAVE FILE AS NEW -> CTRL+Shift+S
 				 */
 				else if (!currentTabEditor().alreadySaving && e.getKeyCode() == 83 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e)
 						&& e.isShiftDown()) {
-					subHeaderPanel.btnSaveTextFileAs.doClick();
+					subHeaderPanel.btnSaveTextFileAs.doClick(0);
 				}
 				/*
 				 *  SAVE FILE -> CTRL+S
 				 */
 				else if (!currentTabEditor().alreadySaving && e.getKeyCode() == 83 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e)
 						&& !e.isShiftDown()) {
-					subHeaderPanel.btnSaveTextFile.doClick();
+					subHeaderPanel.btnSaveTextFile.doClick(0);
 				}
 				/*
 				 *  LOAD FILE -> CTRL+O
 				 */
 				else if (!currentTabEditor().alreadyLoading && e.getKeyCode() == 79 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e)
 						&& !e.isShiftDown()) {
-					subHeaderPanel.btnLoadTextFile.doClick();
+					subHeaderPanel.btnLoadTextFile.doClick(0);
 				}
 				/*
 				 * 	READ TEXT WITH SPEAKER / STOP PLAYNG  objSpeaker -> Ctrl+Alt+Space
 				 */
 				else if (e.getKeyCode() == 32 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnSpeak.doClick();
+					subHeaderPanel.btnSpeak.doClick(0);
 				}
 				/*
 				 * 	CLEAN TEXT -> CTRL+Canc
 				 */
 				else if (e.getKeyCode() == 127 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnClear.doClick();
+					subHeaderPanel.btnClear.doClick(0);
 				}
 				/*
 				 * 	CRYPT-DECRYPT -> CTRL+Shift+C  ## CTRL+Shift+D
 				 */
 				else if (e.getKeyCode() == 67 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentTextEditor.headerPanel.btnCrypt.doClick();
+					currentTextEditor.headerPanel.btnCrypt.doClick(0);
 				}
 				else if (e.getKeyCode() == 68 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentTextEditor.headerPanel.btnDecrypt.doClick();
+					currentTextEditor.headerPanel.btnDecrypt.doClick(0);
 				}
 				/*
 				 * Code/Decode using base 64, selected or all text:
@@ -379,10 +379,10 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * - Ctrl + 4 -> decode
 				 */
 				else if (e.getKeyCode() == 52 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnBase64Conversion.doClick();
+					subHeaderPanel.btnBase64Conversion.doClick(0);
 				}
 				else if (e.getKeyCode() == 52 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnBase64Conversion.doClick();
+					subHeaderPanel.btnBase64Conversion.doClick(0);
 				}
 
 
@@ -423,7 +423,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * 	TEMPLATES PALETTE -> CTRL+T, SAVE SELECTION AS TEMPLATE -> CTRL+Shift+T
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_T && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnTemplates.doClick();
+					subHeaderPanel.btnTemplates.doClick(0);
 				}
 				else if (e.getKeyCode() == KeyEvent.VK_T && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
 					if (currentTextEditor.getCurrentTabEditor() != null) {
@@ -435,21 +435,21 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * 	FIND  TEXT -> CTRL+F
 				 */
 				else if (e.getKeyCode() == 70 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnFindText.doClick();
+					subHeaderPanel.btnFindText.doClick(0);
 				}
 
 				/*
 				 * 	REPLACE SPECIALS/ESCAPES -> CTRL+E
 				 */
 				else if (e.getKeyCode() == 69 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnReplaceEscapesSeq.doClick();
+					subHeaderPanel.btnReplaceEscapesSeq.doClick(0);
 				}
 
 				/*
 				 * 	REPLACE TEXT -> CTRL+R
 				 */
 				else if (e.getKeyCode() == 82 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnFindText.doClick();
+					subHeaderPanel.btnFindText.doClick(0);
 				}
 
 				/*
@@ -468,21 +468,21 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * 	GOTO LINE NUMBER -> CTRL+L
 				 */
 				else if (e.getKeyCode() == 76 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnGoToLine.doClick();
+					subHeaderPanel.btnGoToLine.doClick(0);
 				}
 
 				/*
 				 * 	SHOW TABS GRID -> CTRL+Shift+G
 				 */
 				else if (e.getKeyCode() == 71 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.chckbxShowTabGrid.doClick();
+					subHeaderPanel.chckbxShowTabGrid.doClick(0);
 				}
 
 				/*
 				 * 	OPEN/CLOSE FILE TREE PANEL -> ALT+Q
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_Q && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnToggleFileView.doClick();
+					subHeaderPanel.btnToggleFileView.doClick(0);
 				}
 
 				/*
@@ -497,42 +497,42 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * 	OPEN/CLOSE CLIPBOARD PANEL -> ALT+A
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_A && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.toggleBtnClipboard.doClick();
+					subHeaderPanel.toggleBtnClipboard.doClick(0);
 				}
 
 				/*
 				 * 	OPEN/CLOSE MAP PANEL -> ALT+W
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_W && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.toggleBtnMap.doClick();
+					subHeaderPanel.toggleBtnMap.doClick(0);
 				}
 
 				/*
 				 * 	OPEN/CLOSE CONSOLE PANEL -> ALT+S
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_S && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.toggleBtnConsole.doClick();
+					subHeaderPanel.toggleBtnConsole.doClick(0);
 				}
 
 				/*
 				 *  FILE TREE AUTO UPDATE on CURRENT FILE ON/OFF -> Ctrl+shift+U
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_U && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentTextEditor.toggleButtonFileTreeLocked.doClick();
+					currentTextEditor.toggleButtonFileTreeLocked.doClick(0);
 				}
 
 				/*
 				 *  FILE TREE DEPTH  +1 -> Ctrl+Alt+shift+Arrow up
 				 */
 				else if (e.getKeyCode() == 38 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentTextEditor.btnDepthUp_nostyle.doClick();
+					currentTextEditor.btnDepthUp_nostyle.doClick(0);
 				}
 
 				/*
 				 *  FILE TREE DEPTH  -1 -> Ctrl+Alt+shift+Arrow down
 				 */
 				else if (e.getKeyCode() == 40 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentTextEditor.btnDepthDown_nostyle.doClick();
+					currentTextEditor.btnDepthDown_nostyle.doClick(0);
 				}
 
 				/**
@@ -550,7 +550,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							currentTextEditor.toggleButtonFileTreeWorkspace.doClick();
+							currentTextEditor.toggleButtonFileTreeWorkspace.doClick(0);
 						}
 					});
 				}
@@ -562,7 +562,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							currentTextEditor.toggleButtonFileTreeNewWorkspace.doClick();
+							currentTextEditor.toggleButtonFileTreeNewWorkspace.doClick(0);
 						}
 					});
 				}
@@ -571,21 +571,21 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 *  REFRESH TREE -> Ctrl+F5
 				 */
 				else if (e.getKeyCode() == 116 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					currentTextEditor.mouseListenerTreeFilePanel.getRefreshItem().doClick();
+					currentTextEditor.mouseListenerTreeFilePanel.getRefreshItem().doClick(0);
 				}
 
 				/*
 				 * 	REMOVE SPACES/WORD -> CTRL+ALT+[-]
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_MINUS && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnRemoveSpaces.doClick();
+					subHeaderPanel.btnRemoveSpaces.doClick(0);
 				}
 
 				/*
 				 * OPEN CURRENT FILE'S PROPERTIES -> ALT+ENTER
 				 */
 				else if (e.getKeyCode() == 10 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnPropertiesPanel.doClick();
+					subHeaderPanel.btnPropertiesPanel.doClick(0);
 				}
 				/*
 				 * OPEN CURRENT FILE into FyleSystem-> Ctrl+Shift+ENTER
@@ -637,7 +637,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * 	CLOSE ALL TABS -> CTRL+ALT+SHIFT+ [-]
 				 */
 				else if (e.getKeyCode() == 45 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					subHeaderPanel.btnCloseAllTabs.doClick();
+					subHeaderPanel.btnCloseAllTabs.doClick(0);
 				}
 
 				/*
@@ -668,14 +668,14 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 *  SWITCH INLINE TABS ON/OFF -> Ctrl+shift+I
 				 */
 				else if (e.getKeyCode() == 73 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentTextEditor.headerPanel.checkBoxInlineTabs.doClick();
+					currentTextEditor.headerPanel.checkBoxInlineTabs.doClick(0);
 				}
 
 				/*
 				 *  ADAPT WIDTH TO SCREEN SIZE -> Ctrl+shift+A
 				 */
 				else if (e.getKeyCode() == 65 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
-					currentTextEditor.headerPanel.chkCutWordsTo.doClick();
+					currentTextEditor.headerPanel.chkCutWordsTo.doClick(0);
 				}
 
 			/** VISUALIZATION SWITCHER **/
@@ -725,7 +725,7 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							subHeaderPanel.chckbxLockLanguage.doClick();
+							subHeaderPanel.chckbxLockLanguage.doClick(0);
 						}
 					});
 				}

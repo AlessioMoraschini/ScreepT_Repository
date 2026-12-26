@@ -163,7 +163,7 @@ public class ProgressCancelableDialog extends JDialog{
 			addWindowListener(new WindowAdapter() {
 				@Override
 			    public void windowClosed(WindowEvent e) {
-					btnCancelTask.doClick();
+					btnCancelTask.doClick(0);
 					dispose();
 			    }
 			});

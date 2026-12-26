@@ -769,7 +769,7 @@ public class TextEditor extends ModulePanel {
 		JMenuItem item = new JMenuItem(text, button.getIcon());
 		item.setToolTipText(button.getToolTipText());
 		item.setEnabled(button.isEnabled());
-		item.addActionListener(e -> button.doClick());
+		item.addActionListener(e -> button.doClick(0));
 		return item;
 	}
 
@@ -779,7 +779,7 @@ public class TextEditor extends ModulePanel {
 		JCheckBoxMenuItem view = new JCheckBoxMenuItem(I18n.t("tree.workspace_view"), currentConfiguration.getTextEditorOpt().workspaceViewSelected);
 		view.setToolTipText(toggleButtonFileTreeWorkspace.getToolTipText());
 		view.setEnabled(toggleButtonFileTreeWorkspace.isEnabled());
-		view.addActionListener(e -> toggleButtonFileTreeWorkspace.doClick());
+		view.addActionListener(e -> toggleButtonFileTreeWorkspace.doClick(0));
 		popup.add(view);
 		popup.add(clickItem(I18n.t("tree.workspace_choose"), toggleButtonFileTreeNewWorkspace));
 		popup.addSeparator();
@@ -882,7 +882,7 @@ public class TextEditor extends ModulePanel {
 			mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
 
 			if(!currentConfiguration.getTextEditorOpt().workspaceViewSelected)
-				toggleButtonFileTreeWorkspace.doClick();
+				toggleButtonFileTreeWorkspace.doClick(0);
 
 			return true;
 		}
@@ -918,9 +918,9 @@ public class TextEditor extends ModulePanel {
 		}
 		bringToFront(editor, tab);
 		if (tab.loadedFile != null) {
-			subHeaderPanel.btnSaveTextFile.doClick();
+			subHeaderPanel.btnSaveTextFile.doClick(0);
 		} else {
-			subHeaderPanel.btnSaveTextFileAs.doClick();
+			subHeaderPanel.btnSaveTextFileAs.doClick(0);
 		}
 		return !tab.unsaved;
 	}
@@ -1062,12 +1062,12 @@ public class TextEditor extends ModulePanel {
 				if (isTextAreaMaximized()) {
 
 					if (preMaximizationBackupRight != null) {
-						preMaximizationBackupRight.doClick();
+						preMaximizationBackupRight.doClick(0);
 						preMaximizationBackupRight = null;
 					}
 
 					if (preMaximizationBackupLeft != null) {
-						preMaximizationBackupLeft.doClick();
+						preMaximizationBackupLeft.doClick(0);
 						preMaximizationBackupLeft = null;
 					}
 
@@ -1097,17 +1097,17 @@ public class TextEditor extends ModulePanel {
 
 	public void hideLeftPane() {
 		if (currentConfiguration.getTextEditorOpt().fileTreeActive) {
-			subHeaderPanel.btnToggleFileView.doClick();
+			subHeaderPanel.btnToggleFileView.doClick(0);
 			preMaximizationBackupLeft = subHeaderPanel.btnToggleFileView;
 		}
 	}
 
 	public void hideRightPane() {
 		if (currentConfiguration.getTextEditorOpt().mapViewActive) {
-			subHeaderPanel.toggleBtnMap.doClick();
+			subHeaderPanel.toggleBtnMap.doClick(0);
 			preMaximizationBackupRight = subHeaderPanel.toggleBtnMap;
 		} else if (currentConfiguration.getTextEditorOpt().clipboardViewActive) {
-			subHeaderPanel.toggleBtnClipboard.doClick();
+			subHeaderPanel.toggleBtnClipboard.doClick(0);
 			preMaximizationBackupRight = subHeaderPanel.toggleBtnClipboard;
 		}
 	}
