@@ -35,6 +35,7 @@ import javax.swing.JRadioButton;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.border.LineBorder;
 
 import initializer.configs.impl.INItializer;
@@ -96,7 +97,6 @@ public class TextEditorFooterPanel extends JPanel{
 
 		setBorder(javax.swing.BorderFactory.createCompoundBorder(new LineBorder(new Color(0, 0, 0), 2),
 				javax.swing.BorderFactory.createEmptyBorder(3, 3, 3, 3)));
-		setBackground(Color.GRAY);
 		setLayout(new WrapRowLayout(com.formdev.flatlaf.util.UIScale.scale(4), 2));
 
 		lblCurrentFileLBL = new JLabel(" Current file:");
@@ -184,6 +184,15 @@ public class TextEditorFooterPanel extends JPanel{
 		lblAdvice.setText("[Type: .txt]");
 
 		addHandlers();
+	}
+
+	/** On a dark theme the bar is part of it; on the light ones it stays grey, as its texts are light */
+	@Override
+	public void updateUI() {
+		super.updateUI();
+		Color panel = UIManager.getColor("Panel.background");
+		boolean dark = panel != null && (panel.getRed() + panel.getGreen() + panel.getBlue()) / 3 < 128;
+		setBackground(dark ? panel : Color.GRAY);
 	}
 
 	private static JLabel name(String text) {

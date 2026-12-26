@@ -15,12 +15,14 @@ import java.io.IOException;
 import java.util.List;
 
 import javax.swing.ImageIcon;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.border.LineBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -129,11 +131,12 @@ public class FileNameSearchDialog extends ParentDialog {
 
 	private void initGUI() {
 		setLayout(new MigLayout(
-				"insets 4, hidemode 2",
+				"insets 10, hidemode 2",
 				"[][][60px, grow]",
-				"[25px:25px][30px, grow][][25px:25px:25px]"));
+				"[28px::][30px, grow][][25px::]"));
 
 		textField = ScreepTGuiFactory.getTextField(null, null, Color.LIGHT_GRAY, ScreepTGuiFactory.DEFAULT_TEXT_AREA_FONT.deriveFont(15f), false);
+		textField.putClientProperty("JTextField.placeholderText", I18n.t("fsearch.name_hint"));
 		add(textField, "cell 0 0 3 1,grow");
 
 		fileDropList = new FileDropList();
@@ -227,19 +230,18 @@ public class FileNameSearchDialog extends ParentDialog {
 	}
 
 	public void applyDarkColor() {
-		textField.setBackground(Color.DARK_GRAY);
-		textField.setForeground(Color.LIGHT_GRAY);
+		Color panel = UIManager.getColor("Panel.background");
+		Color text = UIManager.getColor("Label.foreground");
+		textField.setBackground(UIManager.getColor("TextField.background"));
+		textField.setForeground(UIManager.getColor("TextField.foreground"));
+		textField.setCaretColor(UIManager.getColor("TextField.caretForeground"));
 
-		getContentPane().setBackground(Color.DARK_GRAY.darker());
-		setBackground(Color.DARK_GRAY.darker());
-		lblPopUpMessage.setBackground(Color.DARK_GRAY.darker());
-		lblPopUpMessage.setForeground(Color.LIGHT_GRAY);
-		lblCurrentSelectionPath.setBackground(Color.DARK_GRAY);
-    	lblCurrentSelectionPath.setForeground(Color.LIGHT_GRAY);
-    	lblCurrentRootFolder.setBackground(Color.DARK_GRAY);
-    	lblCurrentRootFolder.setForeground(Color.LIGHT_GRAY);
-    	radioUseWorkspace.setBackground(Color.DARK_GRAY);
-    	radioUseWorkspace.setForeground(Color.LIGHT_GRAY);
+		getContentPane().setBackground(panel);
+		setBackground(panel);
+		for (JComponent component : new JComponent[] { lblPopUpMessage, lblCurrentSelectionPath, lblCurrentRootFolder, radioUseWorkspace }) {
+			component.setBackground(panel);
+			component.setForeground(text);
+		}
     }
 
 	private void addHandlers() {

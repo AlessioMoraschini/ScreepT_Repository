@@ -18,6 +18,7 @@
  */
 package maingUI;
 
+import various.common.light.i18n.I18n;
 import java.awt.Component;
 import java.awt.KeyboardFocusManager;
 import java.awt.event.ComponentListener;
@@ -421,7 +422,7 @@ public class MainGuiUtils {
 		FileNameSearchDialog dialog = new FileNameSearchDialog(
 				ctx.app().getMainFrame(),
 				ctx.textEditor().currentConfiguration);
-		dialog.setTitle("Search files by name - " + GeneralConfig.APPLICATION_NAME);
+		dialog.setTitle(I18n.t("editor.search_files_by_name") + " - " + GeneralConfig.APPLICATION_NAME);
 		dialog.setDoubleClickItemAction((file) ->{
 			ctx.navigator().openFilesInTextEditor(new File[] {file}, null);
 		});

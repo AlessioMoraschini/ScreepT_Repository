@@ -553,11 +553,18 @@ public class WindowCreator {
 	}
 
 	// COMMONS INITIALIZATION METHODS //
+
+	/** "Color Picker - " in the current language: the application name after it is not part of the text to translate */
+	static String translated(String title) {
+		String name = title.trim();
+		return name.endsWith("-") ? I18n.tr(name.substring(0, name.length() - 1).trim()) + " - " : I18n.tr(name);
+	}
+
 	public void commonGraphicInit(final Dialog newFrame, String title) {
 
 
 		if(title != null)
-			newFrame.setTitle(title + " " + GeneralConfig.APPLICATION_NAME);
+			newFrame.setTitle(translated(title) + " " + GeneralConfig.APPLICATION_NAME);
 
 		SwingUtilities.invokeLater(new Runnable() {
 			@Override
@@ -575,7 +582,7 @@ public class WindowCreator {
 		newFrame.setPreferredSize(newFrame.getDefaultDimension());
 
 		newFrame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-		newFrame.setTitle(title + GeneralConfig.APPLICATION_NAME);
+		newFrame.setTitle(translated(title) + GeneralConfig.APPLICATION_NAME);
 
 		SwingUtilities.invokeLater(new Runnable() {
 			@Override

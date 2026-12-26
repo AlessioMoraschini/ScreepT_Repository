@@ -451,7 +451,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 	/** Margin and interline side by side, each with a slider and a spinner that follow each other */
 	private JPanel createSpacingPanel() {
-		JPanel panel = new JPanel(new MigLayout("insets 0, gap 8", "[][150!][64!]24[][150!][64!]"));
+		JPanel panel = new JPanel(new MigLayout("insets 0, gap 8", "[][60:130:150][74!]16[][60:130:150][74!]"));
 		panel.setOpaque(false);
 		sliderEditorMargin.setOpaque(false);
 		sliderInterline.setOpaque(false);

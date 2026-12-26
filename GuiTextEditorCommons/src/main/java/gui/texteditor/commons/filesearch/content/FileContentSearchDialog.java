@@ -18,7 +18,6 @@ import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Frame;
-import java.awt.GridLayout;
 import java.awt.Window;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -32,16 +31,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JSeparator;
 import javax.swing.JTextField;
-import javax.swing.SpringLayout;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -253,96 +249,58 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 		searchButton.setText(I18n.tr("Find"));
 		cancelButton.setText(I18n.tr("Cancel"));
 
-		// Make a panel containing the "Find" edit box.
-		JPanel enterTextPane = new JPanel(new SpringLayout());
-		enterTextPane.setBorder(BorderFactory.createEmptyBorder(0,5,5,5));
 		JTextComponent textField = UIUtil.getTextComponent(findTextCombo);
 		textField.addFocusListener(new FindFocusAdapter());
 		textField.addKeyListener(new FindKeyListener());
 		textField.getDocument().addDocumentListener(new FindDocumentListener());
-
-		JPanel temp = new JPanel(new BorderLayout());
-		temp.add(findTextCombo);
-		AssistanceIconPanel aip = new AssistanceIconPanel(findTextCombo);
-		temp.add(aip, BorderLayout.LINE_START);
-
-		if (orientation.isLeftToRight()) {
-			enterTextPane.add(findFieldLabel);
-			enterTextPane.add(temp);
-		}
-		else {
-			enterTextPane.add(temp);
-			enterTextPane.add(findFieldLabel);
-		}
+		JPanel findField = new JPanel(new BorderLayout());
+		findField.add(findTextCombo);
+		findField.add(new AssistanceIconPanel(findTextCombo), BorderLayout.LINE_START);
 
 		fileFiltersTextCombo = new SearchComboBox(null, false);
 		JTextComponent textField2 = UIUtil.getTextComponent(fileFiltersTextCombo);
 		textField2.addFocusListener(new FindFocusAdapter());
 		textField2.addKeyListener(new FindKeyListener());
 		textField2.getDocument().addDocumentListener(new FindDocumentListener());
-		JPanel temp2 = new JPanel(new BorderLayout());
-		temp2.add(fileFiltersTextCombo);
-		AssistanceIconPanel aipF = new AssistanceIconPanel(fileFiltersTextCombo);
-		temp2.add(aipF, BorderLayout.LINE_START);
-		JLabel filtersLabel = new JLabel(GuiUtils.encapsulateInHtml(I18n.t("fsearch.file_filters")));
-		filtersLabel.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GEN_INFO));
-		filtersLabel.setToolTipText(GuiUtils.encapsulateInHtml(I18n.t("fsearch.add_file_path_filters_to_include")));
-		filtersLabel.setMaximumSize(new Dimension(60,60));
-		if (orientation.isLeftToRight()) {
-			enterTextPane.add(filtersLabel);
-			enterTextPane.add(temp2);
+		JPanel filtersField = new JPanel(new BorderLayout());
+		filtersField.add(fileFiltersTextCombo);
+		filtersField.add(new AssistanceIconPanel(fileFiltersTextCombo), BorderLayout.LINE_START);
+		JLabel filtersLabel = new JLabel(I18n.t("fsearch.file_filters").trim());
+		String filtersTip = GuiUtils.encapsulateInHtml(I18n.t("fsearch.add_file_path_filters_to_include"));
+		filtersLabel.setToolTipText(filtersTip);
+		textField2.setToolTipText(filtersTip);
+
+		// what to look for, where, how: one after the other, then the button that starts
+		JPanel contentPane = new JPanel(new net.miginfocom.swing.MigLayout("insets 14 16 10 16, gapx 10, gapy 8, fillx", "[][grow,fill]"));
+		contentPane.add(findFieldLabel);
+		contentPane.add(findField, "wrap");
+
+		contentPane.add(new JLabel(I18n.t("fsearch.search_in")), "aligny top, gaptop 6");
+		contentPane.add(txtFieldSelectedFiles, "gapleft 8, h 58:58:, wrap");
+		JPanel sources = new JPanel(new net.miginfocom.swing.MigLayout("insets 0, gapx 8"));
+		sources.add(chooseFileBtn);
+		sources.add(addFileBtn);
+		sources.add(clearFilesBtn);
+		contentPane.add(sources, "skip, gapleft 8, wrap");
+
+		contentPane.add(filtersLabel);
+		contentPane.add(filtersField, "wrap");
+
+		JPanel conditions = new JPanel(new net.miginfocom.swing.MigLayout("insets 0, gapx 18"));
+		for (JCheckBox condition : new JCheckBox[] { caseCheckBox, wholeWordCheckBox, regexCheckBox, includeBinariesCheckBox }) {
+			condition.setMinimumSize(null);
+			condition.setPreferredSize(null);
+			conditions.add(condition);
 		}
-		else {
-			enterTextPane.add(temp2);
-			enterTextPane.add(filtersLabel);
-		}
+		contentPane.add(conditions, "skip, gapleft 5, wrap");
+		contentPane.add(new JSeparator(), "span, growx, gaptop 4, wrap");
+		contentPane.add(createPerformancePanel(), "span, growx, wrap");
+		contentPane.add(DialogOpacity.panel(this), "span, growx, wrap");
+		contentPane.add(cancelButton, "span, split 2, tag cancel, growx 0, alignx right");
+		contentPane.add(searchButton, "tag ok, growx 0, w 120::");
+		enableSourceButtons();
 
-		UIUtil.makeSpringCompactGrid(enterTextPane, 2, 2,	//rows, cols
-											0,0,		//initX, initY
-											6, 6);	//xPad, yPad
-
-		// Make a panel containing the inherited search direction radio
-		// buttons and the inherited search options.
-		JPanel bottomPanel = new JPanel(new BorderLayout());
-		temp = new JPanel(new BorderLayout());
-		bottomPanel.setBorder(UIUtil.getEmpty5Border());
-		temp.add(searchConditionsPanel, BorderLayout.LINE_START);
-		temp.add(dirPanel);
-		bottomPanel.add(temp, BorderLayout.LINE_START);
-
-		// Now, make a panel containing all the above stuff.
-		JPanel leftPanel = new JPanel();
-		leftPanel.setLayout(new BoxLayout(leftPanel, BoxLayout.Y_AXIS));
-		leftPanel.add(enterTextPane);
-		leftPanel.add(bottomPanel);
-
-		// Make a panel containing the action buttons.
-		JPanel buttonPanel = new JPanel();
-		buttonPanel.setLayout(new GridLayout(5,1, 5,5));
-		buttonPanel.add(searchButton);
-		buttonPanel.add(cancelButton);
-		buttonPanel.add(chooseFileBtn);
-		buttonPanel.add(addFileBtn);
-		buttonPanel.add(clearFilesBtn);
-		JPanel rightPanel = new JPanel();
-		rightPanel.setLayout(new BorderLayout());
-		rightPanel.add(buttonPanel, BorderLayout.NORTH);
-
-		// Put everything into a neat little package.
-		JPanel contentPane = new JPanel(new BorderLayout());
-		if (orientation.isLeftToRight()) {
-			contentPane.setBorder(BorderFactory.createEmptyBorder(5,0,0,5));
-		}
-		else {
-			contentPane.setBorder(BorderFactory.createEmptyBorder(5,5,0,0));
-		}
-		contentPane.add(leftPanel);
-		contentPane.add(rightPanel, BorderLayout.LINE_END);
-		JPanel southPanel = new JPanel(new BorderLayout());
-		southPanel.add(createPerformancePanel(), BorderLayout.NORTH);
-		southPanel.add(DialogOpacity.panel(this), BorderLayout.SOUTH);
-		contentPane.add(southPanel, BorderLayout.SOUTH);
-		temp = new ResizableFrameContentPane(new BorderLayout());
+		JPanel temp = new ResizableFrameContentPane(new BorderLayout());
 		temp.add(contentPane, BorderLayout.NORTH);
 		setContentPane(temp);
 		getRootPane().setDefaultButton(searchButton);
@@ -395,8 +353,11 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 		searchButton.addActionListener((e) -> {
 
 			if(selectedSearchFiles == null || selectedSearchFiles.isEmpty()) {
-				dialogHelper.info(I18n.t("editor.select_source_before_to_search"), I18n.t("fsearch.missing_source_file_s"));
-				return;
+				// asked now, instead of an error that sends back to another button
+				chooseFileBtn.doClick(0);
+				if(selectedSearchFiles == null || selectedSearchFiles.isEmpty()) {
+					return;
+				}
 			}
 
 			if(modeCombo.getSelectedIndex() == 1) {
@@ -529,7 +490,7 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 	/** Speed preset (threads and block size: more speed = more CPU, memory and disk), where the results go, speed of the last search */
 	private JPanel createPerformancePanel() {
 		int cores = Runtime.getRuntime().availableProcessors();
-		JPanel panel = new JPanel(new net.miginfocom.swing.MigLayout("insets 4 8 0 8, gapx 8", "[][grow,fill]16[][grow,fill]"));
+		JPanel panel = new JPanel(new net.miginfocom.swing.MigLayout("insets 0, gapx 8", "[][grow,fill]16[][grow,fill]"));
 		JLabel title = new JLabel(I18n.t("fsearch.perf"));
 		perfCombo = new JComboBox<>();
 		for(SearchPerformance performance : SearchPerformance.values())
@@ -566,16 +527,26 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 					: new ArrayList<>();
 
 		ScreepTGuiFactory.setSelectedFileLbl(selectedSearchFiles, txtFieldSelectedFiles);
+		enableSourceButtons();
 	}
 
 	public void addSelectedFiles(List<File> selection) {
 		selectedSearchFiles = FileVarious.addWithoutRepetitions(selection, selectedSearchFiles);
 		ScreepTGuiFactory.setSelectedFileLbl(selectedSearchFiles, txtFieldSelectedFiles);
+		enableSourceButtons();
 	}
 
 	public void clearSelectedFiles() {
 		selectedSearchFiles = new ArrayList<>();
 		ScreepTGuiFactory.setSelectedFileLbl(selectedSearchFiles, txtFieldSelectedFiles);
+		enableSourceButtons();
+	}
+
+	/** Adding and removing make sense only after a first choice */
+	private void enableSourceButtons() {
+		boolean chosen = selectedSearchFiles != null && !selectedSearchFiles.isEmpty();
+		addFileBtn.setEnabled(chosen);
+		clearFilesBtn.setEnabled(chosen);
 	}
 
 	private String[] getFileFilters(String separator) {
@@ -759,7 +730,7 @@ public class FileContentSearchDialog extends AbstractFileSearchDialog {
 
 		@Override
 		public void focusGained(FocusEvent e) {
-			UIUtil.getTextComponent(findTextCombo).selectAll();
+			((JTextComponent) e.getComponent()).selectAll();
 			// Remember what it originally was, in case they tabbed out.
 			lastSearchString = (String)findTextCombo.getSelectedItem();
 			checkComboWithText();

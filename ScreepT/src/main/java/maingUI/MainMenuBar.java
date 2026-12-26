@@ -303,16 +303,16 @@ public class MainMenuBar {
 
 				while (MainGUI.mainAppRunning) {
 
-					MainGUI.BASE_TITLE = ctx.config().getGenOpt().getUserName() + " is using " + GeneralConfig.APPLICATION_NAME;
+					MainGUI.BASE_TITLE = I18n.fmt("ui.user_is_using_app", ctx.config().getGenOpt().getUserName(), GeneralConfig.APPLICATION_NAME);
 
 					if(ctx.navigator().isTextEditorActive(false)) {
-						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - File Editor");
+						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - " + I18n.t("app.text_editor"));
 
 					} else if(ctx.navigator().isCrypterActive(false)) {
 						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - Crypter");
 
 					} else if(ctx.navigator().isConfManagerActive(false)) {
-						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - Configuration Manager");
+						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - " + I18n.t("cfg.configuration_manager"));
 
 					} else {
 						ctx.frame().setTitle(MainGUI.BASE_TITLE);

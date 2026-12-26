@@ -480,7 +480,7 @@ public class SchemeManagerGui extends JFrame {
 		String state = custom ? "Custom theme" : "Default theme (read-only: Save as... keeps your version)";
 		lblStatus.setText(state + (modified ? "   -   unsaved changes" : ""));
 		lblStatus.setForeground(modified ? ToolStyle.ORANGE : ToolStyle.muted());
-		setTitle("Theme Editor" + (modified ? " *" : ""));
+		setTitle(I18n.t("editor.theme_editor") + (modified ? " *" : ""));
 	}
 
 	private void initGuiFromTheme() {

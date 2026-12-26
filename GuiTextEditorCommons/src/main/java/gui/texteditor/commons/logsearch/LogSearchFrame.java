@@ -549,7 +549,7 @@ public class LogSearchFrame extends JFrame {
 		pills.setOpaque(false);
 		pills.add(pillSize);
 		pills.add(pillLines);
-		pills.add(new Pill("read-only"));
+		pills.add(new Pill(I18n.t("log.read_only")));
 		chkMonitor.setOpaque(false);
 		chkMonitor.setFocusable(false);
 		chkMonitor.setToolTipText(I18n.t("log.monitor_tip"));
@@ -2702,7 +2702,6 @@ public class LogSearchFrame extends JFrame {
 	/** Search field drawn by this window (rounded, magnifier, clear button, placeholder): the same in every look and feel */
 	private static final class SearchField extends JTextField {
 		private static final long serialVersionUID = 1L;
-		private static final String PLACEHOLDER = "Search...   words, \"a phrase\", -excluded";
 
 		/** Click on the lens at the left of the box */
 		Runnable onLens;
@@ -2766,7 +2765,7 @@ public class LogSearchFrame extends JFrame {
 				g.setFont(getFont());
 				g.setColor(alpha(Theme.fieldText(), 105));
 				FontMetrics metrics = g.getFontMetrics();
-				g.drawString(PLACEHOLDER, 34, (h - metrics.getHeight()) / 2 + metrics.getAscent());
+				g.drawString(I18n.t("log.search_placeholder"), 34, (h - metrics.getHeight()) / 2 + metrics.getAscent());
 			} else {
 				g.setColor(alpha(Theme.fieldText(), 150));
 				float cx = w - 14;
