@@ -63,7 +63,7 @@ public final class OptionDescriptions {
 
 	static Map<String, String> graphic() {
 		Map<String, String> m = new HashMap<String, String>();
-		m.put("GUI style", "Look and feel of the whole application: ScreepT Dark (the default dark theme), the classic light styles, Nimbus and others.\n\n"
+		m.put("GUI style", "Look and feel of the whole application: ScreepT Dark (the default dark theme), ScreepT Light, the classic light styles, Nimbus and others.\n\n"
 				+ "The change is applied immediately to every open window. Discard brings back the previous style.");
 		m.put("Theme", "Color theme of the file editor (syntax colors, background, selection).\n\n"
 				+ "It is independent from the GUI style, so you can have a dark window with a light editor, or the opposite. "

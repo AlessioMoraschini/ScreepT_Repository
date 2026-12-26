@@ -301,4 +301,46 @@ public class QuickNotesStoreTest {
 		store.flush();
 		assertEquals("the order is saved", Arrays.asList("a", "c", "d", "b"), texts(new QuickNotesStore(file())));
 	}
+
+	/** Text copied from a web page can hold U+2028: the note was written and then not read any more */
+	@Test
+	public void unicodeLineSeparatorsAreKept() throws Exception {
+		java.io.File file = new java.io.File(java.nio.file.Files.createTempDirectory("notes").toFile(), "n.md");
+		String text = "one\u2028two\u2029three\u0085four";
+		QuickNotesStore store = new QuickNotesStore(file);
+		store.addFirst(text);
+		store.flush();
+		org.junit.Assert.assertEquals(1, new QuickNotesStore(file).getNotes().size());
+		org.junit.Assert.assertEquals(text, new QuickNotesStore(file).getNotes().get(0).getText());
+	}
+
+	@Test
+	public void anEmptyFileIsReadFromTheCopy() throws Exception {
+		java.io.File file = new java.io.File(java.nio.file.Files.createTempDirectory("notes").toFile(), "n.md");
+		QuickNotesStore store = new QuickNotesStore(file);
+		store.addFirst("first");
+		store.flush();
+		store.addFirst("second");
+		store.flush();
+		java.nio.file.Files.write(file.toPath(), new byte[0]);
+		QuickNotesStore again = new QuickNotesStore(file);
+		org.junit.Assert.assertEquals("first", again.getNotes().get(0).getText());
+		again.addFirst("third");
+		again.flush();
+		org.junit.Assert.assertEquals(2, new QuickNotesStore(file).getNotes().size());
+	}
+
+	/** Bytes that are not UTF-8 stop the reading: the file must not be replaced by an empty list */
+	@Test
+	public void anUnreadableFileIsSetAside() throws Exception {
+		java.io.File file = new java.io.File(java.nio.file.Files.createTempDirectory("notes").toFile(), "n.md");
+		byte[] damaged = { '-', ' ', '[', ' ', ']', ' ', (byte) 0xC3, (byte) 0x28, '\n' };
+		java.nio.file.Files.write(file.toPath(), damaged);
+		QuickNotesStore store = new QuickNotesStore(file);
+		store.addFirst("new");
+		store.flush();
+		java.io.File[] aside = file.getParentFile().listFiles((d, n) -> n.contains(".unreadable-"));
+		org.junit.Assert.assertEquals(1, aside.length);
+		org.junit.Assert.assertArrayEquals(damaged, java.nio.file.Files.readAllBytes(aside[0].toPath()));
+	}
 }

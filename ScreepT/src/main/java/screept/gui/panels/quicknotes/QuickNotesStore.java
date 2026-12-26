@@ -59,7 +59,8 @@ public class QuickNotesStore {
 	private static final String COLLAPSED_FLAG = "<!-- completed-collapsed -->";
 	/** Line with the tags of the workspace, also the ones without notes: "<!-- tags: a,b -->" */
 	private static final String TAGS_PREFIX = "<!-- tags:";
-	private static final Pattern NOTE_LINE = Pattern.compile("^- \\[([ xX])\\] (.*?)(?:\\s*<!-- (\\S+)(?: tags=(\\S*))? -->)?$");
+	private static final Pattern NOTE_LINE = Pattern.compile("^- \\[([ xX])\\] (.*?)(?:\\s*<!-- (\\S+)(?: tags=(\\S*))? -->)?$",
+			Pattern.DOTALL); // a note can hold the line separators of the web pages (U+2028): without it the line is not a note and is lost
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
 	private static final int SAVE_DELAY_MS = 400;
 
@@ -74,6 +75,8 @@ public class QuickNotesStore {
 	private volatile boolean dirty;
 	private volatile boolean completedCollapsed;
 	private volatile boolean discarded;
+	/** The file is there but could not be read: the first save sets it aside instead of replacing it */
+	private boolean unreadable;
 
 	public QuickNotesStore(File file) {
 		this.file = file.getAbsoluteFile();
@@ -202,10 +205,11 @@ public class QuickNotesStore {
 			return;
 		}
 		saveTimer.stop();
+		dirty = false; // before reading the notes: what changes meanwhile is saved the next time
 		try {
 			write(serialize());
-			dirty = false;
 		} catch (Exception e) {
+			dirty = true;
 			logger.error("Cannot save quick notes to " + file, e);
 		}
 	}
@@ -229,9 +233,12 @@ public class QuickNotesStore {
 		Path target = file.toPath();
 		Path tmp = new File(dir, file.getName() + ".tmp").toPath();
 		Files.write(tmp, content.getBytes(StandardCharsets.UTF_8));
-		if (Files.exists(target)) {
+		if (unreadable && Files.exists(target)) {
+			Files.copy(target, new File(dir, file.getName() + ".unreadable-" + System.currentTimeMillis()).toPath());
+		} else if (Files.exists(target) && Files.size(target) > 0) {
 			Files.copy(target, backupFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
 		}
+		unreadable = false;
 		try {
 			Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 		} catch (AtomicMoveNotSupportedException e) {
@@ -264,10 +271,17 @@ public class QuickNotesStore {
 	}
 
 	private synchronized void load() {
-		File source = file.exists() ? file : backupFile();
-		if (!source.exists()) {
-			return;
+		// an empty file is a write cut by a crash: the notes are in the copy
+		if (file.length() > 0) {
+			unreadable = !loadFrom(file);
 		}
+		if ((file.length() == 0 || unreadable) && backupFile().exists()) {
+			loadFrom(backupFile());
+		}
+	}
+
+	/** @return false if the file cannot be read (nothing is loaded then) */
+	private boolean loadFrom(File source) {
 		try {
 			for (String line : Files.readAllLines(source.toPath(), StandardCharsets.UTF_8)) {
 				if (COLLAPSED_FLAG.equals(line.trim())) {
@@ -284,8 +298,10 @@ public class QuickNotesStore {
 				}
 			}
 			logger.debug("Quick notes loaded: " + notes.size() + " from " + source);
+			return true;
 		} catch (Exception e) {
 			logger.error("Cannot read quick notes from " + source, e);
+			return false;
 		}
 	}
 

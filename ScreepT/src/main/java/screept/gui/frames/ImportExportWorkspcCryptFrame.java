@@ -348,6 +348,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 			if (toExport.exists() && toExport.isDirectory()) {
 				selectedForExport = toExport;
 			} else {
+				selectedForExport = null; // never the one selected before: the list shows another name
 				dialogHelper.error(I18n.t("app.invalid_selection"), "Invalid selction");
 			}
 		} catch (Exception e) {
