@@ -1,4 +1,4 @@
-## 0.9.129 - 2026-12-27
+## 0.9.129 - 2026-12-28
 
 > Voce e dettatura, tutto sul tuo PC, e parole più chiare su ciò che è ancora beta
 

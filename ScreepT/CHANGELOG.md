@@ -6,7 +6,7 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
-## 0.9.129 - 2026-12-27
+## 0.9.129 - 2026-12-28
 
 > Voice and dictation, all on your PC, and clearer words about what is still beta
 
