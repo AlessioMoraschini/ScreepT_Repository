@@ -88,6 +88,8 @@ public final class HomeTerminalView {
 	private Font font;
 	private Font boldFont;
 	private float overlay;
+	/** Highest line the console box can reach, 0 = the top margin of the page: longer texts scroll */
+	private int consoleTop;
 	private long lastInteraction;
 	private int scroll;
 	private boolean attached;
@@ -183,8 +185,20 @@ public final class HomeTerminalView {
 		return overlay;
 	}
 
+	/** Keeps the console under what the page shows above it (its buttons) */
+	public void setConsoleTop(int y) {
+		consoleTop = y;
+	}
+
+	private static int margin(int width, int height) {
+		return Math.max(16, Math.min(width, height) / 25);
+	}
+
 	public void onWheel(int rotation) {
 		if (overlay < 0.3f) {
+			if (session.userInteracted()) {
+				lastInteraction = System.currentTimeMillis(); // the console faded out: the wheel brings the history back
+			}
 			return;
 		}
 		lastInteraction = System.currentTimeMillis();
@@ -215,7 +229,7 @@ public final class HomeTerminalView {
 		g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.55f * (1f - overlay)));
 		g.setFont(font);
 		FontMetrics fm = g.getFontMetrics();
-		int margin = Math.max(16, Math.min(width, height) / 25);
+		int margin = margin(width, height);
 		int y = height - margin;
 		g.setColor(PROMPT);
 		g.drawString(HomeTerminalSession.PROMPT, margin, y);
@@ -230,11 +244,12 @@ public final class HomeTerminalView {
 		FontMetrics fm = g.getFontMetrics(font);
 		int charWidth = fm.charWidth('M');
 		int lineHeight = fm.getHeight() + 3;
-		int margin = Math.max(16, Math.min(width, height) / 25);
+		int margin = margin(width, height);
+		int top = Math.max(margin, consoleTop);
 		int pad = 14;
 		int boxWidth = Math.min(width - 2 * margin, 1000);
 		int cols = Math.max(20, (boxWidth - 2 * pad) / charWidth);
-		int maxRows = Math.max(3, (height - 2 * margin - 2 * pad) / lineHeight);
+		int maxRows = Math.max(3, (height - margin - top - 2 * pad) / lineHeight);
 
 		if (rowsVersion != session.version() || rowsCols != cols) {
 			historyRows = buildHistoryRows(cols);
@@ -301,6 +316,13 @@ public final class HomeTerminalView {
 			}
 		}
 
+		if (maxScroll > 0) {
+			// where the visible rows are in the whole history
+			int track = boxHeight - 2 * pad;
+			int thumb = Math.max(24, track * visible / rows.size());
+			g.setColor(new Color(PROMPT.getRed(), PROMPT.getGreen(), PROMPT.getBlue(), 150));
+			g.fillRoundRect(boxX + boxWidth - 8, boxY + pad + (track - thumb) * (maxScroll - scroll) / maxScroll, 4, thumb, 4, 4);
+		}
 		if (scroll > 0) {
 			g.setFont(font);
 			g.setColor(SOURCE);

@@ -1,3 +1,28 @@
+## 0.9.128 - 2026-12-27
+
+> Icone nuove, suoni nuovi e un correttore italiano migliore, link e nomi più sicuri, e nessuna scheda non salvata si perde più in silenzio
+
+### New
+- Icone ridisegnate in tutta l'app, dalla raccolta libera Tabler.
+- Puppynoid ha grafica, musiche e suoni nuovi; Snake e la calcolatrice hanno immagini nuove, l'app suoni nuovi.
+
+### Improved
+- Home: i pulsanti sono in alto e sempre presenti. L'assistente si apre in basso, cresce fino ai pulsanti e poi scorre (rotella, PagSu, PagGiù).
+- Correttore italiano: dizionario molto più ricco, e le parole con l'apostrofo (l'amico, dell'acqua) sono riconosciute.
+- I link nei documenti aprono solo pagine, mail e documenti, mai programmi o cartelle di rete.
+- I nomi ricevuti nella chat sicura vengono ripuliti prima di essere mostrati; il relay ha limiti di memoria e abbina bene le riconnessioni.
+- Aggiornamenti e riavvio usano il Java con cui gira ScreepT: non serve averne uno installato sul PC.
+- Guida completa in italiano; elenco completo delle librerie e delle loro licenze.
+
+### Fixed
+- Chiudendo ScreepT, una scheda nuova mai salvata poteva andare persa senza chiedere.
+- Calcolatrice: con il tema scuro i messaggi di errore non si leggevano; anche i testi sono più chiari.
+- Puppynoid: la finestra era disegnata tagliata, e l'audio poteva sembrare acceso mentre era spento.
+- La password del proxy viene data solo al proxy.
+- XML: la formattazione conserva testo misto e spazi, e un file non può più leggerne altri.
+- Percorsi con doppi spazi, e script, link e terminale su Linux e macOS.
+- Linguaggi personali: C++ e C# non condividono più lo stesso file.
+
 ## 0.9.127 - 2026-12-26
 
 > Finestre molto più veloci ad aprirsi, un tema chiaro accanto a quello scuro, e diversi modi di perdere una nota o prendere i file sbagliati non ci sono più

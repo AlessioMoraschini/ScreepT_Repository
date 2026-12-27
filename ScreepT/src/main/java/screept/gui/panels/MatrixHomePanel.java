@@ -26,7 +26,6 @@ import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
-import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -64,6 +63,8 @@ public class MatrixHomePanel extends JPanel {
 	private static final float PACE = FRAME_MS / 40f;
 	/** Linux queues the drawing requests towards the screen: they are flushed at each frame so they cannot pile up */
 	private static final boolean SYNC_SCREEN = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux");
+	/** Space between the buttons and the console, when it is at its tallest */
+	private static final int ACTIONS_GAP = 12;
 	private static final long REVEAL_MS = 5000;
 	private static final long FADE_MS = 2500;
 	private static final long IDLE_FLICKER_MS = 400;
@@ -80,7 +81,7 @@ public class MatrixHomePanel extends JPanel {
 
 	private final Image source;
 	private final HomeTerminalView terminal = new HomeTerminalView(this);
-	/** Buttons for the first steps, hidden while the console is open */
+	/** Buttons for the first steps, always available: the console grows up to them */
 	private HomeActions quickActions;
 	private final Random random = new Random();
 	private final Timer timer;
@@ -149,7 +150,7 @@ public class MatrixHomePanel extends JPanel {
 		});
 
 		// easter egg: after 30 seconds on the home page Feo and Nano come to play, then leave together
-		various.common.light.easteregg.cats.CatsVisit.attach(this, 10, this::textAndButtonsBounds);
+		various.common.light.easteregg.cats.CatsVisit.attach(this, 10, terminal::promptBounds);
 
 		addMouseListener(new MouseAdapter() {
 			@Override
@@ -168,21 +169,13 @@ public class MatrixHomePanel extends JPanel {
 		revalidate();
 	}
 
-	/** Under the logos, above the line of the prompt */
+	/** Above the logos: the whole page under the buttons is free for the console */
 	@Override
 	public void doLayout() {
 		if (quickActions != null) {
-			quickActions.arrange(getWidth(), Math.round(getHeight() * 0.78f));
+			quickActions.arrange(getWidth(), Math.round(getHeight() * 0.07f));
+			terminal.setConsoleTop(quickActions.getY() + quickActions.getHeight() + ACTIONS_GAP);
 		}
-	}
-
-	/** What the cats never cover: the text being typed and the buttons */
-	private Rectangle textAndButtonsBounds() {
-		Rectangle prompt = terminal.promptBounds();
-		if (quickActions == null || !quickActions.isVisible()) {
-			return prompt;
-		}
-		return prompt == null ? quickActions.getBounds() : prompt.union(quickActions.getBounds());
 	}
 
 	@Override
@@ -261,9 +254,6 @@ public class MatrixHomePanel extends JPanel {
 		}
 
 		terminal.tick();
-		if (quickActions != null) {
-			quickActions.setVisible(terminal.overlayAmount() < 0.05f);
-		}
 		sceneDirty = true;
 		if (SYNC_SCREEN) {
 			Toolkit.getDefaultToolkit().sync();

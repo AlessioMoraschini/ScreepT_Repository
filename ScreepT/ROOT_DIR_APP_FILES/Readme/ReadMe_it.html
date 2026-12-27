@@ -793,8 +793,8 @@
 				<hr>
 				<p><ul>
 					<li class="highLineHeigthList">Scrivi ovunque nella home page e il terminale si sveglia: l'immagine della home si oscura con un'animazione, così quello che scrivi e le risposte restano leggibili, poi torna visibile dopo qualche secondo di inattività.</li>
-					<li class="highLineHeigthList">I pulsanti della home page avviano le funzioni più usate: scrivere, aprire un file, cercare nei file, cifrare i file, le tue password e questa guida.</li>
-					<li class="highLineHeigthList">Fai domande a parole tue, in inglese o in italiano, su qualsiasi funzione di ScreepT ("how do I encrypt a file", "come cambio il tema"). L'assistente è completamente offline: legge questa guida e il changelog che arrivano con ScreepT, niente cloud, niente chiavi API, nessun costo.</li>
+					<li class="highLineHeigthList">I pulsanti in alto nella home page, sempre disponibili, avviano le funzioni più usate: scrivere, aprire un file, cercare nei file, cifrare i file, le tue password e questa guida.</li>
+					<li class="highLineHeigthList">Fai domande a parole tue, in inglese o in italiano, su qualsiasi funzione di ScreepT ("how do I encrypt a file", "come cambio il tema"). L'assistente è completamente offline: legge questa guida e il changelog che arrivano con ScreepT, niente cloud, niente chiavi API, nessun costo. Si apre in basso e cresce fino ai pulsanti; i testi più lunghi scorrono con la rotella, PagSu e PagGiù, e la rotella richiama anche un terminale già scomparso.</li>
 					<li class="highLineHeigthList"><span class="highlightBolded">Comandi: </span>help, news (cosa è cambiato nell'ultima versione), shortcuts [parola] (scorciatoie da tastiera, eventualmente filtrate), topics (sezioni della guida), eggs, version, about, whoami, clear. Puoi anche evocare le sorprese nascoste per nome: snake, puppynoid, cats, poem, matrix, bugs, cipher, typing, trivia, fortune, glitch.</li>
 					<li class="highLineHeigthList"><span class="highlightBolded">Tasti: </span>Enter invia, Su/Giù richiamano le domande precedenti, PgUp/PgDn o la rotellina del mouse scorrono il terminale, Esc o Ctrl+U cancellano la riga, Ctrl+L pulisce lo schermo, Ctrl+V incolla.</li>
 					<li class="highLineHeigthList">Le domande ricevono risposta in background: mentre lavora puoi aprire il file editor, il crypter o qualsiasi altra sezione e, quando torni alla home page, trovi le risposte, la cronologia e il testo che stavi scrivendo.</li>
@@ -825,7 +825,7 @@
 				<p><ul>
 					<li class="highLineHeigthList">La calcolatrice ([Ctrl + Alt + C]) si può usare da tastiera con qualsiasi layout: cifre, tastierino numerico, + - * / ^ ( ), il punto o la virgola decimale. Enter è =, Backspace cancella l'ultimo carattere, Delete è C.</li>
 					<li class="highLineHeigthList">Modalità avanzata e semplice: r è la radice quadrata, m e s sono la memoria, c è clear, a è all clear. Modalità base: le lettere A-F sono cifre esadecimali e Ctrl+B, Ctrl+O, Ctrl+D, Ctrl+H cambiano la base.</li>
-					<li class="highLineHeigthList">Tutte le modalità (semplice, avanzata, base, equazioni, convertitore di unità, calcolatrice di date, numeri primi, interesse composto) seguono il tema scuro e restano leggibili.</li>
+					<li class="highLineHeigthList">Tutte le modalità (semplice, avanzata, base, equazioni, convertitore di unità, calcolatrice di date, numeri primi, interesse composto) e i loro messaggi seguono il tema, scuro o chiaro, e restano leggibili.</li>
 					<li class="highLineHeigthList"><b>Interesse composto</b> (Mode &gt; Accessories &gt; Compound Interest) mostra come cresce un capitale, con quattro livelli: Basic, Medium, Advanced e Nerd. Ogni livello aggiunge impostazioni e risultati al precedente; le impostazioni che un livello nasconde sono neutre (nessun versamento, capitalizzazione annuale, nessuna commissione, inflazione o tassa) e la riga "Assuming:" lo dice. Il grafico mostra capitale, interessi, saldo e valore reale (clicca la legenda per nascondere una serie), con una tabella anno per anno; Nerd aggiunge una scheda di sensibilità.</li>
 					<li class="highLineHeigthList">Convertitore di basi e di unità: i numeri grandi non escono più dallo schermo, sono accettati i decimali con la virgola (1,5) e le migliaia con il punto (10.000), e i risultati vengono mostrati senza notazione scientifica.</li>
 				</ul></p>
@@ -1605,9 +1605,37 @@
 
 						<li><span class="highlightBolded">Minhas Kamal - Ultimate calculator</span> è usata nel file editor. <a class="dependencyLink" target="_blank" href="http://minhaskamal.github.io/UltimateCalculator/">[http://minhaskamal.github.io/UltimateCalculator/]</a></li>
 
-						<li><span class="highlightBolded">Icons8</span> è stato usato per trovare la maggior parte delle icone di ScreepT. <a class="dependencyLink" target="_blank" href="https://icons8.com">[https://icons8.com]</a></li>
+						<li><span class="highlightBolded">Tabler Icons</span> fornisce la maggior parte delle icone di ScreepT (licenza MIT). <a class="dependencyLink" target="_blank" href="https://github.com/tabler/tabler-icons">[https://github.com/tabler/tabler-icons]</a></li>
 
-						<li><span class="highlightBolded">Smashicons</span> è stato usato per trovare alcune altre icone di ScreepT. <a class="dependencyLink" target="_blank" href="https://www.flaticon.com">[https://www.flaticon.com/]</a></li>
+						<li><span class="highlightBolded">Morph-it!</span> (Marco Baroni ed Eros Zanchetta, Università di Bologna) è la fonte del dizionario italiano del correttore ortografico: solo le forme, ridotte e con alcune parole aggiunte (CC BY-SA 2.0). <a class="dependencyLink" target="_blank" href="https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it">[https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it]</a></li>
+
+						<li><span class="highlightBolded">WinEdt / amSpell dictionaries</span> (Aleksander Simonic, Patrick Daly, Erik Frambach), distribuiti con il correttore Jazzy, sono il dizionario inglese. <a class="dependencyLink" target="_blank" href="https://sourceforge.net/projects/jazzy/">[https://sourceforge.net/projects/jazzy/]</a></li>
+
+						<li><span class="highlightBolded">JMeld</span> è la base del plugin Code Comparator, in una versione modificata il cui codice completo è nel repository ScreepT-public (LGPL). <a class="dependencyLink" target="_blank" href="https://github.com/albfan/jmeld">[https://github.com/albfan/jmeld]</a></li>
+
+						<li><span class="highlightBolded">FlatLaf</span> è la base dei temi di ScreepT. <a class="dependencyLink" target="_blank" href="https://github.com/JFormDesigner/FlatLaf">[https://github.com/JFormDesigner/FlatLaf]</a></li>
+
+						<li><span class="highlightBolded">JNA</span> è usata per chiamare le funzioni del sistema operativo. <a class="dependencyLink" target="_blank" href="https://github.com/java-native-access/jna">[https://github.com/java-native-access/jna]</a></li>
+
+						<li><span class="highlightBolded">Pty4J</span> è usata dal terminale interattivo. <a class="dependencyLink" target="_blank" href="https://github.com/JetBrains/pty4j">[https://github.com/JetBrains/pty4j]</a></li>
+
+						<li><span class="highlightBolded">jsoup</span> è usata per leggere e ripulire le pagine HTML. <a class="dependencyLink" target="_blank" href="https://jsoup.org">[https://jsoup.org]</a></li>
+
+						<li><span class="highlightBolded">Flying Saucer</span> è usata per mostrare le pagine HTML. <a class="dependencyLink" target="_blank" href="https://github.com/flyingsaucerproject/flyingsaucer">[https://github.com/flyingsaucerproject/flyingsaucer]</a></li>
+
+						<li><span class="highlightBolded">Mozilla Rhino</span> è il motore JavaScript. <a class="dependencyLink" target="_blank" href="https://github.com/mozilla/rhino">[https://github.com/mozilla/rhino]</a></li>
+
+						<li><span class="highlightBolded">MigLayout and JGoodies Looks</span> sono usate per la disposizione e l'aspetto di molte finestre (BSD). <a class="dependencyLink" target="_blank" href="https://github.com/mikaelgrev/miglayout">[https://github.com/mikaelgrev/miglayout]</a></li>
+
+						<li><span class="highlightBolded">Javassist</span> è usata da Reflections per leggere i plugin. <a class="dependencyLink" target="_blank" href="https://github.com/jboss-javassist/javassist">[https://github.com/jboss-javassist/javassist]</a></li>
+
+						<li><span class="highlightBolded">JFontChooser</span> (Masahiko Sawai) è la base della finestra dei font (licenza MIT). <a class="dependencyLink" target="_blank" href="https://github.com/rover12421/JFontChooser">[https://github.com/rover12421/JFontChooser]</a></li>
+
+						<li><span class="highlightBolded">flexmark-java and copy-down</span> convertono Markdown e HTML nel plugin Markdown Viewer (BSD, MIT). <a class="dependencyLink" target="_blank" href="https://github.com/vsch/flexmark-java">[https://github.com/vsch/flexmark-java]</a></li>
+
+						<li><span class="highlightBolded">Java Snake game</span> di Jan Bodnar è la base dell'easter egg Snake (BSD). <a class="dependencyLink" target="_blank" href="https://github.com/janbodnar/Java-Snake-Game">[https://github.com/janbodnar/Java-Snake-Game]</a></li>
+
+						<li><span class="highlightBolded">Java Tips Weblog</span> di Rob Camick: numeri di riga, colori HSL, ridimensionamento dei componenti e utilità di testo (licenza MIT). <a class="dependencyLink" target="_blank" href="https://github.com/tips4java/tips4java">[https://github.com/tips4java/tips4java]</a></li>
 
 						<li><span class="highlightBolded">JsBeautifier</span> è stato usato per implementare il formattatore di codice del file editor, tramite chiamate esterne a una libreria JS. <a class="dependencyLink" target="_blank" href="https://jsbeautifier.org/">[https://jsbeautifier.org/]</a></li>
 
@@ -1615,7 +1643,7 @@
 					</ul>
 				</p>
 				
-				<br><p align="center" class="guideFooter" style="font-size:0.8em; font-weight:bold">ScreepT&#9400; - Alessio Moraschini - A.M. Design &amp; Development - Dalmine(BG) - Italy - 2020 </p>
+				<br><p align="center" class="guideFooter" style="font-size:0.8em; font-weight:bold">ScreepT &copy; - Alessio Moraschini - A.M. Design &amp; Development - Dalmine(BG) - Italy - 2026 </p>
 			</div>
 			
 		</div>

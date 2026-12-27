@@ -23,15 +23,19 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Component;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.JButton;
 import javax.swing.JMenuItem;
+import javax.swing.SwingUtilities;
 
 import org.junit.Test;
 
+import screept.gui.panels.MatrixHomePanel;
 import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
 
 /** The buttons of the home page: they click their menu entry, never take the focus and always fit the page */
@@ -40,13 +44,17 @@ public class HomeActionsTest {
 	private final AtomicInteger clicks = new AtomicInteger();
 
 	private HomeActions actions(int count) {
+		return new HomeActions(entries(count));
+	}
+
+	private List<HomeActions.Entry> entries(int count) {
 		List<HomeActions.Entry> entries = new ArrayList<>();
 		for (int i = 0; i < count; i++) {
 			JMenuItem target = new JMenuItem("entry");
 			target.addActionListener(e -> clicks.incrementAndGet());
 			entries.add(new HomeActions.Entry("Search in files", EditorIcons.Kind.KEY, target));
 		}
-		return new HomeActions(entries);
+		return entries;
 	}
 
 	@Test
@@ -70,5 +78,34 @@ public class HomeActionsTest {
 				assertTrue(c.getWidth() >= c.getPreferredSize().width);
 			}
 		}
+	}
+
+	@Test
+	public void staysVisibleAndNeverUnderTheConsole() throws Exception {
+		HomeTerminalSession session = HomeTerminalSession.get();
+		SwingUtilities.invokeAndWait(() -> {
+			for (int[] size : new int[][] { { 1920, 1000 }, { 1000, 620 }, { 480, 420 } }) {
+				MatrixHomePanel page = new MatrixHomePanel(new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB));
+				page.setQuickActions(entries(6));
+				page.setSize(size[0], size[1]);
+				page.doLayout();
+				HomeActions buttons = (HomeActions) page.getComponent(0);
+				HomeTerminalView console = new HomeTerminalView(page, session);
+				console.setConsoleTop(buttons.getY() + buttons.getHeight() + 12);
+				assertTrue("above the logos", buttons.getY() < size[1] / 5);
+				Graphics2D g = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB).createGraphics();
+				console.paint(g, size[0], size[1]);
+				assertFalse("hint", console.promptBounds().intersects(buttons.getBounds()));
+				session.insert(String.join("", java.util.Collections.nCopies(300, "x"))); // many rows: the console must stop at the buttons
+				for (int i = 0; i < 10; i++) {
+					console.tick();
+				}
+				console.paint(g, size[0], size[1]);
+				assertFalse("console", console.promptBounds().intersects(buttons.getBounds()));
+				assertTrue(buttons.isVisible());
+				session.clearInput();
+				g.dispose();
+			}
+		});
 	}
 }

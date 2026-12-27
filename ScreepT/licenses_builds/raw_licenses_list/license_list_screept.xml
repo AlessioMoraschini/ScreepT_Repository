@@ -207,8 +207,8 @@
       <version>3.0.0</version>
       <licenses>
         <license>
-          <name>Modified BSD License</name>
-          <url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE</url>
+          <name>GNU Lesser General Public License 2.1</name>
+          <url>https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt</url>
           <distribution>repo</distribution>
         </license>
       </licenses>

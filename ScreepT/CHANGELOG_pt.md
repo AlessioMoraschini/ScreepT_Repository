@@ -1,3 +1,28 @@
+## 0.9.128 - 2026-12-27
+
+> Ícones novos, sons novos e um melhor corretor italiano, ligações e nomes mais seguros, e nenhum separador por guardar se perde em silêncio
+
+### New
+- Ícones renovados em toda a aplicação, da coleção livre Tabler.
+- O Puppynoid tem gráficos, músicas e sons novos; o Snake e a calculadora têm imagens novas, e a aplicação sons novos.
+
+### Improved
+- Página inicial: os botões estão em cima e sempre visíveis. O assistente abre em baixo, cresce até aos botões e depois desliza (roda do rato, PgUp, PgDn).
+- Corretor italiano: um dicionário muito mais rico, e as palavras com apóstrofo (l'amico, dell'acqua) são reconhecidas.
+- As ligações nos documentos abrem apenas páginas, e-mails e documentos, nunca programas ou pastas de rede.
+- Os nomes recebidos no chat seguro são limpos antes de serem mostrados; o relay tem limites de memória e emparelha bem as religações.
+- As atualizações e o reinício usam o Java com que o ScreepT está a correr: não é preciso ter um instalado no PC.
+- Guia completo em italiano; lista completa das bibliotecas e das suas licenças.
+
+### Fixed
+- Ao fechar o ScreepT, um separador novo nunca guardado podia perder-se sem perguntar.
+- Calculadora: com o tema escuro não se liam as mensagens de erro; os textos também estão mais claros.
+- Puppynoid: a janela era desenhada cortada, e o som podia parecer ligado estando desligado.
+- A palavra-passe do proxy é dada apenas ao proxy.
+- XML: a formatação mantém o texto misto e os espaços, e um ficheiro já não pode ler outros.
+- Caminhos com espaços duplos, e scripts, ligações e terminal em Linux e macOS.
+- Linguagens próprias: C++ e C# já não partilham o mesmo ficheiro.
+
 ## 0.9.127 - 2026-12-26
 
 > As janelas abrem muito mais depressa, um tema claro junta-se ao escuro e desapareceram várias formas de perder uma nota ou escolher os ficheiros errados

@@ -6,6 +6,31 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.128 - 2026-12-27
+
+> New icons, new sounds and a better Italian spell checker, safer links and names, and no unsaved tab is ever dropped in silence
+
+### New
+- Icons redrawn across the whole app, from the free Tabler set.
+- Puppynoid has new graphics, music and sounds; Snake and the calculator have new images, the app new sounds.
+
+### Improved
+- Home page: the buttons are at the top and always there. The assistant opens at the bottom, grows up to the buttons and then scrolls (mouse wheel, PgUp, PgDn).
+- Italian spell checker: a much richer dictionary, and words with an apostrophe (l'amico, dell'acqua) are recognized.
+- Links in documents open pages, mails and documents only, never programs or network folders.
+- Names received in the secure chat are cleaned before they are shown; the relay has memory limits and pairs reconnections correctly.
+- Updates and restart use the Java that ScreepT is running with: no need for one installed on the PC.
+- Full guide in Italian; complete list of the libraries and their licenses.
+
+### Fixed
+- Closing ScreepT could drop a new tab, never saved, without asking.
+- Calculator: with the dark theme the error messages could not be read; their texts are clearer too.
+- Puppynoid: the window was drawn cut, and the sound could look on while it was off.
+- The proxy password is given to the proxy only.
+- XML: formatting keeps mixed text and spaces, and a file can no longer read other files.
+- Paths with double spaces, and scripts, links and terminal on Linux and macOS.
+- Your own languages: C++ and C# no longer share the same file.
+
 ## 0.9.127 - 2026-12-26
 
 > Windows open much faster, a light theme joins the dark one, and several ways of losing a note or picking the wrong files are gone

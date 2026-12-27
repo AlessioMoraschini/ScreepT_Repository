@@ -36,22 +36,6 @@
       </licenses>
     </dependency>
   <dependency>
-      <groupId>com.1stleg (Used in Tricks Project)</groupId>
-      <artifactId>jnativehook</artifactId>
-      <version>2.1.0</version>
-		<sources_url>https://github.com/kwhat/jnativehook</sources_url>
-      <licenses>
-        <license>
-          <name>GNU General Public License (GPL), Version 3.0</name>
-          <url>https://www.gnu.org/licenses/gpl-3.0.txt</url>
-        </license>
-        <license>
-          <name>GNU Lesser General Public License (LGPL), Version 3.0</name>
-          <url>https://www.gnu.org/licenses/lgpl-3.0.txt</url>
-        </license>
-      </licenses>
-    </dependency>
-  <dependency>
 		<groupId>com.miglayout</groupId>
 		<artifactId>miglayout</artifactId>
 		<version>3.7.4</version>

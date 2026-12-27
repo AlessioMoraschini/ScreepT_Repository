@@ -427,7 +427,7 @@ public class RsyntaxUtils {
 			}
 		} else {
 			try (java.io.Reader r = new java.io.InputStreamReader(new java.io.FileInputStream(file), "UTF-8")) {
-				dict = new SpellDictionaryHashMap(r);
+				dict = new ElisionSpellDictionary(r);
 			}
 		}
 

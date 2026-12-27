@@ -1,3 +1,28 @@
+## 0.9.128 - 2026-12-27
+
+> Neue Symbole, neue Klänge und eine bessere italienische Rechtschreibprüfung, sicherere Links und Namen, und kein ungespeicherter Tab geht mehr stillschweigend verloren
+
+### New
+- Symbole in der ganzen App neu, aus der freien Sammlung Tabler.
+- Puppynoid hat neue Grafik, Musik und Klänge; Snake und der Rechner haben neue Bilder, die App neue Klänge.
+
+### Improved
+- Startseite: Die Schaltflächen sind oben und immer sichtbar. Der Assistent öffnet sich unten, wächst bis zu den Schaltflächen und lässt sich dann scrollen (Mausrad, Bild auf, Bild ab).
+- Italienische Rechtschreibprüfung: ein viel reicheres Wörterbuch, und Wörter mit Apostroph (l'amico, dell'acqua) werden erkannt.
+- Links in Dokumenten öffnen nur Seiten, E-Mails und Dokumente, nie Programme oder Netzwerkordner.
+- Namen aus dem sicheren Chat werden vor der Anzeige bereinigt; das Relay hat Speichergrenzen und ordnet Wiederverbindungen richtig zu.
+- Updates und Neustart verwenden das Java, mit dem ScreepT läuft: Auf dem PC muss keines installiert sein.
+- Vollständige Anleitung auf Italienisch; vollständige Liste der Bibliotheken und ihrer Lizenzen.
+
+### Fixed
+- Beim Schließen konnte ein neuer, nie gespeicherter Tab ohne Nachfrage verloren gehen.
+- Rechner: Im dunklen Design waren die Fehlermeldungen nicht lesbar; auch ihre Texte sind klarer.
+- Puppynoid: Das Fenster war abgeschnitten, und der Ton konnte eingeschaltet wirken, obwohl er aus war.
+- Das Proxy-Passwort wird nur dem Proxy übergeben.
+- XML: Die Formatierung behält gemischten Text und Leerzeichen, und eine Datei kann keine anderen mehr lesen.
+- Pfade mit doppelten Leerzeichen sowie Skripte, Links und Terminal unter Linux und macOS.
+- Eigene Sprachen: C++ und C# teilen sich nicht mehr dieselbe Datei.
+
 ## 0.9.127 - 2026-12-26
 
 > Fenster öffnen sich viel schneller, ein helles Design ergänzt das dunkle, und mehrere Wege, eine Notiz zu verlieren oder die falschen Dateien zu treffen, sind beseitigt

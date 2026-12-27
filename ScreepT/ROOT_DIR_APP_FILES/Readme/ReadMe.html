@@ -868,8 +868,8 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<h2 id="funcHomeAssistant" class="sectionSubTitle"> 2.7 - HOME PAGE ASSISTANT (TERMINAL)</h2>
 				<hr>
 				<p><ul>
-					<li class="highLineHeigthList">The buttons of the home page start the most used functions: write, open a file, search in files, encrypt files, your passwords and this guide.</li>
-					<li class="highLineHeigthList">Type anywhere on the home page and the terminal wakes up: the home image dims with an animation so what you type and the answers stay readable, then it fades back after a few seconds of inactivity.</li>
+					<li class="highLineHeigthList">The buttons at the top of the home page, always available, start the most used functions: write, open a file, search in files, encrypt files, your passwords and this guide.</li>
+					<li class="highLineHeigthList">Type anywhere on the home page and the terminal wakes up: the home image dims with an animation so what you type and the answers stay readable, then it fades back after a few seconds of inactivity. It opens at the bottom and grows up to the buttons; longer texts scroll with the mouse wheel, PgUp and PgDn, and the wheel also brings back a terminal that has faded out.</li>
 					<li class="highLineHeigthList">Ask in plain words, in English or Italian, about any ScreepT function ("how do I encrypt a file", "come cambio il tema"). The assistant is fully offline: it reads this guide and the changelog that ship with ScreepT, no cloud, no API keys, no cost.</li>
 					<li class="highLineHeigthList"><span class="highlightBolded">Commands: </span>help, news (what changed in the latest version), shortcuts [word] (keyboard shortcuts, optionally filtered), topics (sections of the guide), eggs, version, about, whoami, clear. You can also summon the hidden surprises by name: snake, puppynoid, cats, poem, matrix, bugs, cipher, typing, trivia, fortune, glitch.</li>
 					<li class="highLineHeigthList"><span class="highlightBolded">Keys: </span>Enter sends, Up/Down recall previous questions, PgUp/PgDn or the mouse wheel scroll the terminal, Esc or Ctrl+U clears the line, Ctrl+L clears the screen, Ctrl+V pastes.</li>
@@ -901,7 +901,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<p><ul>
 					<li class="highLineHeigthList">The calculator ([Ctrl + Alt + C]) can be used from the keyboard on any layout: digits, numpad, + - * / ^ ( ), the decimal point or comma. Enter is =, Backspace deletes the last character, Delete is C.</li>
 					<li class="highLineHeigthList">Advanced and simple modes: r is square root, m and s are memory, c is clear, a is all clear. Base mode: letters A-F are hexadecimal digits and Ctrl+B, Ctrl+O, Ctrl+D, Ctrl+H change the base.</li>
-					<li class="highLineHeigthList">All the modes (simple, advanced, base, equation, unit converter, date calculator, prime numbers, compound interest) follow the dark theme and stay readable.</li>
+					<li class="highLineHeigthList">All the modes (simple, advanced, base, equation, unit converter, date calculator, prime numbers, compound interest) and their messages follow the theme, dark or light, and stay readable.</li>
 					<li class="highLineHeigthList"><b>Compound interest</b> (Mode &gt; Accessories &gt; Compound Interest) shows how a capital grows, with four levels: Basic, Medium, Advanced and Nerd. Each level adds settings and results to the previous one; the settings a level hides are neutral (no deposits, yearly compounding, no fees, inflation or tax) and the "Assuming:" line says so. The chart shows capital, interest, balance and real value (click the legend to hide a series), with a table year by year; Nerd adds a sensitivity tab.</li>
 					<li class="highLineHeigthList">Base and unit converter: big numbers no longer overflow, decimals with a comma (1,5) and thousands with a dot (10.000) are accepted, and the results are shown without scientific notation.</li>
 				</ul></p>
@@ -1681,9 +1681,37 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 
 						<li><span class="highlightBolded">Minhas Kamal - Ultimate calculator</span> is used in file editor. <a class="dependencyLink" target="_blank" href="http://minhaskamal.github.io/UltimateCalculator/">[http://minhaskamal.github.io/UltimateCalculator/]</a></li>
 
-						<li><span class="highlightBolded">Icons8</span> has been used to find ScreepT's most icons. <a class="dependencyLink" target="_blank" href="https://icons8.com">[https://icons8.com]</a></li>
+						<li><span class="highlightBolded">Tabler Icons</span> provides most of ScreepT's icons (MIT License). <a class="dependencyLink" target="_blank" href="https://github.com/tabler/tabler-icons">[https://github.com/tabler/tabler-icons]</a></li>
 
-						<li><span class="highlightBolded">Smashicons</span> has been used to find some others ScreepT's icons. <a class="dependencyLink" target="_blank" href="https://www.flaticon.com">[https://www.flaticon.com/]</a></li>
+						<li><span class="highlightBolded">Morph-it!</span> (Marco Baroni and Eros Zanchetta, University of Bologna) is the source of the Italian spell checker dictionary: word forms only, reduced and with some words added (CC BY-SA 2.0). <a class="dependencyLink" target="_blank" href="https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it">[https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it]</a></li>
+
+						<li><span class="highlightBolded">WinEdt / amSpell dictionaries</span> (Aleksander Simonic, Patrick Daly, Erik Frambach), distributed with the Jazzy spell checker, are the English dictionary. <a class="dependencyLink" target="_blank" href="https://sourceforge.net/projects/jazzy/">[https://sourceforge.net/projects/jazzy/]</a></li>
+
+						<li><span class="highlightBolded">JMeld</span> is the base of the Code Comparator plugin, in a modified version whose complete source is in the ScreepT-public repository (LGPL). <a class="dependencyLink" target="_blank" href="https://github.com/albfan/jmeld">[https://github.com/albfan/jmeld]</a></li>
+
+						<li><span class="highlightBolded">FlatLaf</span> is the base of the ScreepT themes. <a class="dependencyLink" target="_blank" href="https://github.com/JFormDesigner/FlatLaf">[https://github.com/JFormDesigner/FlatLaf]</a></li>
+
+						<li><span class="highlightBolded">JNA</span> is used to call the functions of the operating system. <a class="dependencyLink" target="_blank" href="https://github.com/java-native-access/jna">[https://github.com/java-native-access/jna]</a></li>
+
+						<li><span class="highlightBolded">Pty4J</span> is used by the interactive terminal. <a class="dependencyLink" target="_blank" href="https://github.com/JetBrains/pty4j">[https://github.com/JetBrains/pty4j]</a></li>
+
+						<li><span class="highlightBolded">jsoup</span> is used to read and clean HTML pages. <a class="dependencyLink" target="_blank" href="https://jsoup.org">[https://jsoup.org]</a></li>
+
+						<li><span class="highlightBolded">Flying Saucer</span> is used to show HTML pages. <a class="dependencyLink" target="_blank" href="https://github.com/flyingsaucerproject/flyingsaucer">[https://github.com/flyingsaucerproject/flyingsaucer]</a></li>
+
+						<li><span class="highlightBolded">Mozilla Rhino</span> is the JavaScript engine. <a class="dependencyLink" target="_blank" href="https://github.com/mozilla/rhino">[https://github.com/mozilla/rhino]</a></li>
+
+						<li><span class="highlightBolded">MigLayout and JGoodies Looks</span> are used for the layout and the look of many windows (BSD). <a class="dependencyLink" target="_blank" href="https://github.com/mikaelgrev/miglayout">[https://github.com/mikaelgrev/miglayout]</a></li>
+
+						<li><span class="highlightBolded">Javassist</span> is used by Reflections to read the plugins. <a class="dependencyLink" target="_blank" href="https://github.com/jboss-javassist/javassist">[https://github.com/jboss-javassist/javassist]</a></li>
+
+						<li><span class="highlightBolded">JFontChooser</span> (Masahiko Sawai) is the base of the font dialog (MIT License). <a class="dependencyLink" target="_blank" href="https://github.com/rover12421/JFontChooser">[https://github.com/rover12421/JFontChooser]</a></li>
+
+						<li><span class="highlightBolded">flexmark-java and copy-down</span> convert Markdown and HTML in the Markdown Viewer plugin (BSD, MIT). <a class="dependencyLink" target="_blank" href="https://github.com/vsch/flexmark-java">[https://github.com/vsch/flexmark-java]</a></li>
+
+						<li><span class="highlightBolded">Java Snake game</span> by Jan Bodnar is the base of the Snake easter egg (BSD). <a class="dependencyLink" target="_blank" href="https://github.com/janbodnar/Java-Snake-Game">[https://github.com/janbodnar/Java-Snake-Game]</a></li>
+
+						<li><span class="highlightBolded">Java Tips Weblog</span> by Rob Camick: line numbers, HSL colors, resizing of components and text utilities (MIT License). <a class="dependencyLink" target="_blank" href="https://github.com/tips4java/tips4java">[https://github.com/tips4java/tips4java]</a></li>
 
 						<li><span class="highlightBolded">JsBeautifier</span> has been used to implement file editor code formatter, using external calls to a JS library. <a class="dependencyLink" target="_blank" href="https://jsbeautifier.org/">[https://jsbeautifier.org/]</a></li>
 
@@ -1691,7 +1719,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					</ul>
 				</p>
 				
-				<br><p align="center" class="guideFooter" style="font-size:0.8em; font-weight:bold">ScreepT&#9400; - Alessio Moraschini - A.M. Design &amp; Development - Dalmine(BG) - Italy - 2020 </p>
+				<br><p align="center" class="guideFooter" style="font-size:0.8em; font-weight:bold">ScreepT &copy; - Alessio Moraschini - A.M. Design &amp; Development - Dalmine(BG) - Italy - 2026 </p>
 			</div>
 			
 		</div>

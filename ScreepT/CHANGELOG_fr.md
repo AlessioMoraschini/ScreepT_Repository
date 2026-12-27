@@ -1,3 +1,28 @@
+## 0.9.128 - 2026-12-27
+
+> Nouvelles icônes, nouveaux sons et un meilleur correcteur italien, des liens et des noms plus sûrs, et plus aucun onglet non enregistré perdu en silence
+
+### New
+- Icônes redessinées dans toute l’application, issues de la collection libre Tabler.
+- Puppynoid a de nouveaux graphismes, musiques et sons ; Snake et la calculatrice ont de nouvelles images, l’application de nouveaux sons.
+
+### Improved
+- Page d’accueil : les boutons sont en haut et toujours présents. L’assistant s’ouvre en bas, grandit jusqu’aux boutons puis défile (molette, PgPréc, PgSuiv).
+- Correcteur italien : un dictionnaire bien plus riche, et les mots avec apostrophe (l'amico, dell'acqua) sont reconnus.
+- Les liens des documents n’ouvrent que des pages, des e-mails et des documents, jamais des programmes ni des dossiers réseau.
+- Les noms reçus dans le chat sécurisé sont nettoyés avant d’être affichés ; le relais a des limites de mémoire et associe correctement les reconnexions.
+- Les mises à jour et le redémarrage utilisent le Java avec lequel ScreepT tourne : inutile d’en avoir un installé sur le PC.
+- Guide complet en italien ; liste complète des bibliothèques et de leurs licences.
+
+### Fixed
+- À la fermeture, un nouvel onglet jamais enregistré pouvait être perdu sans question.
+- Calculatrice : avec le thème sombre, les messages d’erreur étaient illisibles ; leurs textes sont aussi plus clairs.
+- Puppynoid : la fenêtre était coupée, et le son pouvait sembler activé alors qu’il était coupé.
+- Le mot de passe du proxy n’est donné qu’au proxy.
+- XML : la mise en forme conserve le texte mixte et les espaces, et un fichier ne peut plus en lire d’autres.
+- Chemins avec doubles espaces, et scripts, liens et terminal sous Linux et macOS.
+- Langages personnels : C++ et C# ne partagent plus le même fichier.
+
 ## 0.9.127 - 2026-12-26
 
 > Les fenêtres s’ouvrent bien plus vite, un thème clair rejoint le sombre, et plusieurs façons de perdre une note ou de prendre les mauvais fichiers ont disparu

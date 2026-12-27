@@ -620,10 +620,24 @@ In this project are used different open source libraries, to which I really want
 *   RsyntaxTextArea Is widely used in file editor, ScreepT, and also configuration manager. [\[https://github.com/bobbylight/RSyntaxTextArea\]](https://github.com/bobbylight/RSyntaxTextArea)
 *   Tesseract Is used for image-pdf-text conversion and parsing [\[https://github.com/nguyenq/tess4j\]](https://github.com/nguyenq/tess4j)
 *   FreeTTS is used to implement text speaker. [\[https://freetts.sourceforge.io\]](https://freetts.sourceforge.io)
-*   Icons8 has been used to find ScreepT's most icons. [\[https://icons8.com\]](https://icons8.com)
-*   Smashicons has been used to find some others ScreepT's icons. [\[https://www.flaticon.com/\]](https://www.flaticon.com)
+*   Tabler Icons provides most of ScreepT's icons (MIT License). [\[https://github.com/tabler/tabler-icons\]](https://github.com/tabler/tabler-icons)
+*   Morph-it! (Marco Baroni and Eros Zanchetta, University of Bologna) is the source of the Italian spell checker dictionary: word forms only, reduced and with some words added (CC BY-SA 2.0). [\[https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it\]](https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it)
+*   WinEdt / amSpell dictionaries (Aleksander Simonic, Patrick Daly, Erik Frambach), distributed with the Jazzy spell checker, are the English dictionary. [\[https://sourceforge.net/projects/jazzy/\]](https://sourceforge.net/projects/jazzy/)
+*   JMeld is the base of the Code Comparator plugin, in a modified version whose complete source is in the ScreepT-public repository (LGPL). [\[https://github.com/albfan/jmeld\]](https://github.com/albfan/jmeld)
+*   FlatLaf is the base of the ScreepT themes. [\[https://github.com/JFormDesigner/FlatLaf\]](https://github.com/JFormDesigner/FlatLaf)
+*   JNA is used to call the functions of the operating system. [\[https://github.com/java-native-access/jna\]](https://github.com/java-native-access/jna)
+*   Pty4J is used by the interactive terminal. [\[https://github.com/JetBrains/pty4j\]](https://github.com/JetBrains/pty4j)
+*   jsoup is used to read and clean HTML pages. [\[https://jsoup.org\]](https://jsoup.org)
+*   Flying Saucer is used to show HTML pages. [\[https://github.com/flyingsaucerproject/flyingsaucer\]](https://github.com/flyingsaucerproject/flyingsaucer)
+*   Mozilla Rhino is the JavaScript engine. [\[https://github.com/mozilla/rhino\]](https://github.com/mozilla/rhino)
+*   MigLayout and JGoodies Looks are used for the layout and the look of many windows (BSD). [\[https://github.com/mikaelgrev/miglayout\]](https://github.com/mikaelgrev/miglayout)
+*   Javassist is used by Reflections to read the plugins. [\[https://github.com/jboss-javassist/javassist\]](https://github.com/jboss-javassist/javassist)
+*   JFontChooser (Masahiko Sawai) is the base of the font dialog (MIT License). [\[https://github.com/rover12421/JFontChooser\]](https://github.com/rover12421/JFontChooser)
+*   flexmark-java and copy-down convert Markdown and HTML in the Markdown Viewer plugin (BSD, MIT). [\[https://github.com/vsch/flexmark-java\]](https://github.com/vsch/flexmark-java)
+*   Java Snake game by Jan Bodnar is the base of the Snake easter egg (BSD). [\[https://github.com/janbodnar/Java-Snake-Game\]](https://github.com/janbodnar/Java-Snake-Game)
+*   Java Tips Weblog by Rob Camick: line numbers, HSL colors, resizing of components and text utilities (MIT License). [\[https://github.com/tips4java/tips4java\]](https://github.com/tips4java/tips4java)
 *   JsBeautifier has been used to implement file editor code formatter, using external calls to a JS library. [\[https://jsbeautifier.org/\]](https://jsbeautifier.org/)
 
   
 
-ScreepTⒸ - Alessio Moraschini - A.M. Design & Development - Dalmine(BG) - Italy - 2019
+ScreepT © - Alessio Moraschini - A.M. Design & Development - Dalmine(BG) - Italy - 2026

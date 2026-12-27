@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <dependencies>
-	 <dependency>
-      <groupId>com.1stleg (Used in Tricks Project)</groupId>
-      <artifactId>jnativehook</artifactId>
-      <version>2.1.0</version>
-		<sources_url>https://github.com/kwhat/jnativehook</sources_url>
-      <licenses>
-        <license>
-          <name>GNU General Public License (GPL), Version 3.0</name>
-          <url>https://www.gnu.org/licenses/gpl-3.0.txt</url>
-        </license>
-        <license>
-          <name>GNU Lesser General Public License (LGPL), Version 3.0</name>
-          <url>https://www.gnu.org/licenses/lgpl-3.0.txt</url>
-        </license>
-      </licenses>
-    </dependency>
 	<dependency>
 		<groupId>batik (Used in Multimedia Conversion)</groupId>
 		<artifactId>batik</artifactId>
@@ -113,9 +97,8 @@
 		<sources_url>https://github.com/bobbylight/SpellChecker</sources_url>
 		<licenses>
 			<license>
-				<name>Modified BSD License</name>
-				<url>https://raw.githubusercontent.com/bobbylight/RSyntaxTextArea/master/RSyntaxTextArea/src/main/resources/META-INF/LICENSE
-				</url>
+				<name>GNU Lesser General Public License 2.1</name>
+				<url>https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt</url>
 				<distribution>repo</distribution>
 			</license>
 		</licenses>
