@@ -1185,4 +1185,25 @@ public class ColumnTextAreaTest {
 		assertEquals(2, highlights[0].getStartOffset());
 		assertTrue(area.getSelectedText().startsWith("cdef"));
 	}
+
+	/** Global listeners keep what they listen for in memory: a closed tab must not leave its own behind */
+	@Test
+	public void shortcutsAreListenedOnlyInsideAWindow() throws Exception {
+		int before = keyDispatchers();
+		ColumnTextArea area = new ColumnTextArea(false);
+		assertEquals("not in a window yet", before, keyDispatchers());
+		for (int i = 0; i < 3; i++) {
+			area.addNotify();
+			assertEquals(before + 1, keyDispatchers());
+			area.removeNotify();
+			assertEquals("the tab was closed", before, keyDispatchers());
+		}
+	}
+
+	private static int keyDispatchers() throws Exception {
+		Method list = java.awt.KeyboardFocusManager.class.getDeclaredMethod("getKeyEventDispatchers");
+		list.setAccessible(true);
+		java.util.List<?> dispatchers = (java.util.List<?>) list.invoke(java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager());
+		return dispatchers == null ? 0 : dispatchers.size();
+	}
 }

@@ -10,8 +10,10 @@
 - Estudio de voz (Plugins, Speech Plugin): convierte un texto en un archivo de audio, eligiendo voz, velocidad y formato, o grabaciones y vídeos en texto o subtítulos (.srt), también muchos archivos seguidos. Siempre muestra por dónde va y cuánto falta, y lo ya escrito no se pierde.
 
 ### Improved
+- Menos memoria: unos 80 MB menos en reposo y mucha menos después de abrir y cerrar muchos archivos. Las pestañas cerradas, el mapa del editor y la búsqueda de archivos por nombre devuelven ahora todo lo que usaban.
+- Arranque más rápido, sobre todo cuando ScreepT se abre en el editor de archivos.
+- Nueva memoria inicial predeterminada, 48 MB en lugar de 128: crece solo cuando hace falta. Un valor elegido por ti no se toca.
 - Crypter y el chat seguro dicen con más claridad, antes de usarlos y en la licencia, que están en beta, no verificados por expertos independientes y sin garantía; el código está abierto en GitHub.
-- Arranque más rápido: la voz antigua ya no se prueba en cada inicio.
 - El icono de Creepter en el menú se ve bien también en los temas oscuros.
 - Launcher: los botones están ahora en filas iguales y simétricas, y los ajustes de red y proxy tienen un botón con su nombre.
 - Launcher: los botones del icono del escritorio y del menú Inicio dicen lo que hacen. Crean o quitan el acceso directo y, si es de otra copia de ScreepT, lo pasan a esta, así nunca hay más de uno (Windows).
@@ -19,6 +21,10 @@
 - "Personalizar gráficos" ahora se llama "Personalizar interfaz y herramientas", en el menú y en su ventana: contiene también las opciones del editor y de la voz. Tu configuración no cambia.
 - Dictado: los ruidos como (keyboard clicking) ya no se escriben, salvo que lo pidas en las opciones. La velocidad de lectura de las opciones es con la que empieza cada lectura.
 - Dictado: di "nueva línea" o "newline" para saltar de línea; las palabras se cambian en las opciones, para cada idioma. Los iconos del altavoz y del micrófono están en rojo mientras funcionan.
+
+### Fixed
+- Los archivos abiertos y cerrados en el editor quedaban en memoria hasta cerrar ScreepT, y cada uno dejaba un hilo del sistema y su carpeta en uso.
+- Buscar archivos por nombre: cerrar la ventana ahora detiene la lectura de la carpeta.
 
 ## 0.9.128 - 2026-12-27
 

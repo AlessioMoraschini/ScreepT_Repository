@@ -106,6 +106,7 @@ public class CommandsAssembler {
 		builder.append(dto.JVM_MEMORY_OPTIONS)
 			   .append(dto.JVM_STACK_SIZE)
 			   .append(dto.JVM_GC_OPTIONS.trim().isEmpty() ? "" : " " + dto.JVM_GC_OPTIONS.trim())
+			   .append(" ").append(JvmProfiles.memorySettings(dto.JVM_GC_OPTIONS))
 			   .append(" ").append(customSettingsWithoutGc())
 			   .append(" -Dsun.java2d.uiScale=")
 			   .append(dto.GUI_SCALE_ARG_VALUE)

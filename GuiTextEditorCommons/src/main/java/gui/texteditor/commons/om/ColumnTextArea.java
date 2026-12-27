@@ -96,6 +96,9 @@ public class ColumnTextArea extends RSyntaxTextArea {
 
 	ICommonShortcuts shortctusInterface;
 
+	private ColumnTextAreaShortcutsListener shortcutsListener;
+	private boolean listeningShortcuts;
+
 	/** What the painting going on was asked to draw, see {@link ClippedTokenPainter} */
 	private java.awt.Rectangle paintedClip;
 
@@ -127,7 +130,26 @@ public class ColumnTextArea extends RSyntaxTextArea {
         	}
         });
 
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(new ColumnTextAreaShortcutsListener(this));
+        shortcutsListener = new ColumnTextAreaShortcutsListener(this);
+	}
+
+	/** The shortcuts are listened only while the area is in a window: the listener is global, it would keep a closed tab in memory */
+	@Override
+	public void addNotify() {
+		super.addNotify();
+		if (shortcutsListener != null && !listeningShortcuts) {
+			listeningShortcuts = true;
+			KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(shortcutsListener);
+		}
+	}
+
+	@Override
+	public void removeNotify() {
+		if (listeningShortcuts) {
+			listeningShortcuts = false;
+			KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(shortcutsListener);
+		}
+		super.removeNotify();
 	}
 
 	public ColumnTextArea(int rows, int columns){

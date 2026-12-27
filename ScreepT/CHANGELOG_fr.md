@@ -10,8 +10,10 @@
 - Studio vocal (Plugins, Speech Plugin) : transforme un texte en fichier audio, avec la voix, la vitesse et le format de votre choix, ou des enregistrements et vidéos en texte ou sous-titres (.srt), même plusieurs fichiers à la suite. Il montre toujours où il en est et le temps restant, et ce qui est déjà écrit n'est pas perdu.
 
 ### Improved
+- Moins de mémoire : environ 80 Mo de moins au repos, et beaucoup moins après avoir ouvert et fermé de nombreux fichiers. Les onglets fermés, la carte de l'éditeur et la recherche de fichiers par nom rendent maintenant tout ce qu'ils utilisaient.
+- Démarrage plus rapide, surtout quand ScreepT s'ouvre dans l'éditeur de fichiers.
+- Nouvelle mémoire initiale par défaut, 48 Mo au lieu de 128 : elle n'augmente que si nécessaire. Une valeur choisie par vous n'est pas modifiée.
 - Crypter et le chat sécurisé disent plus clairement, avant l'usage et dans la licence, qu'ils sont en bêta, non vérifiés par des experts indépendants et sans garantie ; le code est ouvert sur GitHub.
-- Démarrage plus rapide : l'ancienne voix n'est plus essayée à chaque lancement.
 - L'icône de Creepter dans le menu est bien visible aussi avec les thèmes sombres.
 - Launcher : les boutons sont maintenant en rangées égales et symétriques, et les réglages réseau et proxy ont un bouton avec leur nom.
 - Launcher : les boutons de l'icône du bureau et du menu Démarrer disent ce qu'ils font. Ils créent ou retirent le raccourci et, s'il appartient à une autre copie de ScreepT, le font passer à celle-ci : il n'y en a jamais plus d'un (Windows).
@@ -19,6 +21,10 @@
 - « Personnaliser l'affichage » s'appelle maintenant « Personnaliser l'interface et les outils », dans le menu et dans sa fenêtre : on y trouve aussi les options de l'éditeur et de la voix. Vos réglages ne changent pas.
 - Dictée : les bruits comme (keyboard clicking) ne sont plus écrits, sauf si vous le demandez dans les options. La vitesse de lecture des options est celle du début de chaque lecture.
 - Dictée : dites « à la ligne » ou « newline » pour aller à la ligne ; les mots se changent dans les options, pour chaque langue. Les icônes du haut-parleur et du micro sont rouges pendant leur utilisation.
+
+### Fixed
+- Les fichiers ouverts puis fermés dans l'éditeur restaient en mémoire jusqu'à la fermeture de ScreepT, et chacun laissait un thread système et son dossier en cours d'utilisation.
+- Recherche de fichiers par nom : fermer la fenêtre arrête maintenant la lecture du dossier.
 
 ## 0.9.128 - 2026-12-27
 

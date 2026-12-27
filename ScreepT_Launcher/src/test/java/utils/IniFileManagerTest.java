@@ -112,7 +112,7 @@ public class IniFileManagerTest {
 		File f = ini("[JVM_OPTIONS]\nmemoryArgs=-Xmx64g -Xms4g\nstackSizeArgs=10\n[APPLICATION_OPTIONS]\nscaleGuiPerc=100\n");
 		IniFileManager first = new IniFileManager(f.getAbsolutePath());
 		first.initFromINIFile();
-		assertTrue(first.JVM_MEMORY_OPTIONS, first.JVM_MEMORY_OPTIONS.matches("-Xmx\\d+m -Xms128m"));
+		assertTrue(first.JVM_MEMORY_OPTIONS, first.JVM_MEMORY_OPTIONS.matches("-Xmx\\d+m -Xms48m"));
 		long max = Long.parseLong(first.JVM_MEMORY_OPTIONS.replaceAll("^-Xmx(\\d+)m.*$", "$1"));
 		assertTrue("never more than the default maximum: " + max, max <= IniFileManager.DEFAULT_MAX_MEMORY_MB);
 		assertEquals(" -Xss6m", first.JVM_STACK_SIZE);
@@ -127,6 +127,23 @@ public class IniFileManagerTest {
 		second.initFromINIFile();
 		assertEquals("-Xmx4096m -Xms512m", second.JVM_MEMORY_OPTIONS);
 		assertEquals(" -Xss12m", second.JVM_STACK_SIZE);
+	}
+
+	private String migrated(String jvmOptions) throws Exception {
+		File f = ini("[JVM_OPTIONS]\nmemoryDefaultMigrated=true\njvmDefaultsMigrated=true\nstackSizeArgs=6\n" + jvmOptions + "\n[APPLICATION_OPTIONS]\nscaleGuiPerc=1\n");
+		IniFileManager m = new IniFileManager(f.getAbsolutePath());
+		m.initFromINIFile();
+		assertTrue(text(f).contains("initialMemoryMigrated"));
+		return m.JVM_MEMORY_OPTIONS;
+	}
+
+	@Test
+	public void onlyTheOldInitialMemoryIsLowered() throws Exception {
+		assertEquals("-Xmx1536m -Xms48m", migrated("memoryArgs=-Xmx1536m -Xms128m"));
+		assertEquals("-Xmx1536m -Xms48m", migrated("memoryArgs=-Xmx1536m -Xms128m\ngcArgs=-XX:+UseSerialGC"));
+		assertEquals("a value of the user stays", "-Xmx4096m -Xms256m", migrated("memoryArgs=-Xmx4096m -Xms256m"));
+		assertEquals("so does a collector chosen for speed", "-Xmx1536m -Xms128m", migrated("memoryArgs=-Xmx1536m -Xms128m\ngcArgs=-XX:+UseParallelGC"));
+		assertEquals("and a choice made after the migration", "-Xmx1536m -Xms128m", migrated("memoryArgs=-Xmx1536m -Xms128m\ninitialMemoryMigrated=true"));
 	}
 
 	@Test

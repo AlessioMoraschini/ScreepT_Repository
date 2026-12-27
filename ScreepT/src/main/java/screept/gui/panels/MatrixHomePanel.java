@@ -189,7 +189,21 @@ public class MatrixHomePanel extends JPanel {
 	public void removeNotify() {
 		timer.stop();
 		terminal.detach();
+		releaseLayers();
 		super.removeNotify();
+	}
+
+	/** A page left for another section gives back its images (one screen each); shown again, the first paint rebuilds them */
+	private void releaseLayers() {
+		if (glyphGraphics != null) {
+			glyphGraphics.dispose();
+			glyphGraphics = null;
+		}
+		fittedImage = null;
+		glyphLayer = null;
+		frameBase = null;
+		screenBase = null;
+		scene = null;
 	}
 
 	public void replay() {

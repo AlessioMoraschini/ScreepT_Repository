@@ -54,7 +54,9 @@ public class IniFileManager {
 	/** Default maximum memory of ScreepT, in MB (1.5 GB) */
 	public static final long DEFAULT_MAX_MEMORY_MB = 1536;
 	/** Default initial heap, in MB: the JVM grows the heap as needed, so a low start saves memory at launch */
-	public static final long DEFAULT_INITIAL_MEMORY_MB = 128;
+	public static final long DEFAULT_INITIAL_MEMORY_MB = 48;
+	/** The default up to 0.9.128, see migrateInitialMemory */
+	private static final long OLD_INITIAL_MEMORY_MB = 128;
 	/** Default thread stack size, in MB (per thread: a small value is enough for ScreepT, see ROADMAP) */
 	public static final int DEFAULT_JVM_STACK_MB = 6;
 	/** Default garbage collector: one flag, or "" for the JVM default */
@@ -118,6 +120,7 @@ public class IniFileManager {
 			JVM_MEMORY_OPTIONS = (MEM_JOPTIONS_INI != null)? MEM_JOPTIONS_INI : JVM_MEMORY_OPTIONS;
 			migrateMemoryDefault();
 				migrateJvmDefaults();
+				migrateInitialMemory();
 			String stackIni = iniConfigFile.get(INI_JVM_OPT, "stackSizeArgs"); // null-safe: a missing key must not become "-Xssnullm"
 			JVM_STACK_SIZE = (stackIni != null && stackIni.trim().matches("\\d+"))? " -Xss" + stackIni.trim() + "m" : JVM_STACK_SIZE;
 				String gcIni = iniConfigFile.get(INI_JVM_OPT, "gcArgs");
@@ -224,6 +227,30 @@ public class IniFileManager {
 			logger.info("JVM defaults applied once: " + args + ", stack " + Math.min(stackMb, DEFAULT_JVM_STACK_MB) + " MB");
 		} catch (Exception e) {
 			logger.error("Cannot apply the JVM defaults", e);
+		}
+	}
+
+	/**
+	 * One time only, at the first start after the update that lowered the initial heap: who still has exactly the old default gets
+	 * the new one. Any other value, or a collector chosen for speed, is a choice of the user and stays.
+	 */
+	private void migrateInitialMemory() {
+		try {
+			String done = iniConfigFile.get(INI_JVM_OPT, "initialMemoryMigrated");
+			if (done != null && done.trim().equalsIgnoreCase("true")) {
+				return;
+			}
+			String args = JVM_MEMORY_OPTIONS == null ? "" : JVM_MEMORY_OPTIONS;
+			String gc = iniConfigFile.get(INI_JVM_OPT, "gcArgs");
+			if (gc == null || !JvmProfiles.memorySettings(gc).isEmpty()) {
+				args = args.replaceFirst("-Xms" + OLD_INITIAL_MEMORY_MB + "[mM](?=\\s|$)", "-Xms" + DEFAULT_INITIAL_MEMORY_MB + "m");
+			}
+			JVM_MEMORY_OPTIONS = args;
+			iniConfigFile.put(INI_JVM_OPT, "memoryArgs", args);
+			iniConfigFile.put(INI_JVM_OPT, "initialMemoryMigrated", "true");
+			iniConfigFile.store();
+		} catch (Exception e) {
+			logger.error("Cannot apply the initial memory", e);
 		}
 	}
 

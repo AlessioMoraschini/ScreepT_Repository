@@ -276,12 +276,15 @@ public class ChangeMonitorManager implements IChangeMonManager{
 		if (file != null) {
 			boolean nullManager = mainEditorRef.loadedTabObj.fileMonitorManager == null;
 			boolean differentRoot = !nullManager && !FileVarious.isFileSonOfDir(file, mainEditorRef.loadedTabObj.fileMonitorManager.rootMonitorDir);
-			boolean mustUpdateRoot = nullManager || differentRoot;
+			boolean mustUpdateRoot = nullManager || differentRoot || mainEditorRef.loadedTabObj.fileMonitorManager.isClosed();
 
 			if (mustUpdateRoot) {
 				logger.debug(file + " [CREATING MONITOR]: added to change monitor list. [Reloading for different root: "+differentRoot+"]");
 				ArrayList<File> init = new ArrayList<File>();
 				init.add(file);
+				if (!nullManager) {
+					mainEditorRef.loadedTabObj.fileMonitorManager.close();
+				}
 				mainEditorRef.loadedTabObj.fileMonitorManager = new FileChangeMonitor(file.getParentFile(), init);
 			} else {
 				if (!mainEditorRef.loadedTabObj.fileMonitorManager.monitoredFileList.contains(file)) {

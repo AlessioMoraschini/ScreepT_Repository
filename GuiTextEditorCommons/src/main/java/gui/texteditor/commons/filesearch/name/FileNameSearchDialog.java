@@ -68,6 +68,13 @@ public class FileNameSearchDialog extends ParentDialog {
 	private volatile FileNameIndex index;
 	private static final java.util.Map<String, FileNameIndex> INDEX_CACHE = new java.util.concurrent.ConcurrentHashMap<String, FileNameIndex>();
 	private static final long INDEX_MAX_AGE_MS = 5 * 60 * 1000L;
+	/** The names of a big folder take hundreds of MB: they are let go when they are too old to be used again */
+	private static final javax.swing.Timer INDEX_CLEANER = new javax.swing.Timer((int) INDEX_MAX_AGE_MS + 1000,
+			e -> INDEX_CACHE.values().removeIf(FileNameSearchDialog::isExpired));
+	static {
+		INDEX_CLEANER.setRepeats(false);
+	}
+	private volatile boolean closed;
 	private final java.util.concurrent.atomic.AtomicInteger searchSequence = new java.util.concurrent.atomic.AtomicInteger();
 	private final java.util.concurrent.ExecutorService searchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "file-name-search");
@@ -353,6 +360,23 @@ public class FileNameSearchDialog extends ParentDialog {
 		return new FileSearchDTO(rootDir, searchString, false, SearchType.FILE_ONLY, true, false, true);
 	}
 
+	private static boolean isExpired(FileNameIndex cached) {
+		return System.currentTimeMillis() - cached.builtAt >= INDEX_MAX_AGE_MS;
+	}
+
+	/** Nobody looks at the results any more: the reading of the folder and the searches stop */
+	private void release() {
+		closed = true;
+		searchSequence.incrementAndGet();
+		FileNameIndex current = index;
+		if (current != null && !current.isReady()) {
+			current.cancel();
+		}
+		index = null;
+		searchExecutor.shutdown();
+		INDEX_CLEANER.restart();
+	}
+
 	/** Reads the names of the files under the root in background (the previous reading is abandoned) */
 	private void rebuildIndex() {
 		final FileNameIndex previous = index;
@@ -361,7 +385,7 @@ public class FileNameSearchDialog extends ParentDialog {
 		}
 		final String key = FileVarious.getCanonicalPathSafe(rootDir);
 		final FileNameIndex cached = INDEX_CACHE.get(key);
-		if (cached != null && cached.isReady() && System.currentTimeMillis() - cached.builtAt < INDEX_MAX_AGE_MS) {
+		if (cached != null && cached.isReady() && !isExpired(cached)) {
 			index = cached; // the same folder was read a moment ago
 			setPopUpWarning(cached.isTruncated() ? I18n.t("fsearch.huge_folder_only_the_first") + cached.size() + I18n.t("fsearch.files_are_searched") : "");
 			searchCurrent();
@@ -401,7 +425,7 @@ public class FileNameSearchDialog extends ParentDialog {
 		}
 
 		final FileNameIndex current = index;
-		if (current == null || (!current.isReady() && current.size() == 0)) {
+		if (closed || current == null || (!current.isReady() && current.size() == 0)) {
 			return; // the search runs again when the reading ends (a partial reading is already searched)
 		}
 
@@ -448,6 +472,12 @@ public class FileNameSearchDialog extends ParentDialog {
 	@Override
 	protected void setCloseAction() {
 		super.setCloseAction();
+		addWindowListener(new java.awt.event.WindowAdapter() {
+			@Override
+			public void windowClosed(WindowEvent e) {
+				release();
+			}
+		});
 	}
 
 	@Override

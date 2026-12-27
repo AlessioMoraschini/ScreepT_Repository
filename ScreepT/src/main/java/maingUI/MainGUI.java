@@ -361,10 +361,9 @@ public class MainGUI {
 		Thread warmUp = new Thread(() -> {
 			try {
 				Thread.sleep(700);
-				// the search of the font of the editor alone took 0.2 s
-				org.fife.ui.rtextarea.FontUtil.getDefaultMonospacedFont().getFamily();
 				various.common.light.startup.ClassPreloader.loadNow("/startup/window_classes.txt", MainGUI.class);
 				java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts();
+				screept.general.utils.IdleMemoryTrim.runOnce();
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}

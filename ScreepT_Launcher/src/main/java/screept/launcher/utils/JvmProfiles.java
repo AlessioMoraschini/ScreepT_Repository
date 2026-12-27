@@ -50,15 +50,31 @@ public final class JvmProfiles {
 	}
 
 	/** Less RAM: small heap at start, one collector thread (measured: about 1 GB less commit than Parallel at idle) */
-	public static final Profile LIGHT = new Profile("launcher.profile_light", 128, 6, GC_SERIAL);
+	public static final Profile LIGHT = new Profile("launcher.profile_light", 48, 6, GC_SERIAL);
 	/** Balanced: the default for new installs (G1: about half the memory of Parallel at idle, short pauses) */
-	public static final Profile MEDIUM = new Profile("launcher.profile_medium", 128, 6, GC_G1);
+	public static final Profile MEDIUM = new Profile("launcher.profile_medium", 48, 6, GC_G1);
 	/** More RAM at start for fewer heap resizes */
 	public static final Profile FAST = new Profile("launcher.profile_fast", 512, 6, GC_PARALLEL);
 
 	public static final Profile[] ALL = { LIGHT, MEDIUM, FAST };
 
+	/** After a full collection the heap keeps only a small reserve, the rest goes back to the system */
+	private static final String SMALL_RESERVE = "-XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=35";
+
 	private JvmProfiles() {
+	}
+
+	/**
+	 * The settings that go with a collector to keep the memory low. G1 alone doubles its heap at every short collection of the
+	 * start (from 32 to over 500 MB measured, with 45 MB of data): a higher time ratio stops it, and few threads are enough for
+	 * such a heap. Nothing for the collectors chosen for speed or unknown.
+	 */
+	public static String memorySettings(String gc) {
+		String flag = gc == null ? GC_JVM_DEFAULT : gc.trim();
+		if (GC_G1.equals(flag)) {
+			return "-XX:GCTimeRatio=4 -XX:ParallelGCThreads=" + Math.min(4, Runtime.getRuntime().availableProcessors()) + " -XX:ConcGCThreads=1 " + SMALL_RESERVE;
+		}
+		return GC_SERIAL.equals(flag) ? SMALL_RESERVE : "";
 	}
 
 	/** The profile whose values are exactly the given ones, or null when the combination is the user's own (custom) */

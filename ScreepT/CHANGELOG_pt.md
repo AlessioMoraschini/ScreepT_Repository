@@ -10,8 +10,10 @@
 - Estúdio de voz (Plugins, Speech Plugin): transforme um texto em arquivo de áudio, escolhendo voz, velocidade e formato, ou gravações e vídeos em texto ou legendas (.srt), também vários arquivos seguidos. Mostra sempre em que ponto está e quanto falta, e o que já foi escrito não se perde.
 
 ### Improved
+- Menos memória: cerca de 80 MB a menos em repouso e muito menos depois de abrir e fechar muitos arquivos. As abas fechadas, o mapa do editor e a busca de arquivos por nome agora devolvem tudo o que usavam.
+- Início mais rápido, sobretudo quando o ScreepT abre no editor de arquivos.
+- Nova memória inicial padrão, 48 MB em vez de 128: cresce só quando necessário. Um valor escolhido por você não é alterado.
 - Crypter e chat seguro dizem com mais clareza, antes do uso e na licença, que estão em beta, não verificados por especialistas independentes e sem garantia; o código está aberto no GitHub.
-- Início mais rápido: a voz antiga já não é testada a cada início.
 - O ícone do Creepter no menu vê-se bem também nos temas escuros.
 - Launcher: os botões agora ficam em linhas iguais e simétricas, e as configurações de rede e proxy têm um botão com o nome.
 - Launcher: os botões do ícone da área de trabalho e do menu Iniciar dizem o que fazem. Criam ou removem o atalho e, se for de outra cópia do ScreepT, passam-no para esta, assim nunca há mais de um (Windows).
@@ -19,6 +21,10 @@
 - "Personalizar gráficos" agora se chama "Personalizar interface e ferramentas", no menu e na janela: contém também as opções do editor e da voz. Suas configurações não mudam.
 - Ditado: ruídos como (keyboard clicking) não são mais escritos, a menos que você peça nas opções. A velocidade de leitura das opções é aquela com que cada leitura começa.
 - Ditado: diga "nova linha" ou "newline" para mudar de linha; as palavras podem ser alteradas nas opções, para cada idioma. Os ícones do alto-falante e do microfone ficam vermelhos enquanto funcionam.
+
+### Fixed
+- Os arquivos abertos e fechados no editor ficavam na memória até fechar o ScreepT, e cada um deixava uma thread do sistema e a sua pasta em uso.
+- Buscar arquivos por nome: fechar a janela agora interrompe a leitura da pasta.
 
 ## 0.9.128 - 2026-12-27
 

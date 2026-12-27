@@ -433,18 +433,6 @@
 		</licenses>
 	</dependency>
   <dependency>
-		<groupId>net.sf.sociaal (Used by Multimedia conversion)</groupId>
-		<artifactId>freetts</artifactId>
-		<version>1.2.2</version>
-		<sources_url>https://github.com/JVoiceXML/FreeTTS</sources_url>
-		<licenses>
-			<license>
-				<name>BSD</name>
-				<url>http://hub.jmonkeyengine.org/wiki/doku.php/bsd_license</url>
-			</license>
-		</licenses>
-	</dependency>
-  <dependency>
 		<groupId>net.sourceforge.lept4j (Used by Multimedia conversion)
 		</groupId>
 		<artifactId>lept4j</artifactId>

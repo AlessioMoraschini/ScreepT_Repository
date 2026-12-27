@@ -140,7 +140,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 //					txtAreaMiniMap.setForeground(targetTemp.getForeground());
 //					RsyntaxUtils.setForeground(txtAreaMiniMap, targetTemp.getCaretColor());
 //					// sync Text and caret position
-					txtAreaMiniMap.setText(targetTemp.getText());
+					showText(targetTemp.getText());
 //					txtAreaMiniMap.setCurrentLineHighlightColor(txtAreaMiniMap.getBackground().brighter());
 					txtAreaMiniMap.setFont(GeneralConfig.TXT_EDITOR_MINIMAP_FONT);
 					
@@ -161,7 +161,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	public void syncLight() {
 		try {
 			// sync Text and caret position
-			txtAreaMiniMap.setText(targetTemp.getText());
+			showText(targetTemp.getText());
 			safeSyncCaretFromTxtReference();
 			applySearchMarks();
 		} catch (Exception e) {
@@ -169,6 +169,12 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 		}
 	}
 	
+	/** The map is read only: without this its undo history would keep a copy of every text shown, also of the closed files */
+	private void showText(String text) {
+		txtAreaMiniMap.setText(text);
+		txtAreaMiniMap.discardAllEdits();
+	}
+
 	/** Highlights in the map the matches of a search (null or no mark all: nothing), also after the next syncs */
 	public void setSearchMarks(SearchContext context) {
 		searchMarks = context != null && context.getMarkAll() ? context.clone() : null;

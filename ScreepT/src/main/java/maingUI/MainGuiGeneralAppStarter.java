@@ -174,6 +174,7 @@ public class MainGuiGeneralAppStarter {
 		loaderGraphics = new LauncherLoaderFrame("Loading Launcher...", ImagesPathConfigurator.LAUNCHER_BACK_IMAGE_PATH, null);
 		loaderGraphics.setIconImage(new ImageIcon(ImagesPathConfigurator.MAIN_APP_ICON).getImage());
 		loaderGraphics.indeterminate(true, "Loading configuration");
+		warmUpFonts();
 
 		try {
 			Thread libChecker = new Thread(MainGuiGeneralAppStarter::checkBuiltInPlugins);
@@ -213,6 +214,23 @@ public class MainGuiGeneralAppStarter {
 	}
 
 	// ====================================================================== PHASES OF THE START
+
+	/**
+	 * The first search of a font that is not installed makes Java read all the fonts of the system (about 0.2 s): done here in
+	 * background, or the home page and the text editor would do it while building their window.
+	 */
+	private static void warmUpFonts() {
+		Thread warmUp = new Thread(() -> {
+			try {
+				org.fife.ui.rtextarea.FontUtil.getDefaultMonospacedFont().getFamily();
+				new Font("Consolas", Font.BOLD, 12).getFamily();
+			} catch (Throwable e) {
+				// only slower
+			}
+		}, "font-warm-up");
+		warmUp.setDaemon(true);
+		warmUp.start();
+	}
 
 	/** Every window gets an icon: its own when set, else the one registered here for its class, else the icon of ScreepT */
 	private static void installWindowIcons() {

@@ -58,7 +58,11 @@ public final class KillWatchdogLauncher {
 			List<String> command = new ArrayList<String>();
 			command.add(javaExecutable());
 			command.add("-Xmx48m");
+			command.add("-Xms4m");
 			command.add("-Xss512k");
+			command.add("-XX:TieredStopAtLevel=1");
+			command.add("-XX:CICompilerCount=1");
+			command.add("-XX:-UsePerfData");
 			command.add("-XX:+UseSerialGC");
 			command.add("-Dfile.encoding=UTF-8");
 			command.add("-D" + DISABLE_PROPERTY + "=true");

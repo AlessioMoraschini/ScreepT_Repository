@@ -217,7 +217,7 @@ public class CustomizeParametersPanel extends JFrame{
 		spinnerMinMemoryMB = new JSpinner();
 		spinnerMinMemoryMB.setOpaque(true);
 		spinnerMinMemoryMB.setCursor(GuiUtils.CURSOR_HAND);
-		spinnerMinMemoryMB.setModel(new SpinnerNumberModel(defaultMinMemXms, 64, SysUtils.getMaxMemoryAdmitted(), 20));
+		spinnerMinMemoryMB.setModel(new SpinnerNumberModel(defaultMinMemXms, 32, SysUtils.getMaxMemoryAdmitted(), 20));
 		plainDigits(spinnerMinMemoryMB);
 		advancedBox.add(lblMinWarninig);
 		advancedBox.add(spinnerMinMemoryMB, "w 110!");

@@ -1218,11 +1218,18 @@ public class CustomTabbedEditor implements ITabsManager {
 		}
 	}
 
-	/** Releases what the tab holds outside the text: its viewer, the decrypted binding, the temp file */
+	/** Releases what the tab holds outside the text: the watch on its file, its viewer, the decrypted binding, the temp file */
 	private void disposeTab(TabTextEditorObject tab) {
+		closeMonitorOf(tab);
 		releaseViewerOf(tab);
 		tab.closeEncrypted();
 		tab.deleteTempFile();
+	}
+
+	private static void closeMonitorOf(TabTextEditorObject tab) {
+		if (tab.fileMonitorManager != null) {
+			tab.fileMonitorManager.close();
+		}
 	}
 
 	public void goToPreviousTab() {
@@ -1591,6 +1598,7 @@ public class CustomTabbedEditor implements ITabsManager {
 				tab.releaseViewer();
 			}
 			tab.getTailMode().set(false);
+			closeMonitorOf(tab);
 			tab.fileMonitorManager = null; // only text tabs watch their file
 			tab.textArea.setText("");
 			if (wanted != null) {

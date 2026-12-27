@@ -10,8 +10,10 @@
 - Sprachstudio (Plugins, Speech Plugin): wandelt einen Text in eine Audiodatei um, mit Stimme, Geschwindigkeit und Format nach Wahl, oder Aufnahmen und Videos in Text oder Untertitel (.srt), auch viele Dateien nacheinander. Es zeigt immer, wie weit es ist und wie lange es noch dauert; bereits Geschriebenes geht nicht verloren.
 
 ### Improved
+- Weniger Speicher: rund 80 MB weniger im Ruhezustand und deutlich weniger, nachdem viele Dateien geöffnet und geschlossen wurden. Geschlossene Tabs, die Übersichtskarte des Editors und die Dateisuche nach Namen geben jetzt alles frei, was sie belegt haben.
+- Schnellerer Start, vor allem wenn sich ScreepT im Datei-Editor öffnet.
+- Neuer Standard für den Anfangsspeicher, 48 MB statt 128: Er wächst nur bei Bedarf. Ein selbst gewählter Wert bleibt unverändert.
 - Crypter und sicherer Chat sagen vor der Nutzung und in der Lizenz deutlicher, dass sie Beta, nicht von unabhängigen Experten geprüft und ohne Gewähr sind; der Code ist offen auf GitHub.
-- Schnellerer Start: Die alte Stimme wird nicht mehr bei jedem Start ausprobiert.
 - Das Creepter-Symbol im Menü ist auch in den dunklen Designs gut zu sehen.
 - Launcher: Die Schaltflächen stehen jetzt in gleichmäßigen, symmetrischen Reihen, und die Netzwerk- und Proxy-Einstellungen haben eine beschriftete Schaltfläche.
 - Launcher: Die Schaltflächen für Desktop-Symbol und Startmenü sagen, was sie tun. Sie erstellen oder entfernen die Verknüpfung; gehört sie zu einer anderen Kopie von ScreepT, übernimmt sie diese, sodass es nie mehr als eine gibt (Windows).
@@ -19,6 +21,10 @@
 - „Darstellung anpassen“ heißt jetzt im Menü und im Fenster „Oberfläche und Werkzeuge anpassen“: Dort stehen auch die Optionen von Editor und Stimme. Deine Einstellungen bleiben gleich.
 - Diktat: Geräusche wie (keyboard clicking) werden nicht mehr geschrieben, außer auf Wunsch in den Optionen. Die Lesegeschwindigkeit der Optionen gilt am Anfang jedes Vorlesens.
 - Diktat: „neue Zeile“ oder „newline“ beginnt eine neue Zeile; die Wörter lassen sich in den Optionen je Sprache ändern. Lautsprecher- und Mikrofonsymbol sind rot, solange sie arbeiten.
+
+### Fixed
+- Im Editor geöffnete und geschlossene Dateien blieben bis zum Beenden von ScreepT im Speicher, und jede hielt einen System-Thread und ihren Ordner in Benutzung.
+- Dateien nach Namen suchen: Das Schließen des Fensters beendet jetzt das Einlesen des Ordners.
 
 ## 0.9.128 - 2026-12-27
 
