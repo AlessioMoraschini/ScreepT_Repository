@@ -106,6 +106,7 @@ import screept.crypter.link.LinkHistory;
 import screept.crypter.link.LinkInvite;
 import screept.crypter.link.LinkSessionManager;
 import screept.gui.panels.crypter.KeysDialog;
+import screept.gui.speech.SpeechBar;
 import various.common.light.i18n.I18n;
 
 /**
@@ -181,6 +182,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final JButton send = new JButton();
 	private final JButton attach = new JButton();
 	private final JButton emoji = new JButton();
+	private final SpeechBar speech = SpeechBar.narrow();
 	private final JCheckBox persistBox = new JCheckBox(I18n.t("chat.persist"));
 	private final Map<String, List<ChatMessage>> chats = new HashMap<String, List<ChatMessage>>();
 	private final Map<String, Integer> unread = new HashMap<String, Integer>();
@@ -995,7 +997,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		top.add(details, "span 1 2, wrap");
 		top.add(subtitle, "growx, wmin 60, aligny top");
 
-		JPanel bottom = ChatParts.composer(input, inputScroll, send, attach, emoji, this::sendInput);
+		JPanel bottom = ChatParts.under(speech,
+				ChatParts.composer(input, inputScroll, send, attach, ChatParts.withMicrophone(speech, input, emoji), this::sendInput));
 		JPanel above = new JPanel(new BorderLayout());
 		above.setBackground(ChatStyle.chatBg());
 		above.add(top, BorderLayout.NORTH);
@@ -1025,7 +1028,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		foot.setBorder(BorderFactory.createEmptyBorder(2, 8, 4, 8));
 		JLabel beta = new JLabel(I18n.t("chat.beta_short"));
 		beta.setToolTipText("<html><body style='width:380px'>" + I18n.t("chat.beta") + "</body></html>");
-		beta.setEnabled(false);
+		beta.setForeground(NoticeBar.colorOf(NoticeBar.Level.WARN));
 		foot.add(status, BorderLayout.CENTER);
 		foot.add(beta, BorderLayout.EAST);
 		JPanel all = new JPanel(new BorderLayout());
@@ -1181,6 +1184,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		LinkContact c = selected();
 		String now = c == null ? null : c.id();
 		if (shownContact != null && !shownContact.equals(now)) {
+			speech.close();
 			drafts.put(shownContact, input.getText()); // never sent by mistake to somebody else
 		}
 		if (now != null && !now.equals(shownContact)) {
@@ -1886,6 +1890,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		} catch (IOException e) {
 			status.error(I18n.fmt("chat.save_failed", ChatParts.problem(e.getMessage())));
 		}
+	}
+
+	@Override
+	public void read(ChatMessage message) {
+		speech.read(message.text);
 	}
 
 	@Override

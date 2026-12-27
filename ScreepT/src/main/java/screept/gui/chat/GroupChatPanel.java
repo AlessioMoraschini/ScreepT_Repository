@@ -48,6 +48,7 @@ import screept.crypter.group.GroupNode;
 import screept.crypter.group.relay.GroupRelayLauncher;
 import screept.crypter.group.relay.GroupRelayMain;
 import screept.crypter.link.LinkGroups;
+import screept.gui.speech.SpeechBar;
 import various.common.light.i18n.I18n;
 
 /**
@@ -63,6 +64,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	private final ChatView chatView = new ChatView(this);
 	private final ChatBanner.Stack banners = new ChatBanner.Stack();
 	private final JTextArea input = new JTextArea(1, 20);
+	private final SpeechBar speech = SpeechBar.narrow();
 	private final JLabel avatar = new JLabel();
 	private final JLabel header = ChatParts.plain(new JLabel(" "));
 	private final JLabel subtitle = new JLabel(" ");
@@ -103,7 +105,8 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 		top.add(banners, BorderLayout.CENTER);
 		add(top, BorderLayout.NORTH);
 		add(chatView.scroller(), BorderLayout.CENTER);
-		add(ChatParts.composer(input, new JScrollPane(input), send, null, null, this::sendInput), BorderLayout.SOUTH);
+		add(ChatParts.under(speech,
+				ChatParts.composer(input, new JScrollPane(input), send, null, ChatParts.withMicrophone(speech, input, null), this::sendInput)), BorderLayout.SOUTH);
 	}
 
 	void close() {
@@ -122,6 +125,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 
 	void show(LinkGroups groups, String groupId) {
 		if (!groupId.equals(id)) {
+			speech.close();
 			if (id != null) {
 				drafts.put(id, input.getText());
 			}
@@ -422,6 +426,11 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	@Override
 	public void save(ChatMessage message) {
 		// no files in groups yet
+	}
+
+	@Override
+	public void read(ChatMessage message) {
+		speech.read(message.text);
 	}
 
 	@Override

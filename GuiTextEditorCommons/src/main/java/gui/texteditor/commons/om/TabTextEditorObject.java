@@ -633,10 +633,23 @@ public class TabTextEditorObject {
 		saveTemplateItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_T, ShortcutKeys.MENU_MASK | SHIFT_MASK));
 		saveTemplateItem.addActionListener(e -> openTemplates(true));
 		textArea.getPopupMenu().add(saveTemplateItem);
+
+		// SPEECH (only with its plugin)
+		JMenuItem readItem = new JMenuItem(I18n.t("toolbar.speak"));
+		readItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, ShortcutKeys.MENU_MASK | ALT_MASK));
+		readItem.addActionListener(e -> iTabsManager.readAloud(this));
+		JMenuItem dictateItem = new JMenuItem(I18n.t("speech.dictate"));
+		dictateItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, ShortcutKeys.MENU_MASK | ALT_MASK | SHIFT_MASK));
+		dictateItem.addActionListener(e -> iTabsManager.dictate(this));
+		textArea.getPopupMenu().add(readItem);
+		textArea.getPopupMenu().add(dictateItem);
 		textArea.getPopupMenu().addPopupMenuListener(new PopupMenuListener() {
 			@Override
 			public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
 				saveTemplateItem.setEnabled(textArea.getSelectionStart() != textArea.getSelectionEnd());
+				readItem.setVisible(iTabsManager.isSpeechAvailable());
+				dictateItem.setVisible(iTabsManager.isSpeechAvailable());
+				dictateItem.setEnabled(textArea.isEditable());
 			}
 
 			@Override

@@ -1,3 +1,25 @@
+## 0.9.129 - 2026-12-27
+
+> Voz e ditado, tudo no seu PC, e palavras mais claras sobre o que ainda é beta
+
+### New
+- Ditado: você fala e o ScreepT escreve, com pontuação, no editor de arquivos, nas notas rápidas e no chat seguro (Ctrl+Alt+Shift+Espaço).
+- Leitura em voz alta com vozes naturais em sete idiomas, 17 para escolher: a frase é destacada, com pausa, salto, velocidade e volume em uma barra abaixo do texto.
+- Vozes e modelos só são baixados quando você pede e depois funcionam sem internet: nenhum texto ou gravação sai do PC. É preciso a versão 2 do plugin TextToSpeech.
+- Personalizar interface e ferramentas, Voz e ditado: voz, alto-falantes, microfone, volumes, testes e opções avançadas.
+- Estúdio de voz (Plugins, Speech Plugin): transforme um texto em arquivo de áudio, escolhendo voz, velocidade e formato, ou gravações e vídeos em texto ou legendas (.srt), também vários arquivos seguidos. Mostra sempre em que ponto está e quanto falta, e o que já foi escrito não se perde.
+
+### Improved
+- Crypter e chat seguro dizem com mais clareza, antes do uso e na licença, que estão em beta, não verificados por especialistas independentes e sem garantia; o código está aberto no GitHub.
+- Início mais rápido: a voz antiga já não é testada a cada início.
+- O ícone do Creepter no menu vê-se bem também nos temas escuros.
+- Launcher: os botões agora ficam em linhas iguais e simétricas, e as configurações de rede e proxy têm um botão com o nome.
+- Launcher: os botões do ícone da área de trabalho e do menu Iniciar dizem o que fazem. Criam ou removem o atalho e, se for de outra cópia do ScreepT, passam-no para esta, assim nunca há mais de um (Windows).
+- Opções genéricas e Personalizar interface e ferramentas têm à esquerda a árvore das seções; a busca filtra a árvore e a página enquanto você digita.
+- "Personalizar gráficos" agora se chama "Personalizar interface e ferramentas", no menu e na janela: contém também as opções do editor e da voz. Suas configurações não mudam.
+- Ditado: ruídos como (keyboard clicking) não são mais escritos, a menos que você peça nas opções. A velocidade de leitura das opções é aquela com que cada leitura começa.
+- Ditado: diga "nova linha" ou "newline" para mudar de linha; as palavras podem ser alteradas nas opções, para cada idioma. Os ícones do alto-falante e do microfone ficam vermelhos enquanto funcionam.
+
 ## 0.9.128 - 2026-12-27
 
 > Ícones novos, sons novos e um melhor corretor italiano, ligações e nomes mais seguros, e nenhum separador por guardar se perde em silêncio

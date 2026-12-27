@@ -353,10 +353,16 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 					subHeaderPanel.btnLoadTextFile.doClick(0);
 				}
 				/*
-				 * 	READ TEXT WITH SPEAKER / STOP PLAYNG  objSpeaker -> Ctrl+Alt+Space
+				 * 	READ ALOUD / STOP READING -> Ctrl+Alt+Space
 				 */
 				else if (e.getKeyCode() == 32 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
 					subHeaderPanel.btnSpeak.doClick(0);
+				}
+				/*
+				 * 	DICTATE / WRITE WHAT WAS SAID -> Ctrl+Alt+Shift+Space
+				 */
+				else if (e.getKeyCode() == 32 && e.isAltDown() && ShortcutKeys.isCtrlDown(e) && e.isShiftDown()) {
+					subHeaderPanel.btnDictate.doClick(0);
 				}
 				/*
 				 * 	CLEAN TEXT -> CTRL+Canc

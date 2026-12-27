@@ -97,6 +97,8 @@ import javax.swing.text.Highlighter;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 import gui.commons.dialogutils.NativeFileChooser;
+import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
+import screept.gui.speech.SpeechBar;
 import various.common.light.i18n.I18n;
 import various.common.light.utility.string.WildcardPattern;
 
@@ -163,6 +165,7 @@ public class QuickNotesPanel extends JPanel {
 	private final FlatButton undoBtn = new FlatButton("Undo", false);
 	private final Timer undoTimer = new Timer(6000, e -> hideUndo());
 	private DeletedNote lastDeleted;
+	private final SpeechBar speech = SpeechBar.narrow();
 
 	public QuickNotesPanel(QuickNotesWorkspaces workspaces, Runnable closeAction) {
 		this.workspaces = workspaces;
@@ -187,7 +190,17 @@ public class QuickNotesPanel extends JPanel {
 		searchField.setVisible(false);
 		header.add(todoToggle, "span 3, split 2, gapleft 2");
 		header.add(doneToggle, "wrap");
-		header.add(addField, "span 3, growx");
+		if (SpeechBar.isAvailable()) {
+			FlatButton microphone = new FlatButton("", false);
+			microphone.setIcon(EditorIcons.of(EditorIcons.Kind.MICROPHONE, 18));
+			speech.light(microphone, false, EditorIcons.of(EditorIcons.Kind.MICROPHONE, 18, SpeechBar.ACTIVE));
+			microphone.setToolTipText(I18n.t("speech.dictate"));
+			microphone.addActionListener(e -> speech.toggleDictation(addField));
+			header.add(addField, "span 3, split 2, growx");
+			header.add(microphone);
+		} else {
+			header.add(addField, "span 3, growx");
+		}
 		headerPanel = header;
 		add(header, BorderLayout.NORTH);
 
@@ -206,7 +219,11 @@ public class QuickNotesPanel extends JPanel {
 		undoBtn.setVisible(false);
 		undoBtn.setFont(UIManager.getFont("Label.font"));
 		undoBtn.addActionListener(e -> undoDelete());
-		add(footer, BorderLayout.SOUTH);
+		JPanel south = new JPanel(new BorderLayout());
+		south.setOpaque(false);
+		south.add(speech, BorderLayout.NORTH);
+		south.add(footer, BorderLayout.SOUTH);
+		add(south, BorderLayout.SOUTH);
 
 		searchBtn.setToolTipText("Search notes (Ctrl+F)");
 		searchBtn.addActionListener(e -> toggleSearch());
@@ -1129,6 +1146,9 @@ public class QuickNotesPanel extends JPanel {
 			area.setFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
 			highlight(terms);
 			installEditing();
+			if (SpeechBar.isAvailable()) {
+				area.setComponentPopupMenu(speechMenu());
+			}
 
 			dateLbl.setText(describeDate(note));
 			dateLbl.setFont(base.deriveFont(base.getSize2D() - 2f));
@@ -1266,6 +1286,17 @@ public class QuickNotesPanel extends JPanel {
 					}
 				}
 			}
+		}
+
+		private JPopupMenu speechMenu() {
+			JPopupMenu menu = new JPopupMenu();
+			JMenuItem read = new JMenuItem(I18n.t("toolbar.speak"));
+			read.addActionListener(e -> speech.toggleReading(area));
+			menu.add(read);
+			JMenuItem dictate = new JMenuItem(I18n.t("speech.dictate"));
+			dictate.addActionListener(e -> speech.toggleDictation(area));
+			menu.add(dictate);
+			return menu;
 		}
 
 		private void installEditing() {

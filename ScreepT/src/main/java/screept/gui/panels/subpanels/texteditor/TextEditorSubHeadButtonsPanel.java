@@ -19,6 +19,7 @@
 package screept.gui.panels.subpanels.texteditor;
 
 import maingUI.AppContext;
+import screept.gui.speech.SpeechBar;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -84,7 +85,6 @@ import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.TextEditorOption;
 import maingUI.MainGUI;
 import maingUI.MainGuiGeneralAppStarter;
-import multimedia.conversion.Text2Speech;
 import multimedia.conversion.gui.ImageSelector2TextFrame;
 import multimedia.conversion.gui.PdfSelector2TextFrame;
 import com.formdev.flatlaf.util.UIScale;
@@ -156,6 +156,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	/** Compare of the tab with its saved file in JMeld: shown only with the Code Comparator plugin */
 	public JButton btnCompareWithSaved;
 	public JButton btnSpeak;
+	public JButton btnDictate;
 	public JButton btnOpenInScreepT;
 
 	public JToggleButton btnTailMode;
@@ -210,7 +211,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	public CalculatorMainApp calculatorFrame;
 	public Thread calculatorMainThread;
 
-	public Text2Speech objSpeaker; // field containing the current object used to speak text
 
 	public JOptionHelperExtended dialogHelper;
 
@@ -306,6 +306,13 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		btnCompareWithSaved.addActionListener(e -> compareWithSaved());
 		addGroup(strip, btnViewInExplorer, btnViewInCmd, btnCopyPath, btnPropertiesPanel, btnTailMode, btnFullscreen, btnCompareWithSaved);
 
+		// VOICE: read aloud and dictate (also in the Tools menu)
+		btnSpeak = new ToolbarComponents.Button(EditorIcons.Kind.SPEAK, I18n.t("speech.read_tip"));
+		btnDictate = new ToolbarComponents.Button(EditorIcons.Kind.MICROPHONE, I18n.t("speech.dictate_tip"));
+		parent.speechBar.light(btnSpeak, true, EditorIcons.of(EditorIcons.Kind.SPEAK, ToolbarStyle.ICON_SIZE, SpeechBar.ACTIVE));
+		parent.speechBar.light(btnDictate, false, EditorIcons.of(EditorIcons.Kind.MICROPHONE, ToolbarStyle.ICON_SIZE, SpeechBar.ACTIVE));
+		addGroup(strip, btnSpeak, btnDictate);
+
 		// TOOLS and VIEW menus
 		ToolbarComponents.MenuButton toolsMenu = new ToolbarComponents.MenuButton(EditorIcons.Kind.TOOLS, I18n.t("toolbar.tools"), I18n.t("toolbar.tools_tip"), this::buildToolsMenu);
 		ToolbarComponents.MenuButton viewMenu = new ToolbarComponents.MenuButton(EditorIcons.Kind.VIEW, I18n.t("toolbar.view"), I18n.t("toolbar.view_tip"), this::buildViewMenu);
@@ -316,7 +323,6 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		btnRemoveSpaces = menuOnlyButton(TextEditTooltips.tooltipRemoveSpaces);
 		btnRemoveWord = menuOnlyButton(TextEditTooltips.tooltipRemoveContent);
 		btnReplaceEscapesSeq = menuOnlyButton(TextEditTooltips.tooltipReplaceEscapes);
-		btnSpeak = menuOnlyButton(TextEditTooltips.tooltipSpeak);
 		btnParseImageText = menuOnlyButton(TextEditTooltips.tooltipParseImage);
 		btnParsePdfText = menuOnlyButton(TextEditTooltips.tooltipParsePdfTxt);
 		btnImpExpCryptedWorkspace = menuOnlyButton(TextEditTooltips.tooltipImpExpCryptedWorkspace);
@@ -514,7 +520,14 @@ private void disableTextEntries(JPopupMenu menu) {
 		menu.addSeparator();
 		menu.add(buttonItem(EditorIcons.Kind.OCR, I18n.t("toolbar.image_to_text"), btnParseImageText));
 		menu.add(buttonItem(EditorIcons.Kind.PDF, I18n.t("toolbar.pdf_to_text"), btnParsePdfText));
-		menu.add(buttonItem(EditorIcons.Kind.SPEAK, objSpeaker != null ? I18n.t("toolbar.stop_speaking") : I18n.t("toolbar.speak"), btnSpeak));
+		boolean reading = parent.speechBar.isReading();
+		boolean dictating = parent.speechBar.isDictating();
+		JMenuItem speak = buttonItem(EditorIcons.Kind.SPEAK, I18n.t(reading ? "toolbar.stop_speaking" : "toolbar.speak"), btnSpeak);
+		JMenuItem dictate = buttonItem(EditorIcons.Kind.MICROPHONE, I18n.t(dictating ? "speech.stop_dictating" : "speech.dictate"), btnDictate);
+		speak.setIcon(EditorIcons.of(EditorIcons.Kind.SPEAK, 16, reading ? SpeechBar.ACTIVE : null));
+		dictate.setIcon(EditorIcons.of(EditorIcons.Kind.MICROPHONE, 16, dictating ? SpeechBar.ACTIVE : null));
+		menu.add(speak);
+		menu.add(dictate);
 		menu.addSeparator();
 		menu.add(buttonItem(EditorIcons.Kind.LOCK, I18n.t("toolbar.crypted_workspace"), btnImpExpCryptedWorkspace));
 		menu.add(buttonItem(EditorIcons.Kind.SCREEPT, I18n.t("toolbar.open_in_screept"), btnOpenInScreepT));
@@ -1096,30 +1109,9 @@ private void disableTextEntries(JPopupMenu menu) {
 			});
 		});
 
-		// SPEAK TEXT
-		btnSpeak.addActionListener(e -> {
-
-			new Thread(() -> {
-				TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
-
-				String selected = (loadedTabObj.textArea.getSelectedText() != null && loadedTabObj.textArea.getSelectedText().length() != 0)?
-						loadedTabObj.textArea.getSelectedText() : loadedTabObj.textArea.getText();
-
-				if (objSpeaker != null && objSpeaker.getVoice() != null) {
-					objSpeaker.getVoice().deallocate();
-					btnSpeak.setBackground(new Color(176, 196, 222));
-				} else {
-					// else speak
-					objSpeaker = new Text2Speech();
-					btnSpeak.setBackground(Color.RED);
-//							float volume = currentConfiguration.getGenOpt().getGeneralVolume();
-					float volume = 1.0F;
-					objSpeaker.dospeak(selected , "kevin16", (parent.headerPanel.sliderSpokenSpeed.getValue() / 100.0f), volume);
-					objSpeaker = null;
-					btnSpeak.setBackground(new Color(176, 196, 222));
-				}
-			}).start();
-		});
+		// READ ALOUD, DICTATE
+		btnSpeak.addActionListener(e -> parent.speechBar.toggleReading(parent.getCurrentTabEditor().loadedTabObj.textArea));
+		btnDictate.addActionListener(e -> parent.speechBar.toggleDictation(parent.getCurrentTabEditor().loadedTabObj.textArea));
 
 		// UNDO LAST OPERATION ON TEXT
 		btnUndo.addActionListener(e -> {
@@ -1483,14 +1475,22 @@ private void disableTextEntries(JPopupMenu menu) {
 		}
 	}
 
+	/** The plugins may have been found, or installed, after this toolbar was made */
+	@Override
+	public void addNotify() {
+		super.addNotify();
+		enableDependenciesFunctions();
+	}
+
 	public void enableDependenciesFunctions() {
 		String koMsg = " not found on this installation: update your libraries plugin to use this function!";
-		parent.headerPanel.setVoiceAvailable(MainGuiGeneralAppStarter.voiceSpeakerAvailable);
-		enableDependency(btnSpeak, MainGuiGeneralAppStarter.voiceSpeakerAvailable, TextEditTooltips.tooltipSpeak, "TextToSpeech" + koMsg);
+		enableDependency(btnSpeak, SpeechBar.isAvailable(), I18n.t("speech.read_tip"), I18n.t("speech.plugin_needed"));
+		enableDependency(btnDictate, SpeechBar.isAvailable(), I18n.t("speech.dictate_tip"), I18n.t("speech.plugin_needed"));
 		enableDependency(btnParseImageText, MainGuiGeneralAppStarter.tesseractAvailable, TextEditTooltips.tooltipParseImage, "Tesseract" + koMsg);
 		enableDependency(btnParsePdfText, MainGuiGeneralAppStarter.tesseractAvailable, TextEditTooltips.tooltipParsePdfTxt, "Tesseract" + koMsg);
 		// and they depend on what the tab in front shows
 		btnSpeak.setEnabled(btnSpeak.isEnabled() && tabTools.text);
+		btnDictate.setEnabled(btnDictate.isEnabled() && tabTools.text);
 		btnParseImageText.setEnabled(btnParseImageText.isEnabled() && tabTools.imageToText);
 		btnParsePdfText.setEnabled(btnParsePdfText.isEnabled() && tabTools.pdfToText);
 	}
@@ -1502,7 +1502,7 @@ private void disableTextEntries(JPopupMenu menu) {
 	public void applyTabKind(TabTools tools) {
 		tabTools = tools;
 		javax.swing.JComponent[] textFunctions = {
-				btnFindText, btnReplaceEscapesSeq, btnSpeak, btnFontChooser, btnTemplates, btnClear, btnRemoveSpaces, btnRemoveWord,
+				btnFindText, btnReplaceEscapesSeq, btnSpeak, btnDictate, btnFontChooser, btnTemplates, btnClear, btnRemoveSpaces, btnRemoveWord,
 				btnBase64Conversion, btnOpenInScreepT, btnTailMode, toggleBtnMap, toggleButtonSpellCheck,
 				tabSizeSpinner, comboFileFormat, comboStylesScheme, sliderFontSize, slider_margin, chckbxShowTabGrid, chckbxLockLanguage
 		};

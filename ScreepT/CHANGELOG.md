@@ -6,6 +6,28 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.129 - 2026-12-27
+
+> Voice and dictation, all on your PC, and clearer words about what is still beta
+
+### New
+- Dictation: speak and ScreepT writes, with punctuation, in the file editor, in the quick notes and in the secure chat (Ctrl+Alt+Shift+Space).
+- Read aloud with natural voices in seven languages, 17 to choose from: the sentence is highlighted, with pause, skip, speed and volume in a bar under the text.
+- Voices and speech models are downloaded only when you ask, then work without internet: no text and no recording ever leaves the PC. It needs version 2 of the TextToSpeech plugin.
+- Customize UI and Tools, Voice and dictation: voice, speakers, microphone, volumes, tests and advanced options.
+- Speech studio (Plugins, Speech Plugin): turn a text into an audio file, choosing voice, speed and format, or recordings and videos into text or subtitles (.srt), even many files in a row. It always shows how far it is and how long it takes, and what is already written is never lost.
+
+### Improved
+- Crypter and secure chat say more clearly, before you use them and in the license, that they are beta, not verified by independent experts and without warranty; the code is open on GitHub.
+- A faster start: the old voice is no longer tried at every start.
+- The Creepter icon in the menu is easy to see on the dark themes too.
+- Launcher: the buttons are now in even, symmetric rows, and the network and proxy settings have a button with its name.
+- Launcher: the desktop icon and Start menu buttons say what they do. They create or remove the shortcut, and when it belongs to another copy of ScreepT they move it to this one, so there is never more than one (Windows).
+- Generic options and Customize UI and Tools have a tree of the sections on the left; the search filters the tree and the page while you type.
+- "Customize graphics" is now called "Customize UI and Tools", in the menu and in its window: it holds the options of the editor and of the voice too. Your settings do not change.
+- Dictation: noises such as (keyboard clicking) are no longer written, unless you ask for them in the options. The reading speed of the options is the one every reading starts with.
+- Dictation: say "newline" to start a new line; the words can be changed for each language in the options. The speaker and microphone icons are red while they are at work.
+
 ## 0.9.128 - 2026-12-27
 
 > New icons, new sounds and a better Italian spell checker, safer links and names, and no unsaved tab is ever dropped in silence

@@ -200,6 +200,7 @@ public final class EditorKeymap {
 		listenerAction("line.dupup", "Duplicate line up", KeyEvent.VK_UP, true, true, false);
 		listenerAction("line.dupdown", "Duplicate line down", KeyEvent.VK_DOWN, true, true, false);
 		listenerAction("speak", "Read text aloud", KeyEvent.VK_SPACE, true, true, false);
+		listenerAction("dictate", "Dictate text", KeyEvent.VK_SPACE, true, true, true);
 	}
 
 	private EditorKeymap() {

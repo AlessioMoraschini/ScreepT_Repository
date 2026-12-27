@@ -60,6 +60,8 @@ public class CryptCliTool implements CliTool {
 			"  scpt crypt relay [--port N] [--bind ADDR]   meeting point for chat contacts that cannot reach each other (default port 47651);",
 			"                                         it pairs two connections and copies bytes: it sees addresses and volume, never the content. Ctrl+C stops it",
 			"",
+			"BETA: the cryptography has not been verified by independent third parties. No warranty: keep a copy of your files and keys.",
+			"",
 			"PASSWORD (never typed in the command: other programs and the shell history could see it)",
 			"  (default)                  you type it when asked, nothing is shown (twice to encrypt). This is the normal way.",
 			"      --password-env NAME    for scripts: read it from the environment variable NAME",

@@ -1,3 +1,25 @@
+## 0.9.129 - 2026-12-27
+
+> Voz y dictado, todo en tu PC, y palabras más claras sobre lo que aún es beta
+
+### New
+- Dictado: hablas y ScreepT escribe, con puntuación, en el editor de archivos, en las notas rápidas y en el chat seguro (Ctrl+Alt+Mayús+Espacio).
+- Lectura en voz alta con voces naturales en siete idiomas, 17 para elegir: la frase se resalta, con pausa, salto, velocidad y volumen en una barra bajo el texto.
+- Las voces y los modelos se descargan solo si lo pides y luego funcionan sin internet: ningún texto ni grabación sale del PC. Hace falta la versión 2 del plugin TextToSpeech.
+- Personalizar interfaz y herramientas, Voz y dictado: voz, altavoces, micrófono, volúmenes, pruebas y opciones avanzadas.
+- Estudio de voz (Plugins, Speech Plugin): convierte un texto en un archivo de audio, eligiendo voz, velocidad y formato, o grabaciones y vídeos en texto o subtítulos (.srt), también muchos archivos seguidos. Siempre muestra por dónde va y cuánto falta, y lo ya escrito no se pierde.
+
+### Improved
+- Crypter y el chat seguro dicen con más claridad, antes de usarlos y en la licencia, que están en beta, no verificados por expertos independientes y sin garantía; el código está abierto en GitHub.
+- Arranque más rápido: la voz antigua ya no se prueba en cada inicio.
+- El icono de Creepter en el menú se ve bien también en los temas oscuros.
+- Launcher: los botones están ahora en filas iguales y simétricas, y los ajustes de red y proxy tienen un botón con su nombre.
+- Launcher: los botones del icono del escritorio y del menú Inicio dicen lo que hacen. Crean o quitan el acceso directo y, si es de otra copia de ScreepT, lo pasan a esta, así nunca hay más de uno (Windows).
+- Opciones genéricas y Personalizar interfaz y herramientas tienen a la izquierda el árbol de las secciones; la búsqueda filtra el árbol y la página mientras escribes.
+- "Personalizar gráficos" ahora se llama "Personalizar interfaz y herramientas", en el menú y en su ventana: contiene también las opciones del editor y de la voz. Tu configuración no cambia.
+- Dictado: los ruidos como (keyboard clicking) ya no se escriben, salvo que lo pidas en las opciones. La velocidad de lectura de las opciones es con la que empieza cada lectura.
+- Dictado: di "nueva línea" o "newline" para saltar de línea; las palabras se cambian en las opciones, para cada idioma. Los iconos del altavoz y del micrófono están en rojo mientras funcionan.
+
 ## 0.9.128 - 2026-12-27
 
 > Iconos nuevos, sonidos nuevos y un mejor corrector italiano, enlaces y nombres más seguros, y ninguna pestaña sin guardar se pierde en silencio

@@ -32,6 +32,8 @@ import com.minhasKamal.ultimateCalculator.CalculatorMainApp;
 import gui.texteditor.commons.logsearch.LogSearchFrame;
 import gui.texteditor.commons.diskusage.DiskUsageFrame;
 import os.commons.utils.SysUtils;
+import screept.gui.frames.GraphicPreferencesFrame;
+import screept.gui.speech.SpeechStudioFrame;
 import screept.gui.frames.LanguageDialog;
 import screept.gui.panels.ConfigurationManagerPanel;
 import screept.gui.panels.CrypterPanel;
@@ -73,6 +75,7 @@ import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
 import java.util.function.Supplier;
 import javax.swing.UIManager;
+import javax.swing.text.JTextComponent;
 
 import org.apache.log4j.Logger;
 
@@ -82,6 +85,7 @@ import gui.commons.label.ResourceUsageLabel;
 import gui.commons.label.JavaVersionLabel;
 import gui.commons.jmenu.CustomJmenuItem;
 import gui.texteditor.commons.om.TabTextEditorObject;
+import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import initializer.configs.impl.INItializer;
 import os.commons.om.OSinfo;
 import plugin.api.AbstractPluginApplicationApi.PluginType;
@@ -90,10 +94,12 @@ import plugin.external.arch.IPluginParentExecutor.FunctionType;
 import resources.GeneralConfig;
 import multimedia.conversion.media.ui.MediaConverterFrame;
 import multimedia.conversion.media.ui.MediaPlayerPanel;
+import multimedia.conversion.speech.IPluginSpeech;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.TextEditor;
 import screept.gui.panels.home.HomeActions;
 import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
+import screept.gui.utils.BetaNotice;
 import screept.plugins.ScreepTApplicationApi;
 import various.common.light.files.om.FileNamed;
 import various.common.light.gui.GuiUtils;
@@ -762,7 +768,7 @@ public class MainMenuBar {
 		mntmImmersiveMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_IMMERSIVE));
 
 		// ScreepT submenu
-		mntmCreepter.setIcon(new ImageIcon(IconsPathConfigurator.ICON_SCREEPT));
+		mntmCreepter.setIcon(new DarkReadyIcon(IconsPathConfigurator.ICON_SCREEPT));
 		mntmgenerateKeyPswSub.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN_PSW));
 		mntmgenerateKeyImageSub.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEYGEN));
 		mntmViewKeyDictionary.setIcon(new ImageIcon(IconsPathConfigurator.ICON_KEY_DICT));
@@ -1054,7 +1060,7 @@ public class MainMenuBar {
 				// skipped here: the set is the cache of the plugins, it must not be changed
 				if (plugin != null && (MainGuiGeneralAppStarter.tesseractAvailable || !"PDFReaderPlugin".equals(plugin.getClass().getSimpleName()))) {
 
-					JMenu menu = ScreepTApplicationApi.getPluginsMenu(
+					JMenu menu = plugin instanceof IPluginSpeech ? speechMenu(plugin) : ScreepTApplicationApi.getPluginsMenu(
 									FunctionType.STANDALONE_STR_ARGS,
 									()->{return MainGuiGeneralAppStarter.externalPluginAppProvider.getFilesToLoad(plugin);},
 									plugin);
@@ -1067,6 +1073,60 @@ public class MainMenuBar {
 			logger.error("Error refreshing last opened files", e);
 		}
 	};
+
+	/** The speech plugin has no window of its own: its entries work on the text editor, opened when it is not there */
+	JMenu speechMenu(IPlugin plugin) {
+		TextEditor editor = ctx.textEditor();
+		boolean reading = editor != null && editor.speechBar.isReading();
+		boolean dictating = editor != null && editor.speechBar.isDictating();
+		JMenu menu = new JMenu(plugin.getPluginName());
+		menu.add(speechItem(reading ? "toolbar.stop_speaking" : "toolbar.speak", "speech.read_tip", () -> ctx.navigator().whenTextEditorReady(
+				() -> ctx.textEditor().speechBar.toggleReading(ctx.textEditor().getCurrentTabEditor().loadedTabObj.textArea))));
+		menu.add(speechItem(dictating ? "speech.stop_dictating" : "speech.dictate", "speech.dictate_tip", () -> ctx.navigator().whenTextEditorReady(
+				() -> ctx.textEditor().speechBar.toggleDictation(ctx.textEditor().getCurrentTabEditor().loadedTabObj.textArea))));
+		menu.add(speechItem("speech_studio.menu", "speech_studio.menu_tip", this::openSpeechStudio));
+		menu.add(speechItem("speech.settings", null, GraphicPreferencesFrame::openSpeech));
+		menu.setFont(GeneralConfig.DEFAULT_POP_UP_MENUS_FONT);
+		MenuSetter.setFont(menu, GeneralConfig.DEFAULT_POP_UP_MENUS_FONT);
+		return menu;
+	}
+
+	private void openSpeechStudio() {
+		SpeechStudioFrame.open(ctx.frame(), new SpeechStudioFrame.Host() {
+			@Override
+			public String editorText() {
+				if (ctx.textEditor() == null) {
+					return null;
+				}
+				JTextComponent area = ctx.textEditor().getCurrentTabEditor().loadedTabObj.textArea;
+				return area.getSelectionEnd() > area.getSelectionStart() ? area.getSelectedText() : area.getText();
+			}
+
+			@Override
+			public void openInEditor(String text) {
+				ctx.navigator().whenTextEditorReady(() -> {
+					CustomTabbedEditor tabs = ctx.textEditor().getCurrentTabEditor();
+					if (!MenuActions.isBlank(tabs.loadedTabObj)) {
+						tabs.addTab(null);
+					}
+					tabs.loadedTabObj.textArea.setText(text);
+					tabs.loadedTabObj.textArea.setCaretPosition(0);
+				});
+			}
+
+			@Override
+			public void openPlugins() {
+				getMntmLookForPlugins().doClick();
+			}
+		}, ctx.config().getSpeechOpt());
+	}
+
+	private static JMenuItem speechItem(String text, String tip, Runnable action) {
+		JMenuItem item = new JMenuItem(I18n.t(text));
+		item.setToolTipText(tip == null ? null : I18n.t(tip));
+		item.addActionListener(e -> action.run());
+		return item;
+	}
 
 	public void addListenerToJMenuItemLastOpenedTxtEditor(final JMenuItem target) {
 		target.addActionListener(new ActionListener() {
@@ -1667,8 +1727,15 @@ public class MainMenuBar {
 		mntmImageViewer = item(I18n.t("common.image_studio"), actions::openImageStudio);
 		// right-side drawer: to-do list with autosave
 		mntmQuickNotes = item(I18n.t("app.quick_notes"), () -> QuickNotesDrawer.getInstance(gui.getMainFrame()).toggle());
-		mntmKeys = item(I18n.t("app.keys_menu"), () -> screept.gui.panels.crypter.KeysDialog.showStandalone(gui.getMainFrame()));
+		mntmKeys = item(I18n.t("app.keys_menu"), () -> {
+			if (BetaNotice.CRYPTER.accept(gui.getMainFrame(), ctx.config())) {
+				screept.gui.panels.crypter.KeysDialog.showStandalone(gui.getMainFrame());
+			}
+		});
 		mntmLinkChat = item(I18n.t("app.link_chat"), () -> {
+			if (!BetaNotice.CHAT.accept(gui.getMainFrame(), ctx.config())) {
+				return;
+			}
 			screept.gui.chat.LinkChatFrame.open(gui.getMainFrame(), () -> ctx.config().getGenOpt().getChatAutosaveEvery());
 			screept.gui.chat.LinkChatFrame.showGuideOnce(ctx.config());
 		});

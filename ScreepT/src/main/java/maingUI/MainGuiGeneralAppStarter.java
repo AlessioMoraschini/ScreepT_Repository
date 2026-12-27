@@ -53,6 +53,8 @@ import gui.texteditor.commons.logsearch.LogSearchFrame;
 import initializer.configs.impl.INItializer;
 import plugin.api.AbstractPluginApplicationApi;
 import plugin.api.AbstractPluginApplicationApi.PluginType;
+import multimedia.conversion.speech.IPluginSpeech;
+import multimedia.conversion.speech.SpeechEngines;
 import plugin.external.arch.IPlugin;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
@@ -143,7 +145,6 @@ public class MainGuiGeneralAppStarter {
 
 	/** Built-in plugins found at start */
 	public static boolean tesseractAvailable;
-	public static boolean voiceSpeakerAvailable;
 	public static boolean jnetPcapAvailable;
 	public static boolean hwInfoAvailable;
 
@@ -229,6 +230,7 @@ public class MainGuiGeneralAppStarter {
 		WindowIcons.register("DiskUsageFrame", () -> IconsPathConfigurator.ICON_HW_INFO);
 		WindowIcons.register("MediaPlayerFrame", () -> IconsPathConfigurator.ICON_PLAY);
 		WindowIcons.register("MediaConverterFrame", () -> IconsPathConfigurator.F_ICON_VIDEO);
+		WindowIcons.register("SpeechStudioFrame", () -> IconsPathConfigurator.ICON_PLAY);
 		WindowIcons.register("FfmpegDownloadDialog", () -> IconsPathConfigurator.ICON_PLAY);
 		WindowIcons.register("SearchPerformanceDialog", () -> IconsPathConfigurator.ICON_FILE_SEARCH);
 		WindowIcons.register("UiScaleCustomDialog", () -> GeneralConfig.RESOURCES_DIR + "Icons/Menu_Icons/graphics.png");
@@ -338,7 +340,6 @@ public class MainGuiGeneralAppStarter {
 	private static void checkBuiltInPlugins() {
 		try {
 			tesseractAvailable = LibChecker.checkTesseract();
-			voiceSpeakerAvailable = LibChecker.checkVoiceSpeaker();
 			jnetPcapAvailable = LibChecker.checkJnetPcap();
 			hwInfoAvailable = LibChecker.checkHardwareInfoDependencies();
 			updateInstalledPlugins();
@@ -615,6 +616,10 @@ public class MainGuiGeneralAppStarter {
 		FileUtils.deleteQuietly(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE);
 	}
 
+	private static final String SPEECH_PLUGIN_ZIP = "TextToSpeech.zip";
+	/** The version 1 of the speech plugin, not used any more: still listed as installed, so its update is offered and removes it */
+	private static final String OLD_SPEECH_PLUGIN_JAR = "Resources_ScreepT/lib/freetts-1.2.2.jar";
+
 	/**
 	 * Writes the list of installed plugins: the built-in ones found at start, then the plugins loaded (test plugins and
 	 * built-in ones not available excluded).
@@ -624,16 +629,21 @@ public class MainGuiGeneralAppStarter {
 		List<String> unavailable = new ArrayList<>();
 		addBuiltIn(tesseractAvailable, "Tesseract.zip", installed, unavailable);
 		addBuiltIn(jnetPcapAvailable, "JnetPcap.zip", installed, unavailable);
-		addBuiltIn(voiceSpeakerAvailable, "TextToSpeech.zip", installed, unavailable);
 		addBuiltIn(hwInfoAvailable, "HardwareInfo.zip", installed, unavailable);
 
 		Set<IPlugin> plugins = ScreepTApplicationApi.getAvailablePlugins(PluginType.ROOT, false, false);
 		if (plugins != null) {
 			for (IPlugin plugin : plugins) {
+				if (plugin instanceof IPluginSpeech) {
+					SpeechEngines.register((IPluginSpeech) plugin);
+				}
 				if (!plugin.isTestPlugin() && !unavailable.contains(plugin.getPluginZipName())) {
 					installed.add(plugin.getPluginZipName());
 				}
 			}
+		}
+		if (!installed.contains(SPEECH_PLUGIN_ZIP) && new File(OLD_SPEECH_PLUGIN_JAR).isFile()) {
+			installed.add(SPEECH_PLUGIN_ZIP);
 		}
 
 		PluginManager.installedPluginProperties.savePropertyChecked(PluginManager.installedPluginPropsListKey,

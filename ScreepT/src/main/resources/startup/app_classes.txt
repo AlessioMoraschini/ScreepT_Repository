@@ -2291,7 +2291,6 @@ javax.script.SimpleBindings
 javax.script.ScriptEngineManager$1
 org.apache.log4j.spi.ThrowableInformation
 javax.script.ScriptEngineFactory
-multimedia.conversion.Text2Speech
 maingUI.StartupDialogs
 initializer.configs.arch.INItializerInterface
 maingUI.AppContext

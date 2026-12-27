@@ -25,7 +25,6 @@ import org.apache.log4j.Logger;
 
 import com.sun.jna.Native;
 
-import multimedia.conversion.Text2Speech;
 import oshi.SystemInfo;
 import resources.GeneralConfig;
 
@@ -49,20 +48,6 @@ public class LibChecker {
 			logger.error("! JnetPcap class not found ! \n\n", throwable);
 			return false;
 		}
-	}
-
-	public static boolean checkVoiceSpeaker() {
-		boolean libFound = false;
-		try {
-			Text2Speech objSpeaker = new Text2Speech();
-			objSpeaker.dospeak(" " , "kevin16", (0.5f), 0.5f);
-			libFound = true;
-			logger.info(" \n => voice speaker library found! :)");
-		} catch (Throwable e) {
-			libFound = false;
-			logger.error("! Cannot run voice speaker: undefined library dependencies: Text2Speech ! \n\n", e);
-		}
-		return libFound;
 	}
 
 	public static boolean checkHardwareInfoDependencies() {

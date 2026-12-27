@@ -70,6 +70,7 @@ import various.common.light.utility.string.StringWorker;
 import screept.gui.panels.TextEditor;
 import screept.gui.utils.texteditor.EncryptedFilesScreepT;
 import screept.gui.utils.texteditor.TextEditorUtils;
+import screept.gui.utils.BetaNotice;
 import various.common.light.gui.RXTextUtilities;
 import various.common.light.om.SelectionDtoFull;
 
@@ -88,11 +89,8 @@ public class TextEditorHeaderPanel extends JPanel{
 	public TextEditorUtils parentUtils;
 	public INItializer currentConfiguration;
 	
-	private JLabel lblVoiceSpeed;
-	private JPanel voicePanel;
 	private JLabel lblEncState;
 	public JButton btnSaveEncrypted;
-	public JSlider sliderSpokenSpeed;
 	public JCheckBox checkBoxInlineTabs;
 	public JCheckBox chkCutWordsTo;
 	
@@ -196,24 +194,6 @@ public class TextEditorHeaderPanel extends JPanel{
 		btnSaveEncrypted.setToolTipText(I18n.t("enc.save_encrypted_tip"));
 		add(btnSaveEncrypted);
 
-		// voice speed of the speaker (toolbar): small, at the end of the bar
-		lblVoiceSpeed = new JLabel(I18n.t("app.voice_rate_text_speaker_plugin"));
-		lblVoiceSpeed.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-		lblVoiceSpeed.setForeground(Color.GRAY);
-		voicePanel = new JPanel(new BorderLayout(UIScale.scale(4), 0));
-		voicePanel.setOpaque(false);
-		voicePanel.putClientProperty(WrapRowLayout.GROUP, true);
-		voicePanel.add(lblVoiceSpeed, BorderLayout.WEST);
-		add(voicePanel);
-
-		sliderSpokenSpeed = new JSlider();
-		sliderSpokenSpeed.setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
-		sliderSpokenSpeed.setMaximum(400); // before the value: the default maximum (100) would cut it
-		sliderSpokenSpeed.setValue(currentConfiguration.getTextEditorOpt().getVoiceRate());
-		sliderSpokenSpeed.setOpaque(false);
-		sliderSpokenSpeed.setPreferredSize(new Dimension(UIScale.scale(90), UIScale.scale(26)));
-		voicePanel.add(sliderSpokenSpeed, BorderLayout.CENTER);
-
 		checkBoxInlineTabs = new JCheckBox("Inline Tabs  ");
 		checkBoxInlineTabs.setOpaque(false);
 		checkBoxInlineTabs.setSelected(true);
@@ -242,11 +222,6 @@ public class TextEditorHeaderPanel extends JPanel{
 		logger.info(this.getClass().getName() + ": ready!");
 	}
 	
-	/** The voice speed is of no use without the plugin that reads the texts aloud */
-	public void setVoiceAvailable(boolean available) {
-		voicePanel.setVisible(available);
-	}
-
 	/** Quiet colour for the length of the password, at every change of the text or of the theme */
 	private void tintKey() {
 		PasswordTint.apply(txtAesKey, ToolStyle.isDark());
@@ -274,7 +249,8 @@ public class TextEditorHeaderPanel extends JPanel{
 				
 				TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 
-				if (!isCrypterOn && PasswordCheck.accept(currentConfiguration.getAesOpt().getSecurityLevel(), txtAesKey, parent.dialogHelper)) {
+				if (!isCrypterOn && BetaNotice.CRYPTER.accept(parent, currentConfiguration)
+						&& PasswordCheck.accept(currentConfiguration.getAesOpt().getSecurityLevel(), txtAesKey, parent.dialogHelper)) {
 					loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
 					btnCrypt.setCursor(GuiUtilsExtended.CURSOR_WAIT);
 					isCrypterOn = true;
@@ -372,17 +348,6 @@ public class TextEditorHeaderPanel extends JPanel{
 		// SAVE THE TAB AS ENCRYPTED FILE (an encrypted tab: Save As, always encrypted)
 		btnSaveEncrypted.addActionListener(e -> saveEncrypted());
 
-		// SET SPEAKER'S VOICE SPEED
-		sliderSpokenSpeed.addChangeListener(new ChangeListener() {
-			public void stateChanged(ChangeEvent e) {
-				int rate = sliderSpokenSpeed.getValue();
-				currentConfiguration.getTextEditorOpt().setVoiceRate(rate);
-				if (parent.subHeaderPanel.objSpeaker != null) {
-					parent.subHeaderPanel.objSpeaker.voice.setDurationStretch((rate));
-				}
-			}
-		});
-		
 		// CHANGE TAB VISUALIZATION MODE
 		checkBoxInlineTabs.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {

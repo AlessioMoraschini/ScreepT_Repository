@@ -32,7 +32,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
 
-import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -41,7 +40,6 @@ import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
@@ -368,13 +366,9 @@ public class GeneralOptionsFrame extends ParentFrame{
 				.addRow(I18n.t("app.log_level"), lblLogLevelChosen)
 				.addCheckBoxes(chckbxHideLauncherAt, chckbxAutomaticallyCheckFor, chckbxAutomaticallyCheckPlugins, chckbxSkipSecurityChecks);
 
-		JScrollPane scroller = new JScrollPane(optionsPanel);
-		scroller.setBorder(BorderFactory.createEmptyBorder());
-		scroller.getVerticalScrollBar().setUnitIncrement(16);
-
 		getContentPane().setLayout(new MigLayout("fill, insets 0, gap 0", "[grow,fill]", "[][grow,fill][]"));
 		getContentPane().add(new OptionsHeader("Generic options", optionsPanel, this).withHelp(GuideAnchors.PREFS_GENERAL), "growx, wrap");
-		getContentPane().add(scroller, "grow, wrap");
+		getContentPane().add(optionsPanel.withTree(), "grow, wrap");
 		getContentPane().add(footerPanel, "growx");
 	}
 

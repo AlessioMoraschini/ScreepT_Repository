@@ -2245,6 +2245,21 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	@Override
+	public boolean isSpeechAvailable() {
+		return tabEditorManager.isSpeechAvailable();
+	}
+
+	@Override
+	public void readAloud(TabTextEditorObject tab) {
+		tabEditorManager.readAloud(tab);
+	}
+
+	@Override
+	public void dictate(TabTextEditorObject tab) {
+		tabEditorManager.dictate(tab);
+	}
+
+	@Override
 	public void openColorPicker() {
 		tabEditorManager.openColorPicker();
 	}

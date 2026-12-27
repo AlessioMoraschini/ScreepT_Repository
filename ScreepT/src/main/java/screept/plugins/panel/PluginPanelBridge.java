@@ -36,6 +36,8 @@ import gui.commons.tabs.TabImplementors;
 import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.TextEditorOption;
 import multimedia.conversion.media.IPluginMediaEngine;
+import multimedia.conversion.speech.IPluginSpeech;
+import multimedia.conversion.speech.SpeechEngines;
 import gui.commons.imagestudio.AnimationFormats;
 import multimedia.conversion.media.MediaEngines;
 import multimedia.conversion.media.VideoAnimationFormats;
@@ -83,6 +85,9 @@ public final class PluginPanelBridge {
 			for (IPlugin plugin : plugins) {
 				if (plugin instanceof IPluginMediaEngine) {
 					MediaEngines.register(((IPluginMediaEngine) plugin).createMediaEngine());
+				}
+				if (plugin instanceof IPluginSpeech) {
+					SpeechEngines.register((IPluginSpeech) plugin);
 				}
 				if (plugin instanceof IPluginPanelMode) {
 					TabImplementors.register(new PluginTabImplementor((IPluginPanelMode) plugin));

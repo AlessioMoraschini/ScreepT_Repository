@@ -41,7 +41,7 @@ import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import initializer.configs.impl.INItializer;
 import resources.GeneralConfig;
 import screept.gui.panels.ConfigurationManagerPanel;
-import screept.gui.utils.CrypterBetaNotice;
+import screept.gui.utils.BetaNotice;
 import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.TextEditor;
 import various.common.light.gui.GuiUtils;
@@ -290,9 +290,9 @@ public class MainGuiUtils {
 					resetMainAppCursor();
 				}
 
-				// beta warning, unless the user asked not to see it again (not on a restart of the panel)
+				// beta disclaimer, unless the user asked not to see it again (not on a restart of the panel)
 				if (!forceStart) {
-					CrypterBetaNotice.showIfNeeded(ctx.frame(), ctx.config());
+					BetaNotice.CRYPTER.accept(ctx.frame(), ctx.config());
 				}
 			}
 		});

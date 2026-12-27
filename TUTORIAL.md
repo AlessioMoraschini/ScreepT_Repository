@@ -88,7 +88,7 @@ INDEX
         
     *   [Preferences](#funcPreferencesSubMenu)
         
-        *   [GRAPHIC OPTIONS](#subSectTitleGraphOpt)
+        *   [CUSTOMIZE UI AND TOOLS](#subSectTitleGraphOpt)
         *   [GENERAL OPTIONS](#subSectTitleGenOpt)
         
     *   [ScreepT](#funcScreeptSubMenu)
@@ -212,7 +212,7 @@ This closes the software, deleting temporary files if present, and saving curren
 2.2 - PREFERENCES SUBMENU
 -------------------------
 
-*   ![](../Icons/Menu_Icons/graphics.png) GRAPHICS OPTIONS
+*   ![](../Icons/Menu_Icons/graphics.png) CUSTOMIZE UI AND TOOLS
 
 In this section you can choose between some graphic settings that will be mapped into current configuration file currently in use, such as:
 
@@ -328,7 +328,7 @@ IMPORTANT: always remember to do not delete ScreepT folders when you view in sys
 
 This is a minimal file editor with basic functions, with some extra functionality such as:
 
-*   TEXT SPEAKER \- you can use this by clicking on ![](../Icons/Text_Editor/Speaker.png) or using the shortcut \[Ctrl+spacebar\]. This way you will hear the text visible in text-area with english pronunciation. You can also choose the voice speed rate, dragging the selector over the speaker button.
+*   VOICE AND DICTATION \- hear a text or dictate it, from the Tools menu, with a right click, or with \[Ctrl + Alt + spacebar\] (read / stop) and \[Ctrl + Alt + Shift + spacebar\] (dictate / write). Everything happens on your PC, in seven languages. It needs the TextToSpeech plugin, that downloads voices and models only when you ask.
 *   TEXT CRYPT/DECRYPT \- with a non-empty password specified in the password-field on top, you can encrypt/decrypt with AES (128bit) the text loaded in text-area, just by clicking on crypt ![](../Icons/Text_Editor/Crypt.png) or decrypt ![](../Icons/Text_Editor/Decrypt.png) (or using the shortcut \[Ctrl+shift+C / Ctrl+shift+D\]).
 *   TEXT MANIPULATION \- There some built in function to manipulate selected/all text in ScreepT. By clicking on ![](../Icons/Menu_Icons/uppercase.png) you can make all selected text uppercase, clicking **\[.Tt\]** can make all text after dots or separators be uppercase, while a click on **\[Tt Tt\]** make text separed by a space starting words with uppercase.
 *   TEMPLATES INJECTION \- clicking on **\[Templates\]** button, a new dialog will open staying on top till close, and in which you can select an existing template, create one from your currently selected text, or even define your own template using current file. To use a template just select it from the list and click on "Inject Template"
@@ -417,7 +417,7 @@ IMPORTANT: Always remember that changing section you won't lose any progress of 
 #### 2 - Preferences submenu:
 
 *   OPEN GENERAL OPTIONS - \[Alt + Shift + 2\]
-*   OPEN GRAPHICS OPTIONS - \[Alt + Shift + 3\]
+*   OPEN CUSTOMIZE UI AND TOOLS - \[Alt + Shift + 3\]
 *   TOGGLE FULL SCREEN MODE - \[Alt + Shift + Enter\]
 *   IMMERSIVE MODE ON/OFF - \[Ctrl + Alt + Shift + M\]
 *   EXIT IMMERSIVE MODE - \[ESC\]
@@ -575,7 +575,8 @@ IMPORTANT: Always remember that changing section you won't lose any progress of 
 
 #### Specific Tools functions:
 
-*   SPEAK TEXT / STOP SPEAKER - \[Ctrl + Alt + spacebar\]
+*   READ ALOUD / STOP READING - \[Ctrl + Alt + spacebar\]
+*   DICTATE / WRITE WHAT YOU SAID - \[Ctrl + Alt + Shift + spacebar\]
 *   CRYPT TEXT - \[Ctrl + shift + C\]
 *   DECRYPT TEXT - \[Ctrl + shift + D\]
 *   BASE 64 ENCODE TEXT: - \[Alt + 4\]
@@ -619,7 +620,7 @@ In this project are used different open source libraries, to which I really want
 *   Apache commons are widely used both for some network communication and for file related stuff. [\[https://commons.apache.org\]](https://commons.apache.org)
 *   RsyntaxTextArea Is widely used in file editor, ScreepT, and also configuration manager. [\[https://github.com/bobbylight/RSyntaxTextArea\]](https://github.com/bobbylight/RSyntaxTextArea)
 *   Tesseract Is used for image-pdf-text conversion and parsing [\[https://github.com/nguyenq/tess4j\]](https://github.com/nguyenq/tess4j)
-*   FreeTTS is used to implement text speaker. [\[https://freetts.sourceforge.io\]](https://freetts.sourceforge.io)
+*   sherpa-onnx, Piper voices, Whisper and eSpeak NG read aloud and take dictation (TextToSpeech plugin, downloaded on request). [\[https://github.com/k2-fsa/sherpa-onnx\]](https://github.com/k2-fsa/sherpa-onnx)
 *   Tabler Icons provides most of ScreepT's icons (MIT License). [\[https://github.com/tabler/tabler-icons\]](https://github.com/tabler/tabler-icons)
 *   Morph-it! (Marco Baroni and Eros Zanchetta, University of Bologna) is the source of the Italian spell checker dictionary: word forms only, reduced and with some words added (CC BY-SA 2.0). [\[https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it\]](https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it)
 *   WinEdt / amSpell dictionaries (Aleksander Simonic, Patrick Daly, Erik Frambach), distributed with the Jazzy spell checker, are the English dictionary. [\[https://sourceforge.net/projects/jazzy/\]](https://sourceforge.net/projects/jazzy/)

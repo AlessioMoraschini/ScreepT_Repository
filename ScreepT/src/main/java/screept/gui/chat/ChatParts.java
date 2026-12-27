@@ -51,6 +51,7 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 import net.miginfocom.swing.MigLayout;
+import screept.gui.speech.SpeechBar;
 import various.common.light.i18n.I18n;
 
 /** Pieces the chats with one person and with a group have in common. */
@@ -160,6 +161,36 @@ final class ChatParts {
 		b.setFocusable(false);
 		b.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
 		b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+	}
+
+	/** The microphone that dictates in the text (only with the speech plugin), before what is already at its right */
+	static JComponent withMicrophone(SpeechBar speech, JTextArea input, JComponent east) {
+		if (!SpeechBar.isAvailable()) {
+			return east;
+		}
+		JButton microphone = new JButton();
+		flat(microphone, ChatStyle.Glyph.MIC, 22, ChatStyle.muted(), I18n.t("speech.dictate"));
+		speech.light(microphone, false, ChatStyle.icon(ChatStyle.Glyph.MIC, 22, SpeechBar.ACTIVE));
+		microphone.addActionListener(e -> {
+			if (input.isEnabled()) {
+				speech.toggleDictation(input);
+			}
+		});
+		JPanel both = new JPanel(new BorderLayout());
+		both.setOpaque(false);
+		both.add(microphone, BorderLayout.WEST);
+		if (east != null) {
+			both.add(east, BorderLayout.EAST);
+		}
+		return both;
+	}
+
+	/** The composer, with the bar of the speech over it */
+	static JPanel under(SpeechBar speech, JPanel composer) {
+		JPanel both = new JPanel(new BorderLayout());
+		both.add(speech, BorderLayout.NORTH);
+		both.add(composer, BorderLayout.CENTER);
+		return both;
 	}
 
 	static JButton button(String id, Runnable action) {

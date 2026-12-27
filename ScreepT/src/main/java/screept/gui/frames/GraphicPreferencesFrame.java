@@ -30,9 +30,9 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowEvent;
 import java.io.File;
+import java.util.Map;
 import java.util.ArrayList;
 
-import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import gui.texteditor.commons.TextEditTooltips;
@@ -43,7 +43,6 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.ListCellRenderer;
@@ -70,6 +69,8 @@ import gui.commons.panel.options.OptionsHeader;
 import gui.commons.panel.options.OptionHelp;
 import gui.commons.panel.options.OptionsPanel;
 import gui.texteditor.commons.om.TabTextEditorObject;
+import initializer.configs.impl.om.SpeechOption;
+import screept.gui.speech.SpeechSettings;
 import gui.texteditor.commons.utils.RsyntaxUtils;
 import gui.texteditor.commons.utils.panels.ClipboardPanel;
 import gui.texteditor.commons.utils.panels.arch.TogglePanelTextArea;
@@ -143,6 +144,9 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	// GUI elements
 	private final JFrame thisFrame;
 	private OptionsPanel optionsPanel;
+	private SpeechSettings speechSettings;
+	private OptionSection speechSection;
+	private final SpeechOption BACKUP_SPEECH = new SpeechOption();
 
 	private JSlider sliderMenuSize;
 	private JSlider sliderLogSize;
@@ -233,7 +237,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 		AlwaysOnTopManager.keepAboveApplication(this);
 		this.setResizable(true);
-		this.setMinimumSize(new Dimension(680, 460));
+		this.setMinimumSize(new Dimension(860, 460));
 
 		GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_GUI_OPT, this);
 		setLocationRelativeTo(AppContext.live().frame());
@@ -243,11 +247,12 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		logger.debug("Backup Initialized.");
 
 		setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+		speechSettings = new SpeechSettings(currentConfiguration, dialogHelper, () -> AppContext.live().app().menu.getMntmLookForPlugins().doClick());
 		createControls();
 		createFooter();
 		buildLayout();
 		// long languages: the buttons are never cut
-		this.setMinimumSize(new Dimension(Math.max(680, footerPanel.getPreferredSize().width + 40), 460));
+		this.setMinimumSize(new Dimension(Math.max(860, footerPanel.getPreferredSize().width + 40), 460));
 
 		addHandlers();
 
@@ -389,7 +394,9 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	private void buildLayout() {
 
 		optionsPanel = new OptionsPanel();
-		optionsPanel.setHelpTexts(OptionDescriptions.graphic());
+		Map<String, String> help = OptionDescriptions.graphic();
+		SpeechSettings.describe(help);
+		optionsPanel.setHelpTexts(help);
 		optionsPanel.addSection(I18n.t("app.appearance"), I18n.t("app.look_and_feel_theme_and_interface"))
 				.addRow(I18n.t("app.gui_style"), comboStyleLaF)
 				.addRow(I18n.t("common.theme"), comboTheme)
@@ -415,14 +422,11 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		textEditor.addSubsection(I18n.t("app.brackets_and_occurrences"), null)
 				.addCheckBoxes(chckbxBracketsMatching, chckbxAnimateBrackets, chckbxHightlightBracketPairs, chckbxShowBracket,
 						checkBoxMarkOccurrences, chckbxMarkOccurrencesPaintBorder);
-
-		JScrollPane scroller = new JScrollPane(optionsPanel);
-		scroller.setBorder(BorderFactory.createEmptyBorder());
-		scroller.getVerticalScrollBar().setUnitIncrement(16);
+		speechSection = speechSettings.addTo(optionsPanel);
 
 		getContentPane().setLayout(new MigLayout("fill, insets 0, gap 0", "[grow,fill]", "[][grow,fill][]"));
 		getContentPane().add(createHeader(), "growx, wrap");
-		getContentPane().add(scroller, "grow, wrap");
+		getContentPane().add(optionsPanel.withTree(), "grow, wrap");
 		getContentPane().add(footerPanel, "growx");
 	}
 
@@ -451,7 +455,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 	/** Margin and interline side by side, each with a slider and a spinner that follow each other */
 	private JPanel createSpacingPanel() {
-		JPanel panel = new JPanel(new MigLayout("insets 0, gap 8", "[][60:130:150][74!]16[][60:130:150][74!]"));
+		JPanel panel = new JPanel(new MigLayout("insets 0, gap 8", "[][60:130:150][74:pref]16[][60:130:150][74:pref]"));
 		panel.setOpaque(false);
 		sliderEditorMargin.setOpaque(false);
 		sliderInterline.setOpaque(false);
@@ -1072,6 +1076,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 		currentConf.writeGuiOptions();
 		currentConf.writeTxtEditOptions();
+		currentConf.writeSpeechOptions();
 		currentConf.store();
 		currentConf.writeSingleValue(INItializer.GUI_OPT, "darkGuiNimbus", currentConfiguration.getGuiOpt().isDarkGuiNimbus());
 		currentConf.writeSingleValue(INItializer.GEN_OPT, "charset", currentConfiguration.getGenOpt().getCharset());
@@ -1092,6 +1097,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	}
 
 	private void updateGUI(boolean forceGuiRefresh) {
+		speechSettings.refresh();
 		TextEditorOption txtOpt = currentConfiguration.getTextEditorOpt();
 		GuiOption guiOpt = currentConfiguration.getGuiOpt();
 
@@ -1190,6 +1196,8 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		TextEditorOption txtOpt = currentConf.getTextEditorOpt();
 		GuiOption guiOpt = currentConf.getGuiOpt();
 
+		BACKUP_SPEECH.copyFrom(currentConf.getSpeechOpt());
+
 		// initialize default values (by value)
 		BACKUP_MENU_FONT_SIZE = guiOpt.getMenuFontSize();
 		BACKUP_LOG_PANEL_FONT_SIZE = guiOpt.getLogFontSize();
@@ -1244,6 +1252,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		TextEditorOption txtOpt = currentConf.getTextEditorOpt();
 		GuiOption guiOpt = currentConf.getGuiOpt();
 
+		currentConf.getSpeechOpt().copyFrom(BACKUP_SPEECH);
 		guiOpt.setPreferredStyle(BACKUP_PREFERRED_STYLE);
 		guiOpt.setPreferredThemeName(BACKUP_PREFERRED_THEME_NAME);
 		guiOpt.setMenuFontSize(BACKUP_MENU_FONT_SIZE);
@@ -1430,7 +1439,13 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 	@Override
 	public Dimension getMinimumDimension() {
-		return new Dimension(680, 460);
+		return new Dimension(860, 460);
+	}
+
+	/** Opens the window (or brings it to front) at the options of the speech */
+	public static void openSpeech() {
+		GraphicPreferencesFrame frame = AppContext.live().app().windowCreator.newGraphicPreferencesFrame();
+		frame.optionsPanel.select(frame.speechSection);
 	}
 
 	public static GraphicPreferencesFrame getInstance(INItializer currentConf) {

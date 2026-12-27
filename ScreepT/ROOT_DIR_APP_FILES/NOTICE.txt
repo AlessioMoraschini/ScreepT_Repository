@@ -31,6 +31,11 @@ Parts of the source code come from other projects and keep their own license:
 Most icons come from Tabler Icons (https://github.com/tabler/tabler-icons), recolored,
 Copyright (c) 2020-2026 Pawel Kuna, MIT License.
 
+The TextToSpeech plugin contains data derived from pypinyin (https://github.com/mozillazg/python-pinyin),
+Copyright (c) 2016 mozillazg, MIT License, and from OpenCC (https://github.com/BYVoid/OpenCC),
+Apache License 2.0. On request it downloads, without distributing them, sherpa-onnx, voices of
+the Piper project, Whisper and eSpeak NG: see Libraries_licenses/Speech_License.html.
+
 The Italian spell checker dictionary (Resources_ScreepT/SpellChecker/italiano.txt) is a
 modified version of Morph-it! 0.4.8 (https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it),
 Copyright (C) 2004-2009 Marco Baroni and Eros Zanchetta: word forms only, reduced, converted

@@ -263,6 +263,21 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 	}
 
 	@Override
+	public boolean isSpeechAvailable() {
+		return screept.gui.speech.SpeechBar.isAvailable();
+	}
+
+	@Override
+	public void readAloud(TabTextEditorObject tab) {
+		textEditor.speechBar.toggleReading(tab.textArea);
+	}
+
+	@Override
+	public void dictate(TabTextEditorObject tab) {
+		textEditor.speechBar.toggleDictation(tab.textArea);
+	}
+
+	@Override
 	public void openColorPicker() {
 		AppContext.live().app().menu.getMntmColorPicker().doClick(0);
 	}

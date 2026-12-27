@@ -38,7 +38,6 @@ public class TextEditTooltips {
 	public static final String tooltipReloadFromDisk = "[Ctrl + Shift + R] Reload current file from Disk";
 	public static final String tooltipLoadTextFile = "[Ctrl + O] Load source File";
 	public static final String tooltipNewEmptyTab = "[Ctrl + N] Create a new empty tab";
-	public static final String tooltipSpeak = "[Ctrl + Alt + spacebar] Speak the text written in the text area (only english). Use the upper slider to change speed before to play, press again to disable";
 	public static final String tooltipDecrypt = "[Ctrl + shift + D] Decrypt text with given key";
 	public static final String tooltipCrypt = "[Ctrl + shift + C] Crypt text with given key";
 	public static final String tooltipCryptBase64 = "[Alt + 4] Encode current selected/all text using base 64 (click this with control key pressed to decode)";

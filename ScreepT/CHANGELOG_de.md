@@ -1,3 +1,25 @@
+## 0.9.129 - 2026-12-27
+
+> Stimme und Diktat, alles auf deinem PC, und klarere Worte zu dem, was noch Beta ist
+
+### New
+- Diktat: Du sprichst und ScreepT schreibt, mit Satzzeichen, im Dateieditor, in den Schnellnotizen und im sicheren Chat (Strg+Alt+Umschalt+Leertaste).
+- Vorlesen mit natürlichen Stimmen in sieben Sprachen, 17 zur Auswahl: Der Satz wird hervorgehoben, mit Pause, Sprung, Tempo und Lautstärke in einer Leiste unter dem Text.
+- Stimmen und Modelle werden nur auf Wunsch geladen und laufen dann ohne Internet: Kein Text und keine Aufnahme verlässt den PC. Nötig ist Version 2 des Plugins TextToSpeech.
+- Oberfläche und Werkzeuge anpassen, Stimme und Diktat: Stimme, Lautsprecher, Mikrofon, Lautstärken, Tests und erweiterte Optionen.
+- Sprachstudio (Plugins, Speech Plugin): wandelt einen Text in eine Audiodatei um, mit Stimme, Geschwindigkeit und Format nach Wahl, oder Aufnahmen und Videos in Text oder Untertitel (.srt), auch viele Dateien nacheinander. Es zeigt immer, wie weit es ist und wie lange es noch dauert; bereits Geschriebenes geht nicht verloren.
+
+### Improved
+- Crypter und sicherer Chat sagen vor der Nutzung und in der Lizenz deutlicher, dass sie Beta, nicht von unabhängigen Experten geprüft und ohne Gewähr sind; der Code ist offen auf GitHub.
+- Schnellerer Start: Die alte Stimme wird nicht mehr bei jedem Start ausprobiert.
+- Das Creepter-Symbol im Menü ist auch in den dunklen Designs gut zu sehen.
+- Launcher: Die Schaltflächen stehen jetzt in gleichmäßigen, symmetrischen Reihen, und die Netzwerk- und Proxy-Einstellungen haben eine beschriftete Schaltfläche.
+- Launcher: Die Schaltflächen für Desktop-Symbol und Startmenü sagen, was sie tun. Sie erstellen oder entfernen die Verknüpfung; gehört sie zu einer anderen Kopie von ScreepT, übernimmt sie diese, sodass es nie mehr als eine gibt (Windows).
+- Allgemeine Optionen und Oberfläche und Werkzeuge anpassen haben links einen Baum der Bereiche; die Suche filtert Baum und Seite während der Eingabe.
+- „Darstellung anpassen“ heißt jetzt im Menü und im Fenster „Oberfläche und Werkzeuge anpassen“: Dort stehen auch die Optionen von Editor und Stimme. Deine Einstellungen bleiben gleich.
+- Diktat: Geräusche wie (keyboard clicking) werden nicht mehr geschrieben, außer auf Wunsch in den Optionen. Die Lesegeschwindigkeit der Optionen gilt am Anfang jedes Vorlesens.
+- Diktat: „neue Zeile“ oder „newline“ beginnt eine neue Zeile; die Wörter lassen sich in den Optionen je Sprache ändern. Lautsprecher- und Mikrofonsymbol sind rot, solange sie arbeiten.
+
 ## 0.9.128 - 2026-12-27
 
 > Neue Symbole, neue Klänge und eine bessere italienische Rechtschreibprüfung, sicherere Links und Namen, und kein ungespeicherter Tab geht mehr stillschweigend verloren

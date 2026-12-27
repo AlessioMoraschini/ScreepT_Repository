@@ -26,7 +26,6 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -66,7 +65,7 @@ public final class DesktopIntegration {
 	private DesktopIntegration() {
 	}
 
-	/** What can be switched on and off on Linux */
+	/** What can be switched on and off; on Windows the panel is the Start menu, and "Open with" is not there */
 	public enum Item {
 		DESKTOP_ICON, PANEL, OPEN_WITH
 	}
@@ -96,6 +95,11 @@ public final class DesktopIntegration {
 			logger.warn("Cannot read the desktop integration", e);
 		}
 		return active;
+	}
+
+	/** Windows: the ScreepT shortcuts of the user, of this copy and of the others (runs PowerShell: not for the EDT) */
+	public static WindowsShortcuts.Found windowsShortcuts() throws IOException {
+		return new WindowsShortcuts(starter()).find();
 	}
 
 	/** @return the message to show to the user */
@@ -143,8 +147,7 @@ public final class DesktopIntegration {
 	public static String createDesktopIcon() throws IOException {
 		File starter = starter();
 		if (SysUtils.getOsInfoLazy().isWindows()) {
-			windowsShortcut("Desktop", starter);
-			return I18n.t("launcher.desktop_icon_created");
+			return new WindowsShortcuts(starter).create(Item.DESKTOP_ICON);
 		}
 		File icon = new File(desktopFolder(), ENTRY_NAME);
 		write(icon, desktopEntry(starter.getAbsolutePath(), iconPath()));
@@ -158,8 +161,7 @@ public final class DesktopIntegration {
 	public static String addToPanel() throws IOException {
 		File starter = starter();
 		if (SysUtils.getOsInfoLazy().isWindows()) {
-			windowsShortcut("Programs", starter);
-			return I18n.t("launcher.added_to_start_menu");
+			return new WindowsShortcuts(starter).create(Item.PANEL);
 		}
 		// the file types are listed only if "Open with" was asked for
 		writeMenuEntry(starter, isOpenWithActive(dataHome(), starter.getAbsolutePath()));
@@ -182,12 +184,18 @@ public final class DesktopIntegration {
 	}
 
 	public static String removeDesktopIcon() throws IOException {
+		if (SysUtils.getOsInfoLazy().isWindows()) {
+			return new WindowsShortcuts(starter()).remove(Item.DESKTOP_ICON);
+		}
 		delete(new File(desktopFolder(), ENTRY_NAME));
 		return I18n.t("launcher.desktop_icon_removed");
 	}
 
 	/** Linux: the menu entry goes too, unless "Open with" still needs it */
 	public static String removeFromPanel() throws IOException {
+		if (SysUtils.getOsInfoLazy().isWindows()) {
+			return new WindowsShortcuts(starter()).remove(Item.PANEL);
+		}
 		if (isDesktop("cinnamon")) {
 			unpinFromCinnamon(new File(System.getProperty("user.home")));
 		} else if (isDesktop("gnome") || isDesktop("unity")) {
@@ -501,40 +509,8 @@ public final class DesktopIntegration {
 
 	////////// PROCESSES ////////////////
 
-	/** Shortcut in a special folder of the current user ("Desktop" or "Programs", the Start menu) */
-	private static void windowsShortcut(String specialFolder, File starter) throws IOException {
-		File icon = new File("Resources_ScreepT/Icons/ScreepT.ico").getAbsoluteFile();
-		boolean bat = starter.getName().toLowerCase(Locale.ROOT).endsWith(".bat");
-		StringBuilder script = new StringBuilder("$ErrorActionPreference='Stop'\r\n")
-				.append("$path=Join-Path ([Environment]::GetFolderPath('").append(specialFolder).append("')) 'ScreepT.lnk'\r\n")
-				.append("$link=(New-Object -ComObject WScript.Shell).CreateShortcut($path)\r\n");
-		if (bat) {
-			// through cmd.exe: ScreepT.exe can be blocked on company PCs
-			script.append("$link.TargetPath=$env:ComSpec\r\n")
-					.append("$link.Arguments='/c \"\"").append(quote(starter.getPath())).append("\"\"'\r\n");
-		} else {
-			script.append("$link.TargetPath='").append(quote(starter.getPath())).append("'\r\n");
-		}
-		script.append("$link.WorkingDirectory='").append(quote(starter.getParent())).append("'\r\n")
-				.append("$link.WindowStyle=7\r\n")
-				.append("$link.Description='ScreepT'\r\n");
-		if (icon.isFile()) {
-			script.append("$link.IconLocation='").append(quote(icon.getPath())).append("'\r\n");
-		}
-		script.append("$link.Save()\r\n");
-		String encoded = Base64.getEncoder().encodeToString(script.toString().getBytes(Charset.forName("UTF-16LE")));
-		if (run("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded) == null) {
-			throw new IOException(I18n.t("launcher.cannot_create_shortcut"));
-		}
-	}
-
-	/** Inside a PowerShell single quoted string a quote is doubled */
-	private static String quote(String text) {
-		return text.replace("'", "''");
-	}
-
 	/** @return what the command printed, or null if it is missing, failed or did not end in time */
-	private static String run(String... command) {
+	static String run(String... command) {
 		File output = null;
 		try {
 			output = File.createTempFile("screept-desktop", ".txt");

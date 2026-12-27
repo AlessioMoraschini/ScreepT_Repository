@@ -29,6 +29,17 @@ import various.common.light.om.ICommonShortcuts;
 public interface ITabbedEditorOwner {
 	
 	public void openColorPicker();
+
+	/** True when the texts can be read aloud and dictated (speech plugin) */
+	public default boolean isSpeechAvailable() {
+		return false;
+	}
+
+	public default void readAloud(gui.texteditor.commons.om.TabTextEditorObject tab) {
+	}
+
+	public default void dictate(gui.texteditor.commons.om.TabTextEditorObject tab) {
+	}
 	
 	public void forceUnrecognizedFileType();
 	

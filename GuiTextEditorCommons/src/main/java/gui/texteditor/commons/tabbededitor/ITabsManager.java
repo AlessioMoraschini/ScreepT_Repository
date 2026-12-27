@@ -33,6 +33,17 @@ public interface ITabsManager {
 	
 	public void addToHistory(TabTextEditorObject loadedTabObj);
 
+	/** True when the texts can be read aloud and dictated (speech plugin) */
+	public default boolean isSpeechAvailable() {
+		return false;
+	}
+
+	public default void readAloud(TabTextEditorObject tab) {
+	}
+
+	public default void dictate(TabTextEditorObject tab) {
+	}
+
 	/** Adds to a menu the encoding actions of the tab */
 	public default void fillEncodingMenu(javax.swing.JComponent menu, TabTextEditorObject tab) {
 	}

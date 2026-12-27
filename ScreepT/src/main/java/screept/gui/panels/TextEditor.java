@@ -185,6 +185,8 @@ public class TextEditor extends ModulePanel {
 	public TextEditorHeaderPanel headerPanel;
 	public TextEditorSubHeadButtonsPanel subHeaderPanel;
 	public TextEditorFooterPanel footerPanel;
+	/** Reading aloud and dictation: hidden until it is used */
+	public screept.gui.speech.SpeechBar speechBar;
 
 	// flag to signal if function is already running
 	public boolean askSaveBeforeClose = true;
@@ -257,7 +259,7 @@ public class TextEditor extends ModulePanel {
 		mainPanel.setBackground(Color.DARK_GRAY);
 		mainPanel.setMinimumSize(new Dimension(0, 0));
 		// one shrinkable column: the bars wrap on narrow windows instead of being cut
-		mainPanel.setLayout(new MigLayout("fill, insets 2, hidemode 3", "[0:0,grow,fill]", "[][][0:0:2px][0:300,grow,fill][]"));
+		mainPanel.setLayout(new MigLayout("fill, insets 2, hidemode 3", "[0:0,grow,fill]", "[][][0:0:2px][0:300,grow,fill][][]"));
 
 		mainScrollPane = new JScrollPane();
 		mainScrollPane.setMinimumSize(new Dimension(0, 0));
@@ -269,6 +271,7 @@ public class TextEditor extends ModulePanel {
 		add(mainScrollPane, "cell 0 0,grow");
 
 		// HEADER
+		speechBar = new screept.gui.speech.SpeechBar(currentConfiguration, screept.gui.frames.GraphicPreferencesFrame::openSpeech, false);
 		headerPanel = new TextEditorHeaderPanel(this);
 		mainPanel.add(headerPanel, "cell 0 0,grow,wmin 0");
 
@@ -277,7 +280,8 @@ public class TextEditor extends ModulePanel {
 
 		// FOOTER
 		footerPanel = new TextEditorFooterPanel(this);
-		mainPanel.add(footerPanel, "cell 0 4,grow,wmin 0");
+		mainPanel.add(footerPanel, "cell 0 5,grow,wmin 0");
+		mainPanel.add(speechBar, "cell 0 4,grow,wmin 0");
 
 		// ADD ONLY AFTER COMBO INITIALIZATION
 		tabbedEditorsList = new ArrayList<CustomTabbedEditor>();
@@ -963,7 +967,6 @@ public class TextEditor extends ModulePanel {
 		leftScrollPaneContainer.setBackground(txtOptions.filePanelBackCol);
 		leftFileTree.setBackground(txtOptions.filePanelBackCol);
 		treeFilterPanel.applyColors(txtOptions.filePanelBackCol);
-		headerPanel.sliderSpokenSpeed.setValue(txtOptions.getVoiceRate());
 
 		// UPDATE DETAIL
 		loadedTabObj.updateTextAreaPreferences(currentConfiguration);

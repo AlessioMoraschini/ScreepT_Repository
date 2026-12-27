@@ -1,3 +1,25 @@
+## 0.9.129 - 2026-12-27
+
+> Voce e dettatura, tutto sul tuo PC, e parole più chiare su ciò che è ancora beta
+
+### New
+- Dettatura: parli e ScreepT scrive, con la punteggiatura, nel file editor, nelle note rapide e nella chat sicura (Ctrl+Alt+Maiusc+Spazio).
+- Lettura ad alta voce con voci naturali in sette lingue, 17 tra cui scegliere: la frase è evidenziata, con pausa, salto, velocità e volume in una barra sotto il testo.
+- Voci e modelli si scaricano solo se lo chiedi, poi funzionano senza internet: nessun testo e nessuna registrazione esce dal PC. Serve la versione 2 del plugin TextToSpeech.
+- Personalizza UI e Strumenti, Voce e dettatura: voce, altoparlanti, microfono, volumi, prove e opzioni avanzate.
+- Studio vocale (Plugin, Speech Plugin): trasforma un testo in un file audio, scegliendo voce, velocità e formato, o registrazioni e video in testo o sottotitoli (.srt), anche molti file di fila. Mostra sempre a che punto è e quanto manca, e ciò che è già scritto non va perso.
+
+### Improved
+- Crypter e chat sicura dicono più chiaramente, prima dell'uso e nella licenza, che sono in beta, non verificati da esperti indipendenti e senza garanzia; il codice è aperto su GitHub.
+- Avvio più veloce: la vecchia voce non viene più provata a ogni avvio.
+- L'icona di Creepter nel menu si vede bene anche sui temi scuri.
+- Launcher: i pulsanti ora sono in righe uguali e simmetriche, e le impostazioni di rete e proxy hanno un pulsante col loro nome.
+- Launcher: i pulsanti dell'icona sul desktop e del menu Start dicono cosa fanno. Creano o rimuovono il collegamento e, se è di un'altra copia di ScreepT, lo passano a questa, così non ce n'è mai più di uno (Windows).
+- Opzioni generiche e Personalizza UI e Strumenti hanno a sinistra l'albero delle sezioni; la ricerca filtra albero e pagina mentre scrivi.
+- "Personalizza grafica" ora si chiama "Personalizza UI e Strumenti", nel menu e nella finestra: contiene anche le opzioni dell'editor e della voce. Le tue impostazioni non cambiano.
+- Dettatura: i rumori come (keyboard clicking) non vengono più scritti, a meno di chiederlo nelle opzioni. La velocità di lettura delle opzioni è quella da cui parte ogni lettura.
+- Dettatura: di' "a capo" o "newline" per andare a capo; le parole si cambiano nelle opzioni, per ogni lingua. Le icone di altoparlante e microfono sono rosse mentre sono in funzione.
+
 ## 0.9.128 - 2026-12-27
 
 > Icone nuove, suoni nuovi e un correttore italiano migliore, link e nomi più sicuri, e nessuna scheda non salvata si perde più in silenzio

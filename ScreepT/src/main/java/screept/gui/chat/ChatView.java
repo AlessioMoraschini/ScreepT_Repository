@@ -82,6 +82,9 @@ final class ChatView extends JPanel implements Scrollable {
 
 		void copy(ChatMessage message);
 
+		/** Reads the text aloud (speech plugin) */
+		void read(ChatMessage message);
+
 		/** True when the user may delete this line (his own, in a conversation that supports it). */
 		default boolean canDelete(ChatMessage message) {
 			return false;
@@ -627,6 +630,9 @@ final class ChatView extends JPanel implements Scrollable {
 			JPopupMenu menu = new JPopupMenu();
 			if (!m.isFile()) {
 				menu.add(item(I18n.t("chat.menu_copy"), () -> actions.copy(m)));
+				if (screept.gui.speech.SpeechBar.isAvailable()) {
+					menu.add(item(I18n.t("toolbar.speak"), () -> actions.read(m)));
+				}
 			} else if (m.data != null && !m.transferring) {
 				if (m.thumb != null) {
 					menu.add(item(I18n.t("chat.menu_view"), () -> actions.openImage(m)));

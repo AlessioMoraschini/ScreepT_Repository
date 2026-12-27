@@ -60,6 +60,7 @@ import java.io.IOException;
 import java.awt.Cursor;
 import java.awt.Dialog.ModalityType;
 import screept.launcher.utils.DesktopIntegration;
+import screept.launcher.utils.WindowsShortcuts;
 import various.common.light.gui.dialogs.msg.JOptionHelper;
 import screept.launcher.gui.utils.LauncherTheme;
 import screept.launcher.utils.IniFileManager;
@@ -150,23 +151,27 @@ public class LauncherMainPanel extends JFrame{
 		mainPanel.add(stage, "cell 0 1,grow");
 
 		// controls: always visible at the bottom, Start is big
-		JPanel controls = new LauncherBackdropPanel.Glass(new MigLayout("insets 16 26 10 26, fillx", "[grow][grow][]", "[]8[]12[]6[]"));
+		JPanel controls = new LauncherBackdropPanel.Glass(new MigLayout("insets 16 26 10 26, fillx", "[grow,fill,sg]8[grow,fill,sg]8[grow,fill,sg]", "[]8[]12[]6[]"));
 
 		btnCustomizeParameters = new JButton(I18n.t("launcher.customize_launch_parameters"));
 		btnCustomizeParameters.setToolTipText(I18n.t("launcher.memory_java_version_log_level_and"));
 		btnCustomizeParameters.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		controls.add(btnCustomizeParameters, "cell 0 0,grow,h 36!");
+		controls.add(btnCustomizeParameters, "cell 0 0,grow,wmin 0,h 36!");
 
 		btnDependencyManager = new JButton(I18n.t("launcher.open_dependency_manager"));
 		btnDependencyManager.setToolTipText(I18n.t("launcher.check_and_install_what_screept_needs"));
 		btnDependencyManager.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		controls.add(btnDependencyManager, "cell 1 0,grow,h 36!");
+		controls.add(btnDependencyManager, "cell 1 0,grow,wmin 0,h 36!");
 
-		btnNetworkConfig = new JButton("");
+		btnNetworkConfig = new JButton(I18n.t("launcher.network_and_proxy"));
 		btnNetworkConfig.setToolTipText(I18n.t("launcher.network_and_proxy_settings"));
 		btnNetworkConfig.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		btnNetworkConfig.setIcon(new ImageIcon(IconsPathConfigurator.ICON_NETWORK));
-		controls.add(btnNetworkConfig, "cell 2 0,h 36!,w 48!");
+		controls.add(btnNetworkConfig, "cell 2 0,grow,wmin 0,h 36!");
+
+		// room for the longest text (German) in a third of the window
+		for (JButton button : new JButton[] { btnCustomizeParameters, btnDependencyManager, btnNetworkConfig }) {
+			button.setMargin(new java.awt.Insets(2, 4, 2, 4));
+		}
 
 		btnStartScreept = new JButton(ScreepTLauncher.settingsOnly ? I18n.t("common.close") : I18n.t("launcher.start_screept"));
 		btnStartScreept.setToolTipText(ScreepTLauncher.settingsOnly ? I18n.t("launcher.close_the_launcher_settings_nothing_is") : I18n.t("launcher.start_screept_with_the_current_options"));
@@ -193,8 +198,8 @@ public class LauncherMainPanel extends JFrame{
 				writeHideFlag(chkHideLauncher.isSelected());
 			}
 		});
-		controls.add(chkHideLauncher, "cell 0 3,alignx left,aligny bottom");
-		controls.add(lblAmDesign, "cell 1 3 2 1,alignx right,aligny bottom");
+		controls.add(chkHideLauncher, "cell 0 3 2 1,growx 0,alignx left,aligny bottom");
+		controls.add(lblAmDesign, "cell 2 3,growx 0,alignx right,aligny bottom");
 		mainPanel.add(controls, "cell 0 2,growx");
 
 		addHandlers();
@@ -218,11 +223,13 @@ public class LauncherMainPanel extends JFrame{
 	/** Desktop icon, panel (Start menu on Windows) and, on Linux, "Open with" of the file manager */
 	private JPanel desktopButtons() {
 		boolean windows = SysUtils.getOsInfoLazy().isWindows();
-		JPanel row = new JPanel(new MigLayout("insets 0, fill", "", "[grow]"));
+		JPanel row = new JPanel(new MigLayout("insets 0, fill, gapx 8", "", "[grow]"));
 		row.setOpaque(false);
 		if (windows) {
-			addDesktopButton(row, "launcher.create_desktop_icon", "launcher.create_desktop_icon_tip", DesktopIntegration::createDesktopIcon);
-			addDesktopButton(row, "launcher.add_to_start_menu", "launcher.add_to_start_menu_tip", DesktopIntegration::addToPanel);
+			Map<DesktopIntegration.Item, JButton> buttons = new EnumMap<>(DesktopIntegration.Item.class);
+			addDesktopButton(row, buttons, DesktopIntegration.Item.DESKTOP_ICON);
+			addDesktopButton(row, buttons, DesktopIntegration.Item.PANEL);
+			refreshDesktopButtons(buttons);
 		} else {
 			Map<DesktopIntegration.Item, JToggleButton> toggles = new EnumMap<>(DesktopIntegration.Item.class);
 			addDesktopToggle(row, toggles, DesktopIntegration.Item.DESKTOP_ICON, "launcher.create_desktop_icon", "launcher.create_desktop_icon_tip");
@@ -239,12 +246,61 @@ public class LauncherMainPanel extends JFrame{
 		String run() throws java.io.IOException;
 	}
 
-	private void addDesktopButton(JPanel row, String textId, String tipId, DesktopAction action) {
-		JButton button = new JButton(I18n.t(textId));
-		button.setToolTipText(I18n.t(tipId));
+	private static final String DESKTOP_REMOVES = "screept.desktopRemoves";
+
+	/** Windows: the button says what a click does now, see {@link #showDesktopState} */
+	private void addDesktopButton(JPanel row, Map<DesktopIntegration.Item, JButton> buttons, DesktopIntegration.Item item) {
+		JButton button = new JButton();
+		showDesktopState(button, item, WindowsShortcuts.State.MISSING, "");
 		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		button.addActionListener(e -> runDesktopAction(action));
+		button.setEnabled(false); // until the shortcuts have been read
+		button.addActionListener(e -> {
+			boolean remove = Boolean.TRUE.equals(button.getClientProperty(DESKTOP_REMOVES));
+			runDesktopAction(() -> DesktopIntegration.setActive(item, !remove));
+			refreshDesktopButtons(buttons);
+		});
+		buttons.put(item, button);
 		row.add(button, "grow, sg desktop, pushx");
+	}
+
+	/** Add, remove, or take the place of another copy of ScreepT */
+	static void showDesktopState(JButton button, DesktopIntegration.Item item, WindowsShortcuts.State state, String others) {
+		boolean icon = item == DesktopIntegration.Item.DESKTOP_ICON;
+		button.putClientProperty(DESKTOP_REMOVES, state == WindowsShortcuts.State.THIS_COPY);
+		switch (state) {
+			case THIS_COPY:
+				button.setText(I18n.t(icon ? "launcher.remove_desktop_icon" : "launcher.remove_from_start_menu"));
+				button.setToolTipText(I18n.t("launcher.desktop_active_tip"));
+				break;
+			case OTHER_COPY:
+				button.setText(I18n.t(icon ? "launcher.take_desktop_icon" : "launcher.take_start_menu"));
+				button.setToolTipText(I18n.fmt("launcher.take_shortcut_tip", others));
+				break;
+			default:
+				button.setText(I18n.t(icon ? "launcher.create_desktop_icon" : "launcher.add_to_start_menu"));
+				button.setToolTipText(I18n.t(icon ? "launcher.create_desktop_icon_tip" : "launcher.add_to_start_menu_tip"));
+		}
+	}
+
+	private void refreshDesktopButtons(Map<DesktopIntegration.Item, JButton> buttons) {
+		buttons.values().forEach(button -> button.setEnabled(false));
+		Thread reader = new Thread(() -> {
+			WindowsShortcuts.Found found = null;
+			try {
+				found = DesktopIntegration.windowsShortcuts();
+			} catch (java.io.IOException | RuntimeException ex) {
+				logger.warn("Cannot read the shortcuts of ScreepT", ex);
+			}
+			WindowsShortcuts.Found shortcuts = found;
+			SwingUtilities.invokeLater(() -> buttons.forEach((item, button) -> {
+				if (shortcuts != null) {
+					showDesktopState(button, item, shortcuts.state(item), shortcuts.others(item));
+				}
+				button.setEnabled(true);
+			}));
+		}, "desktop-integration-state");
+		reader.setDaemon(true);
+		reader.start();
 	}
 
 	/** A button shown as pressed while its item is in place: clicking it again removes the item */

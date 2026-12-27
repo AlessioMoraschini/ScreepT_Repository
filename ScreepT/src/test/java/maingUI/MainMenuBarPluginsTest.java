@@ -12,6 +12,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.awt.Component;
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.util.HashSet;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -22,10 +23,36 @@ import javax.swing.MenuElement;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
 
+import multimedia.conversion.speech.IPluginSpeech;
 import org.junit.Test;
+
+import plugin.external.arch.IPlugin;
 
 /** The plugins menu is filled before it is shown: changed while open it appeared squeezed */
 public class MainMenuBarPluginsTest {
+
+	@Test
+	public void entriesOfTheSpeechPluginWorkOnTheTextEditor() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			AtomicInteger actions = new AtomicInteger();
+			FakeAppContext ctx = new FakeAppContext();
+			ctx.navigator = new MainGuiUtils(null, ctx) {
+				@Override
+				void whenTextEditorReady(Runnable action) {
+					actions.incrementAndGet();
+				}
+			};
+			MainMenuBar bar = new MainMenuBar(ctx);
+			IPlugin speech = (IPlugin) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { IPluginSpeech.class },
+					(proxy, method, args) -> method.getName().equals("getPluginName") ? "Speech Plugin" : method.getName().equals("hashCode") ? (Object) 1 : null);
+			JMenu menu = bar.speechMenu(speech);
+			assertEquals("Speech Plugin", menu.getText());
+			assertEquals(4, menu.getItemCount()); // read, dictate, studio, options
+			menu.getItem(0).doClick(0);
+			menu.getItem(1).doClick(0);
+			assertEquals(2, actions.get());
+		});
+	}
 
 	@Test
 	public void menuIsFilledBeforeItsPopupIsShown() throws Exception {

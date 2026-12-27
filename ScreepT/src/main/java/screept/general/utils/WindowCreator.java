@@ -326,7 +326,7 @@ public class WindowCreator {
 
 		GraphicPreferencesFrame panelGuiOptions = GraphicPreferencesFrame.getInstance(ctx.config());
 
-		commonGraphicInitAlwaysOnTop(panelGuiOptions, "Graphics preferences - ", true);
+		commonGraphicInitAlwaysOnTop(panelGuiOptions, "Customize UI and Tools - ", true);
 
 		return panelGuiOptions;
 	}

@@ -26,6 +26,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 
@@ -41,7 +42,7 @@ import gui.commons.frameutils.frame.arch.ToolStyle;
 final class ChatStyle {
 
 	enum Glyph {
-		CLIP, SMILE, SEND, LOCK, SHIELD, INFO, FILE, SAVE, CLOSE, CHECK, CLOCK, GROUP, STAR
+		CLIP, MIC, SMILE, SEND, LOCK, SHIELD, INFO, FILE, SAVE, CLOSE, CHECK, CLOCK, GROUP, STAR
 	}
 
 	/** The palette of the home page (mint, amber and its quiet greens) plus two warm ones for variety */
@@ -281,6 +282,12 @@ final class ChatStyle {
 			g2.fill(new Ellipse2D.Double(.33, .36, .1, .12));
 			g2.fill(new Ellipse2D.Double(.57, .36, .1, .12));
 			g2.draw(new Arc2D.Double(.27, .30, .46, .42, 205, 130, Arc2D.OPEN));
+			break;
+		case MIC:
+			g2.draw(new RoundRectangle2D.Double(.36, .08, .28, .50, .28, .28));
+			g2.draw(new Arc2D.Double(.22, .22, .56, .52, 180, 180, Arc2D.OPEN));
+			g2.draw(new Line2D.Double(.5, .74, .5, .90));
+			g2.draw(new Line2D.Double(.34, .90, .66, .90));
 			break;
 		case CLIP: {
 			g2.rotate(Math.toRadians(40), .5, .5);
