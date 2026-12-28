@@ -79,7 +79,7 @@ public final class EditorIcons implements Icon {
 		COPY("r:9,9,12,12,2", "p:M5 15V5Q5 3 7 3H15"),
 		FORMAT("p:M4 6H20", "p:M4 10H14", "p:M4 14H20", "p:M4 18H12"),
 		TEMPLATE("r:3,4,18,5,1.5", "r:3,12,8,8,1.5", "r:14,12,7,8,1.5"),
-		BASE64("t:64,12,16.2,11"),
+		BASE64("t:64,12,18.2,17.5"),
 		TEXT("p:M5 7V4.5H19V7", "p:M12 4.5V19.5", "p:M9 19.5H15"),
 		TOOLS("r:3,9,18,11,2", "p:M9 9V7.5Q9 5.5 11 5.5H13Q15 5.5 15 7.5V9", "p:M3 14.5H21", "r:10.2,12.5,3.6,4,0.8"),
 		VIEW("p:M2 12Q12 3 22 12Q12 21 2 12Z", "c:12,12,3"),
@@ -152,7 +152,7 @@ public final class EditorIcons implements Icon {
 		return new EditorIcons(kind, size, color);
 	}
 
-	/** Color forced for this icon (a state shown by color, as the decode mode of the base 64 button), or null */
+	/** Color forced for this icon (a state shown by color), or null */
 	public Color getFixedColor() {
 		return fixedColor;
 	}

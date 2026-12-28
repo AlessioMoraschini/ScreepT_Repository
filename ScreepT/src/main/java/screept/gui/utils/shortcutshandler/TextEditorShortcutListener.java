@@ -34,7 +34,6 @@ import org.fife.ui.rtextarea.SearchEngine;
 
 import gui.commons.dialogutils.GenericFileChooserDialog;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
-import gui.texteditor.commons.TextEditTooltips;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import maingUI.MainGUI;
@@ -43,8 +42,6 @@ import resources.GeneralConfig;
 import screept.gui.panels.TextEditor;
 import screept.gui.panels.quicknotes.QuickNotesDrawer;
 import screept.gui.panels.subpanels.texteditor.TextEditorSubHeadButtonsPanel;
-import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
-import screept.gui.panels.subpanels.texteditor.toolbar.ToolbarStyle;
 import various.common.light.files.FileVarious;
 import various.common.light.gui.GuiUtils;
 import various.common.light.om.ICommonShortcuts;
@@ -59,8 +56,6 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 	public static AtomicBoolean flagCtrlDown = new AtomicBoolean(false);
 	public static AtomicBoolean flagShiftDown = new AtomicBoolean(false);
 	public static AtomicBoolean flagAltDown = new AtomicBoolean(false);
-
-	public AtomicBoolean flagHoverBtnBase64 = new AtomicBoolean(false);
 
 	private TextEditor currentTextEditor;
 	/** The panel of the editor that has the commands (a second panel can be open beside the first) */
@@ -385,10 +380,10 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				 * - Ctrl + 4 -> decode
 				 */
 				else if (e.getKeyCode() == 52 && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnBase64Conversion.doClick(0);
+					subHeaderPanel.btnBase64Encode.doClick(0);
 				}
 				else if (e.getKeyCode() == 52 && !e.isAltDown() && ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
-					subHeaderPanel.btnBase64Conversion.doClick(0);
+					subHeaderPanel.btnBase64Decode.doClick(0);
 				}
 
 
@@ -832,28 +827,6 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 		return (e.isAltDown() || ShortcutKeys.isCtrlDown(e) || e.isShiftDown());
 	}
 
-	public synchronized void doControlActions() {
-
-		SwingUtilities.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				if (flagCtrlDown.get()) {
-					if(flagHoverBtnBase64.get()) {
-						subHeaderPanel.btnBase64Conversion.setToolTipText(TextEditTooltips.tooltipDecryptBase64);
-						subHeaderPanel.btnBase64Conversion.setIcon(EditorIcons.of(EditorIcons.Kind.BASE64, ToolbarStyle.ICON_SIZE, new java.awt.Color(235, 96, 84)));
-					}
-				}
-
-				if (!flagCtrlDown.get() || !flagHoverBtnBase64.get()) {
-					subHeaderPanel.btnBase64Conversion.setToolTipText(TextEditTooltips.tooltipCryptBase64);
-					subHeaderPanel.btnBase64Conversion.setIcon(EditorIcons.of(EditorIcons.Kind.BASE64, ToolbarStyle.ICON_SIZE));
-				}
-
-			}
-		});
-
-	}
-
 	/** Gives back the text cursor to every text area left with the cross of the rectangular selection (tab changed or window left while Alt was down) */
 	private void resetAltCursor() {
 		try {
@@ -903,7 +876,6 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 			flagShiftDown.set(false);
 		}
 
-		doControlActions();
 	}
 
 	private void updateCtrlAltShiftReleased(final KeyEvent e) {
@@ -936,7 +908,6 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 			flagShiftDown.set(false);
 		}
 
-		doControlActions();
 	}
 
 	@Override

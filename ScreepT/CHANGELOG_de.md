@@ -10,6 +10,9 @@
 - Sprachstudio (Plugins, Speech Plugin): wandelt einen Text in eine Audiodatei um, mit Stimme, Geschwindigkeit und Format nach Wahl, oder Aufnahmen und Videos in Text oder Untertitel (.srt), auch viele Dateien nacheinander. Es zeigt immer, wie weit es ist und wie lange es noch dauert; bereits Geschriebenes geht nicht verloren.
 
 ### Improved
+- Menü Einstellungen: Die Launcher-Einstellungen haben ein eigenes Symbol.
+- Leiste des Datei-Editors: Die Base64-Schaltfläche ist so groß wie die anderen und öffnet ein Menü zum Kodieren oder Dekodieren.
+- Zwischenablage-Panel: Der Text verwendet Schriftart und Größe der Oberfläche statt einer eigenen, größeren.
 - Weniger Speicher: rund 80 MB weniger im Ruhezustand und deutlich weniger, nachdem viele Dateien geöffnet und geschlossen wurden. Geschlossene Tabs, die Übersichtskarte des Editors und die Dateisuche nach Namen geben jetzt alles frei, was sie belegt haben.
 - Schnellerer Start, vor allem wenn sich ScreepT im Datei-Editor öffnet.
 - Neuer Standard für den Anfangsspeicher, 48 MB statt 128: Er wächst nur bei Bedarf. Ein selbst gewählter Wert bleibt unverändert.
@@ -23,6 +26,7 @@
 - Diktat: „neue Zeile“ oder „newline“ beginnt eine neue Zeile; die Wörter lassen sich in den Optionen je Sprache ändern. Lautsprecher- und Mikrofonsymbol sind rot, solange sie arbeiten.
 
 ### Fixed
+- Ein bei ausgeblendetem Launcher installiertes oder aktualisiertes Plugin verschwand nach dem Neustart: Die Anwendung startet jetzt immer mit den wirklich installierten Plugins.
 - Im Editor geöffnete und geschlossene Dateien blieben bis zum Beenden von ScreepT im Speicher, und jede hielt einen System-Thread und ihren Ordner in Benutzung.
 - Dateien nach Namen suchen: Das Schließen des Fensters beendet jetzt das Einlesen des Ordners.
 

@@ -20,6 +20,7 @@ package gui.texteditor.commons.utils.panels;
 
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Rectangle;
 import java.io.IOException;
 
@@ -29,6 +30,7 @@ import javax.swing.SwingUtilities;
 import org.apache.log4j.Logger;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 
+import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.panel.clipboard.ClipboardView;
 import gui.texteditor.commons.utils.RsyntaxUtils;
 import gui.texteditor.commons.utils.dialog.ITextAreaDialogs;
@@ -37,7 +39,6 @@ import gui.texteditor.commons.utils.panels.arch.TogglePanelTextArea;
 import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.TextEditorOption;
 import net.miginfocom.swing.MigLayout;
-import resources.GeneralConfig;
 
 /**
  * Clipboard panel of the text editor (Alt+A): the shared {@link ClipboardView} with the syntax text area, styled
@@ -94,14 +95,13 @@ public class ClipboardPanel extends TogglePanelTextArea implements IParentPanel,
 			Color back = options.getFilePanelBackCol().darker();
 			txtAreaClipboard.setBackground(back);
 			RsyntaxUtils.setBackground(txtAreaClipboard, back);
-			txtAreaClipboard.setForeground(Color.WHITE);
+			txtAreaClipboard.setForeground(new Color(214, 217, 222)); // as soft as the texts around it
 			RsyntaxUtils.setForeground(txtAreaClipboard, txtAreaClipboard.getForeground());
 		}
 		txtAreaClipboard.setSelectionColor(options.getFilePanelBackCol().brighter().brighter());
 		txtAreaClipboard.setCurrentLineHighlightColor(txtAreaClipboard.getBackground().brighter());
-		if (GeneralConfig.TXT_EDITOR_CLIPBOARD_FONT != null) {
-			RsyntaxUtils.setFont(txtAreaClipboard, GeneralConfig.TXT_EDITOR_CLIPBOARD_FONT);
-		}
+		txtAreaClipboard.setFractionalFontMetricsEnabled(options.fractionalFontMetricsEnabled);
+		RsyntaxUtils.setFont(txtAreaClipboard, ToolStyle.font(0f, Font.PLAIN)); // same font as the rest of the panel
 		txtAreaClipboard.setWrapStyleWord(true);
 		txtAreaClipboard.setLineWrap(true);
 		txtAreaClipboard.repaint();

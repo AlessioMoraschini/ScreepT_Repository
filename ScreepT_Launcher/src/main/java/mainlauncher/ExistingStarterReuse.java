@@ -146,11 +146,15 @@ public final class ExistingStarterReuse {
 		return new File(ScreepTLauncher.generatedNativeLauncherPath + VERIFIED_SUFFIX);
 	}
 
-	/** Anything the starter depends on: launcher ini, main jar and this launcher jar (name, size, date) */
-	private static String signature() {
+	/**
+	 * Anything the starter depends on: launcher ini, main jar and this launcher jar (name, size, date), plus the plugin
+	 * folders written in its classpath (without them a plugin just installed was not seen by the application)
+	 */
+	static String signature() {
 		return describe(new File(ScreepTLauncher.DEFAULT_INI_PATH))
 				+ describe(new File(ScreepTLauncher.iniFileManager.MAIN_JAR_FILE))
-				+ describe(ownJar());
+				+ describe(ownJar())
+				+ GeneralConfig.getExternalPluginsClasspath();
 	}
 
 	private static String describe(File file) {

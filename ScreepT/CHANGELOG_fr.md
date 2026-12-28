@@ -10,6 +10,9 @@
 - Studio vocal (Plugins, Speech Plugin) : transforme un texte en fichier audio, avec la voix, la vitesse et le format de votre choix, ou des enregistrements et vidéos en texte ou sous-titres (.srt), même plusieurs fichiers à la suite. Il montre toujours où il en est et le temps restant, et ce qui est déjà écrit n'est pas perdu.
 
 ### Improved
+- Menu Préférences : les réglages du launcher ont leur propre icône.
+- Barre de l'éditeur de fichiers : le bouton Base64 est aussi grand que les autres et ouvre un menu pour encoder ou décoder.
+- Panneau presse-papiers : le texte utilise la police et la taille de l'interface, au lieu d'une police plus grande à part.
 - Moins de mémoire : environ 80 Mo de moins au repos, et beaucoup moins après avoir ouvert et fermé de nombreux fichiers. Les onglets fermés, la carte de l'éditeur et la recherche de fichiers par nom rendent maintenant tout ce qu'ils utilisaient.
 - Démarrage plus rapide, surtout quand ScreepT s'ouvre dans l'éditeur de fichiers.
 - Nouvelle mémoire initiale par défaut, 48 Mo au lieu de 128 : elle n'augmente que si nécessaire. Une valeur choisie par vous n'est pas modifiée.
@@ -23,6 +26,7 @@
 - Dictée : dites « à la ligne » ou « newline » pour aller à la ligne ; les mots se changent dans les options, pour chaque langue. Les icônes du haut-parleur et du micro sont rouges pendant leur utilisation.
 
 ### Fixed
+- Un plugin installé ou mis à jour avec le launcher masqué disparaissait après le redémarrage : l'application démarre maintenant toujours avec les plugins réellement installés.
 - Les fichiers ouverts puis fermés dans l'éditeur restaient en mémoire jusqu'à la fermeture de ScreepT, et chacun laissait un thread système et son dossier en cours d'utilisation.
 - Recherche de fichiers par nom : fermer la fenêtre arrête maintenant la lecture du dossier.
 

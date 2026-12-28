@@ -18,6 +18,9 @@
 - Speech studio (Plugins, Speech Plugin): turn a text into an audio file, choosing voice, speed and format, or recordings and videos into text or subtitles (.srt), even many files in a row. It always shows how far it is and how long it takes, and what is already written is never lost.
 
 ### Improved
+- Preferences menu: the launcher settings have an icon of their own.
+- File editor toolbar: the Base64 button is as big as the others and opens a menu to encode or decode.
+- Clipboard panel: the text uses the font and the size of the interface, instead of its own bigger one.
 - Less memory: about 80 MB less at rest, and much less after opening and closing many files. Closed tabs, the map of the editor and the search of files by name now give back all they used.
 - A faster start, above all when ScreepT opens in the file editor.
 - New default initial memory, 48 MB instead of 128: it grows only when needed. A value you chose yourself is not touched.
@@ -31,6 +34,7 @@
 - Dictation: say "newline" to start a new line; the words can be changed for each language in the options. The speaker and microphone icons are red while they are at work.
 
 ### Fixed
+- A plugin installed or updated with the launcher hidden disappeared after the restart: the application now always starts with the plugins that are really installed.
 - Files opened and closed in the editor stayed in memory until ScreepT was closed, and each one left a system thread and its folder in use.
 - Search files by name: closing the window now stops the reading of the folder.
 

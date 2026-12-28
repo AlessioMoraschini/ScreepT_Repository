@@ -120,11 +120,9 @@ public class CommandsAssembler {
 			execCommand.add(SysUtils.startJarCommand(complete_ARGS, dto.MAIN_JAR_FILE, argumentsFiles, viewShell));
 		}else {
 			
-			String classPath = SysUtils.getOsInfoLazy().isWindows() ? 
-					GeneralConfig.MAIN_GENERAL_CLASSPATH_WIN : GeneralConfig.MAIN_GENERAL_CLASSPATH_UNIX;
 			// THIS USES MAIN CLASS WITH CLASSPATH - USEFUL FOR FRAGMENTED BUILD JARS OR CLASSES
 			execCommand.add(SysUtils.startClassCommand(complete_ARGS, 
-					classPath, 
+					GeneralConfig.getMainClasspath(),
 					GeneralConfig.MAIN_GENERAL_STARTER_PACKAGE, 
 					argumentsFiles, viewShell));
 		}

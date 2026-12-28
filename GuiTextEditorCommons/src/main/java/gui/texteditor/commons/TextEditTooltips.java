@@ -40,8 +40,8 @@ public class TextEditTooltips {
 	public static final String tooltipNewEmptyTab = "[Ctrl + N] Create a new empty tab";
 	public static final String tooltipDecrypt = "[Ctrl + shift + D] Decrypt text with given key";
 	public static final String tooltipCrypt = "[Ctrl + shift + C] Crypt text with given key";
-	public static final String tooltipCryptBase64 = "[Alt + 4] Encode current selected/all text using base 64 (click this with control key pressed to decode)";
-	public static final String tooltipDecryptBase64 = "[Ctrl + 4] Decode current selected/all text using base 64 (release control key and click to encode)";
+	public static final String tooltipCryptBase64 = "[Alt + 4] Encode current selected/all text using base 64";
+	public static final String tooltipDecryptBase64 = "[Ctrl + 4] Decode current selected/all text using base 64";
 	public static final String tooltipOpenInScreept = "Crypt and export current opened file. (using ScreepT module)";
 	public static final String tooltipBackgroundColor = "Change background color (works only with TEXT syntax and deactivated theme)";
 	public static final String tooltipTailMode = "Turn tail -f modality ON/OFF for current tab. When active text will be automatically refreshed from file, but cannot be edited.";

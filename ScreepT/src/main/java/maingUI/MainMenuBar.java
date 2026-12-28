@@ -763,7 +763,7 @@ public class MainMenuBar {
 		// preferences submenu
 		mntmCustomizeUIView.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GUI_OPT));
 		mntmGenOpt.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GEN_OPT));
-		mntmLauncherSettings.setIcon(new ImageIcon(IconsPathConfigurator.ICON_GEN_OPT));
+		mntmLauncherSettings.setIcon(new ImageIcon(IconsPathConfigurator.ICON_LAUNCHER_SETTINGS));
 		mntmFullScreenMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_EXPAND));
 		mntmImmersiveMode.setIcon(new ImageIcon(IconsPathConfigurator.ICON_IMMERSIVE));
 

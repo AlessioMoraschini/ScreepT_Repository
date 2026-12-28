@@ -604,6 +604,8 @@ public class ScreepTLauncher {
 	public static volatile Thread pendingPluginsRemoverThread;
 
 	public static void startPendingPluginsCleanerThread() {
+		// a previous pass may have installed plugins: saving the values read before it would bring back the old list
+		installedPluginProperties.readFromFile();
 		final ArrayList<File> pendingDeletes = installedPluginProperties.getFileList(installedPluginPendingDeleteListKey, ";", true);
 		Thread pendingPluginsRemover = new Thread(new Runnable() {
 			@Override

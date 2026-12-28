@@ -26,8 +26,6 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseListener;
 import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
@@ -183,6 +181,8 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	public JButton btnColorSampler;
 	private JButton btnThemeEditor;
 	public JButton btnBase64Conversion;
+	public JButton btnBase64Encode;
+	public JButton btnBase64Decode;
 
 	public JToggleButton btnToggleFileView;
 	public JToggleButton toggleBtnMap;
@@ -273,7 +273,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		// TEXT
 		btntTextFormat = new ToolbarComponents.Button(EditorIcons.Kind.FORMAT, TextEditTooltips.tooltipFormatCode);
 		btnTemplates = new ToolbarComponents.Button(EditorIcons.Kind.TEMPLATE, TextEditTooltips.tooltipTemplatesPanel);
-		btnBase64Conversion = new ToolbarComponents.Button(EditorIcons.Kind.BASE64, I18n.t("app.encode_selected_all_text_to_base"));
+		btnBase64Conversion = new ToolbarComponents.MenuButton(EditorIcons.Kind.BASE64, null, I18n.t("toolbar.base64_tip"), this::buildBase64Menu);
 		ToolbarComponents.MenuButton textMenu = new ToolbarComponents.MenuButton(EditorIcons.Kind.TEXT, I18n.t("toolbar.text"), I18n.t("toolbar.text_tip"), this::buildTextMenu);
 		addGroup(strip, btntTextFormat, btnTemplates, btnBase64Conversion, textMenu);
 
@@ -319,6 +319,8 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		addGroup(strip, toolsMenu, viewMenu);
 
 		// functions reached from the menus: they keep their button (listeners, shortcuts) but are not in the row
+		btnBase64Encode = menuOnlyButton(TextEditTooltips.tooltipCryptBase64);
+		btnBase64Decode = menuOnlyButton(TextEditTooltips.tooltipDecryptBase64);
 		btnClear = menuOnlyButton(TextEditTooltips.tooltipClearText);
 		btnRemoveSpaces = menuOnlyButton(TextEditTooltips.tooltipRemoveSpaces);
 		btnRemoveWord = menuOnlyButton(TextEditTooltips.tooltipRemoveContent);
@@ -455,6 +457,63 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		JCheckBoxMenuItem item = new JCheckBoxMenuItem(text, EditorIcons.of(kind, 16), selected);
 		item.addActionListener(e -> action.run());
 		return item;
+	}
+
+	/** Encodes in Base64, or decodes, the selected text (the whole text when nothing is selected) */
+	public void convertBase64(boolean encode) {
+		EncodingUtils encoding64 = new EncodingUtils();
+		EncodingUtils.stringEncoding = currentConfiguration.getGenOpt().getCharset();
+
+		SwingUtilities.invokeLater(() -> {
+			RSyntaxTextArea textArea = parent.getCurrentTabEditor().loadedTabObj.textArea;
+			textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
+
+			parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().beginInternalAtomicEdit();
+
+			SelectionDtoFull dto = new SelectionDtoFull(textArea);
+			String currEncoding = SysUtils.getCurrentSystemEncoding();
+			try {
+				String converted = "";
+
+				if (encode) {
+					// Convert only selection an inject in the place of current selection
+					converted = encoding64.encodeBase64(dto.getSelectedOrAllText().getBytes(currEncoding));
+				} else {
+					converted = encoding64.decodeBase64(dto.getSelectedOrAllText());
+				}
+
+				if (dto.isSomethingSelected(false)) {
+					dto.replaceSelection(converted, false, false);
+
+				} else {
+					dto.replaceAllText(converted, false);
+				}
+
+			} catch (Exception e1) {
+				dialogHelper.error(I18n.t("app.something_has_gone_wrong"), "An Error Occurred");
+				logger.error("An error occurred tryin' to convert using base64 (SelectedText = " + dto.isSomethingSelected(false));
+			} finally {
+				try {
+					dto.applySelectionDTO(textArea);
+				} catch (Exception e) {
+					logger.error("Error with textarea selection reapply after base 64 conversion", e);
+				}
+
+				textEditorUtils.updateCurrentUnsavedFromFileRead();
+				textArea.setCursor(GuiUtilsExtended.CURSOR_DEFAULT);
+
+				parent.getCurrentTabEditor().revalidateFoldingPainted(textArea);
+				parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().endInternalAtomicEdit();
+			}
+		});
+	}
+
+	/** "64" menu: the selection (or the whole text) to and from Base64 */
+	private JPopupMenu buildBase64Menu() {
+		JPopupMenu menu = new JPopupMenu();
+		menu.add(buttonItem(EditorIcons.Kind.BASE64, I18n.t("toolbar.base64_encode"), btnBase64Encode));
+		menu.add(buttonItem(EditorIcons.Kind.BASE64, I18n.t("toolbar.base64_decode"), btnBase64Decode));
+		return menu;
 	}
 
 	/** "Text" menu: clean-up and transformations of the selection (or of the whole text when nothing is selected) */
@@ -907,81 +966,8 @@ private void disableTextEntries(JPopupMenu menu) {
 		});
 
 		// CONVERT TO/FROM base 64
-		btnBase64Conversion.addActionListener(event -> {
-
-			EncodingUtils encoding64 = new EncodingUtils();
-			EncodingUtils.stringEncoding = currentConfiguration.getGenOpt().getCharset();
-
-			SwingUtilities.invokeLater(() -> {
-				RSyntaxTextArea textArea = parent.getCurrentTabEditor().loadedTabObj.textArea;
-				textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
-
-				parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().beginInternalAtomicEdit();
-
-				SelectionDtoFull dto = new SelectionDtoFull(textArea);
-				String currEncoding = SysUtils.getCurrentSystemEncoding();
-				try {
-					boolean controlDown = parent.shortcutsListener.isCtrlDown();
-					String converted = "";
-
-					if (!controlDown) {
-						// Convert only selection an inject in the place of current selection
-						converted = encoding64.encodeBase64(dto.getSelectedOrAllText().getBytes(currEncoding));
-					} else {
-						converted = encoding64.decodeBase64(dto.getSelectedOrAllText());
-					}
-
-					if (dto.isSomethingSelected(false)) {
-						dto.replaceSelection(converted, false, false);
-
-					} else {
-						dto.replaceAllText(converted, false);
-					}
-
-				} catch (Exception e1) {
-					dialogHelper.error(I18n.t("app.something_has_gone_wrong"), "An Error Occurred");
-					logger.error("An error occurred tryin' to convert using base64 (SelectedText = " + dto.isSomethingSelected(false));
-				} finally {
-					try {
-						dto.applySelectionDTO(textArea);
-					} catch (Exception e) {
-						logger.error("Error with textarea selection reapply after base 64 conversion", e);
-					}
-
-					textEditorUtils.updateCurrentUnsavedFromFileRead();
-					textArea.setCursor(GuiUtilsExtended.CURSOR_DEFAULT);
-
-					parent.getCurrentTabEditor().revalidateFoldingPainted(textArea);
-					parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().endInternalAtomicEdit();
-				}
-			});
-		});
-
-		btnBase64Conversion.addMouseListener(new MouseListener() {
-			@Override
-			public void mouseReleased(MouseEvent e) {
-			}
-
-			@Override
-			public void mousePressed(MouseEvent e) {
-			}
-
-			@Override
-			public void mouseExited(MouseEvent e) {
-				parent.shortcutsListener.flagHoverBtnBase64.set(false);
-				parent.shortcutsListener.doControlActions();
-			}
-
-			@Override
-			public void mouseEntered(MouseEvent e) {
-				parent.shortcutsListener.flagHoverBtnBase64.set(true);
-				parent.shortcutsListener.doControlActions();
-			}
-
-			@Override
-			public void mouseClicked(MouseEvent e) {
-			}
-		});
+		btnBase64Encode.addActionListener(event -> convertBase64(true));
+		btnBase64Decode.addActionListener(event -> convertBase64(false));
 
 		// VIEW/HIDE tab grids
 		chckbxShowTabGrid.addActionListener(e -> {
@@ -1503,7 +1489,7 @@ private void disableTextEntries(JPopupMenu menu) {
 		tabTools = tools;
 		javax.swing.JComponent[] textFunctions = {
 				btnFindText, btnReplaceEscapesSeq, btnSpeak, btnDictate, btnFontChooser, btnTemplates, btnClear, btnRemoveSpaces, btnRemoveWord,
-				btnBase64Conversion, btnOpenInScreepT, btnTailMode, toggleBtnMap, toggleButtonSpellCheck,
+				btnBase64Conversion, btnBase64Encode, btnBase64Decode, btnOpenInScreepT, btnTailMode, toggleBtnMap, toggleButtonSpellCheck,
 				tabSizeSpinner, comboFileFormat, comboStylesScheme, sliderFontSize, slider_margin, chckbxShowTabGrid, chckbxLockLanguage
 		};
 		for (javax.swing.JComponent component : textFunctions) {

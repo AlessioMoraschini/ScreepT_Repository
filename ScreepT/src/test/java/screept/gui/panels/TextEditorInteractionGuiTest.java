@@ -248,7 +248,7 @@ public class TextEditorInteractionGuiTest {
 				{ KeyEvent.VK_S, CTRL, "btnSaveTextFile" }, { KeyEvent.VK_S, CTRL | SHIFT, "btnSaveTextFileAs" },
 				{ KeyEvent.VK_O, CTRL, "btnLoadTextFile" }, { KeyEvent.VK_R, CTRL | SHIFT, "btnReloadFromDisk" },
 				{ KeyEvent.VK_DELETE, CTRL, "btnClear" }, { KeyEvent.VK_C, CTRL | SHIFT, "btnCrypt" }, { KeyEvent.VK_D, CTRL | SHIFT, "btnDecrypt" },
-				{ KeyEvent.VK_4, ALT, "btnBase64Conversion" }, { KeyEvent.VK_4, CTRL, "btnBase64Conversion" },
+				{ KeyEvent.VK_4, ALT, "btnBase64Encode" }, { KeyEvent.VK_4, CTRL, "btnBase64Decode" },
 				{ KeyEvent.VK_Q, ALT, "btnToggleFileView" }, { KeyEvent.VK_A, ALT, "toggleBtnClipboard" },
 				{ KeyEvent.VK_W, ALT, "toggleBtnMap" }, { KeyEvent.VK_S, ALT, "toggleBtnConsole" },
 				{ KeyEvent.VK_U, CTRL | SHIFT, "toggleButtonFileTreeLocked" },
@@ -267,6 +267,20 @@ public class TextEditorInteractionGuiTest {
 						.append(" (expected ").append(row[2]).append(")\n");
 		}
 		assertEquals(wrong.toString(), 0, wrong.length());
+	}
+
+	@Test
+	public void base64GoesAndComesBack() throws Exception {
+		final javax.swing.text.JTextComponent area = editor.getCurrentTabEditor().loadedTabObj.textArea;
+		final String before = area.getText();
+		edt(() -> area.setText("ciao"));
+		edt(() -> editor.subHeaderPanel.convertBase64(true));
+		flushEdt();
+		assertEquals("Y2lhbw==", area.getText().trim());
+		edt(() -> editor.subHeaderPanel.convertBase64(false));
+		flushEdt();
+		assertEquals("ciao", area.getText().trim());
+		edt(() -> area.setText(before));
 	}
 
 	@Test

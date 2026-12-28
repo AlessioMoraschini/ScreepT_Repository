@@ -10,6 +10,9 @@
 - Estúdio de voz (Plugins, Speech Plugin): transforme um texto em arquivo de áudio, escolhendo voz, velocidade e formato, ou gravações e vídeos em texto ou legendas (.srt), também vários arquivos seguidos. Mostra sempre em que ponto está e quanto falta, e o que já foi escrito não se perde.
 
 ### Improved
+- Menu Preferências: as configurações do launcher têm um ícone próprio.
+- Barra do editor de arquivos: o botão Base64 é tão grande quanto os outros e abre um menu para codificar ou decodificar.
+- Painel da área de transferência: o texto usa a fonte e o tamanho da interface, em vez de uma própria maior.
 - Menos memória: cerca de 80 MB a menos em repouso e muito menos depois de abrir e fechar muitos arquivos. As abas fechadas, o mapa do editor e a busca de arquivos por nome agora devolvem tudo o que usavam.
 - Início mais rápido, sobretudo quando o ScreepT abre no editor de arquivos.
 - Nova memória inicial padrão, 48 MB em vez de 128: cresce só quando necessário. Um valor escolhido por você não é alterado.
@@ -23,6 +26,7 @@
 - Ditado: diga "nova linha" ou "newline" para mudar de linha; as palavras podem ser alteradas nas opções, para cada idioma. Os ícones do alto-falante e do microfone ficam vermelhos enquanto funcionam.
 
 ### Fixed
+- Um plugin instalado ou atualizado com o launcher oculto desaparecia após o reinício: agora o aplicativo sempre inicia com os plugins realmente instalados.
 - Os arquivos abertos e fechados no editor ficavam na memória até fechar o ScreepT, e cada um deixava uma thread do sistema e a sua pasta em uso.
 - Buscar arquivos por nome: fechar a janela agora interrompe a leitura da pasta.
 

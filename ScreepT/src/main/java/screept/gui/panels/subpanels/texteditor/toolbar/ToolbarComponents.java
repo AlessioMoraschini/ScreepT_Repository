@@ -111,7 +111,7 @@ public final class ToolbarComponents {
 		}
 	}
 
-	/** Button with icon, label and chevron that opens a drop down menu built every time it is opened (so the states are always current) */
+	/** Button with icon, label (null: icon only) and chevron that opens a drop down menu built every time it is opened (so the states are always current) */
 	public static class MenuButton extends JButton {
 		private static final long serialVersionUID = 1L;
 
@@ -163,12 +163,16 @@ public final class ToolbarComponents {
 
 		@Override
 		public Dimension getPreferredSize() {
-			return new Dimension(ToolbarStyle.preferredWidth(this, getText(), true), UIScale.scale(ToolbarStyle.BUTTON_SIZE));
+			return new Dimension(ToolbarStyle.preferredWidth(this, label(), true), UIScale.scale(ToolbarStyle.BUTTON_SIZE));
 		}
 
 		@Override
 		protected void paintComponent(Graphics g) {
-			ToolbarStyle.paintButton(this, g, getText(), true, popupOpen);
+			ToolbarStyle.paintButton(this, g, label(), true, popupOpen);
+		}
+
+		private String label() {
+			return getText() == null || getText().isEmpty() ? null : getText();
 		}
 
 		@Override
