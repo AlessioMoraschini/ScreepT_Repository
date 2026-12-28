@@ -29,7 +29,7 @@ import org.apache.log4j.Logger;
 import resources.GeneralConfig;
 
 /**
- * Makes sure the "ScreepT Dark" text editor theme exists on disk. The normal way it reaches an installation is the
+ * Makes sure the ScreepT text editor themes exist on disk. The normal way it reaches an installation is the
  * update package; this is the safety net for installations where the file is missing (partial update, deleted by hand,
  * installed from an old release): it is recreated from the copy bundled in the jar. An existing file is never touched,
  * so user edits to the theme survive.
@@ -38,22 +38,27 @@ public final class EditorThemeInstaller {
 
 	private static final Logger logger = Logger.getLogger(EditorThemeInstaller.class);
 
-	private static final String FILE_NAME = "screept-dark.xml";
-	private static final String BUNDLED_RESOURCE = "/screept/bundled/" + FILE_NAME;
+	private static final String[] FILE_NAMES = { "screept-dark.xml", "screept-neon.xml" };
 
 	private EditorThemeInstaller() {
 	}
 
 	/** Call at startup, before the themes folder is read */
 	public static void ensureInstalled() {
+		for (String fileName : FILE_NAMES) {
+			ensureInstalled(fileName, "/screept/bundled/" + fileName);
+		}
+	}
+
+	private static void ensureInstalled(String fileName, String bundledResource) {
 		try {
-			File target = new File(GeneralConfig.THEMES_FOLDER_DEFAULT, FILE_NAME);
+			File target = new File(GeneralConfig.THEMES_FOLDER_DEFAULT, fileName);
 			if (target.exists()) {
 				return;
 			}
-			InputStream in = EditorThemeInstaller.class.getResourceAsStream(BUNDLED_RESOURCE);
+			InputStream in = EditorThemeInstaller.class.getResourceAsStream(bundledResource);
 			if (in == null) {
-				logger.warn("Bundled editor theme not found in the jar: " + BUNDLED_RESOURCE);
+				logger.warn("Bundled editor theme not found in the jar: " + bundledResource);
 				return;
 			}
 			try {

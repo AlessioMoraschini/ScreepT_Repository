@@ -115,4 +115,16 @@ public class CustomUndoManagerTest {
 		HistoryNode empty = new HistoryNode(null, null, 0);
 		assertTrue(empty.equals(empty));
 	}
+
+	@Test
+	public void theHistoryDoesNotKeepAClosedTabInMemory() throws Exception {
+		HistoryNode node = new HistoryNode(new RTextScrollPane(new RSyntaxTextArea()), new File("a.txt"), 5);
+		for (int i = 0; i < 50 && node.getScrollPane() != null; i++) {
+			javax.swing.SwingUtilities.invokeAndWait(() -> { });
+			System.gc();
+			Thread.sleep(20);
+		}
+		assertTrue("the text can be freed", node.getScrollPane() == null);
+		assertTrue("and its file is still known", node.equals(new HistoryNode(null, new File("a.txt"), 5)));
+	}
 }

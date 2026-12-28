@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE RSyntaxTheme SYSTEM "theme.dtd">
+
+<!--
+	ScreepT Neon: editor theme of the ScreepT Neon look and feel, cyan and magenta on deep violet.
+	Soft colors for what fills the page, bright ones for keywords, functions and the caret.
+-->
+<RSyntaxTheme version="1.0">
+
+	<!-- General editor colors. -->
+	<background color="0F0C1F" />
+	<caret color="00E5FF" />
+	<selection useFG="false" bg="46297F" roundedEdges="false" />
+	<currentLineHighlight color="1A1533" fade="false" />
+	<tabLine color="2E2554" />
+	<marginLine fg="2E2554" />
+	<markAllHighlight color="5C2A5E" />
+	<markOccurrencesHighlight color="23406B" border="false" />
+	<matchedBracket fg="FFFFFF" bg="6B2F8F" highlightBoth="false" animate="false" />
+	<hyperlinks fg="35DDF2" />
+	<secondaryLanguages>
+		<language index="1" bg="151130" />
+		<language index="2" bg="10182B" />
+		<language index="3" bg="201028" />
+	</secondaryLanguages>
+
+	<!-- Gutter styling. -->
+	<gutterBackground color="0C0919" />
+	<gutterBorder color="2E2554" />
+	<lineNumbers fg="6F64A3" />
+	<foldIndicator fg="8F87B8" iconBg="0F0C1F" iconArmedBg="2E2554" />
+	<iconRowHeader activeLineRange="FF3D9A" inheritsGutterBG="true" />
+
+	<!-- Syntax tokens. -->
+	<tokenStyles>
+		<style token="NULL" fg="D9D4F0" />
+		<style token="IDENTIFIER" fg="D9D4F0" />
+		<style token="WHITESPACE" fg="D9D4F0" />
+		<style token="SEPARATOR" fg="A79FCC" />
+		<style token="OPERATOR" fg="A79FCC" />
+
+		<style token="RESERVED_WORD" fg="FF6FB5" />
+		<style token="RESERVED_WORD_2" fg="FF6FB5" italic="true" />
+		<style token="DATA_TYPE" fg="5FE0D0" />
+		<style token="FUNCTION" fg="4FC9FF" />
+		<style token="VARIABLE" fg="C9A0FF" />
+		<style token="ANNOTATION" fg="F5D76E" />
+		<style token="PREPROCESSOR" fg="F7A85C" />
+		<style token="REGEX" fg="5CE0E8" />
+
+		<style token="COMMENT_EOL" fg="8279B0" italic="true" />
+		<style token="COMMENT_MULTILINE" fg="8279B0" italic="true" />
+		<style token="COMMENT_DOCUMENTATION" fg="6FA08F" italic="true" />
+		<style token="COMMENT_KEYWORD" fg="9CC7B4" italic="true" />
+		<style token="COMMENT_MARKUP" fg="9CC7B4" italic="true" />
+
+		<style token="LITERAL_BOOLEAN" fg="FF6FB5" />
+		<style token="LITERAL_NUMBER_DECIMAL_INT" fg="FFB86B" />
+		<style token="LITERAL_NUMBER_FLOAT" fg="FFB86B" />
+		<style token="LITERAL_NUMBER_HEXADECIMAL" fg="FFB86B" />
+		<style token="LITERAL_STRING_DOUBLE_QUOTE" fg="8BE58B" />
+		<style token="LITERAL_CHAR" fg="8BE58B" />
+		<style token="LITERAL_BACKQUOTE" fg="A6EDA0" />
+
+		<style token="MARKUP_TAG_DELIMITER" fg="9088BD" />
+		<style token="MARKUP_TAG_NAME" fg="FF8AC4" />
+		<style token="MARKUP_TAG_ATTRIBUTE" fg="C9A0FF" />
+		<style token="MARKUP_TAG_ATTRIBUTE_VALUE" fg="8BE58B" />
+		<style token="MARKUP_COMMENT" fg="8279B0" italic="true" />
+		<style token="MARKUP_DTD" fg="9088BD" />
+		<style token="MARKUP_PROCESSING_INSTRUCTION" fg="F5D76E" />
+		<style token="MARKUP_CDATA" fg="8BE58B" />
+		<style token="MARKUP_CDATA_DELIMITER" fg="9088BD" />
+		<style token="MARKUP_ENTITY_REFERENCE" fg="FFB86B" />
+
+		<style token="ERROR_IDENTIFIER" fg="FFFFFF" bg="6B1F3F" />
+		<style token="ERROR_NUMBER_FORMAT" fg="FFFFFF" bg="6B1F3F" />
+		<style token="ERROR_STRING_DOUBLE" fg="FFFFFF" bg="6B1F3F" />
+		<style token="ERROR_CHAR" fg="FFFFFF" bg="6B1F3F" />
+	</tokenStyles>
+
+</RSyntaxTheme>

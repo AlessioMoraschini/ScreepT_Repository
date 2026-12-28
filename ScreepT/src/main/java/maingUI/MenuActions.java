@@ -82,6 +82,7 @@ final class MenuActions {
 
 	/** A blank page to write on; the editor that has just started already has one */
 	void newFile() {
+		screept.gui.hints.HintCenter.used("new.tab");
 		boolean editorShown = ctx.navigator().isTextEditorActive(false);
 		ctx.navigator().whenTextEditorReady(() -> {
 			CustomTabbedEditor tabs = ctx.textEditor().getCurrentTabEditor();

@@ -29,6 +29,7 @@ import java.util.Collections;
 import java.util.List;
 
 import screept.crypter.engine.CryptoException;
+import screept.crypter.link.server.LinkServerClient;
 
 /**
  * An SCPT-Link invitation: a short text ({@code scpt-link:1:...}) that can be pasted or shown as a QR code. It carries the
@@ -42,6 +43,8 @@ public final class LinkInvite {
 	public static final int SECRET_BYTES = 32;
 	public static final int FINGERPRINT_BYTES = 32;
 	private static final int MAX_HINTS = 8;
+	/** Begins the hint that is not an address but the SCPT Link Server where the inviter also waits; older versions skip it */
+	private static final String SERVER_MARK = "@";
 
 	private final boolean behindNat;
 	private final long expiresAtSeconds;
@@ -87,6 +90,25 @@ public final class LinkInvite {
 
 	public List<String> hints() {
 		return hints;
+	}
+
+	/** The hint for a server: the one of the website is left out, to keep the invite short */
+	static String serverHint(String url) {
+		return SERVER_MARK + (LinkServerClient.DEFAULT_URL.equals(url) ? "" : url);
+	}
+
+	static boolean isServerHint(String hint) {
+		return hint.startsWith(SERVER_MARK);
+	}
+
+	/** The SCPT Link Server where the inviter also waits (so it works from any network), or null */
+	public String server() {
+		for (String h : hints) {
+			if (isServerHint(h)) {
+				return h.length() == SERVER_MARK.length() ? LinkServerClient.DEFAULT_URL : h.substring(SERVER_MARK.length());
+			}
+		}
+		return null;
 	}
 
 	/** The meeting token a relay uses to pair the two sides; it does not reveal the secret. */

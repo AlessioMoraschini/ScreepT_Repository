@@ -29,6 +29,7 @@ import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.PrivateKey;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
@@ -83,6 +84,10 @@ public final class ServerIdentity {
 
 	public String handle() {
 		return handle;
+	}
+
+	PrivateKey privateKey() {
+		return pair.getPrivate();
 	}
 
 	/** The public key as the server wants it: base64 of the X.509 SubjectPublicKeyInfo */

@@ -38,7 +38,7 @@ public class MainMenuBarPluginsTest {
 			FakeAppContext ctx = new FakeAppContext();
 			ctx.navigator = new MainGuiUtils(null, ctx) {
 				@Override
-				void whenTextEditorReady(Runnable action) {
+				public void whenTextEditorReady(Runnable action) {
 					actions.incrementAndGet();
 				}
 			};

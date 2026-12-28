@@ -26,6 +26,7 @@ import java.util.Vector;
 import resources.GeneralConfig;
 
 public enum Themes {SCREEPT_DARK(GeneralConfig.THEMES_FOLDER_DEFAULT + "screept-dark.xml", "screept-dark.xml", "/screept/bundled/screept-dark.xml"),
+					SCREEPT_NEON(GeneralConfig.THEMES_FOLDER_DEFAULT + "screept-neon.xml", "screept-neon.xml", "/screept/bundled/screept-neon.xml"),
 					DARK(GeneralConfig.THEMES_FOLDER_DEFAULT + "dark.xml", "dark.xml", "/org/fife/ui/rsyntaxtextarea/themes/dark.xml"),
 					DEFAULT(GeneralConfig.THEMES_FOLDER_DEFAULT + "default.xml", "default.xml", "/org/fife/ui/rsyntaxtextarea/themes/default.xml"),
 					DEFAULT_V2(GeneralConfig.THEMES_FOLDER_DEFAULT + "default-alt.xml", "default-alt.xml", "/org/fife/ui/rsyntaxtextarea/themes/default-alt.xml"),

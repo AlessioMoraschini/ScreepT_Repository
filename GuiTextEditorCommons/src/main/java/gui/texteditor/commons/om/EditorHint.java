@@ -41,6 +41,11 @@ public final class EditorHint {
 	}
 
 	public static void show(JTextComponent area, String text) {
+		show(area, text, SHOWN_MS);
+	}
+
+	/** A longer text needs more time to be read */
+	public static void show(JTextComponent area, String text, int shownMs) {
 		// later: the view may still have to scroll to the caret
 		SwingUtilities.invokeLater(() -> {
 			hide();
@@ -57,7 +62,7 @@ public final class EditorHint {
 				Point origin = area.getLocationOnScreen();
 				current = PopupFactory.getSharedInstance().getPopup(area, tip, origin.x + caret.x + 12, origin.y + caret.y + caret.height + 4);
 				current.show();
-				closing = new Timer(SHOWN_MS, e -> hide());
+				closing = new Timer(shownMs, e -> hide());
 				closing.setRepeats(false);
 				closing.start();
 			} catch (BadLocationException e) {

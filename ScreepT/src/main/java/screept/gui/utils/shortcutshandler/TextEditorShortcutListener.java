@@ -502,6 +502,13 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 				}
 
 				/*
+				 * 	SHOW/HIDE STRUCTURE PANEL -> ALT+O
+				 */
+				else if (e.getKeyCode() == KeyEvent.VK_O && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {
+					subHeaderPanel.toggleBtnStructure.doClick(0);
+				}
+
+				/*
 				 * 	OPEN/CLOSE MAP PANEL -> ALT+W
 				 */
 				else if (e.getKeyCode() == KeyEvent.VK_W && e.isAltDown() && !ShortcutKeys.isCtrlDown(e) && !e.isShiftDown()) {

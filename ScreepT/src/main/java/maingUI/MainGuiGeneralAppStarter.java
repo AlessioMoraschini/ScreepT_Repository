@@ -171,7 +171,7 @@ public class MainGuiGeneralAppStarter {
 		checkTermsOfUseStatus();
 
 		step("Loader graphics initialization");
-		loaderGraphics = new LauncherLoaderFrame("Loading Launcher...", ImagesPathConfigurator.LAUNCHER_BACK_IMAGE_PATH, null);
+		loaderGraphics = new LauncherLoaderFrame("Loading ScreepT...", ImagesPathConfigurator.LAUNCHER_BACK_IMAGE_PATH, null);
 		loaderGraphics.setIconImage(new ImageIcon(ImagesPathConfigurator.MAIN_APP_ICON).getImage());
 		loaderGraphics.indeterminate(true, "Loading configuration");
 		warmUpFonts();
@@ -195,7 +195,7 @@ public class MainGuiGeneralAppStarter {
 
 			step("Writing signal file for other instances");
 			writeSignalFileForExternalJars();
-			argumentsFiles = FileVarious.getFileArrayFromStrings(args);
+			argumentsFiles = args.length > 0 ? FileVarious.getFileArrayFromStrings(args) : filesLeftByTheLauncher();
 			SoundsConfigurator.DEFAULT_EFFECTS_VOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
 			fileDialogHelper = new GenericFileChooserDialog(currentConfiguration);
 			printElapsed("Initial configuration completed");
@@ -237,6 +237,8 @@ public class MainGuiGeneralAppStarter {
 		WindowIcons.install(() -> ImagesPathConfigurator.MAIN_APP_ICON);
 		WindowIcons.register("RestartLauncherDialog", () -> IconsPathConfigurator.ICON_RESTART);
 		WindowIcons.register("CliSetupDialog", () -> IconsPathConfigurator.ICON_CONSOLE);
+		WindowIcons.register("TeachDialog", () -> IconsPathConfigurator.ICON_ABOUT);
+		WindowIcons.register("WelcomeDialog", () -> IconsPathConfigurator.ICON_ABOUT);
 		WindowIcons.register("GuideHelpDialog", () -> IconsPathConfigurator.ICON_ABOUT);
 		WindowIcons.register("KeysWindow", () -> IconsPathConfigurator.ICON_CONSOLE);
 		WindowIcons.register("LanguageDialog", () -> IconsPathConfigurator.ICON_GEN_OPT);
@@ -408,6 +410,7 @@ public class MainGuiGeneralAppStarter {
 		// the ScreepT Dark editor theme must exist for everyone; the first start after the update gives it to the editor, once
 		EditorThemeInstaller.ensureInstalled();
 		DarkThemeMigration.applyEditorThemeOnce(currentConfiguration);
+		DarkThemeMigration.applyEditorFontOnce(currentConfiguration);
 		registerTabViewers();
 		System.setProperty("file.encoding", currentConfiguration.getGenOpt().getCharset());
 	}
@@ -626,6 +629,16 @@ public class MainGuiGeneralAppStarter {
 			various.common.light.files.InstanceSignal.holdAlive(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE);
 		} catch (Exception e) {
 			logger.error("Error writing signal file [" + GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE.getAbsolutePath() + "]");
+		}
+	}
+
+	private static File[] filesLeftByTheLauncher() {
+		try {
+			return various.common.light.files.InstanceSignal
+					.takeForStart(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE, GeneralConfig.SIGNAL_FILE_TO_LAUNCH_PROP_PREFIX).toArray(new File[0]);
+		} catch (IOException e) {
+			logger.error("Cannot read the files to open", e);
+			return new File[0];
 		}
 	}
 

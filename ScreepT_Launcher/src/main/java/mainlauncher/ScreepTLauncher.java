@@ -30,7 +30,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-import javax.swing.ImageIcon;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
@@ -44,7 +43,6 @@ import resources.ImagesPathConfigurator;
 import screept.launcher.gui.panels.CustomizeParametersPanel;
 import screept.launcher.gui.panels.DependenciesManagerPanel;
 import screept.launcher.gui.panels.LauncherMainPanel;
-import screept.launcher.gui.utils.LauncherLoaderFrame;
 import screept.launcher.gui.utils.LauncherLoggerUtils;
 import screept.launcher.utils.CommandsAssembler;
 import screept.launcher.utils.IniFileManager;
@@ -133,10 +131,13 @@ public class ScreepTLauncher {
 
 	public static LauncherMainPanel launcherMainFrame;
 	public static ScreepTLauncher LAUNCHER;
-	public static LauncherLoaderFrame loaderGraphics;
 
 	public static String[] ARGS;
 	public static File[] argumentsFiles;
+	/** The application is started without the window of the launcher */
+	private static boolean directStart = false;
+	/** The files to open were left for the application, they must not be in the starter too */
+	private static boolean filesLeftAside = false;
 
 	public static IniFileManager iniFileManager;
 
@@ -218,13 +219,14 @@ public class ScreepTLauncher {
 			StartupIntegrityDialog.checkOrExit();
 		}
 
-		// FAST START: with "hide launcher at start" the starter written by the last clean launch is reused, without building the launcher.
+		// FAST START: with "hide launcher at start", or with files to open, the starter written by the last clean launch is reused, without building the launcher.
 		// The full launcher (below) runs when the starter is missing or outdated, or the application does not come up.
 		boolean iniRead = false;
-		if (!settingsOnly && ARGS.length == 0 && GeneralConfig.LICENSE_ACCEPTED) {
+		if (!settingsOnly && GeneralConfig.LICENSE_ACCEPTED) {
 			iniFileManager.initFromINIFile();
 			iniRead = true;
-			if (iniFileManager.isHiddenForThisStart()) {
+			directStart = ARGS.length != 0 || iniFileManager.isHiddenForThisStart();
+			if (directStart) {
 				try {
 					startPendingPluginsCleanerThread();
 					if (pendingPluginsRemoverThread != null) {
@@ -233,28 +235,29 @@ public class ScreepTLauncher {
 				} catch (InterruptedException e) {
 					Thread.currentThread().interrupt();
 				}
+				if (leaveFilesForTheApplication()) {
+					System.exit(0); // the application of another launcher is about to open them
+				}
 				if (ExistingStarterReuse.tryFastStart(!iniFileManager.viewShellAfterStart)) {
 					System.exit(0);
 				}
+				directStart = !ExistingStarterReuse.fastStartFailed;
 			}
 		}
 
 		// a window is needed: its classes and the native access are loaded in background meanwhile
-		various.common.light.startup.ClassPreloader.start("/startup/launcher_classes.txt", ScreepTLauncher.class);
-		gui.commons.guistyle.laf.LafWarmUp.start();
+		if (!directStart) {
+			various.common.light.startup.ClassPreloader.start("/startup/launcher_classes.txt", ScreepTLauncher.class);
+			gui.commons.guistyle.laf.LafWarmUp.start();
+		}
 
 		if (!iniRead) {
 			iniFileManager.initFromINIFile();
 		}
-		LauncherTheme.apply();
-		// the loading window only when the launcher window will not appear: opening both would only delay it
-		if (!settingsOnly && GeneralConfig.LICENSE_ACCEPTED && (ARGS.length != 0 || iniFileManager.isHiddenForThisStart())) {
-			loaderGraphics = new LauncherLoaderFrame(I18n.t("launcher.loading_launcher"), ImagesPathConfigurator.LAUNCHER_BACK_IMAGE_PATH, null);
-			loaderGraphics.setIconImage(new ImageIcon(ImagesPathConfigurator.MAIN_APP_ICON).getImage());
-			loaderGraphics.indeterminate(true);
+		// a direct start shows nothing: the only loading window is the one of the application
+		if (!directStart) {
+			prepareWindows();
 		}
-
-		GuiUtils.setupTooltips(500, 30000, new Font("Segoe UI", Font.PLAIN, 17));
 
 		// SHOW LICENSE IF MARKED AS UNACCEPTED
 		if (!GeneralConfig.LICENSE_ACCEPTED) {
@@ -286,26 +289,48 @@ public class ScreepTLauncher {
 		PropertyConfigurator.configure(GeneralConfig.LAUNCHER_LOG_PROPS_PATH);
 		appLogStart();
 
-		progress(I18n.t("launcher.deleting_pending_updates_plugins_files_to"), 5);
 		if (!settingsOnly) {
 			startPendingPluginsCleanerThread();
 		}
 
 		JVM_ARGS = " -Djava.library.path=\"./" + GeneralConfig.RESOURCES_DIR + "lib" + File.pathSeparator + "\"";
 
-		progress(I18n.t("launcher.initializing_launcher"), 10);
-
-		progress(I18n.t("launcher.starting_launcher"), 25);
 		start();
-
-		progress(I18n.t("launcher.launcher_ready"), 100);
 
 	}// end main
 
-	/** Text and percentage of the loading window, when there is one */
-	private static void progress(String text, int percent) {
-		if (loaderGraphics != null) {
-			loaderGraphics.update(text, percent);
+	/** Look of the windows of the launcher: not needed by a direct start, unless something goes wrong */
+	private static void prepareWindows() {
+		LauncherTheme.apply();
+		GuiUtils.setupTooltips(500, 30000, new Font("Segoe UI", Font.PLAIN, 17));
+	}
+
+	/** The files to open wait for the application beside its signal file: written in the starter, it could not be reused */
+	private static boolean leaveFilesForTheApplication() {
+		if (argumentsFiles.length == 0) {
+			return false;
+		}
+		try {
+			boolean alreadyStarting = InstanceSignal.leaveForStart(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE, GeneralConfig.SIGNAL_FILE_TO_LAUNCH_PROP_PREFIX,
+					argumentsFiles);
+			filesLeftAside = true;
+			return alreadyStarting;
+		} catch (IOException e) {
+			logger.error("The files go in the starter", e);
+			return false;
+		}
+	}
+
+	/** The start needs the window of the launcher after all: its files, and the ones added by other launchers, go in the starter */
+	private static void takeBackTheFiles() {
+		filesLeftAside = false;
+		try {
+			java.util.List<File> left = InstanceSignal.takeForStart(GeneralConfig.SCREEPT_ACTIVE_SIGNAL_FILE, GeneralConfig.SIGNAL_FILE_TO_LAUNCH_PROP_PREFIX);
+			if (!left.isEmpty()) {
+				argumentsFiles = left.toArray(new File[0]);
+			}
+		} catch (IOException e) {
+			logger.error("Only the files of this launcher will be opened", e);
 		}
 	}
 
@@ -356,30 +381,24 @@ public class ScreepTLauncher {
 		}
 		commandsAssembler = new CommandsAssembler(jvmHelper);
 
-		progress(I18n.t("launcher.defining_listeners"), 35);
-
 		defineActionListeners();
 
-		progress(I18n.t("launcher.analyzing_system"), 45);
 		analyzeBeforeLauncher();
 
 		// if there aren't blocking problems and direct launch configured or args are
 		// present -> launch directly
 		// NB incompatible jvm is potential blocking cause for medium user, so by
 		// default when jvm is "warning" launcher panel will be prompted
-		if (!settingsOnly && !JvmHelper.warningJVM && criticalDependenciesOK && !ExistingStarterReuse.fastStartFailed
-				&& (iniFileManager.isHiddenForThisStart() || ARGS.length != 0)) {
+		if (directStart && !JvmHelper.warningJVM && criticalDependenciesOK) {
 
 			appLogEnd();
 
-			// the starter just generated depends on no argument: next time it can be reused directly
-			if (ARGS.length == 0) {
+			// the starter just generated depends on no file: next time it can be reused directly
+			if (ARGS.length == 0 || filesLeftAside) {
 				ExistingStarterReuse.markVerified();
 			}
 
 			SysUtils.launchBatchOrBash(generatedNativeLauncherPath, !ScreepTLauncher.iniFileManager.viewShellAfterStart);
-
-			progress(I18n.t("launcher.launcher_ready"), 101);
 
 			try {
 				Thread.sleep(1000);
@@ -388,6 +407,15 @@ public class ScreepTLauncher {
 			}
 
 			System.exit(0);
+		}
+
+		if (directStart) { // something to tell the user after all
+			prepareWindows();
+			directStart = false;
+		}
+		if (filesLeftAside) { // who knows when the start button will be pressed: the files go in the starter
+			takeBackTheFiles();
+			analyzeBeforeLauncher();
 		}
 
 		// GUI launcher initialization
@@ -424,7 +452,6 @@ public class ScreepTLauncher {
 		}
 		logger.info(this.getClass().getName() + " Loaded");
 
-		progress(I18n.t("launcher.preparing_launch"), 85);
 	}
 
 	/**
@@ -457,7 +484,7 @@ public class ScreepTLauncher {
 		dto.JVM_GC_OPTIONS = iniFileManager.JVM_GC_OPTIONS;
 
 		// ADD LAUNCH COMMAND WITH GIVEN ARGUMENTS FROM CONFIGURATION (parsed .ini)
-		commandsAssembler.addLaunchCommand(dto, argumentsFiles, iniFileManager.viewShellAfterStart);
+		commandsAssembler.addLaunchCommand(dto, filesLeftAside ? new File[0] : argumentsFiles, iniFileManager.viewShellAfterStart);
 
 		try {
 			String combinedCommands = commandsAssembler.getCombinedCommandList();

@@ -378,6 +378,9 @@
 								<delete failonerror="false">
 									<fileset dir="${export.updates.folder}" includes="*.*" erroronmissingdir="false" />
 								</delete>
+								<!-- copied again from the sources: what was removed there must not stay in the packages -->
+								<delete dir="${export.updates.folder}/ROOT_DIR_APP_FILES" failonerror="false" />
+								<delete dir="${export.directory.fatjar.main}/../Libraries_licenses" failonerror="false" />
 							</tasks>
 						</configuration>
 					</execution>

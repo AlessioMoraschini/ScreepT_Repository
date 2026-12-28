@@ -195,6 +195,31 @@ final class MarkupFormatter {
 		return out;
 	}
 
+	/** Without the spaces between the elements; the ones that are part of a value stay. Null when the text must stay as it is */
+	static String xmlMinified(String source) {
+		List<Token> tokens = tokens(source);
+		int[] untouchable = untouchable(tokens);
+		if (untouchable == null) {
+			return null;
+		}
+		StringBuilder out = new StringBuilder(source.length());
+		for (int i = 0; i < tokens.size(); i++) {
+			Token t = tokens.get(i);
+			if (untouchable[i] > 0) {
+				for (int last = untouchable[i]; i < last; i++) {
+					out.append(tokens.get(i).text);
+				}
+				out.append(tokens.get(i).text);
+			} else if (t.tag) {
+				out.append(t.text);
+			} else if (i > 0 && i + 1 < tokens.size() && tokens.get(i + 1).closing() && !tokens.get(i - 1).closing()
+					&& !tokens.get(i - 1).selfClosing() && !tokens.get(i - 1).text.startsWith("<!")) {
+				out.append(t.text); // the whole content of an element, also when it is only spaces
+			}
+		}
+		return out.toString();
+	}
+
 	private static void addMultiline(List<String> out, String prefix, String text) {
 		String[] lines = text.split("\n");
 		out.add(prefix + lines[0].trim());

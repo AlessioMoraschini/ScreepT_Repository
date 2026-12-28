@@ -116,6 +116,18 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 
 	@Override
 	public void onTabSelected(TabTextEditorObject tab) {
+		if (tab != null && tab.loadedFile != null && !textEditor.isPreloading) {
+			String name = tab.loadedFile.getName().toLowerCase();
+			if (name.endsWith(".log")) {
+				screept.gui.hints.HintCenter.used("file.log");
+			} else if (gui.texteditor.commons.format.DataCheck.supports(name.substring(name.lastIndexOf('.') + 1))) {
+				screept.gui.hints.HintCenter.used("file.data");
+			}
+		}
+		// a tab added in the background is not the one in front
+		if (textEditor.structurePane != null && textEditor.getCurrentTabEditor().loadedTabObj == tab) {
+			textEditor.structurePane.onTab(tab);
+		}
 		if (textEditor.subHeaderPanel != null) {
 			textEditor.subHeaderPanel.applyTabKind(screept.gui.panels.subpanels.texteditor.TabTools.of(tab));
 			textEditor.subHeaderPanel.applyFullscreenAvailable(tab != null && tab.supportsFullscreen());

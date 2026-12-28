@@ -126,6 +126,18 @@ public class RsyntaxUtils {
 		return result;
 	}
 
+	/** The line numbers follow the size of the text, smaller than it and never huge: the same after a theme, a zoom or a change of tab */
+	public static void fitLineNumbers(RSyntaxTextArea textArea) {
+		org.fife.ui.rtextarea.Gutter gutter = org.fife.ui.rsyntaxtextarea.RSyntaxUtilities.getGutter(textArea);
+		if (gutter != null) {
+			Font font = textArea.getFont();
+			Font numbers = font.deriveFont((float) Math.max(6, Math.min(20, Math.round(font.getSize() * 0.72f))));
+			if (!numbers.equals(gutter.getLineNumberFont())) {
+				gutter.setLineNumberFont(numbers);
+			}
+		}
+	}
+
 	/**
 	 * Changes the styles used by the editor via an XML file specification. This
 	 * method is preferred because of its ease and modularity.
@@ -167,6 +179,7 @@ public class RsyntaxUtils {
 			} catch (Exception e) {}
 
 			textArea.setFont(backup);
+			fitLineNumbers(textArea); // the theme gives them a size of its own
 			textArea.revalidate();
 			logger.info("changeStyleViaThemeXml (File) -> Style applied in " + String.valueOf(System.currentTimeMillis() - startTime) + " ms");
 		}
@@ -227,6 +240,7 @@ public class RsyntaxUtils {
 			} catch (Exception e) {
 			}
 			textArea.setFont(backup);
+			fitLineNumbers(textArea); // the theme gives them a size of its own
 			textArea.revalidate();
 			logger.info("changeStyleViaThemeXmlString (Cached) -> Style applied in " + String.valueOf(System.currentTimeMillis() - startTime) + " ms");
 		}
@@ -517,7 +531,7 @@ public class RsyntaxUtils {
 		try {
 			for (int i = 0; i < textArea.getParserCount(); i++) {
 				Parser parserCurr = textArea.getParser(i);
-				if (!parserCurr.equals(parser)) {
+				if (!parserCurr.equals(parser) && !(parserCurr instanceof gui.texteditor.commons.format.DataParser)) {
 					textArea.removeParser(parserCurr);
 					removed = true;
 				}
@@ -533,7 +547,9 @@ public class RsyntaxUtils {
 		boolean removed = false;
 		try {
 			for (int i = textArea.getParserCount() - 1; i >= 0; i--) {
-				textArea.removeParser(textArea.getParser(i));
+				if (!(textArea.getParser(i) instanceof gui.texteditor.commons.format.DataParser)) { // not of the spell checker
+					textArea.removeParser(textArea.getParser(i));
+				}
 			}
 			removed = true;
 		} catch (Exception e) {

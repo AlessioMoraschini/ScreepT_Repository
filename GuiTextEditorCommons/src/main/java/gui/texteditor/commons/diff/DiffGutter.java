@@ -181,6 +181,7 @@ public final class DiffGutter {
 
 	/** Moves the caret to the next (or previous) block of changed lines, going round at the ends of the text */
 	public void goToChange(boolean forward) {
+		gui.texteditor.commons.om.FeatureUse.report("change.nav");
 		LineDiff.Result diff = getShown();
 		int[] blocks = diff == null ? new int[0] : diff.blocks();
 		int index = LineDiff.nextBlock(blocks, textArea.getCaretLineNumber(), forward);

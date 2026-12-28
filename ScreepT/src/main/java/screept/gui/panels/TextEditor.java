@@ -84,7 +84,10 @@ import gui.commons.treeutils.FileNamedTreeTransferHandler;
 import gui.commons.treeutils.TreeUtils;
 import gui.commons.treeutils.om.FileTreeModel;
 import gui.texteditor.commons.TextEditTooltips;
+import gui.texteditor.commons.format.DataCheck;
+import gui.texteditor.commons.format.DataParser;
 import gui.texteditor.commons.format.EditorFormatter;
+import gui.texteditor.commons.om.EditorHint;
 import gui.texteditor.commons.om.ColumnTextArea;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.om.themes.Themes;
@@ -207,6 +210,7 @@ public class TextEditor extends ModulePanel {
 	public ArrayList<CustomTabbedEditor> tabbedEditorsList;
 	/** Holds the tabs and, when the user drags a tab to the right, a second panel beside them */
 	public screept.gui.utils.texteditor.TabSplitManager tabSplit;
+	public screept.gui.utils.texteditor.StructurePane structurePane;
 	public int currentTabbedEditorSelected = 0;
 
 	public boolean isPreloading = false;
@@ -401,7 +405,8 @@ public class TextEditor extends ModulePanel {
 
 		// Sub-Parent container split components
 		splitPaneTreetabsAndRightToggle.setRightComponent(rightModuleScrollPane);
-		splitPaneTreetabsAndRightToggle.setLeftComponent(tabSplit.getComponent());
+		structurePane = new screept.gui.utils.texteditor.StructurePane(this, tabSplit.getComponent());
+		splitPaneTreetabsAndRightToggle.setLeftComponent(structurePane.getComponent());
 //		splitPaneTreetabsAndRightToggle.setLeftComponent(splitPaneVerticalAllAndBottomToggle);
 		splitPaneTreetabsAndRightToggle.setDividerLocation(parentFrame.getWidth()-100);
 		splitPaneTreetabsAndRightToggle.setBorder(BorderFactory.createEmptyBorder());
@@ -950,10 +955,63 @@ public class TextEditor extends ModulePanel {
 			return;
 		}
 		SwingUtilities.invokeLater(() -> {
+			boolean selection = tab.textArea.getSelectionStart() != tab.textArea.getSelectionEnd();
 			if (EditorFormatter.format(tab.textArea, CURRENT_EXT_OUT, currentConfiguration.getTextEditorOpt().tabSize)) {
 				textEditorUtils.refreshMessageAndTabTooltip("[Formatted]");
 			}
+			if (!selection && DataCheck.supports(CURRENT_EXT_OUT)) {
+				showProblem(tab, DataCheck.check(tab.textArea.getText(), CURRENT_EXT_OUT)); // why it did not become what was expected
+			}
 		});
+	}
+
+	/** True when the text in front is JSON or XML: it can be checked and minified */
+	public boolean isDataFile() {
+		TabTextEditorObject tab = getCurrentTabEditor().loadedTabObj;
+		return tab != null && !tab.isEmbeddedViewer() && DataCheck.supports(CURRENT_EXT_OUT);
+	}
+
+	/** "Check JSON / XML": valid, or the caret on the first error with the reason */
+	public void checkCurrentData() {
+		screept.gui.hints.HintCenter.used("data.check");
+		TabTextEditorObject tab = getCurrentTabEditor().loadedTabObj;
+		if (isDataFile() && !showProblem(tab, DataCheck.check(tab.textArea.getText(), CURRENT_EXT_OUT))) {
+			EditorHint.show(tab.textArea, I18n.t("datacheck.valid"));
+			textEditorUtils.successAdvice(I18n.t("datacheck.valid"));
+		}
+	}
+
+	/** "Minify JSON / XML": the whole text without the spaces that mean nothing, in one undo step */
+	public void minifyCurrentData() {
+		screept.gui.hints.HintCenter.used("data.check");
+		TabTextEditorObject tab = getCurrentTabEditor().loadedTabObj;
+		if (!isDataFile() || !tab.textArea.isEditable()) {
+			return;
+		}
+		String text = tab.textArea.getText();
+		if (showProblem(tab, DataCheck.check(text, CURRENT_EXT_OUT))) {
+			return;
+		}
+		String small = DataCheck.minify(text, CURRENT_EXT_OUT);
+		if (small == null) {
+			EditorHint.show(tab.textArea, I18n.t("datacheck.cannot_minify"), PROBLEM_SHOWN_MS);
+		} else if (!small.equals(text)) {
+			tab.textArea.replaceRange(small, 0, text.length());
+			tab.textArea.setCaretPosition(0);
+		}
+	}
+
+	private static final int PROBLEM_SHOWN_MS = 6000;
+
+	/** @return true if there is a problem: the caret goes there and the reason stays on screen for some seconds */
+	private boolean showProblem(TabTextEditorObject tab, DataCheck.Problem problem) {
+		if (problem == null) {
+			return false;
+		}
+		tab.textArea.setCaretPosition(Math.min(problem.offset, tab.textArea.getDocument().getLength()));
+		EditorHint.show(tab.textArea, problem.toString(), PROBLEM_SHOWN_MS);
+		textEditorUtils.errorAdvice(problem.toString());
+		return true;
 	}
 
 	public void initGuiFromConfig(boolean refreshGuiStyle, boolean refreshTheme) {
@@ -996,26 +1054,25 @@ public class TextEditor extends ModulePanel {
 			textEditorUtils.updateGuiLafWindows(currentTextEditor);// was causing temporization bug cause of invokelater;
 		}
 
+		DataParser.setActive(txtOptions.checkDataFiles);
+
 		fileTreeShowOrHide(txtOptions);
 
 		rightPaneShowOrHide(false);
+
+		structurePane.onTab(loadedTabObj);
 
 		subHeaderPanel.initGuiFromConfig(refreshTheme);
 
 		// SPELL CHECKER ON/OFF
 		loadedTabObj.applySpellChecker(txtOptions.spellChecker, txtOptions.prefDictspellChecker);
 
-		Font gutterFont = txtOptions.getFont().getSize() < 20 ?
-		txtOptions.getFont().deriveFont(txtOptions.getFont().getSize()-2) : txtOptions.getFont().deriveFont(20F);
-		if(!gutterFont.equals(loadedTabObj.currentScrollPane.getGutter().getFont())) {
-			loadedTabObj.currentScrollPane.getGutter().setLineNumberFont(gutterFont);
-		}
-
 		// Text area colors and sync tree to current file
 		SwingUtilities.invokeLater(() -> {
 
 			GUIStyleSettingsExtended.applyNimbusSize(loadedTabObj.currentScrollPane, currentConfiguration.getGuiOpt().nimbusSize);
 			loadedTabObj.textArea.setFont(txtOptions.getFont());
+			RsyntaxUtils.fitLineNumbers(loadedTabObj.textArea);
 
 			if (isPreloading) {
 
@@ -1063,6 +1120,7 @@ public class TextEditor extends ModulePanel {
 			@Override
 			public void run() {
 				if (isTextAreaMaximized()) {
+					structurePane.setSuspended(false);
 
 					if (preMaximizationBackupRight != null) {
 						preMaximizationBackupRight.doClick(0);
@@ -1080,13 +1138,14 @@ public class TextEditor extends ModulePanel {
 					textEditorUtils.setBottomDividerActive(false, true);
 					hideLeftPane();
 					hideRightPane();
+					structurePane.setSuspended(true);
 				}
 			}
 		});
 	}
 
 	public boolean isTextAreaMaximized() {
-		return !isLeftPaneVisible() && !isRightPaneVisible() && !textEditorUtils.isBottomDividerActive();
+		return !isLeftPaneVisible() && !isRightPaneVisible() && !textEditorUtils.isBottomDividerActive() && !structurePane.isShown();
 	}
 
 	public boolean isLeftPaneVisible() {

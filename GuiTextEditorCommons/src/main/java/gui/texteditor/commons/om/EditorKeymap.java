@@ -198,6 +198,7 @@ public final class EditorKeymap {
 		listenerAction("search.goto", "Go to line", KeyEvent.VK_L, true, false, false);
 		listenerAction("view.grid", "Show tab grid", KeyEvent.VK_G, true, false, false);
 		listenerAction("view.minimap", "Show / hide minimap", KeyEvent.VK_W, false, true, false);
+		listenerAction("view.structure", "Show / hide structure", KeyEvent.VK_O, false, true, false);
 		listenerAction("view.console", "Show / hide console", KeyEvent.VK_S, false, true, false);
 		listenerAction("view.clipboard", "Clipboard history", KeyEvent.VK_A, false, true, false);
 		listenerAction("line.dupup", "Duplicate line up", KeyEvent.VK_UP, true, true, false);

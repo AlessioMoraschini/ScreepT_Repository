@@ -19,27 +19,30 @@
 package gui.texteditor.commons.om;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 
 import org.fife.ui.rtextarea.RTextScrollPane;
 
 public class HistoryNode {
 
-	RTextScrollPane scrollPane;
+	/** Weak: the history must not keep in memory the text of the closed tabs, their file is enough to open them again */
+	private WeakReference<RTextScrollPane> scrollPane;
 	File loadedFile;
 	int caretPosition;
 	
 	public HistoryNode(RTextScrollPane scrollPane, File loadedFile,	int caretPosition) {
-		this.scrollPane = scrollPane;
+		setScrollPane(scrollPane);
 		this.loadedFile = loadedFile;
 		this.caretPosition = caretPosition;
 	}
 
+	/** Null after its tab was closed */
 	public RTextScrollPane getScrollPane() {
-		return scrollPane;
+		return scrollPane.get();
 	}
 
-	public void setScrollPane(RTextScrollPane scrollPane) {
-		this.scrollPane = scrollPane;
+	public final void setScrollPane(RTextScrollPane scrollPane) {
+		this.scrollPane = new WeakReference<RTextScrollPane>(scrollPane);
 	}
 
 	public File getLoadedFile() {
@@ -73,8 +76,8 @@ public class HistoryNode {
 			if(other.loadedFile != null) {
 				fileMatch = other.loadedFile.equals(loadedFile);
 			}
-			if(other.scrollPane != null) {
-				scrollPaneMatch = other.scrollPane.equals(scrollPane);
+			if(other.getScrollPane() != null) {
+				scrollPaneMatch = other.getScrollPane().equals(getScrollPane());
 			}
 			
 			return lineMatch && (fileMatch || scrollPaneMatch);
@@ -85,7 +88,7 @@ public class HistoryNode {
 	
 	@Override
 	public String toString() {
-		return "HistoryNode [scrollPane=" + scrollPane + ", loadedFile=" + loadedFile + ", caretPosition=" + caretPosition + "]";
+		return "HistoryNode [scrollPane=" + getScrollPane() + ", loadedFile=" + loadedFile + ", caretPosition=" + caretPosition + "]";
 	}
 	
 }

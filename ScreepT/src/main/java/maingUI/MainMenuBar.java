@@ -27,12 +27,16 @@ import gui.commons.help.HelpIcon;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JComponent;
 import javax.swing.AbstractAction;
+import javax.swing.Icon;
+import javax.swing.AbstractButton;
 import javax.swing.JLabel;
 import com.minhasKamal.ultimateCalculator.CalculatorMainApp;
 import gui.texteditor.commons.logsearch.LogSearchFrame;
 import gui.texteditor.commons.diskusage.DiskUsageFrame;
 import os.commons.utils.SysUtils;
 import screept.gui.frames.GraphicPreferencesFrame;
+import screept.gui.hints.HintCenter;
+import screept.gui.panels.home.HomeTerminalSession;
 import screept.gui.speech.SpeechStudioFrame;
 import screept.gui.frames.LanguageDialog;
 import screept.gui.panels.ConfigurationManagerPanel;
@@ -164,6 +168,7 @@ public class MainMenuBar {
 		CustomJmenuItem mntmUpdateAllPlugins;
 	JMenu mnHelp;
 		JMenu mnrestartPanel;
+		JMenu mnLogsAndFolders;
 		JMenu mnWindowsRegistry;
 
 			// Top-right elements
@@ -193,6 +198,7 @@ public class MainMenuBar {
 	CustomJmenuItem mntmRestart;
 	CustomJmenuItem mntmRestartAsAdmin;
 	CustomJmenuItem mntmUserDocumentation;
+	CustomJmenuItem mntmTeachMe;
 	CustomJmenuItem mntmCommandLine;
 	CustomJmenuItem mntmGenOpt;
 	CustomJmenuItem mntmLauncherSettings;
@@ -287,6 +293,7 @@ public class MainMenuBar {
 			mnFilesAndDirectories = new JMenu(I18n.t("app.files_and_directories"));
 		mnPlugins = new JMenu(I18n.t("common.plugins"));
 		mnHelp = new JMenu(I18n.t("app.help"));
+			mnLogsAndFolders = new JMenu(I18n.t("app.logs_and_folders"));
 			mnrestartPanel = new JMenu(I18n.t("app.reset_panels"));
 			mnWindowsRegistry = new JMenu(I18n.t("app.windows_contextual_menu_management"));
 
@@ -333,6 +340,9 @@ public class MainMenuBar {
 		}).start();
 	}
 
+	/** Size of the icons on the right of the bar, compared with their images */
+	private static final double TOP_RIGHT_ICON_SCALE = 0.82;
+
 	/******************  BEGIN MAIN MENU-BAR SETUP  *****************************/
 
 	void sizeTopRightElement(JMenuItem topRightItem, Dimension dimension) {
@@ -340,6 +350,16 @@ public class MainMenuBar {
 		topRightItem.setPreferredSize(dimension);
 		topRightItem.setMaximumSize(dimension);
 		topRightItem.setOpaque(false);
+		// whatever icon it gets, also later (pin, panels shown or hidden), is drawn a little smaller
+		topRightItem.addPropertyChangeListener(AbstractButton.ICON_CHANGED_PROPERTY, e -> shrinkIcon(topRightItem));
+		shrinkIcon(topRightItem);
+	}
+
+	private static void shrinkIcon(JMenuItem entry) {
+		Icon icon = entry.getIcon();
+		if (icon != null && !(icon instanceof SmallerIcon)) {
+			entry.setIcon(new SmallerIcon(icon, TOP_RIGHT_ICON_SCALE));
+		}
 	}
 
 	public void setTopRightTogglesEnabled(boolean visible) {
@@ -385,12 +405,12 @@ public class MainMenuBar {
 		stylePaddings();
 
 		for(JMenuItem toggle : mntmTopRightToggles)
-			sizeTopRightElement(toggle, new Dimension(40, 25));
+			sizeTopRightElement(toggle, new Dimension(36, 25));
 
-		sizeTopRightElement(mntmOptimizeResourcesUsage, new Dimension(40, 25));
-		sizeTopRightElement(mntmLanguage, new Dimension(40, 25));
-		sizeTopRightElement(mntmPinApplicationOnTop, new Dimension(40, 25));
-		sizeTopRightElement(mntmContextHelp, new Dimension(40, 25));
+		sizeTopRightElement(mntmOptimizeResourcesUsage, new Dimension(36, 25));
+		sizeTopRightElement(mntmLanguage, new Dimension(36, 25));
+		sizeTopRightElement(mntmPinApplicationOnTop, new Dimension(36, 25));
+		sizeTopRightElement(mntmContextHelp, new Dimension(36, 25));
 
 
 		Insets menuEntryMargin = new Insets(0, 0, 0, 8);
@@ -440,6 +460,14 @@ public class MainMenuBar {
 			mnFile.add(new JSeparator());
 			mnFile.add(mntmSaveFile);
 			mnFile.add(mntmSaveFileAs);
+			mnFile.add(new JSeparator());
+			mnFile.add(mntmReturnToWelcome);
+			mnFile.add(mntmRestart);
+			if(new OSinfo().isWindows()) {
+				mnFile.add(mntmRestartAsAdmin);
+			}
+			mnFile.add(new JSeparator());
+			mnFile.add(mntmExit);
 			// there is something to save only while the editor is shown
 			onSelected(mnFile, () -> {
 				boolean editing = ctx.navigator().isTextEditorActive(false);
@@ -516,34 +544,35 @@ public class MainMenuBar {
 			mnPlugins.add(mntmUpdateAllPlugins);
 			mnPlugins.add(new JSeparator());
 
-			mnHelp.add(mntmAboutScreept);
-			mnHelp.add(mntmAuthenticity);
-			mnHelp.add(mntmChangeLog);
-			mnHelp.add(mntmViewWebsite);
-			mnHelp.add(mntmPrivacy);
-			mnHelp.add(mntmLicenseScreept);
-			mnHelp.add(new JSeparator());
-			mnHelp.add(mntmLookForUpdates);
-			mnHelp.add(new JSeparator());
-			mnHelp.add(mntmExportLog);
-			mnHelp.add(mntmViewTempFolder);
-			mnHelp.add(mntmOpenInstallationFolder);
-			mnHelp.add(mntmEraseLogs);
+			// learn
+			mnHelp.add(mntmTeachMe);
 			mnHelp.add(mntmUserDocumentation);
+			mnHelp.add(mntmLicenseScreept);
+			mnHelp.add(mntmChangeLog);
 			mnHelp.add(mntmCommandLine);
 			mnHelp.add(new JSeparator());
+			// this copy
+			mnHelp.add(mntmLookForUpdates);
+			mnHelp.add(mntmAuthenticity);
+			mnHelp.add(new JSeparator());
+			// when something is wrong
+			mnHelp.add(mnLogsAndFolders);
+				mnLogsAndFolders.add(mntmExportLog);
+				mnLogsAndFolders.add(mntmEraseLogs);
+				mnLogsAndFolders.add(new JSeparator());
+				mnLogsAndFolders.add(mntmOpenInstallationFolder);
+				mnLogsAndFolders.add(mntmViewTempFolder);
 			mnHelp.add(mnrestartPanel);
 			if(new OSinfo().isWindows()) {
 				mnHelp.add(mnWindowsRegistry);
 					mnWindowsRegistry.add(mntmAddToWindowsContextmenu);
 					mnWindowsRegistry.add(mntmRemoveFromWindowsContextmenu);
 			}
-			mnHelp.add(mntmReturnToWelcome);
-			mnHelp.add(mntmRestart);
-			if(new OSinfo().isWindows()) {
-				mnHelp.add(mntmRestartAsAdmin);
-			}
-			mnHelp.add(mntmExit);
+			mnHelp.add(new JSeparator());
+			// ScreepT
+			mnHelp.add(mntmViewWebsite);
+			mnHelp.add(mntmPrivacy);
+			mnHelp.add(mntmAboutScreept);
 				// SUB-MENU
 				mnrestartPanel.add(mntmResetAllPanels);
 				mnrestartPanel.add(mntmResetTextEditor);
@@ -710,6 +739,8 @@ public class MainMenuBar {
 		mntmOpenInstallationFolder.setFont(menuItemFont);
 		mntmEraseLogs.setFont(menuItemFont);
 		mntmUserDocumentation.setFont(menuItemFont);
+		mntmTeachMe.setFont(menuItemFont);
+		mnLogsAndFolders.setFont(subMenuFont);
 		mntmCommandLine.setFont(menuItemFont);
 		mnWindowsRegistry.setFont(subMenuFont);
 		mntmAddToWindowsContextmenu.setFont(menuItemFont);
@@ -826,6 +857,7 @@ public class MainMenuBar {
 		mntmViewTempFolder.setIcon(new ImageIcon(IconsPathConfigurator.ICON_CLOCK));
 		mntmOpenInstallationFolder.setIcon(new ImageIcon(IconsPathConfigurator.ICON_FOLDER_IMP_EXP));
 		mntmEraseLogs.setIcon(new ImageIcon(IconsPathConfigurator.ICON_DELETE));
+		mntmTeachMe.setIcon(EditorIcons.of(EditorIcons.Kind.QUICK_OPEN, 16));
 		mntmUserDocumentation.setIcon(new ImageIcon(IconsPathConfigurator.ICON_USER_GUIDE));
 		mntmCommandLine.setIcon(new HelpIcon(16));
 		mntmReturnToWelcome.setIcon(new ImageIcon(IconsPathConfigurator.ICON_HOME_PAGE));
@@ -1576,6 +1608,41 @@ public class MainMenuBar {
 		createToolEntries();
 		createHelpAndUpdateEntries();
 		createModuleEntries();
+		watchFeatures();
+	}
+
+	/** What the hints know of the menus: which tools are used, and how to open the ones they suggest */
+	private void watchFeatures() {
+		HintCenter.watch("search.files", mntmFileContentSearch);
+		HintCenter.watch("quick.open", mntmFileQuickSearch);
+		HintCenter.watch("logsearch", mntmLogSearch);
+		HintCenter.watch("quick.notes", mntmQuickNotes);
+		HintCenter.watch("password", mntmgenerateKeyPswSub);
+		HintCenter.watch("vault", mntmPasswordVault);
+		HintCenter.watch("crypter", mntmCreepter);
+		HintCenter.watch("system.info", mntmhwInfo);
+		HintCenter.watch("disk.usage", mntmDiskUsage);
+		HintCenter.watch("media.player", mntmMediaPlayer);
+		HintCenter.watch("media.converter", mntmMediaConverter);
+		HintCenter.watch("hash", mntmHashChecker);
+		HintCenter.watch("cli", mntmCommandLine);
+		HintCenter.watch("image.studio", mntmImageViewer);
+		HintCenter.watch("look", mntmCustomizeUIView);
+		HintCenter.watch("options", mntmGenOpt);
+		HintCenter.watch("guide", mntmUserDocumentation);
+		HintCenter.watch("chat", mntmLinkChat);
+		HintCenter.watch("network", mntmnetInfo);
+		HintCenter.watch("updates", mntmLookForPlugins);
+		HintCenter.action("file.editor", () -> {
+			HintCenter.used("file.editor");
+			mntmTextEditor.doClick(0);
+		});
+		HintCenter.action("terminal", () -> {
+			mntmReturnToWelcome.doClick(0);
+			HomeTerminalSession.get().clearInput();
+			HomeTerminalSession.get().insert("easter eggs");
+			HomeTerminalSession.get().submit();
+		});
 	}
 
 	/** A menu entry; the text can be empty when the menu bar sets it later (icon-only entries) */
@@ -1744,6 +1811,7 @@ public class MainMenuBar {
 	}
 
 	private void createHelpAndUpdateEntries() {
+		mntmTeachMe = item(I18n.t("hints.menu"), HintCenter::teach);
 		mntmAboutScreept = item(I18n.t("app.about_screept"), () -> gui.windowCreator.newAboutSectionFrame());
 		mntmAuthenticity = item(I18n.t("auth.menu"), () -> screept.gui.frames.AuthenticityDialog.open(gui.getMainFrame()));
 		mntmLicenseScreept = item(I18n.t("app.license_screept"), () -> gui.windowCreator.newLicenseFrame(false, false));

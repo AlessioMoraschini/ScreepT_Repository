@@ -244,6 +244,7 @@ public class TextEditorHeaderPanel extends JPanel{
 		});
 		
 		// CRYPT TEXT
+		btnCrypt.addActionListener(e -> screept.gui.hints.HintCenter.used("text.crypt"));
 		btnCrypt.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent arg0) {
 				

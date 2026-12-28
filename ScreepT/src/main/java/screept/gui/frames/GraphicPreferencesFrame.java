@@ -210,8 +210,10 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	/** Encoding of the text files (fixed one, or the fallback of the automatic detection) and the switch of the detection */
 	private javax.swing.JComboBox<String> comboEncoding;
 	private JCheckBox chckbxAutoEncoding;
+	private JCheckBox chckbxCheckData;
 	private String BACKUP_ENCODING;
 	private boolean BACKUP_AUTO_ENCODING;
+	private boolean BACKUP_CHECK_DATA;
 	private JCheckBox chckbxAdaptTextWidth;
 	private boolean BACKUP_ADAPT_TEXT_WIDTH;
 	private int BACKUP_EDITOR_MARGIN;
@@ -322,6 +324,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		chckbxInlineTabs.setToolTipText("[Ctrl + Shift + I] If selected the tabs of the file editor are on one line, else they are organized in rows and always visible");
 		comboSpellcheckerDictionary = new JComboBox<FileNamed>(RsyntaxUtils.getSpellCheckerDIctionaries());
 
+		chckbxCheckData = newCheckBox(I18n.t("datacheck.option"));
 		chckbxAutoindentation = newCheckBox(I18n.t("app.auto_indentation"));
 		chckbxCloseCurlybraces = newCheckBox(I18n.t("app.close_curly_braces"));
 		chckbxCloseMarkuptags = newCheckBox(I18n.t("app.close_markup_tags"));
@@ -417,7 +420,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 						chckbxClearWhitespaceLines, checkBoxAutosaveTempFiles, chckbxAutoCheckFiles, chckbxSyncClipboardStyle, chckbxLazyTabs);
 		textEditor.addSubsection(I18n.t("app.display"), I18n.t("app.how_text_is_rendered_and_highlighted"))
 				.addCheckBoxes(chckBoxAntiAliasingON, chckbxAllowFractionalFonts, chckbxCodeFolding, chckbxFadeHighlight,
-						chckbxHighlightndLanguages, chckbxShowWhitespaces, chckbxMarkEOL, chckbxRoundSelectionEdges,
+						chckbxCheckData, chckbxHighlightndLanguages, chckbxShowWhitespaces, chckbxMarkEOL, chckbxRoundSelectionEdges,
 						chckbxHyperlinksEnabled, chckbxFocusableTips, chckbxInlineTabs, chckbxAdaptTextWidth);
 		textEditor.addSubsection(I18n.t("app.brackets_and_occurrences"), null)
 				.addCheckBoxes(chckbxBracketsMatching, chckbxAnimateBrackets, chckbxHightlightBracketPairs, chckbxShowBracket,
@@ -857,6 +860,10 @@ public class GraphicPreferencesFrame extends ParentFrame {
 				System.setProperty("file.encoding", charset);
 			}
 		});
+		chckbxCheckData.addActionListener(e -> {
+			currentConfiguration.getTextEditorOpt().checkDataFiles = chckbxCheckData.isSelected();
+			gui.texteditor.commons.format.DataParser.setActive(chckbxCheckData.isSelected());
+		});
 		chckbxAutoEncoding.addActionListener(e -> currentConfiguration.getTextEditorOpt().autoDetectEncoding = chckbxAutoEncoding.isSelected());
 		chckbxAdaptTextWidth.addActionListener(e -> applyAdaptTextWidth(chckbxAdaptTextWidth.isSelected()));
 
@@ -1124,6 +1131,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		chckbxLazyTabs.setSelected(txtOpt.lazyTabLoading);
 		selectEncoding(currentConfiguration.getGenOpt().getCharset());
 		chckbxAutoEncoding.setSelected(txtOpt.autoDetectEncoding);
+		chckbxCheckData.setSelected(txtOpt.checkDataFiles);
 		chckbxAdaptTextWidth.setSelected(txtOpt.isBreaklineActive());
 
 		// TEXT AREA
@@ -1238,6 +1246,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		BACKUP_LAZY_TABS = txtOpt.lazyTabLoading;
 		BACKUP_ENCODING = currentConf.getGenOpt().getCharset();
 		BACKUP_AUTO_ENCODING = txtOpt.autoDetectEncoding;
+		BACKUP_CHECK_DATA = txtOpt.checkDataFiles;
 		BACKUP_ADAPT_TEXT_WIDTH = txtOpt.isBreaklineActive();
 		BACKUP_SYNC_CLIPBOARD_STYLE = txtOpt.clipboardSyncStyle;
 		BACKUP_AUTOSAVE_TEMP_FILES = txtOpt.autosaveTempFiles;
@@ -1292,6 +1301,8 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		currentConf.getGenOpt().setCharset(BACKUP_ENCODING);
 		System.setProperty("file.encoding", BACKUP_ENCODING);
 		txtOpt.autoDetectEncoding = BACKUP_AUTO_ENCODING;
+		txtOpt.checkDataFiles = BACKUP_CHECK_DATA;
+		gui.texteditor.commons.format.DataParser.setActive(BACKUP_CHECK_DATA);
 		applyAdaptTextWidth(BACKUP_ADAPT_TEXT_WIDTH);
 		txtOpt.setClipboardSyncStyle(BACKUP_SYNC_CLIPBOARD_STYLE);
 		txtOpt.setAutosaveTempFiles(BACKUP_AUTOSAVE_TEMP_FILES);

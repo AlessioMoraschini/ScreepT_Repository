@@ -165,6 +165,7 @@ public final class Bookmarks {
 	}
 
 	public static void toggle(RTextArea area, int line) {
+		FeatureUse.report("bookmarks");
 		Gutter gutter = RSyntaxUtilities.getGutter(area);
 		if (gutter == null) {
 			return;

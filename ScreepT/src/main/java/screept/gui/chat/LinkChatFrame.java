@@ -105,6 +105,8 @@ import screept.crypter.link.LinkFiles;
 import screept.crypter.link.LinkHistory;
 import screept.crypter.link.LinkInvite;
 import screept.crypter.link.LinkSessionManager;
+import screept.crypter.link.LinkTrouble;
+import screept.crypter.link.server.ServerException;
 import screept.gui.panels.crypter.KeysDialog;
 import screept.gui.speech.SpeechBar;
 import various.common.light.i18n.I18n;
@@ -210,6 +212,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private String lastAddress = "";
 	/** The last duration chosen for an invite: proposed again */
 	private int lastMinutes = 30;
+	private boolean lastByServer = true;
+	/** Who invites us by our user name, until we answer */
+	private final List<LinkSessionManager.NamedInvite> namedInvites = new ArrayList<LinkSessionManager.NamedInvite>();
 	private boolean syncingUi;
 	private long typingSentAt;
 	private IntSupplier autosaveEvery = () -> DEFAULT_AUTOSAVE_EVERY;
@@ -1273,18 +1278,20 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private void updateAway(final LinkContact c) {
 		trackAway(c);
 		boolean alone = manager.meetsWithoutAddress(c);
-		String show = isAway(c) && !notBack().contains(c) ? c.id() + c.name() + alone : ""; // the notice about the move says it already
+		// with a relay or the server a closed address does not matter: only being unknown does
+		String why = c.trouble() == null || c.trouble() == LinkTrouble.NO_ANSWER || (alone && c.trouble() != LinkTrouble.NOT_RECOGNIZED) ? null : "chat.away_" + c.trouble().name().toLowerCase(java.util.Locale.ROOT);
+		String show = isAway(c) && !notBack().contains(c) ? c.id() + c.name() + alone + why : ""; // the notice about the move says it already
 		if (show.equals(awayShown)) {
 			return;
 		}
 		awayShown = show;
 		List<ChatBanner> banners = new ArrayList<ChatBanner>();
 		if (!show.isEmpty()) {
-			ChatBanner b = new ChatBanner(NoticeBar.Level.INFO, I18n.fmt(alone ? "chat.away_alone" : "chat.away_text", c.name())).action(I18n.t("chat.connect"), () -> {
+			ChatBanner b = new ChatBanner(NoticeBar.Level.INFO, I18n.fmt(why != null ? why : alone ? "chat.away_alone" : "chat.away_text", c.name())).action(I18n.t("chat.connect"), () -> {
 				manager.connectNow(c);
 				status.setText(I18n.fmt("chat.calling", c.name()));
 			});
-			banners.add(alone ? b : b.action(I18n.t("chat.invite_again"), () -> inviteAgain(c)));
+			banners.add(alone && c.trouble() != LinkTrouble.NOT_RECOGNIZED ? b : b.action(I18n.t("chat.invite_again"), () -> inviteAgain(c)));
 		}
 		contactBanners.show(banners);
 	}
@@ -1387,6 +1394,77 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		return withInvites(new ChatBanner(NoticeBar.Level.INFO, I18n.t(toInvite.isEmpty() ? "chat.group_away_alone" : "chat.group_away")), toInvite);
 	}
 
+	/** The address of a device that calls and is not in the list, until the user has read about it */
+	private String stranger;
+
+	@Override
+	public void unknownCaller(final String host) {
+		SwingUtilities.invokeLater(() -> {
+			stranger = host;
+			refreshGlobal();
+		});
+	}
+
+	@Override
+	public void namedInvite(final LinkSessionManager.NamedInvite invite) {
+		SwingUtilities.invokeLater(() -> {
+			for (java.util.Iterator<LinkSessionManager.NamedInvite> it = namedInvites.iterator(); it.hasNext();) {
+				if (it.next().username().equalsIgnoreCase(invite.username())) {
+					it.remove(); // the last one is the good one
+				}
+			}
+			namedInvites.add(invite);
+			refreshGlobal();
+			notifyIncoming(invite.username(), I18n.t("chat.named_invite_short"), "c" + invite.contactId());
+		});
+	}
+
+	private void answerNamed(final LinkSessionManager.NamedInvite invite, boolean yes) {
+		namedInvites.remove(invite);
+		refreshGlobal();
+		final LinkSessionManager m = manager;
+		if (!yes || invite.isExpired()) {
+			m.declineNamed(invite);
+			if (yes) {
+				status.warn(I18n.t("chat.invite_expired"));
+			}
+			return;
+		}
+		status.setText(I18n.t("chat.join_connecting"));
+		new SwingWorker<String, Void>() {
+			@Override
+			protected String doInBackground() throws Exception {
+				return "c" + m.acceptNamed(invite).id();
+			}
+
+			@Override
+			protected void done() {
+				try {
+					openWhenHere = get();
+					refreshContacts();
+					status.setText(I18n.fmt("chat.join_wait", invite.username()));
+				} catch (Exception ex) {
+					if (manager == m) {
+						namedInvites.add(invite); // to try again
+						refreshGlobal();
+						ChatParts.tell(LinkChatFrame.this, I18n.t("chat.join_title"), joinProblem(ex));
+					}
+				}
+			}
+		}.execute();
+	}
+
+	/** Why an invite could not be used, and what to do about it (HTML) */
+	private static String joinProblem(Exception ex) {
+		Throwable cause = ex.getCause() == null || ex instanceof LinkTrouble.JoinException ? ex : ex.getCause();
+		LinkTrouble why = cause instanceof LinkTrouble.JoinException ? ((LinkTrouble.JoinException) cause).trouble() : null;
+		if (why == null) {
+			return escape(I18n.fmt("chat.join_failed", ChatParts.problem(cause.getMessage()))) + "<br>" + I18n.t("chat.join_failed_help");
+		}
+		String text = I18n.t("chat.join_" + why.name().toLowerCase(java.util.Locale.ROOT)).replace("\n", "<br>");
+		return why == LinkTrouble.SERVER_PROBLEM && cause.getCause() != null ? text + "<br>" + escape(I18n.fmt("chat.server_check_failed", cause.getCause().getMessage())) : text;
+	}
+
 	/** What does not belong to one chat only: always in sight above the conversation until it is answered */
 	private void refreshGlobal() {
 		if (manager == null) {
@@ -1415,6 +1493,21 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 							groupPanel.refresh();
 						}));
 			}
+		}
+		for (final LinkSessionManager.NamedInvite i : namedInvites) {
+			String who = i.name().isEmpty() || i.name().equalsIgnoreCase(i.username()) ? i.username() : i.username() + " (" + i.name() + ")";
+			banners.add(0, new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.named_invite", who)).action(I18n.t("chat.accept"), () -> answerNamed(i, true))
+					.action(I18n.t("chat.reject"), () -> answerNamed(i, false)));
+		}
+		if (stranger != null) {
+			banners.add(0, new ChatBanner(NoticeBar.Level.WARN, I18n.fmt("chat.unknown_caller", stranger)).action(I18n.t("chat.invite"), () -> {
+				stranger = null;
+				refreshGlobal();
+				inviteDialog();
+			}).action(I18n.t("chat.understood"), () -> {
+				stranger = null;
+				refreshGlobal();
+			}));
 		}
 		List<LinkContact> notBack = notBack();
 		notBackShown = names(notBack);
@@ -2257,7 +2350,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	public void contactRequest(final LinkSessionManager.ContactRequest request) {
 		SwingUtilities.invokeLater(() -> {
 			String name = requestPrompt.apply(request);
-			if (name != null) {
+			if (name != null && request.isExpired()) {
+				status.warn(I18n.t("chat.request_late"));
+			} else if (name != null) {
 				openWhenHere = "c" + request.contactId();
 				request.accept(name, requestViaServer);
 			} else {
@@ -2268,13 +2363,14 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	/** @return the name chosen for the new contact, or null when the user rejects it */
 	private String askRequest(LinkSessionManager.ContactRequest request) {
-		JTextField name = new JTextField(20);
+		JTextField name = new JTextField(request.invitedName(), 20);
 		JPanel form = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
 		form.add(ChatParts.wrapped(I18n.t("chat.request_text"), 400));
+		form.add(ChatParts.hint(I18n.t("chat.request_hurry"), 400));
 		form.add(numberLabel(request.safetyNumber()), "gaptop 8, gapbottom 8");
 		form.add(new JLabel(I18n.t("chat.request_name")));
 		form.add(name);
-		RoutingChoice routing = new RoutingChoice(false);
+		RoutingChoice routing = new RoutingChoice(manager.serverEnabled()); // direct first anyway
 		form.add(ChatParts.advanced(routing), "gaptop 10");
 		requestViaServer = false;
 		toFront();
@@ -2528,11 +2624,22 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		return new JPanel(new MigLayout("insets 14, wrap 1", "[grow, fill]"));
 	}
 
+	/** 0 when it is not a port */
+	private static int portOf(String text) {
+		try {
+			int port = Integer.parseInt(text.trim());
+			return port < 1 || port > 65535 ? 0 : port;
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
 	private void settingsDialog() {
 		JTextField port = new JTextField(String.valueOf(manager.savedPort()), 8);
 		JTextField relay = new JTextField(manager.relay(), 24);
 		JTextField socks = new JTextField(manager.socksProxy(), 24);
 		JCheckBox upnp = new JCheckBox(I18n.t("chat.settings_upnp"), manager.upnpEnabled());
+		final JCheckBox serverAuto = new JCheckBox(I18n.t("chat.server_auto"), manager.serverAllowed());
 		JTextField serverUrl = new JTextField(manager.serverUrl(), 24);
 		javax.swing.JPasswordField serverCode = new javax.swing.JPasswordField(manager.serverCode(), 24);
 		JTextField serverUser = new JTextField(manager.serverUsername(), 24);
@@ -2553,12 +2660,23 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		network.add(ChatParts.wrapped(I18n.t("chat.settings_hint"), 420), "gaptop 4");
 		network.add(new JLabel(I18n.t("chat.settings_relay")), "gaptop 12");
 		network.add(relay);
+		network.add(new RelayRow());
 		network.add(new JLabel(I18n.t("chat.settings_port")), "gaptop 6");
 		network.add(port, "w 100!");
+		final FirewallRow firewall = new FirewallRow(() -> portOf(port.getText()));
+		port.addActionListener(e -> firewall.refresh());
+		port.addFocusListener(new java.awt.event.FocusAdapter() {
+			@Override
+			public void focusLost(java.awt.event.FocusEvent e) {
+				firewall.refresh();
+			}
+		});
+		network.add(firewall);
 		network.add(new JLabel(I18n.t("chat.settings_socks")), "gaptop 6");
 		network.add(socks);
 		JPanel serverTab = tab();
 		serverTab.add(ChatParts.wrapped(I18n.t("chat.server_hint"), 420));
+		serverTab.add(serverAuto, "gaptop 6");
 		serverTab.add(new JLabel(I18n.t("chat.server_url")), "gaptop 8");
 		serverTab.add(serverUrl);
 		serverTab.add(new JLabel(I18n.t("chat.server_code")), "gaptop 6");
@@ -2577,23 +2695,19 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		if (!settingsPrompt.test(form)) {
 			return; // cancelled by user
 		}
-		int p = manager.savedPort();
-		try {
-			p = Integer.parseInt(port.getText().trim());
-		} catch (NumberFormatException ignored) {
-			// keeps the saved port
-		}
-		if (p < 1 || p > 65535) {
+		int p = portOf(port.getText());
+		if (p < 1) {
 			p = manager.savedPort();
 		}
 		manager.saveSettings(p, relay.getText(), socks.getText(), upnp.isSelected());
 		manager.setWindowPrefs(notify.isSelected(), onTop.isSelected());
 		AlwaysOnTopManager.keepOnTop(this, onTop.isSelected());
-		String wantedUser = serverUser.getText().trim().toLowerCase(java.util.Locale.ROOT);
-		if (!wantedUser.isEmpty() && !wantedUser.matches("[a-z0-9][a-z0-9._-]{2,23}")) {
+		String wantedUser = serverUser.getText().trim();
+		if (!wantedUser.isEmpty() && !wantedUser.matches(LinkSessionManager.USERNAME)) {
 			JOptionPane.showMessageDialog(this, I18n.t("chat.server_bad_user"), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
 			wantedUser = "";
 		}
+		manager.setServerAllowed(serverAuto.isSelected());
 		if (!manager.saveServerSettings(serverUrl.getText(), new String(serverCode.getPassword()), wantedUser, serverShare.isSelected())) {
 			JOptionPane.showMessageDialog(this, I18n.t("chat.server_bad_url"), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
 		} else if (manager.serverEnabled() && !wantedUser.isEmpty()) {
@@ -2683,6 +2797,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		final JTextField address = new JTextField(lastAddress, 26);
 		final JCheckBox viaRelay = new JCheckBox(I18n.t("chat.invite_via_relay"));
 		viaRelay.setEnabled(!manager.relay().isEmpty());
+		final JCheckBox byServer = new JCheckBox(I18n.t("chat.invite_by_server"), (again == null ? lastByServer : again.viaServer()) && manager.serverEnabled());
+		byServer.setName("inviteByServer");
+		byServer.setEnabled(manager.serverEnabled());
 		final JComboBox<Integer> minutes = new JComboBox<Integer>(INVITE_MINUTES);
 		minutes.setName("inviteMinutes");
 		minutes.setRenderer(new javax.swing.DefaultListCellRenderer() {
@@ -2702,19 +2819,22 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		final JLabel state = new JLabel(I18n.t("chat.invite_waiting"));
 		state.setFont(state.getFont().deriveFont(Font.BOLD));
 		final LinkInvite[] current = new LinkInvite[1];
+		final String[] sentTo = new String[1];
+		final JPanel[] codeRow = new JPanel[1];
 		final Runnable create = () -> {
 			if (current[0] != null) {
 				manager.cancelInvite(current[0]);
 			}
+			sentTo[0] = null;
 			lastAddress = address.getText().trim();
 			try {
 				String shown;
 				if (groupId == null) {
-					current[0] = manager.createInvite(viaRelay.isSelected(), splitList(lastAddress), (Integer) minutes.getSelectedItem());
+					current[0] = manager.createInvite(viaRelay.isSelected(), splitList(lastAddress), (Integer) minutes.getSelectedItem(), byServer.isSelected());
 					shown = current[0].toText();
 				} else {
 					screept.crypter.group.GroupInvite gi = manager.groups().invite(groupId, viaRelay.isSelected(), splitList(lastAddress),
-							(Integer) minutes.getSelectedItem());
+							(Integer) minutes.getSelectedItem(), byServer.isSelected());
 					current[0] = LinkInvite.parse(gi.linkInvite());
 					shown = gi.toText();
 				}
@@ -2731,7 +2851,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		final Timer poll = new Timer(1000, e -> {
 			LinkInvite inv = current[0];
 			if (inv != null && manager != null) {
-				state.setText(manager.isPending(inv) ? I18n.t("chat.invite_waiting")
+				String trouble = manager.serverProblem(inv);
+				boolean ask = manager.serverNeedsCode(inv);
+				if (codeRow[0] != null && codeRow[0].isVisible() != ask) {
+					codeRow[0].setVisible(ask);
+					ChatParts.refit(d);
+				}
+				state.setText(manager.isPending(inv) ? trouble != null ? ask ? I18n.t("chat.invite_code_needed") : I18n.fmt("chat.invite_server_problem", trouble) : sentTo[0] != null ? I18n.fmt("chat.invite_name_sent", sentTo[0]) : I18n.t("chat.invite_waiting")
 						: inv.isExpired(System.currentTimeMillis() / 1000) ? I18n.t("chat.invite_expired") : I18n.t("chat.invite_used"));
 			}
 		});
@@ -2741,12 +2867,27 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text.getText()), null);
 			copy[0].setText(I18n.t("chat.invite_copied"));
 		});
-		JPanel form = new JPanel(new MigLayout("insets 16, wrap 1", "[grow, fill]"));
+		JPanel form = new JPanel(new MigLayout("insets 12 16 12 16, gapy 4, wrap 1, hidemode 3", "[grow, fill]"));
 		form.add(ChatParts.wrapped(again != null ? I18n.fmt("chat.invite_text_again", escape(again.name())) : I18n.t(groupId == null ? "chat.invite_text" : "chat.invite_text_group"), 440));
 		form.add(new JScrollPane(text), "gaptop 8, split 2, growy");
-		form.add(qr, "growx 0");
+		form.add(qr, "growx 0, w 240!, h 240!");
 		form.add(copy[0]);
+		if (groupId == null) {
+			form.add(byName(d, minutes, state, invite -> {
+				if (current[0] != null) {
+					manager.cancelInvite(current[0]); // the one sent takes its place, as text too
+				}
+				current[0] = invite;
+				text.setText(invite.toText());
+				text.setCaretPosition(0);
+				qr.setText(invite.toText());
+			}, sentTo), "gaptop 6");
+		}
 		form.add(state, "gaptop 4");
+		final JPanel code = codeRow();
+		code.setVisible(false);
+		form.add(code);
+		codeRow[0] = code;
 		form.add(new JLabel(I18n.t("chat.invite_valid")), "split 3, growx 0");
 		form.add(minutes, "growx 0");
 		form.add(ChatParts.hint(I18n.t("chat.invite_valid_tip"), 400), "gapleft 6");
@@ -2759,10 +2900,26 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 		});
 		final JLabel reach = new JLabel();
-		final Runnable sayReach = () -> reach.setText(ChatParts.wrap(I18n.t(viaRelay.isSelected() ? "chat.invite_reach_relay"
+		final Runnable sayReach = () -> reach.setText(ChatParts.wrap(I18n.t(viaRelay.isSelected() ? "chat.invite_reach_relay" : byServer.isSelected() ? "chat.invite_reach_server"
 				: manager.publicAddress() != null ? "chat.invite_reach_ok" : "chat.invite_reach_lan"), 440));
 		sayReach.run();
+		byServer.addActionListener(e -> {
+			if (again == null) {
+				lastByServer = byServer.isSelected();
+			} else {
+				manager.setViaServer(again, byServer.isSelected()); // for that chat, from now on
+			}
+			if (byServer.isSelected()) {
+				viaRelay.setSelected(false);
+			}
+			create.run();
+			copy[0].setText(I18n.t("chat.invite_copy"));
+			sayReach.run();
+		});
 		viaRelay.addActionListener(e -> {
+			if (viaRelay.isSelected()) {
+				byServer.setSelected(false);
+			}
 			create.run(); // the text to send is another one
 			copy[0].setText(I18n.t("chat.invite_copy"));
 			sayReach.run();
@@ -2788,11 +2945,17 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				wait.start();
 			});
 			form.add(open[0], "growx 0");
+			open[0].setVisible(!byServer.isSelected());
+			byServer.addActionListener(e -> {
+				open[0].setVisible(!byServer.isSelected()); // the router does not matter any more
+				ChatParts.refit(d);
+			});
 		}
 		JPanel extra = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
 		extra.add(new JLabel(I18n.t("chat.invite_address")));
 		extra.add(address);
 		extra.add(ChatParts.hint(I18n.t("chat.invite_address_tip"), 440));
+		extra.add(byServer);
 		extra.add(viaRelay);
 		extra.add(ChatParts.button("chat.invite_create", () -> {
 			create.run();
@@ -2810,6 +2973,97 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		});
 		DialogFit.apply(d, this);
 		return d;
+	}
+
+	/** The access code of the server, asked where it is missed: it is the one of the settings */
+	private JPanel codeRow() {
+		JPanel row = new JPanel(new MigLayout("insets 0", "[][grow, fill][]"));
+		final javax.swing.JPasswordField code = new javax.swing.JPasswordField(12);
+		code.setName("serverCode");
+		final JButton save = ChatParts.button("chat.code_save", () -> {
+			if (manager != null && code.getPassword().length > 0) {
+				manager.setServerCode(new String(code.getPassword()));
+				status.setText(I18n.t("chat.code_saved"));
+			}
+		});
+		code.addActionListener(e -> save.doClick());
+		row.add(new JLabel(I18n.t("chat.code_label")));
+		row.add(code);
+		row.add(save);
+		return row;
+	}
+
+	/** Somebody who has a user name at the same server needs no text: the invite reaches their chat by itself */
+	private JPanel byName(final JDialog d, final JComboBox<Integer> minutes, final JLabel state, final java.util.function.Consumer<LinkInvite> sent, final String[] sentTo) {
+		JPanel row = new JPanel(new MigLayout("insets 0", "[][grow, fill][]"));
+		final JTextField who = new JTextField(14);
+		who.setName("inviteName");
+		final JButton[] go = new JButton[1];
+		go[0] = ChatParts.button("chat.invite_name_go", () -> {
+			final String name = who.getText().trim();
+			if (name.isEmpty()) {
+				who.requestFocusInWindow();
+				return;
+			}
+			go[0].setEnabled(false);
+			state.setText(I18n.t("chat.invite_name_sending"));
+			final LinkSessionManager m = manager;
+			final int time = (Integer) minutes.getSelectedItem();
+			new SwingWorker<LinkInvite, Void>() {
+				@Override
+				protected LinkInvite doInBackground() throws Exception {
+					return m.inviteByName(name, time);
+				}
+
+				@Override
+				protected void done() {
+					go[0].setEnabled(true);
+					try {
+						LinkInvite invite = get();
+						sent.accept(invite);
+						sentTo[0] = name;
+						state.setText(I18n.fmt("chat.invite_name_sent", name));
+					} catch (Exception ex) {
+						Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+						String code = cause instanceof ServerException ? ((ServerException) cause).code() : "";
+						ChatParts.tell(d, I18n.t("chat.invite_title"), java.util.Arrays.asList("unknown_user", "no_name", "own_name", "old_server").contains(code)
+								? I18n.fmt("chat.invite_" + code, escape(name)) : escape(I18n.fmt("chat.server_check_failed", String.valueOf(cause.getMessage()))));
+					}
+				}
+			}.execute();
+		});
+		who.addActionListener(e -> go[0].doClick());
+		who.setEnabled(manager.serverEnabled());
+		go[0].setEnabled(manager.serverEnabled());
+		row.add(new JLabel(I18n.t("chat.invite_name")));
+		row.add(who);
+		row.add(go[0]);
+		return row;
+	}
+
+	/** Who made the invite, when we already have a chat with them */
+	private LinkContact inviter(String invite) {
+		try {
+			String id = LinkContact.hexOf(LinkInvite.parse(invite).fingerprint());
+			for (LinkContact c : manager.contacts()) {
+				if (c.id().equals(id)) {
+					return c;
+				}
+			}
+		} catch (CryptoException e) {
+			// not an invite
+		}
+		return null;
+	}
+
+	/** The server named by an invite that was pasted (to a chat or to a group), or null */
+	private static String serverOf(Pasted what, String text) {
+		try {
+			return what == Pasted.CHAT ? LinkInvite.parse(text).server()
+					: what == Pasted.GROUP ? LinkInvite.parse(screept.crypter.group.GroupInvite.parse(text.trim()).linkInvite()).server() : null;
+		} catch (CryptoException e) {
+			return null;
+		}
 	}
 
 	/** What a pasted text is: each kind begins its own way, so the user never has to choose */
@@ -2843,8 +3097,12 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		kind.setName("joinKind");
 		kind.setFont(kind.getFont().deriveFont(Font.BOLD));
 		final JLabel result = new JLabel(" ");
-		final RoutingChoice routing = new RoutingChoice(false);
+		final JPanel code = codeRow();
+		code.setVisible(false);
+		final RoutingChoice routing = new RoutingChoice(manager.serverEnabled()); // direct first anyway
 		final JPanel chatPart = ChatParts.advanced(routing);
+		final JLabel serverPart = ChatParts.hint(I18n.t(manager.serverEnabled() ? "chat.join_by_server_hint" : "chat.route_no_server"), 420);
+		serverPart.setName("joinByServer");
 		final JTextField me = new JTextField(myName(), 22);
 		final JCheckBox past = new JCheckBox(I18n.t("chat.group_join_history"), true);
 		final JPanel groupPart = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
@@ -2863,13 +3121,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			go[0].setEnabled(false);
 			result.setText(I18n.t("chat.join_connecting"));
 			final LinkSessionManager m = manager;
-			final boolean viaServer = routing.viaServer();
+			final boolean viaServer = what == Pasted.CHAT ? routing.viaServer() : manager.serverEnabled();
 			final String name = me.getText().trim().isEmpty() ? myName() : me.getText().trim();
 			final boolean wantPast = past.isSelected();
 			new SwingWorker<String, Void>() {
 				@Override
 				protected String doInBackground() throws Exception {
-					return what == Pasted.GROUP ? "g" + m.groups().join(pasted, name, wantPast).groupIdHex : "c" + m.acceptInvite(pasted, viaServer).id();
+					return what == Pasted.GROUP ? "g" + m.groups().join(pasted, name, wantPast, viaServer).groupIdHex : "c" + m.acceptInvite(pasted, viaServer).id();
 				}
 
 				@Override
@@ -2886,8 +3144,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 							}
 						}
 					} catch (Exception ex) {
-						Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-						result.setText(ChatParts.wrap(escape(I18n.fmt("chat.join_failed", ChatParts.problem(cause.getMessage()))) + "<br>" + I18n.t("chat.join_failed_help"), 420));
+						code.setVisible(LinkSessionManager.isCodeNeeded(ex));
+						result.setText(ChatParts.wrap(joinProblem(ex), 420));
 						go[0].setEnabled(true);
 						ChatParts.refit(d);
 					}
@@ -2908,6 +3166,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			kind.setText(what == Pasted.GROUP ? I18n.fmt(id, group) : I18n.t(id));
 			kind.setForeground(what == Pasted.UNKNOWN ? NoticeBar.colorOf(NoticeBar.Level.WARN) : what == Pasted.NOTHING ? ChatStyle.muted() : ChatStyle.accent());
+			LinkContact known = what == Pasted.CHAT ? inviter(text.getText()) : null;
+			if (known != null) {
+				routing.choose(known.viaServer()); // the chat goes on as it was: one that is only direct stays so
+			}
+			serverPart.setVisible(serverOf(what, text.getText()) != null && (known == null || known.viaServer()));
 			chatPart.setVisible(what == Pasted.CHAT);
 			groupPart.setVisible(what == Pasted.GROUP);
 			go[0].setEnabled(what != Pasted.UNKNOWN && what != Pasted.NOTHING);
@@ -2937,9 +3200,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		form.add(new JScrollPane(text), "gaptop 4");
 		form.add(kind);
 		form.add(groupPart, "gaptop 6");
+		form.add(serverPart, "gaptop 6");
 		form.add(chatPart, "gaptop 6");
 		form.add(go[0], "gaptop 8");
 		form.add(result);
+		form.add(code);
 		look.run();
 		ChatStyle.cursors(form);
 		d.setContentPane(form);
@@ -3122,6 +3387,12 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 		boolean viaServer() {
 			return server.isSelected();
+		}
+
+		void choose(boolean viaServer) {
+			if (server.isSelected() != viaServer && server.isEnabled()) {
+				(viaServer ? server : direct).doClick(0);
+			}
 		}
 	}
 }

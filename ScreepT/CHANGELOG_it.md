@@ -1,3 +1,38 @@
+## 0.9.131 - 2026-12-28
+
+> Tutto a colpo d'occhio
+
+### New
+- Chat sicura: chat e inviti nuovi funzionano anche fuori casa, dati mobili compresi. Prima vi collegate direttamente; se non riesce la chat passa da sola dal SCPT Link Server, che non vede mai quello che scrivete. Per non usarlo mai basta togliere una spunta in Impostazioni > Server. Le chat che avevi già restano come le hai impostate. E chi ha un nome utente sullo stesso server si può invitare per nome, senza copiare nulla. I nomi utente tengono le maiuscole.
+- Chat sicura, Impostazioni > Connessione: un pulsante avvia un relay su questo PC, in una finestra sua. Resta acceso finché non la chiudi, anche senza ScreepT, e non ce n'è mai più di uno.
+- Chat sicura: quando una connessione non riesce dice perché (chat chiusa, reti diverse, nessuno risponde, invito non più valido, contatto non riconosciuto) e cosa fare. Avvisa anche quando un dispositivo della tua rete continua a chiamare senza essere tra i contatti.
+- Chat sicura: Impostazioni > Connessione mostra se il firewall di questo PC lascia entrare la chat e lo apre (o toglie le regole) con un pulsante, su Windows e Linux (ufw, firewalld). Non cambia nulla se non lo chiedi tu.
+- Editor di file, pannello Struttura (Alt+O): classi, funzioni e titoli del file sempre accanto al testo, con un filtro; segue il cursore. C'è anche per JSON, XML e HTML.
+- JSON e XML: il primo errore è sottolineato mentre scrivi, con riga, colonna e motivo. Nel menu Testo: controlla, formatta e compatta in una riga.
+- ScreepT ti guida dal primo minuto: un benvenuto con le sue funzioni migliori, poi una piccola scheda la prima volta che apri ogni sezione o strumento. Con le frecce le scorri tutte, dalla più utile. Si disattiva dalla scheda o nelle Opzioni generali.
+- Aiuto, Insegnami qualcosa di nuovo su ScreepT: tutte le funzioni che vale la pena conoscere in ordine di importanza, con precedente e successivo, pronte da provare.
+- Nuovo tema ScreepT Neon, cyberpunk ma riposante: nelle preferenze dell'interfaccia, con il suo tema per l'editor (screept-neon).
+
+### Improved
+- Meno memoria mentre lavori: dopo un file grande o una ricerca lunga, ScreepT restituisce la memoria al sistema quando fai una pausa o lo minimizzi.
+- Menu Aiuto in ordine: guida, licenza e novità insieme, poi gli aggiornamenti, e i log in un menu loro. Pagina iniziale, riavvio e uscita ora sono in File.
+- Vai al simbolo: riconosce meglio TypeScript e non elenca più un "if" come funzione.
+- Aprire un file dal menu del tasto destro di Windows è più veloce, e col launcher nascosto c'è una sola finestra di caricamento invece di due.
+- Editor di file: nuovo font predefinito, un po' più pieno e morbido (Source Code Pro se il PC lo ha), grande come il testo del Terminale di Windows. Chi usava il vecchio predefinito passa a questo una volta sola; ogni altro font resta.
+- Editor di file: lo zoom tiene fermo il testo sotto il mouse; col mouse altrove, la riga del cursore.
+- Icone più piccole a destra nella barra dei menu.
+- Più file aperti insieme da Windows con ScreepT chiuso finiscono in una sola finestra.
+
+### Fixed
+- Windows: anche i file con un % nel nome si aprono dal menu del tasto destro.
+- Vai al simbolo: i nomi del file non vengono più tradotti.
+- Editor di file: una scheda chiusa libera la sua memoria; prima il suo testo restava in memoria fino all'uscita.
+- Editor di file: i numeri di riga non cambiano più grandezza dopo uno zoom.
+- Visore di Word, Excel e OpenDocument: leggibile anche con i temi scuri, e i colori seguono il tema quando lo cambi.
+- Primo avvio: il benvenuto poteva non comparire.
+- ScreepT Light: il pulsante principale delle finestre aveva il testo bianco su bianco.
+- Aggiornamenti: le licenze delle librerie non più usate vengono tolte, così l'elenco corrisponde alla versione installata.
+
 ## 0.9.130 - 2026-12-28
 
 > Segnalibri e modifiche a portata di mano

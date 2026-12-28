@@ -71,6 +71,31 @@ public final class DarkThemeMigration {
 		}
 	}
 
+	/** Key written in the TEXT_EDITOR_OPT section once the editor font migration has run */
+	public static final String EDITOR_FONT_KEY = "terminalEditorFontForced";
+
+	/** Moves the editor from the old default fonts to the new one, once: its size too, unless it was changed. Any other font was chosen by the user and stays */
+	public static void applyEditorFontOnce(INItializer config) {
+		try {
+			if (config == null || "true".equalsIgnoreCase(config.getIniFile().get(INItializer.TEXT_EDITOR_OPT, EDITOR_FONT_KEY))) {
+				return;
+			}
+			java.awt.Font now = config.getTextEditorOpt().getFont();
+			java.awt.Font target = initializer.configs.impl.om.TextEditorOption.DEFAULT_FONT;
+			boolean oldDefault = now.isPlain() && ("Consolas".equalsIgnoreCase(now.getName()) || "Segoe UI".equalsIgnoreCase(now.getName()));
+			if (oldDefault && !target.getName().equalsIgnoreCase(now.getName())) {
+				boolean oldSize = now.getSize() == 20 || now.getSize() == 16;
+				java.awt.Font font = oldSize ? target : target.deriveFont((float) now.getSize());
+				logger.info("Editor font changed from " + now + " to " + font + " (one-time migration)");
+				config.getTextEditorOpt().setFont(font);
+				config.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "font", font.getName() + "-" + font.getStyle() + "-" + font.getSize());
+			}
+			config.writeSingleValue(INItializer.TEXT_EDITOR_OPT, EDITOR_FONT_KEY, "true");
+		} catch (RuntimeException e) {
+			logger.warn("Editor font migration skipped", e);
+		}
+	}
+
 	/** Key written in the GUI_OPTIONS section once the interface size migration has run */
 	public static final String SIZE_KEY = "smallUiSizeForced";
 

@@ -351,6 +351,9 @@ public class MainGUI {
 		} finally {
 			startCompleted = true;
 		}
+		if (!firstStartEver) { // else after the welcome
+			screept.gui.hints.HintCenter.start(AppContext.live().navigator().sectionInFront());
+		}
 	}
 
 	/**
@@ -364,6 +367,10 @@ public class MainGUI {
 				various.common.light.startup.ClassPreloader.loadNow("/startup/window_classes.txt", MainGUI.class);
 				java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts();
 				screept.general.utils.IdleMemoryTrim.runOnce();
+				screept.general.utils.IdleMemoryTrim.keepLow(() -> {
+					javax.swing.JFrame frame = AppContext.live().frame();
+					return frame != null && (frame.getExtendedState() & java.awt.Frame.ICONIFIED) != 0;
+				});
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}
@@ -441,6 +448,11 @@ public class MainGUI {
 		// menus (also the nested ones) open on hover, without a click
 		MenuHoverOpener.install(menu.menuBar);
 		menu.disableUnsupportedEntries();
+		try {
+			screept.gui.hints.HintCenter.install(AppContext.live());
+		} catch (RuntimeException e) {
+			logger.warn("Hints not available", e); // never a reason not to start
+		}
 
 		mainFrameScreept.requestFocus();
 		logger.debug("MainGui instance initialized");
@@ -504,6 +516,7 @@ public class MainGUI {
 		isOnHomePage.set(true);
 		setBackgroundImage();
 		menu.setTopRightTogglesEnabled(false);
+		screept.gui.hints.HintCenter.enter(screept.gui.hints.HintCenter.HOME);
 		currentConfiguration.getGenOpt().setLastPanelOpened(MainGUI.class);
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "lastPanelOpened", MainGUI.class.getCanonicalName());
 	}

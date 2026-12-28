@@ -97,9 +97,14 @@ public final class LinkDialer {
 	 */
 	public static LinkConnection meetViaServer(LinkServerClient server, byte[] token, int side, SecureLink link)
 			throws IOException, CryptoException {
+		return meetViaServer(server, token, side, link, RELAY_WAIT_MILLIS);
+	}
+
+	static LinkConnection meetViaServer(LinkServerClient server, byte[] token, int side, SecureLink link, int waitMillis)
+			throws IOException, CryptoException {
 		HttpPipeSocket socket = new HttpPipeSocket(server, token, side);
 		try {
-			if (!socket.awaitPeer(RELAY_WAIT_MILLIS)) {
+			if (!socket.awaitPeer(waitMillis)) {
 				throw new IOException("Nobody came to the server pipe");
 			}
 			return LinkConnection.handshake(socket, link).indirect();

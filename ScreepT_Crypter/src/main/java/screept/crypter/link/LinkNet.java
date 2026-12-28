@@ -68,7 +68,7 @@ public final class LinkNet {
 	 * The address this PC goes out to the network with, or an empty text when there is none. Nothing is sent: the system only says which
 	 * network card it would use.
 	 */
-	static String primaryAddress() {
+	public static String primaryAddress() {
 		try (java.net.DatagramSocket probe = new java.net.DatagramSocket()) {
 			probe.connect(InetAddress.getByAddress(new byte[] { (byte) 192, 0, 2, 1 }), 9); // 192.0.2.0/24: reserved for examples, nobody is there
 			InetAddress local = probe.getLocalAddress();

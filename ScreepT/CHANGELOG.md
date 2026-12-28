@@ -6,6 +6,41 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.131 - 2026-12-28
+
+> Find your way at a glance
+
+### New
+- Secure chat: new chats and invites work away from home too, mobile data included. You connect directly first; when that fails the chat goes through the SCPT Link Server by itself, which never sees what you write. To never use it, untick one box in Settings > Server. Chats you already had stay as you set them. And who has a user name on the same server can be invited by name, with nothing to copy. User names keep their capital letters.
+- Secure chat, Settings > Connection: one button starts a relay on this PC, in a window of its own. It stays on until you close that window, even without ScreepT, and there is never more than one.
+- Secure chat: when a connection fails it says why (chat closed, another network, nobody answers, invite no longer good, not recognised) and what to do. It also tells you when a device of your network keeps calling without being in your contacts.
+- Secure chat: Settings > Connection shows whether the firewall of this PC lets the chat in, and opens it (or removes the rules) with one button, on Windows and Linux (ufw, firewalld). Nothing changes unless you ask.
+- File editor, structure panel (Alt+O): classes, functions and titles of the file always beside the text, with a filter; it follows the cursor. JSON, XML and HTML files have it too.
+- JSON and XML: the first error is underlined while you write, with line, column and reason. In the Text menu: check, format and squeeze into one line.
+- ScreepT guides you from the first minute: a welcome with its best features, then a small card the first time you open each section or tool. The arrows go through all of them, from the most useful. You can turn it off from the card or in General options.
+- Help, Teach me something new about ScreepT: all the features worth knowing in order of importance, with previous and next, ready to try.
+- New theme ScreepT Neon, cyberpunk but easy on the eyes: in UI preferences, with its own editor theme (screept-neon).
+
+### Improved
+- Less memory while you work: after a big file or a long search, ScreepT gives the memory back to the system when you pause or minimize it.
+- Help menu in order: guide, license and news together, then updates, and the logs in a menu of their own. Home page, restart and exit are now in File.
+- Go to symbol: it knows TypeScript better and no longer lists an "if" as a function.
+- Opening a file from the right click menu of Windows is faster, and with the launcher hidden there is only one loading window instead of two.
+- File editor: a new default font, a little fuller and softer (Source Code Pro when the PC has it), as big as the text of Windows Terminal. Who used the old default moves to it once; any other font stays.
+- File editor: the zoom keeps still the text under the mouse; with the mouse elsewhere, the line of the cursor.
+- Smaller icons on the right of the menu bar.
+- Several files opened together from Windows while ScreepT is closed go in one window.
+
+### Fixed
+- Windows: files with a % in their name open from the right click menu too.
+- Go to symbol: the names of the file are no longer translated.
+- File editor: a closed tab frees its memory; before, its text stayed in memory until exit.
+- File editor: the line numbers no longer change size after a zoom.
+- Word, Excel and OpenDocument viewer: readable with the dark themes too, and the colors follow the theme when you change it.
+- First start: the welcome could fail to appear.
+- ScreepT Light: the main button of the dialogs had white text on white.
+- Updates: the licenses of libraries no longer used are removed, so the list matches the installed version.
+
 ## 0.9.130 - 2026-12-28
 
 > Bookmarks and changes at your fingertips

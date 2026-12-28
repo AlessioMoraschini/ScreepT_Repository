@@ -196,6 +196,7 @@ public class TabTextEditorObject {
 		textArea = new ColumnTextArea(GeneralConfig.RECTANGULAR_TXT_SELECTION_ALLOWED, shortcutsManager);
 		textArea.setMinimumSize(new Dimension(300,40));
 		textArea.setParserDelay(TXT_AREA_PARSER_DELAY);
+		textArea.addParser(new gui.texteditor.commons.format.DataParser());
 		textArea.setEditable(true);
 		undoManager = textArea.getUndoManager();
 		if(undoManager == null)

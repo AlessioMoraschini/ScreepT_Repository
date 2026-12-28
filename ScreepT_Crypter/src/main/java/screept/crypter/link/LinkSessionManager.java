@@ -49,7 +49,9 @@ import screept.crypter.engine.Identity;
 import screept.crypter.engine.SecureLink;
 import screept.crypter.link.server.LinkServerClient;
 import screept.crypter.link.server.ServerAddress;
+import screept.crypter.link.server.ServerException;
 import screept.crypter.link.server.ServerIdentity;
+import screept.crypter.link.server.ServerInvite;
 
 /**
  * Everything the chat window needs, without any Swing: contacts, invites, the listener, the connections and the rules of
@@ -79,6 +81,10 @@ public final class LinkSessionManager implements Closeable {
 	private static final int TWIN_MILLIS = 5000;
 	private static final int REDIAL_CONNECT_MILLIS = 4000;
 	private static final int MAX_ADDRESSES = 6;
+	/** Who made the invite looks at the server every 12 seconds at most */
+	private static final int JOIN_SERVER_MILLIS = 40000;
+	/** What a user name of the SCPT Link Server looks like */
+	public static final String USERNAME = "[A-Za-z0-9][A-Za-z0-9._-]{2,23}";
 
 	/** What the window listens to. */
 	public interface Events {
@@ -113,6 +119,10 @@ public final class LinkSessionManager implements Closeable {
 		default void contactRequest(ContactRequest request) {
 		}
 
+		/** Somebody found us by our user name and invites us: {@link LinkSessionManager#acceptNamed} or {@link LinkSessionManager#declineNamed} */
+		default void namedInvite(NamedInvite invite) {
+		}
+
 		/** The router was asked to open the port: {@code publicAddress} may be null (opened, address unknown); {@code ok} false = failed. */
 		default void upnpResult(boolean ok, String publicAddress) {
 		}
@@ -137,12 +147,50 @@ public final class LinkSessionManager implements Closeable {
 		default void ownAddressChanged(String before, String now, boolean publicOne) {
 		}
 
+		/** A device of this network calls again and again, and is not in our list (an old invite, a contact deleted or never accepted) */
+		default void unknownCaller(String host) {
+		}
+
 		/** Something the user should know (connection lost, listener problem...). */
 		default void problem(String message) {
 		}
 
 		/** A contact announced a new name for itself (the old one was not empty) */
 		default void profileChanged(LinkContact contact, String oldName, String newName) {
+		}
+	}
+
+	/** An invite that came through the server, for our user name. The user name is theirs alone on that server; the display name is what they say. */
+	public static final class NamedInvite {
+		private final String from;
+		private final String username;
+		private final String name;
+		private final String text;
+		private final LinkInvite invite;
+
+		NamedInvite(String from, String username, String name, String text, LinkInvite invite) {
+			this.from = from;
+			this.username = username;
+			this.name = name;
+			this.text = text;
+			this.invite = invite;
+		}
+
+		public String username() {
+			return username;
+		}
+
+		public String name() {
+			return name;
+		}
+
+		/** The id the contact will have */
+		public String contactId() {
+			return LinkContact.hex(invite.fingerprint());
+		}
+
+		public boolean isExpired() {
+			return invite.isExpired(System.currentTimeMillis() / 1000);
 		}
 	}
 
@@ -153,9 +201,23 @@ public final class LinkSessionManager implements Closeable {
 		private volatile boolean accepted;
 		private volatile String name = "";
 		private volatile boolean viaServer;
+		private final long until = System.currentTimeMillis() + REQUEST_TIMEOUT_SECONDS * 1000L;
 
-		ContactRequest(LinkConnection connection) {
+		private final PendingInvite invite;
+
+		ContactRequest(LinkConnection connection, PendingInvite invite) {
 			this.connection = connection;
+			this.invite = invite;
+		}
+
+		/** The invite was made to work through the SCPT Link Server too */
+		public boolean byServer() {
+			return invite.invite.server() != null;
+		}
+
+		/** The user name the invite was sent to, or empty */
+		public String invitedName() {
+			return invite.invitedName;
 		}
 
 		public String safetyNumber() {
@@ -169,6 +231,11 @@ public final class LinkSessionManager implements Closeable {
 
 		public String remoteAddress() {
 			return connection.remoteAddress();
+		}
+
+		/** Too late to accept: the other side was let go, and the invite is used up */
+		public boolean isExpired() {
+			return System.currentTimeMillis() >= until;
 		}
 
 		public void accept(String contactName) {
@@ -190,6 +257,10 @@ public final class LinkSessionManager implements Closeable {
 
 	private static final class PendingInvite {
 		final LinkInvite invite;
+		volatile String invitedName = "";
+		/** Why nobody could come through the server, or null */
+		volatile String serverProblem;
+		volatile boolean codeNeeded;
 
 		PendingInvite(LinkInvite invite) {
 			this.invite = invite;
@@ -329,6 +400,8 @@ public final class LinkSessionManager implements Closeable {
 	private final Set<String> dialing = new HashSet<String>();
 	private final ExecutorService executor = Executors.newCachedThreadPool(daemons("SCPT-Link worker"));
 	private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(daemons("SCPT-Link timer"));
+	/** Invites by name already shown: the server gives them again until they are answered */
+	private final Set<String> namedSeen = java.util.Collections.synchronizedSet(new HashSet<String>());
 	private volatile boolean closed;
 	/** After {@link #close} nothing is written: another manager may already use the same files. */
 	private volatile boolean sealed;
@@ -355,7 +428,13 @@ public final class LinkSessionManager implements Closeable {
 		}, bindAddress, port < 0 ? state.listenPort : port, new LinkListener.Handler() {
 			@Override
 			public void accepted(final LinkConnection connection, final SecureLink.Candidate matched) {
+				strangers.remove(connection.remoteHost());
 				executor.execute(() -> onAccepted(connection, matched));
+			}
+
+			@Override
+			public void unknown(String host) {
+				onStranger(host);
 			}
 		});
 		listener.start();
@@ -370,6 +449,21 @@ public final class LinkSessionManager implements Closeable {
 	}
 
 	private static final int OWN_ADDRESS_SECONDS = 60;
+	/** Calls refused in a row before it is told: a contact whose key is one step behind fails once and then gets in */
+	static final int STRANGER_CALLS = 3;
+	private static final int MAX_STRANGERS = 100;
+	/** Address to calls refused since it last got in; told once */
+	private final Map<String, Integer> strangers = new java.util.concurrent.ConcurrentHashMap<String, Integer>();
+
+	/** Only for the network we are in: from the internet anybody can knock */
+	private void onStranger(String host) {
+		if (closed || host.indexOf(':') >= 0 || LinkNet.isPublicV4(host) || (strangers.size() >= MAX_STRANGERS && !strangers.containsKey(host))) {
+			return;
+		}
+		if (strangers.merge(host, 1, Integer::sum) == STRANGER_CALLS) {
+			events.unknownCaller(host);
+		}
+	}
 
 	/**
 	 * Remembers an address of this PC; when it is not the one of last time the window is told and everybody is called at once: a
@@ -560,6 +654,14 @@ public final class LinkSessionManager implements Closeable {
 	 * public address) and the addresses found on this PC.
 	 */
 	public LinkInvite createInvite(boolean viaRelay, List<String> extraHints, int validMinutes) {
+		return createInvite(viaRelay, extraHints, validMinutes, false);
+	}
+
+	/**
+	 * @param viaServer the inviter also waits at the SCPT Link Server of the settings, so the invite works from any network; the server
+	 *                  sees that two apps meet, their addresses while they do, and nothing of what they say. Not together with a relay.
+	 */
+	public LinkInvite createInvite(boolean viaRelay, List<String> extraHints, int validMinutes, boolean viaServer) {
 		List<String> hints = new ArrayList<String>();
 		boolean behindNat = viaRelay && !relay().isEmpty();
 		if (behindNat) {
@@ -576,8 +678,12 @@ public final class LinkSessionManager implements Closeable {
 				}
 			}
 		}
-		while (hints.size() > 8) {
+		boolean atServer = viaServer && !behindNat && serverEnabled();
+		while (hints.size() > (atServer ? 7 : 8)) {
 			hints.remove(hints.size() - 1);
+		}
+		if (atServer) {
+			hints.add(LinkInvite.serverHint(serverUrl()));
 		}
 		byte[] secret = new byte[LinkInvite.SECRET_BYTES];
 		RANDOM.nextBytes(secret);
@@ -588,8 +694,142 @@ public final class LinkSessionManager implements Closeable {
 		}
 		if (behindNat) {
 			executor.execute(() -> waitAtRelay(pending));
+		} else if (atServer) {
+			executor.execute(() -> waitAtServer(pending));
 		}
 		return pending.invite;
+	}
+
+	/** Why nobody can use this invite through the server now (access code, no network...), or null when all is well */
+	public String serverProblem(LinkInvite invite) {
+		synchronized (lock) {
+			PendingInvite p = invites.get(LinkContact.hex(invite.secret()));
+			return p == null ? null : p.serverProblem;
+		}
+	}
+
+	/** The server refuses this invite because our access code is missing or wrong: {@link #setServerCode} */
+	public boolean serverNeedsCode(LinkInvite invite) {
+		synchronized (lock) {
+			PendingInvite p = invites.get(LinkContact.hex(invite.secret()));
+			return p != null && p.codeNeeded;
+		}
+	}
+
+	/** True for a failure (or its cause) that only the right access code of the server can solve */
+	public static boolean isCodeNeeded(Throwable failure) {
+		for (Throwable t = failure; t != null; t = t.getCause()) {
+			if (t instanceof ServerException && "access_code".equals(((ServerException) t).code())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Changes only the access code of the server; invites that wait use it at their next look */
+	public void setServerCode(String code) {
+		saveServerSettings(serverUrl(), code, serverUsername(), serverShareAddress());
+	}
+
+	/**
+	 * Invites somebody by the user name they have at the SCPT Link Server: the invite is encrypted for them and left there; they get it
+	 * within a minute, if their chat is open. Both need a user name. Blocks: not for the screen thread.
+	 *
+	 * @throws ServerException with code {@code unknown_user}, {@code no_name}, {@code own_name}, {@code old_server}, or what the server says
+	 */
+	public LinkInvite inviteByName(String who, int validMinutes) throws IOException, CryptoException {
+		String wanted = who == null ? "" : who.trim();
+		LinkServerClient server = serverClient();
+		if (server == null || serverUsername().isEmpty()) {
+			throw new ServerException(0, "no_name", "Choose a user name in the server settings first");
+		}
+		if (!wanted.matches(USERNAME)) {
+			throw new ServerException(0, "unknown_user", "Nobody has that name");
+		}
+		String status = serverCheck(); // the server must know us before it answers
+		if (!"ok".equals(status)) {
+			server.lookup(serverIdentity(), wanted); // the same refusal, with its code
+			throw new IOException(status);
+		}
+		ServerIdentity id = serverIdentity();
+		LinkServerClient.Found found = lookupName(server, id, wanted);
+		if (!found.found) {
+			throw new ServerException(0, "unknown_user", "Nobody has that name");
+		}
+		if (found.handle.equals(id.handle())) {
+			throw new ServerException(0, "own_name", "That is your own name");
+		}
+		LinkInvite invite = createInvite(false, new ArrayList<String>(), validMinutes, true);
+		synchronized (lock) {
+			PendingInvite p = invites.get(LinkContact.hex(invite.secret()));
+			if (p != null) {
+				p.invitedName = found.username;
+			}
+		}
+		try {
+			long left = invite.expiresAtSeconds() - System.currentTimeMillis() / 1000;
+			server.invite(id, found.handle, ServerInvite.seal(id.handle(), found.handle, found.key, invite.toText()), Math.max(60, Math.min(86400, left)));
+			return invite;
+		} catch (IOException | CryptoException | RuntimeException e) {
+			cancelInvite(invite);
+			if (e instanceof ServerException && "not_found".equals(((ServerException) e).code())) {
+				throw new ServerException(404, "old_server", "The server is too old for invites by name");
+			}
+			throw e;
+		}
+	}
+
+	private static LinkServerClient.Found lookupName(LinkServerClient server, ServerIdentity id, String name) throws IOException {
+		try {
+			return server.lookup(id, name);
+		} catch (ServerException e) {
+			String lower = name.toLowerCase(java.util.Locale.ROOT);
+			if (!"bad_request".equals(e.code()) || lower.equals(name)) {
+				throw e;
+			}
+			return server.lookup(id, lower); // a server before 0.1.3
+		}
+	}
+
+	/** Joins who invited us by name; blocks, like {@link #acceptInvite} */
+	public LinkContact acceptNamed(NamedInvite invite) throws IOException, CryptoException {
+		LinkContact contact = acceptInvite(invite.text, true);
+		declineNamed(invite); // used: it must not come again
+		return contact;
+	}
+
+	/** Forgets an invite by name; who sent it is not told */
+	public void declineNamed(final NamedInvite invite) {
+		final LinkServerClient server = serverClient();
+		if (server != null && !closed) {
+			executor.execute(() -> {
+				try {
+					server.inviteDone(serverIdentity(), invite.from);
+				} catch (IOException e) {
+					// it expires there by itself, and this session does not show it twice
+				}
+			});
+		}
+	}
+
+	private void onNamedInvites(ServerIdentity id, List<LinkServerClient.WaitingInvite> waiting) {
+		for (LinkServerClient.WaitingInvite w : waiting) {
+			if (!namedSeen.add(w.from + w.blob)) {
+				continue;
+			}
+			String text = ServerInvite.open(id, w.from, w.blob);
+			try {
+				LinkInvite invite = LinkInvite.parse(text);
+				NamedInvite named = new NamedInvite(w.from, w.username, cleanName(w.name), text, invite);
+				if (named.isExpired() || !w.username.matches(USERNAME) || Arrays.equals(invite.fingerprint(), myFingerprint)) {
+					declineNamed(named);
+				} else {
+					events.namedInvite(named);
+				}
+			} catch (CryptoException e) {
+				// not for us, or damaged: nothing to show
+			}
+		}
 	}
 
 	public void cancelInvite(LinkInvite invite) {
@@ -651,6 +891,36 @@ public final class LinkSessionManager implements Closeable {
 		}
 	}
 
+	/**
+	 * The inviter at the SCPT Link Server: looks now and then whether somebody came to the room of the invite (short calls, so that an
+	 * invite that lasts a day does not keep the server busy), and only then the two really meet there.
+	 */
+	private void waitAtServer(PendingInvite pending) {
+		long started = System.currentTimeMillis();
+		byte[] token = pending.invite.relayToken();
+		while (!closed && isPending(pending.invite)) {
+			LinkServerClient server = serverClient();
+			if (server == null) {
+				return; // the server was switched off meanwhile: only the direct ways are left
+			}
+			try {
+				boolean here = server.pipePoll(token, 1, 0, 0).peerPresent;
+				pending.serverProblem = null;
+				pending.codeNeeded = false;
+				if (here) {
+					SecureLink link = SecureLink.responder(me, candidates());
+					onAccepted(LinkDialer.meetViaServer(server, token, 1, link), link.matched());
+				}
+			} catch (IOException e) {
+				pending.codeNeeded = isCodeNeeded(e);
+				pending.serverProblem = e.getMessage() == null ? e.toString() : e.getMessage();
+			} catch (CryptoException e) {
+				// who came does not know the secret of the invite
+			}
+			sleep(System.currentTimeMillis() - started < 15 * 60000L ? 3000 : 12000);
+		}
+	}
+
 	// -------------------------------------------------------------------------- joining and incoming calls
 
 	/**
@@ -674,38 +944,71 @@ public final class LinkSessionManager implements Closeable {
 			throw new CryptoException("The invite has no address to connect to");
 		}
 		Exception last = null;
+		LinkTrouble trouble = null;
 		for (String hint : invite.hints()) {
-			Object[] hp = LinkNet.splitAddress(hint);
-			if (hp == null) {
-				continue;
+			Object[] hp = LinkInvite.isServerHint(hint) ? null : LinkNet.splitAddress(hint);
+			if (hp == null || (useServer && serverEnabled() && invite.server() != null && LinkTrouble.isElsewhere((String) hp[0]) && proxy() == null)) {
+				continue; // an address of another home network would only be a wait: the server is the way
 			}
 			SecureLink link = SecureLink.firstContact(me, invite.secret(), invite.fingerprint());
 			LinkConnection connection;
 			try {
 				connection = invite.isBehindNat()
 						? LinkDialer.meetViaRelay((String) hp[0], (Integer) hp[1], invite.relayToken(), link, proxy())
-						: LinkDialer.connect((String) hp[0], (Integer) hp[1], link, proxy());
+						: invite.server() == null || !useServer ? LinkDialer.connect((String) hp[0], (Integer) hp[1], link, proxy())
+						: LinkDialer.connect((String) hp[0], (Integer) hp[1], link, proxy(), REDIAL_CONNECT_MILLIS); // there is another way: no long waits
 			} catch (IOException | CryptoException e) {
 				last = e;
+				if (!invite.isBehindNat()) {
+					trouble = LinkTrouble.worse(trouble, LinkTrouble.of(e, (String) hp[0], !(e instanceof LinkDialer.UnreachableException), proxy() != null));
+				}
 				continue;
 			}
-			boolean known = known(connection.session().peerStatic()) != null;
-			final LinkContact contact = contactFor(connection.session().peerStatic(), null);
-			if (invite.isBehindNat()) {
-				contact.setRelay(hint);
-			} else {
-				contact.setAddresses(merge(Arrays.asList(hint), contact.addresses()));
-			}
-			if (!known || useServer) { // somebody we already had keeps the choice made for that chat
-				contact.setViaServer(useServer && serverEnabled());
-			}
-			persist();
-			events.contactsChanged();
-			final LinkConnection ready = connection;
-			executor.execute(() -> runSession(contact, ready, true, null));
-			return contact;
+			return joined(connection, invite, hint, useServer);
 		}
-		throw new IOException("Could not connect to the inviter" + (last == null ? "" : ": " + last.getMessage()), last);
+		if (useServer && invite.server() != null) {
+			return joinViaServer(invite);
+		}
+		throw new LinkTrouble.JoinException(trouble, last);
+	}
+
+	private LinkContact joinViaServer(LinkInvite invite) throws IOException {
+		LinkServerClient server = serverClient();
+		if (server == null || !serverUrl().equals(invite.server())) {
+			// never to an address that comes from the invite: which server to trust is the choice of who uses it
+			throw new LinkTrouble.JoinException(LinkTrouble.OTHER_SERVER, null);
+		}
+		try {
+			server.pipePoll(invite.relayToken(), 0, 0, 0); // a wrong access code shows here, before the wait
+		} catch (IOException e) {
+			throw new LinkTrouble.JoinException(LinkTrouble.SERVER_PROBLEM, e);
+		}
+		try {
+			return joined(LinkDialer.meetViaServer(server, invite.relayToken(), 0, SecureLink.firstContact(me, invite.secret(), invite.fingerprint()), JOIN_SERVER_MILLIS),
+					invite, null, true);
+		} catch (IOException e) {
+			throw new LinkTrouble.JoinException(LinkTrouble.NOBODY_AT_SERVER, e);
+		} catch (CryptoException e) {
+			throw new LinkTrouble.JoinException(LinkTrouble.NOT_RECOGNIZED, e);
+		}
+	}
+
+	/** @param hint the address or relay that worked, or null when the two met at the server */
+	private LinkContact joined(final LinkConnection connection, LinkInvite invite, String hint, boolean useServer) throws CryptoException {
+		boolean known = known(connection.session().peerStatic()) != null;
+		final LinkContact contact = contactFor(connection.session().peerStatic(), null);
+		if (hint != null && invite.isBehindNat()) {
+			contact.setRelay(hint);
+		} else if (hint != null) {
+			contact.setAddresses(merge(Arrays.asList(hint), contact.addresses()));
+		}
+		if (!known || useServer) { // somebody we already had keeps the choice made for that chat
+			contact.setViaServer(useServer && serverEnabled());
+		}
+		persist();
+		events.contactsChanged();
+		executor.execute(() -> runSession(contact, connection, true, null));
+		return contact;
 	}
 
 	private LinkContact known(byte[] peerStatic) {
@@ -808,7 +1111,7 @@ public final class LinkSessionManager implements Closeable {
 			runSession(friend, connection, false, null);
 			return;
 		}
-		ContactRequest request = new ContactRequest(connection);
+		ContactRequest request = new ContactRequest(connection, pending);
 		events.contactRequest(request);
 		try {
 			request.answered.await(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -1585,6 +1888,7 @@ public final class LinkSessionManager implements Closeable {
 	}
 
 	private void dial(LinkContact contact) {
+		LinkTrouble trouble = null;
 		for (String address : contact.addresses()) {
 			Object[] hp = LinkNet.splitAddress(address);
 			// the last key, then the one before: the other side may not have received the confirmation of the last one
@@ -1597,8 +1901,10 @@ public final class LinkSessionManager implements Closeable {
 					connection = LinkDialer.connect((String) hp[0], (Integer) hp[1], SecureLink.knownContact(me, key, contact.peerStatic()), proxy(),
 							REDIAL_CONNECT_MILLIS);
 				} catch (LinkDialer.UnreachableException e) {
+					trouble = LinkTrouble.worse(trouble, LinkTrouble.of(e, (String) hp[0], false, proxy() != null));
 					break; // next address
 				} catch (IOException | CryptoException e) {
+					trouble = LinkTrouble.worse(trouble, LinkTrouble.NOT_RECOGNIZED);
 					continue;
 				}
 				runSession(contact, connection, true, null);
@@ -1608,6 +1914,7 @@ public final class LinkSessionManager implements Closeable {
 		if (isConnected(contact)) {
 			return;
 		}
+		contact.setTrouble(trouble);
 		Object[] relay = LinkNet.splitAddress(contact.relay());
 		byte[] key = contact.latestKeyCopy();
 		if (relay == null) {
@@ -1650,11 +1957,54 @@ public final class LinkSessionManager implements Closeable {
 	private volatile String serverSeen;
 	private final Object serverTickLock = new Object();
 
-	/** True when a SCPT Link Server is set in the settings (the chat works without one: it is off by default). */
+	/** True when a SCPT Link Server is set and the user did not refuse it: new chats use it by themselves when the direct way fails. */
 	public boolean serverEnabled() {
 		synchronized (lock) {
-			return !state.serverUrl.isEmpty();
+			return !state.serverOff && !state.serverUrl.isEmpty();
 		}
+	}
+
+	/** False = never go through a server, whatever the chats and the invites say */
+	public boolean serverAllowed() {
+		synchronized (lock) {
+			return !state.serverOff;
+		}
+	}
+
+	/** Switching it off also deletes our record at the server, as far as it can be reached */
+	public void setServerAllowed(boolean allowed) {
+		final LinkServerClient previous = serverClient();
+		synchronized (lock) {
+			if (state.serverOff == !allowed) {
+				return;
+			}
+			state.serverOff = !allowed;
+		}
+		persist();
+		serverStatus = "";
+		if (previous != null && !allowed) {
+			forgetMe(previous);
+		} else if (allowed && serverEnabled() && !closed) {
+			executor.execute(() -> {
+				announceHandle();
+				serverTick();
+			});
+		}
+	}
+
+	private void forgetMe(final LinkServerClient server) {
+		synchronized (lock) {
+			if (state.serverKey == null) {
+				return; // it never knew us
+			}
+		}
+		executor.execute(() -> {
+			try {
+				server.forget(serverIdentity());
+			} catch (IOException e) {
+				// the server is unreachable: the record expires there by itself
+			}
+		});
 	}
 
 	public String serverUrl() {
@@ -1706,22 +2056,16 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			state.serverUrl = u;
 			state.serverCode = code == null ? "" : code.trim();
-			state.serverUsername = username == null ? "" : username.trim().toLowerCase(java.util.Locale.ROOT);
+			state.serverUsername = username == null ? "" : username.trim();
 			state.serverShare = shareAddress;
 		}
 		persist();
 		serverStatus = "";
 		if (previous != null && !previousUrl.equals(u)) {
 			// leaving a server (or switching to another): the record there is deleted, as far as it can be reached
-			executor.execute(() -> {
-				try {
-					previous.forget(serverIdentity());
-				} catch (IOException e) {
-					// the server is unreachable: the record expires there by itself
-				}
-			});
+			forgetMe(previous);
 		}
-		if (!u.isEmpty() && !closed) {
+		if (serverEnabled() && !closed) {
 			executor.execute(() -> {
 				announceHandle();
 				serverTick();
@@ -1748,7 +2092,7 @@ public final class LinkSessionManager implements Closeable {
 		String url;
 		String code;
 		synchronized (lock) {
-			url = state.serverUrl;
+			url = state.serverOff ? "" : state.serverUrl;
 			code = state.serverCode;
 		}
 		return url.isEmpty() ? null : new LinkServerClient(url, code, proxy());
@@ -1884,7 +2228,18 @@ public final class LinkSessionManager implements Closeable {
 			int port = share ? (mapped != null && mapped.externalPort() > 0 ? mapped.externalPort() : listener.port()) : 0;
 			// the server tells us the address it sees; each contact gets it sealed, readable by that contact only
 			String seen = serverSeen;
-			LinkServerClient.Presence p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared));
+			LinkServerClient.Presence p;
+			try {
+				p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared));
+			} catch (ServerException e) {
+				String lower = user.toLowerCase(java.util.Locale.ROOT);
+				if (!"bad_username".equals(e.code()) || lower.equals(user)) {
+					throw e;
+				}
+				user = lower; // servers before 0.1.3 refuse capital letters
+				p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared));
+			}
+			onNamedInvites(id, p.invites);
 			if (port > 0 && p.seenAddress != null && !p.seenAddress.equals(seen)) {
 				serverSeen = p.seenAddress;
 				noteOwnAddress(p.seenAddress, true);

@@ -1,3 +1,38 @@
+## 0.9.131 - 2026-12-28
+
+> Tout d'un coup d'œil
+
+### New
+- Chat sécurisé : les nouveaux chats et invitations marchent aussi hors de chez toi, même avec les données mobiles. Vous vous connectez d'abord directement ; si ça échoue, le chat passe tout seul par le SCPT Link Server, qui ne voit jamais ce que vous écrivez. Pour ne jamais l'utiliser, décoche une case dans Réglages > Serveur. Les chats déjà présents restent comme tu les as réglés. Et qui a un nom d'utilisateur sur le même serveur s'invite par son nom, sans rien copier. Les noms d'utilisateur gardent leurs majuscules.
+- Chat sécurisé, Réglages > Connexion : un bouton démarre un relais sur ce PC, dans sa propre fenêtre. Il reste allumé jusqu'à ce que tu la fermes, même sans ScreepT, et il n'y en a jamais plus d'un.
+- Chat sécurisé : quand une connexion échoue, il dit pourquoi (chat fermé, réseaux différents, personne ne répond, invitation plus valable, contact non reconnu) et quoi faire. Il signale aussi un appareil de ton réseau qui appelle sans cesse sans être dans tes contacts.
+- Chat sécurisé : Paramètres > Connexion montre si le pare-feu de ce PC laisse entrer le chat et l'ouvre (ou retire les règles) d'un bouton, sous Windows et Linux (ufw, firewalld). Rien ne change sans ta demande.
+- Éditeur de fichiers, panneau Structure (Alt+O) : classes, fonctions et titres du fichier toujours à côté du texte, avec un filtre ; il suit le curseur. Aussi pour JSON, XML et HTML.
+- JSON et XML : la première erreur est soulignée pendant la saisie, avec ligne, colonne et raison. Dans le menu Texte : vérifier, mettre en forme et compacter sur une ligne.
+- ScreepT vous guide dès la première minute : un accueil avec ses meilleures fonctions, puis une petite carte à la première ouverture de chaque section ou outil. Les flèches les parcourent toutes, de la plus utile. Désactivable depuis la carte ou dans les Options générales.
+- Aide, Apprends-moi quelque chose de nouveau sur ScreepT : toutes les fonctions à connaître par ordre d'importance, avec précédente et suivante, prêtes à essayer.
+- Nouveau thème ScreepT Neon, cyberpunk mais reposant : dans les préférences de l'interface, avec son propre thème d'éditeur (screept-neon).
+
+### Improved
+- Moins de mémoire pendant le travail : après un gros fichier ou une longue recherche, ScreepT rend la mémoire au système quand vous faites une pause ou le réduisez.
+- Menu Aide rangé : guide, licence et nouveautés ensemble, puis les mises à jour, et les journaux dans leur propre menu. Page d'accueil, redémarrage et sortie sont maintenant dans Fichier.
+- Aller au symbole : TypeScript est mieux reconnu et un "if" n'est plus listé comme fonction.
+- Ouvrir un fichier depuis le menu contextuel de Windows est plus rapide, et avec le launcher masqué il n'y a plus qu'une fenêtre de chargement au lieu de deux.
+- Éditeur de fichiers : nouvelle police par défaut, un peu plus pleine et douce (Source Code Pro si le PC l'a), aussi grande que le texte du Terminal Windows. Qui utilisait l'ancienne passe à celle-ci une seule fois ; toute autre police reste.
+- Éditeur de fichiers : le zoom garde en place le texte sous la souris ; si elle est ailleurs, la ligne du curseur.
+- Icônes plus petites à droite de la barre de menus.
+- Plusieurs fichiers ouverts ensemble depuis Windows quand ScreepT est fermé vont dans une seule fenêtre.
+
+### Fixed
+- Windows : les fichiers avec un % dans leur nom s'ouvrent aussi depuis le menu contextuel.
+- Aller au symbole : les noms du fichier ne sont plus traduits.
+- Éditeur de fichiers : un onglet fermé libère sa mémoire ; avant, son texte restait en mémoire jusqu'à la sortie.
+- Éditeur de fichiers : les numéros de ligne ne changent plus de taille après un zoom.
+- Visionneuse Word, Excel et OpenDocument : lisible aussi avec les thèmes sombres, et les couleurs suivent le thème quand vous en changez.
+- Premier démarrage : l'accueil pouvait ne pas s'afficher.
+- ScreepT Light : le bouton principal des fenêtres avait un texte blanc sur blanc.
+- Mises à jour : les licences des bibliothèques qui ne sont plus utilisées sont supprimées, la liste correspond à la version installée.
+
 ## 0.9.130 - 2026-12-28
 
 > Signets et modifications à portée de main

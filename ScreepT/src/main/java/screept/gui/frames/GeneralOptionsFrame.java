@@ -107,6 +107,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 	private JCheckBox chckbxHideLauncherAt;
 	private JCheckBox chckbxExceptionAdvicesEnabled;
 	private JCheckBox chckbxStartupSound;
+	private JCheckBox chckbxHints;
 	private JSpinner spinnerChatSave;
 	private JCheckBox chckbxAutomaticallyCheckFor;
 	private JCheckBox chckbxSkipSecurityChecks;
@@ -232,6 +233,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 
 		chckbxExceptionAdvicesEnabled = newCheckBox(I18n.t("app.exception_advices"),
 				I18n.t("app.enable_disable_error_dialog_in_case"));
+		chckbxHints = newCheckBox(I18n.t("hints.option"), I18n.t("hints.option_tip"));
 		chckbxStartupSound = newCheckBox(I18n.t("app.startup_sound"), I18n.t("app.startup_sound_tip"));
 		spinnerChatSave = new JSpinner(new SpinnerNumberModel(50, 1, 1000, 1));
 		spinnerChatSave.setToolTipText(I18n.t("app.chat_autosave_every_tip"));
@@ -351,7 +353,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 				.addRow(I18n.t("app.user_name"), textFieldUname)
 				.addRow(I18n.t("app.language"), comboLocale)
 				.addRow(I18n.t("app.volume"), sliderVolume, lblDynVolume)
-				.addCheckBoxes(chckbxStartupSound, chckbxExceptionAdvicesEnabled);
+				.addCheckBoxes(chckbxHints, chckbxStartupSound, chckbxExceptionAdvicesEnabled);
 		optionsPanel.addSection(I18n.t("app.files"), I18n.t("app.line_endings_and_configuration_autosave"))
 				.addRow(I18n.t("app.default_eol"), comboBoxDefEOL)
 				.addCheckBoxes(chckbxKeepEol)
@@ -426,6 +428,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 			}
 		});
 
+		chckbxHints.addActionListener(e -> currentConfiguration.getGenOpt().hintsEnabled = chckbxHints.isSelected());
 		chckbxStartupSound.addActionListener(e -> currentConfiguration.getGenOpt().setStartupSound(chckbxStartupSound.isSelected()));
 		spinnerChatSave.addChangeListener(e -> currentConfiguration.getGenOpt().setChatAutosaveEvery((int) spinnerChatSave.getValue()));
 
@@ -658,6 +661,7 @@ public class GeneralOptionsFrame extends ParentFrame{
     	SoundsConfigurator.DEFAULT_EFFECTS_VOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
     	chckbxAutosave.setSelected(currentConfiguration.getFileOpt().isFlagAutosave());
     	chckbxExceptionAdvicesEnabled.setSelected(currentConfiguration.getGenOpt().isExceptionAdvicesEnabled());
+    	chckbxHints.setSelected(currentConfiguration.getGenOpt().hintsEnabled);
     	chckbxStartupSound.setSelected(currentConfiguration.getGenOpt().isStartupSound());
     	spinnerChatSave.setValue(currentConfiguration.getGenOpt().getChatAutosaveEvery());
     	chckbxAutomaticallyCheckFor.setSelected(currentConfiguration.getGenOpt().isAutomaticUpdateOn());
@@ -780,6 +784,7 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "userName", currentConfiguration.getGenOpt().getUserName());
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "generalVolume", currentConfiguration.getGenOpt().getGeneralVolume());
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "exceptionAdvicesEnabled", currentConfiguration.getGenOpt().isExceptionAdvicesEnabled());
+		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "hintsEnabled", currentConfiguration.getGenOpt().hintsEnabled);
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "startupSound", currentConfiguration.getGenOpt().isStartupSound());
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "chatAutosaveEvery", currentConfiguration.getGenOpt().getChatAutosaveEvery());
 		currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "automaticUpdateOn", currentConfiguration.getGenOpt().isAutomaticUpdateOn());

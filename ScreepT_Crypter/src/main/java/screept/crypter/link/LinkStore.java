@@ -62,6 +62,8 @@ final class LinkStore {
 		String ownPublic = "";
 		/** SCPT Link Server: base URL (empty = off), access code, the public user name wanted, whether contacts may learn our address. */
 		String serverUrl = screept.crypter.link.server.LinkServerClient.DEFAULT_URL;
+		/** The user does not want any server, not even when the direct way fails; the address stays written */
+		boolean serverOff;
 		String serverCode = "";
 		String serverUsername = "";
 		boolean serverShare = true;
@@ -96,6 +98,7 @@ final class LinkStore {
 			state.favourites.add(p.getProperty("favourite" + f));
 		}
 		state.serverUrl = p.getProperty("serverUrl", screept.crypter.link.server.LinkServerClient.DEFAULT_URL);
+		state.serverOff = "true".equals(p.getProperty("serverOff"));
 		state.serverCode = p.getProperty("serverCode", "");
 		state.serverUsername = p.getProperty("serverUser", "");
 		state.serverShare = !"false".equals(p.getProperty("serverShare"));
@@ -163,6 +166,7 @@ final class LinkStore {
 		p.setProperty("ownLocal", state.ownLocal);
 		p.setProperty("ownPublic", state.ownPublic);
 		p.setProperty("serverUrl", state.serverUrl);
+		p.setProperty("serverOff", String.valueOf(state.serverOff));
 		p.setProperty("serverCode", state.serverCode);
 		p.setProperty("serverUser", state.serverUsername);
 		p.setProperty("serverShare", String.valueOf(state.serverShare));

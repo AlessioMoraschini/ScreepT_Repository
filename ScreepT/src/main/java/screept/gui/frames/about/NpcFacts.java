@@ -78,7 +78,7 @@ final class NpcFacts {
 				return "From the guide: " + NpcText.cut(String.join("  |  ", found), 200);
 			}
 		}
-		return "The full list of shortcuts is in Help > Documentation, section 3.";
+		return "The full list of shortcuts is in Help > User Guide, section 3.";
 	}
 
 	private static String documentationFact(String question) {

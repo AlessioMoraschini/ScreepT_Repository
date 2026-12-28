@@ -1,3 +1,38 @@
+## 0.9.131 - 2026-12-28
+
+> Alles auf einen Blick
+
+### New
+- Sicherer Chat: Neue Chats und Einladungen funktionieren auch unterwegs, selbst mit mobilen Daten. Zuerst verbindet ihr euch direkt; klappt das nicht, läuft der Chat von selbst über den SCPT Link Server, der nie sieht, was ihr schreibt. Um ihn nie zu benutzen, genügt ein Häkchen unter Einstellungen > Server. Bestehende Chats bleiben, wie du sie eingestellt hast. Wer auf demselben Server einen Benutzernamen hat, lässt sich per Name einladen, ohne etwas zu kopieren. Benutzernamen behalten ihre Großbuchstaben.
+- Sicherer Chat, Einstellungen > Verbindung: Ein Knopf startet ein Relay auf diesem PC, in einem eigenen Fenster. Es läuft, bis du das Fenster schließt, auch ohne ScreepT, und nie mehr als eines.
+- Sicherer Chat: Scheitert eine Verbindung, sagt er warum (Chat geschlossen, anderes Netzwerk, niemand antwortet, Einladung ungültig, nicht erkannt) und was zu tun ist. Er meldet auch, wenn ein Gerät deines Netzwerks immer wieder anruft, ohne in den Kontakten zu sein.
+- Sicherer Chat: Einstellungen > Verbindung zeigt, ob die Firewall dieses PCs den Chat hereinlässt, und öffnet sie (oder entfernt die Regeln) mit einem Knopf, unter Windows und Linux (ufw, firewalld). Ohne deinen Wunsch ändert sich nichts.
+- Dateieditor, Strukturbereich (Alt+O): Klassen, Funktionen und Überschriften der Datei immer neben dem Text, mit Filter; er folgt dem Cursor. Auch für JSON, XML und HTML.
+- JSON und XML: Der erste Fehler wird beim Schreiben unterstrichen, mit Zeile, Spalte und Grund. Im Textmenü: prüfen, formatieren und auf eine Zeile kürzen.
+- ScreepT begleitet dich ab der ersten Minute: eine Begrüßung mit den besten Funktionen, dann eine kleine Karte beim ersten Öffnen jedes Bereichs oder Werkzeugs. Mit den Pfeilen blätterst du durch alle, die nützlichste zuerst. Abschaltbar auf der Karte oder in den allgemeinen Optionen.
+- Hilfe, Zeig mir etwas Neues über ScreepT: alle wichtigen Funktionen nach Bedeutung geordnet, mit Zurück und Weiter, gleich zum Ausprobieren.
+- Neues Design ScreepT Neon, Cyberpunk und doch angenehm: in den Oberflächeneinstellungen, mit eigenem Editor-Design (screept-neon).
+
+### Improved
+- Weniger Speicher während der Arbeit: Nach einer großen Datei oder langen Suche gibt ScreepT den Speicher bei einer Pause oder beim Minimieren an das System zurück.
+- Hilfemenü aufgeräumt: Handbuch, Lizenz und Neuigkeiten zusammen, dann Updates, die Protokolle in einem eigenen Menü. Startseite, Neustart und Beenden stehen jetzt unter Datei.
+- Gehe zu Symbol: TypeScript wird besser erkannt, und ein "if" gilt nicht mehr als Funktion.
+- Das Öffnen einer Datei über das Kontextmenü von Windows ist schneller, und bei verstecktem Launcher erscheint nur noch ein Ladefenster statt zwei.
+- Dateieditor: neue Standardschrift, etwas kräftiger und weicher (Source Code Pro, falls vorhanden), so groß wie der Text im Windows-Terminal. Wer die alte Standardschrift nutzte, wechselt einmalig; jede andere Schrift bleibt.
+- Dateieditor: Der Zoom hält den Text unter der Maus fest; ist die Maus woanders, die Zeile des Cursors.
+- Kleinere Symbole rechts in der Menüleiste.
+- Mehrere Dateien, die bei geschlossenem ScreepT zusammen aus Windows geöffnet werden, landen in einem Fenster.
+
+### Fixed
+- Windows: Auch Dateien mit einem % im Namen öffnen sich über das Kontextmenü.
+- Gehe zu Symbol: Namen aus der Datei werden nicht mehr übersetzt.
+- Dateieditor: Ein geschlossener Tab gibt seinen Speicher frei; vorher blieb der Text bis zum Beenden im Speicher.
+- Dateieditor: Die Zeilennummern ändern nach dem Zoomen nicht mehr ihre Größe.
+- Anzeige für Word, Excel und OpenDocument: auch mit dunklen Designs lesbar, und die Farben folgen dem Design beim Wechsel.
+- Erster Start: Die Begrüßung konnte ausbleiben.
+- ScreepT Light: Die Hauptschaltfläche der Dialoge hatte weißen Text auf Weiß.
+- Updates: Lizenzen nicht mehr verwendeter Bibliotheken werden entfernt, die Liste entspricht der installierten Version.
+
 ## 0.9.130 - 2026-12-28
 
 > Lesezeichen und Änderungen immer zur Hand

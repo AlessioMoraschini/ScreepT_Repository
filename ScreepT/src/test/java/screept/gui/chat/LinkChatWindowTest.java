@@ -695,7 +695,7 @@ public class LinkChatWindowTest {
 		shot(frame, "7-moved");
 		assertEquals("said once", "", contactBanners());
 		press((Container) GuiTestSupport.get(frame, "globalBanners"), "chat.understood");
-		waitFor("the chat says what to do", () -> contactBanners().contains(I18n.fmt("chat.away_text", "Bob")));
+		waitFor("the chat says what to do", () -> contactBanners().contains(I18n.fmt("chat.away_closed", "Bob")));
 		assertFalse(banners().contains("10.0.0.7"));
 		assertTrue(GuiTestSupport.edt(() -> button(frame, I18n.t("chat.invite_again")) != null));
 		JDialog again = GuiTestSupport.edt(() -> frame.buildInviteDialog(null, item("Bob").contact));
@@ -732,6 +732,43 @@ public class LinkChatWindowTest {
 		JDialog next = GuiTestSupport.edt(() -> frame.buildInviteDialog(null));
 		assertEquals("the last choice is proposed again", (Object) (24 * 60), ((javax.swing.JComboBox<?>) named(next, "inviteMinutes")).getSelectedItem());
 		dispose(next);
+	}
+
+	/** With a server that is not there: nothing leaves this PC */
+	@Test(timeout = 120000)
+	public void anInviteCanAlsoWorkThroughTheServer() throws Exception {
+		assertTrue(manager().saveServerSettings("http://127.0.0.1:1/v1", "", "", false));
+		JDialog d = GuiTestSupport.edt(() -> frame.buildInviteDialog(null));
+		JTextArea text = (JTextArea) named(d, "inviteText");
+		javax.swing.JCheckBox server = (javax.swing.JCheckBox) named(d, "inviteByServer");
+		assertTrue("by itself, unless who invites says no", GuiTestSupport.edt(() -> server.isSelected()));
+		String made = GuiTestSupport.edt(() -> text.getText());
+		assertEquals("http://127.0.0.1:1/v1", LinkInvite.parse(made).server());
+		assertTrue("the name of somebody can be written", named(d, "inviteName") != null);
+		fits(d);
+		shot(d, "9-invite-server");
+		GuiTestSupport.edt(() -> {
+			server.doClick(0);
+			return null;
+		});
+		LinkInvite direct = LinkInvite.parse(GuiTestSupport.edt(() -> text.getText()));
+		assertEquals(null, direct.server());
+		assertFalse(manager().isPending(LinkInvite.parse(made)));
+		dispose(d);
+
+		JDialog j = GuiTestSupport.edt(() -> frame.buildJoinDialog(made));
+		assertTrue("what the server sees is said", GuiTestSupport.edt(() -> named(j, "joinByServer").isVisible()));
+		fits(j);
+		shot(j, "9-join-server");
+		dispose(j);
+		JDialog plain = GuiTestSupport.edt(() -> frame.buildJoinDialog(direct.toText()));
+		assertFalse("not for an invite that has none", GuiTestSupport.edt(() -> named(plain, "joinByServer").isVisible()));
+		dispose(plain);
+
+		manager().setServerAllowed(false);
+		JDialog never = GuiTestSupport.edt(() -> frame.buildInviteDialog(null));
+		assertEquals("never means never", null, LinkInvite.parse(GuiTestSupport.edt(() -> ((JTextArea) named(never, "inviteText")).getText())).server());
+		dispose(never);
 	}
 
 	@Test(timeout = 120000)

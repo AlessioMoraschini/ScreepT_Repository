@@ -20,11 +20,13 @@ package maingUI;
 
 import various.common.light.i18n.I18n;
 import javax.swing.JFrame;
+import javax.swing.Timer;
 import gui.commons.dialogutils.JOptionHelperExtended;
-import gui.commons.frameutils.utils.GuiUtilsExtended;
 import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.GenericOption;
 import resources.GeneralConfig;
+import screept.gui.hints.HintCenter;
+import screept.gui.hints.WelcomeDialog;
 import various.common.light.utility.string.StringWorker;
 import various.common.light.utility.string.StringWorker.EOL;
 import various.common.light.utility.log.SafeLogger;
@@ -64,29 +66,23 @@ public final class StartupDialogs {
 		EOL.defaultEol = EOL.getOsBasedEOL();
 		ctx.config().getTextEditorOpt().setEol(EOL.defaultEol);
 
-		GuiUtilsExtended.launchThreadSafeSwing(new Runnable() {
-			@Override
-			public void run() {
-
-				// ASK FOR USERNAME IF NULL OR FIRST TIME
-				INItializer currentConfiguration = MainGUI.getCurrentConfInterface().getInitializer();
-				GenericOption genOpt = currentConfiguration.getGenOpt();
-				if (genOpt.isFirstAccess()) {
-					try {
-						Thread.sleep(1400);
-					} catch (InterruptedException e) {
-						e.printStackTrace();
-					}
-
-					String msg = I18n.fmt("app.first_welcome", genOpt.getUserName());
-					if (ctx.dialogs().showYNDialog(msg, I18n.t("app.first_welcome_title"), JOptionHelperExtended.QUESTION)) {
-						ctx.app().windowCreator.newTutorialFrame(true);
-					}
+		GenericOption genOpt = ctx.config().getGenOpt();
+		boolean first = genOpt.isFirstAccess(); // read now: the end of the start clears it
+		ctx.config().writeSingleValue(INItializer.GEN_OPT, "firstAccess", false);
+		Timer timer = new Timer(1400, e -> {
+			if (first) {
+				WelcomeDialog.Choice choice = WelcomeDialog.ask(ctx.frame(), genOpt.getUserName());
+				if (choice == WelcomeDialog.Choice.GUIDE) {
+					HintCenter.used("guide");
+					ctx.app().windowCreator.newTutorialFrame(true);
+				} else if (choice == WelcomeDialog.Choice.FEATURES) {
+					HintCenter.teach();
 				}
-				currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "firstAccess", false);
-
 			}
+			HintCenter.start(ctx.navigator().sectionInFront());
 		});
+		timer.setRepeats(false);
+		timer.start();
 	}
 
 	public static String askUsername(JFrame parent) {

@@ -106,10 +106,31 @@ public final class LinkServerClient {
 		public final boolean created;
 		/** The address the server sees this call coming from (a way to learn the public address) */
 		public final String seenAddress;
+		/** Invites somebody left for our user name, still encrypted (see ServerInvite) */
+		public final List<WaitingInvite> invites = new ArrayList<WaitingInvite>();
 
 		Presence(Map<String, Object> m) {
+			if (m.get("invites") instanceof List) {
+				for (Object o : (List<?>) m.get("invites")) {
+					invites.add(new WaitingInvite(obj(o)));
+				}
+			}
 			this.created = Boolean.TRUE.equals(m.get("created"));
 			this.seenAddress = str(m, "seen");
+		}
+	}
+
+	public static final class WaitingInvite {
+		public final String from;
+		public final String username;
+		public final String name;
+		public final String blob;
+
+		WaitingInvite(Map<String, Object> m) {
+			this.from = str(m, "from");
+			this.username = str(m, "username");
+			this.name = str(m, "name");
+			this.blob = str(m, "blob");
 		}
 	}
 
@@ -118,6 +139,8 @@ public final class LinkServerClient {
 		public final String handle;
 		public final String username;
 		public final String name;
+		/** Base64 of the X.509 public key that owns the handle */
+		public final String key;
 		public final boolean online;
 		public final long lastSeenSeconds;
 		/** The contact's address sealed for this user (see ServerAddress), or null */
@@ -128,6 +151,7 @@ public final class LinkServerClient {
 			this.handle = str(m, "handle");
 			this.username = str(m, "username");
 			this.name = str(m, "name");
+			this.key = str(m, "key");
 			this.online = Boolean.TRUE.equals(m.get("online"));
 			this.lastSeenSeconds = num(m, "last_seen");
 			this.sealed = m.get("sealed") == null ? null : str(m, "sealed");
@@ -172,7 +196,7 @@ public final class LinkServerClient {
 	 * "I am here". {@code allowHandles} = contacts that may see me online; {@code sealed} = handle -> my address sealed for that
 	 * contact ({@link ServerAddress}): the server never sees a readable address.
 	 *
-	 * @param username lower case, or empty
+	 * @param username as the user wrote it (servers before 0.1.3 take lower case only), or empty
 	 */
 	public Presence presence(ServerIdentity me, String username, String name, String app, List<String> allowHandles,
 			Map<String, String> sealed) throws IOException {
@@ -198,6 +222,22 @@ public final class LinkServerClient {
 		String body = "{\"req\":" + MiniJson.quote(me.handle()) + ",\"who\":" + MiniJson.quote(who) + ",\"ts\":" + ts + ",\"sig\":"
 				+ MiniJson.quote(me.sign(signed)) + "}";
 		return new Found(call("POST", "/lookup", body, READ_MILLIS));
+	}
+
+	/** Leaves an invite (sealed by ServerInvite) for a user, who gets it with their next presence update */
+	public void invite(ServerIdentity me, String who, String blob, long ttlSeconds) throws IOException {
+		long ts = System.currentTimeMillis();
+		String signed = "SCPT-LINK-INVITE-1\n" + me.handle() + "\n" + ts + "\n" + who + "\n" + ttlSeconds + "\n" + sha256Hex(blob.getBytes(StandardCharsets.UTF_8));
+		call("POST", "/invite", "{\"req\":" + MiniJson.quote(me.handle()) + ",\"who\":" + MiniJson.quote(who) + ",\"ttl\":" + ttlSeconds + ",\"blob\":"
+				+ MiniJson.quote(blob) + ",\"ts\":" + ts + ",\"sig\":" + MiniJson.quote(me.sign(signed)) + "}", READ_MILLIS);
+	}
+
+	/** Removes from the server the invite received from {@code sender} */
+	public void inviteDone(ServerIdentity me, String sender) throws IOException {
+		long ts = System.currentTimeMillis();
+		String signed = "SCPT-LINK-INVITE-DONE-1\n" + me.handle() + "\n" + ts + "\n" + sender;
+		call("POST", "/invite/done", "{\"req\":" + MiniJson.quote(me.handle()) + ",\"who\":" + MiniJson.quote(sender) + ",\"ts\":" + ts + ",\"sig\":"
+				+ MiniJson.quote(me.sign(signed)) + "}", READ_MILLIS);
 	}
 
 	/** Deletes this user's record on the server (name, key, address) */
@@ -302,6 +342,10 @@ public final class LinkServerClient {
 			int status = c.getResponseCode();
 			InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
 			String text = in == null ? "" : read(in);
+			if (status == 401 && text.isEmpty()) {
+				// Java hides the text of a 401 to a POST like ours; the protocol has only one reason for it
+				throw new ServerException(status, "access_code", "A valid access code is needed");
+			}
 			Map<String, Object> answer;
 			try {
 				answer = MiniJson.parseObject(text);

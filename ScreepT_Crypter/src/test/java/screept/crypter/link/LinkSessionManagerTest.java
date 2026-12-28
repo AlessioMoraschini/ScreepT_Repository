@@ -54,6 +54,12 @@ public class LinkSessionManagerTest {
 		final BlockingQueue<String> safety = new LinkedBlockingQueue<String>();
 		final BlockingQueue<byte[]> deleted = new LinkedBlockingQueue<byte[]>();
 		volatile String answer = "accept:Friend";
+		final BlockingQueue<String> strangers = new LinkedBlockingQueue<String>();
+
+		@Override
+		public void unknownCaller(String host) {
+			strangers.add(host);
+		}
 
 		@Override
 		public void messageDeleted(LinkContact contact, byte[] tag) {
@@ -146,6 +152,49 @@ public class LinkSessionManagerTest {
 		assertEquals("ciao Alice 😀", aliceEvents.texts.poll(10, TimeUnit.SECONDS));
 		assertTrue(alice.send(a, "hello Bob"));
 		assertEquals("hello Bob", bobEvents.texts.poll(10, TimeUnit.SECONDS));
+	}
+
+	private static LinkTrouble whyNot(LinkSessionManager who, LinkInvite invite) throws Exception {
+		try {
+			who.acceptInvite(invite.toText());
+			fail("joined");
+			return null;
+		} catch (LinkTrouble.JoinException e) {
+			return e.trouble();
+		}
+	}
+
+	@Test(timeout = 120000)
+	public void aFailedInviteSaysWhy() throws Exception {
+		LinkInvite withdrawn = alice.createInvite(false, Arrays.asList(LOCAL + ":" + alice.listenPort(), "10.253.254.1:9"), 10);
+		alice.cancelInvite(withdrawn);
+		assertEquals("the chat answered and hung up", LinkTrouble.NOT_RECOGNIZED, whyNot(bob, withdrawn));
+		LinkInvite nobody = new LinkInvite(false, withdrawn.expiresAtSeconds(), withdrawn.fingerprint(), withdrawn.secret(), Arrays.asList(LOCAL + ":" + alice.listenPort()));
+		alice.close();
+		assertEquals(LinkTrouble.CLOSED, whyNot(bob, nobody));
+	}
+
+	@Test(timeout = 120000)
+	public void aContactDeletedOnOneSideIsExplainedOnBoth() throws Exception {
+		LinkContact[] c = pair();
+		alice.remove(c[0]);
+		waitFor("bob is offline", () -> c[1].state() == LinkContact.State.OFFLINE);
+		for (int i = 0; i < LinkSessionManager.STRANGER_CALLS; i++) {
+			waitFor("not calling", () -> c[1].state() == LinkContact.State.OFFLINE);
+			bob.connectNow(c[1]);
+			waitFor("bob knows why", () -> c[1].state() == LinkContact.State.OFFLINE && c[1].trouble() == LinkTrouble.NOT_RECOGNIZED);
+		}
+		assertEquals(LOCAL, aliceEvents.strangers.poll(20, TimeUnit.SECONDS));
+		assertNull("told once", aliceEvents.strangers.poll(300, TimeUnit.MILLISECONDS));
+	}
+
+	@Test
+	public void networksAreCompared() {
+		byte[] a = { (byte) 192, (byte) 168, 1, 7 }, b = { (byte) 192, (byte) 168, 1, (byte) 200 }, c = { (byte) 192, (byte) 168, 4, 7 };
+		assertTrue(LinkTrouble.sameNetwork(a, b, 24));
+		assertFalse(LinkTrouble.sameNetwork(a, c, 24));
+		assertTrue(LinkTrouble.sameNetwork(a, c, 16));
+		assertEquals(LinkTrouble.CLOSED, LinkTrouble.worse(LinkTrouble.CLOSED, LinkTrouble.OTHER_NETWORK));
 	}
 
 	@Test(timeout = 120000)

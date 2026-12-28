@@ -12,6 +12,9 @@ if defined JAVA_EXE goto run
 if "%SCREEPT_FORCE_NO_JAVA%"=="1" goto nojava
 if defined JAVA_HOME call :check "%JAVA_HOME%\bin\java.exe"
 if defined JAVA_EXE goto run
+rem the first Java of the PATH without starting "where", which is slower
+for %%p in (java.exe) do if not "%%~$PATH:p"=="" call :check "%%~$PATH:p"
+if defined JAVA_EXE goto run
 for /f "delims=" %%p in ('where java.exe 2^>nul') do if not defined JAVA_EXE call :check "%%p"
 if defined JAVA_EXE goto run
 goto nojava
@@ -21,7 +24,8 @@ for %%i in ("%JAVA_EXE%") do set "JAVA_BIN=%%~dpi"
 for %%i in ("%JAVA_BIN%..") do set "JAVA_HOME=%%~fi"
 rem the Java chosen here is also the one the ScreepT launcher finds in PATH
 set "PATH=%JAVA_BIN%;%PATH%"
-call "%JAVA_EXE%" -Dsun.java2d.ddscale=false -Dsun.java2d.noddraw=true -Dsun.java2d.uiScale=1 -Dfile.encoding=utf8 -Xmx256m -Xms128m -jar ScreepT_Launcher.jar %*
+rem no "call" here: it would change the names of the files with a % inside
+"%JAVA_EXE%" -Dsun.java2d.ddscale=false -Dsun.java2d.noddraw=true -Dsun.java2d.uiScale=1 -Dfile.encoding=utf8 -Xmx256m -Xms32m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -jar ScreepT_Launcher.jar %*
 if errorlevel 1 goto error
 exit /b 0
 
@@ -32,10 +36,14 @@ set "JA="
 set "JB="
 set "JM="
 if not exist "%~1" exit /b 1
+rem the "release" file beside Java tells the version without starting it
+if exist "%~dp1..\release" for /f "usebackq tokens=1,2 delims==" %%a in ("%~dp1..\release") do if "%%a"=="JAVA_VERSION" set "JV=%%~b"
+if defined JV goto parse
 "%~1" -version 2>"%TEMP%\screept_jv.txt"
 for /f "tokens=3" %%v in ('findstr /i /c:"version" "%TEMP%\screept_jv.txt"') do if not defined JV set "JV=%%~v"
 del "%TEMP%\screept_jv.txt" 2>nul
 if not defined JV exit /b 1
+:parse
 for /f "tokens=1,2 delims=._-" %%a in ("%JV%") do set "JA=%%a" & set "JB=%%b"
 set "JM=%JA%"
 if "%JA%"=="1" set "JM=%JB%"

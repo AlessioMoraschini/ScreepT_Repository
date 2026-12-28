@@ -40,6 +40,7 @@ import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import initializer.configs.impl.INItializer;
 import resources.GeneralConfig;
+import screept.gui.hints.HintCenter;
 import screept.gui.panels.ConfigurationManagerPanel;
 import screept.gui.utils.BetaNotice;
 import screept.gui.panels.CrypterPanel;
@@ -390,7 +391,7 @@ public class MainGuiUtils {
 	 * Runs the action once the text editor is shown and has finished restoring its session: while it restores, encrypted
 	 * files are refused without a word (no password prompt at launch).
 	 */
-	void whenTextEditorReady(Runnable action) {
+	public void whenTextEditorReady(Runnable action) {
 		if(!ctx.navigator().isTextEditorActive(false)) {
 			ctx.navigator().startTextEditor(ctx.textEditor() == null);
 		}
@@ -435,12 +436,19 @@ public class MainGuiUtils {
 		return (JPanel) ctx.frame().getContentPane();
 	}
 
+	/** Section of the hints now in the main window */
+	String sectionInFront() {
+		return isTextEditorActive(false) ? HintCenter.EDITOR : isCrypterActive(false) ? HintCenter.CRYPTER
+				: isConfManagerActive(false) ? HintCenter.CONFIG : HintCenter.HOME;
+	}
+
 	public void replaceMainPanel(JPanel newMainPanel) {
 		JPanel contentPane = getMainPanel();
 		contentPane.removeAll();
     	contentPane.add(newMainPanel);
     	contentPane.revalidate();
     	contentPane.repaint();
+    	HintCenter.enter(sectionInFront());
 
     	// ENABLE/DISABLE TOP RIGH TOGGLES AND RESIZE CUSTOMIZED FOR PANEL
     	if(newMainPanel instanceof TextEditor) {

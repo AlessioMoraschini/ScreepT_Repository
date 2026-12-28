@@ -254,6 +254,10 @@ final class ChatParts {
 	}
 
 	/** A question whose answers say what they do; the safe one is the default. @return true for {@code yes} */
+	static void tell(Component parent, String title, String html) {
+		JOptionPane.showMessageDialog(parent, wrapped(html, 420), title, JOptionPane.WARNING_MESSAGE);
+	}
+
 	static boolean confirm(Component parent, String title, String message, String yes) {
 		Object[] options = { yes, I18n.t("chat.cancel") };
 		return JOptionPane.showOptionDialog(parent, wrap(escape(message).replace("\n", "<br>"), 380), title, JOptionPane.DEFAULT_OPTION,

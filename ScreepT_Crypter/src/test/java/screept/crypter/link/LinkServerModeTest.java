@@ -59,6 +59,8 @@ public class LinkServerModeTest {
 
 	private static final class Recorder implements LinkSessionManager.Events {
 		final BlockingQueue<String> texts = new LinkedBlockingQueue<String>();
+		final BlockingQueue<String> names = new LinkedBlockingQueue<String>();
+		final BlockingQueue<LinkSessionManager.NamedInvite> named = new LinkedBlockingQueue<LinkSessionManager.NamedInvite>();
 		final List<String> problems = Collections.synchronizedList(new ArrayList<String>());
 
 		@Override
@@ -68,7 +70,13 @@ public class LinkServerModeTest {
 
 		@Override
 		public void contactRequest(LinkSessionManager.ContactRequest request) {
-			request.accept("Friend");
+			names.add(request.invitedName());
+			request.accept("Friend", request.byServer());
+		}
+
+		@Override
+		public void namedInvite(LinkSessionManager.NamedInvite invite) {
+			named.add(invite);
 		}
 
 		@Override
@@ -173,7 +181,7 @@ public class LinkServerModeTest {
 		String db = root.resolve("db.sqlite").toString().replace('\\', '/');
 		Files.write(root.resolve("standalone").resolve("config.php"),
 				("<?php return array('db' => array('dsn' => 'sqlite:" + db + "', 'user' => null, 'password' => null, 'prefix' => 'scpt_'), "
-						+ "'admin_key' => 'k', 'settings' => array('pipe_wait_max' => 0, 'rate_presence' => 60));\n").getBytes(StandardCharsets.UTF_8));
+						+ "'admin_key' => 'k', 'settings' => array('pipe_wait_max' => 0, 'rate_presence' => 60, 'diary_until' => 4000000000));\n").getBytes(StandardCharsets.UTF_8));
 		int port;
 		try (ServerSocket s = new ServerSocket(0)) {
 			port = s.getLocalPort();
@@ -228,7 +236,7 @@ public class LinkServerModeTest {
 		assertFalse("an empty address switches the server off", alice.serverEnabled());
 		assertTrue(alice.saveServerSettings(base + "/", " code ", "Alice", false));
 		assertEquals("a trailing slash is dropped", base, alice.serverUrl());
-		assertEquals("user names are lower case", "alice", alice.serverUsername());
+		assertEquals("user names stay as written", "Alice", alice.serverUsername());
 		assertEquals("code", alice.serverCode());
 		assertFalse(alice.serverShareAddress());
 		String handle = alice.serverHandle();
@@ -236,6 +244,23 @@ public class LinkServerModeTest {
 		alice.close();
 		alice = new LinkSessionManager(Identity.generate(), new File(dir, "other.state"), LOCAL, 0, new Recorder());
 		assertEquals("another identity starts with the default server", LinkServerClient.DEFAULT_URL, alice.serverUrl());
+		assertTrue(alice.serverEnabled());
+	}
+
+	@Test(timeout = 180000)
+	public void neverMeansThatTheServerIsNotUsedAndForgetsUs() throws Exception {
+		assertTrue(alice.saveServerSettings(base, "", "Alice", false));
+		assertTrue(bob.saveServerSettings(base, "", "Bob", false));
+		assertEquals("ok", alice.serverCheck());
+		assertEquals("ok", bob.serverCheck());
+		alice.setServerAllowed(false);
+		assertFalse(alice.serverEnabled());
+		assertEquals("the address stays written", base, alice.serverUrl());
+		waitFor("the server to forget alice", () -> "unknown_user".equals(refusal(bob, "Alice")));
+		assertEquals("no invite goes there", null, alice.createInvite(false, Collections.<String>emptyList(), 10, true).server());
+		assertEquals("no_name", refusal(alice, "Bob"));
+		alice.setServerAllowed(true);
+		waitFor("alice to be back", () -> "sent".equals(refusal(bob, "Alice")));
 	}
 
 	@Test(timeout = 240000)
@@ -267,6 +292,174 @@ public class LinkServerModeTest {
 		assertTrue(bob.send(b, "and back"));
 		assertEquals("and back", aliceEvents.texts.poll(30, TimeUnit.SECONDS));
 		assertEquals("no address was learnt: the server did not publish any", 0, a.addresses().size());
+		String diary = dashboard();
+		assertTrue("the diary of the server tells how it went: " + diary, diary.contains("<td>Connected</td>"));
+	}
+
+	private String dashboard() throws IOException {
+		java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(base.replace("/index.php/v1", "/admin.php")).openConnection();
+		c.setRequestProperty("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString("x:k".getBytes(StandardCharsets.UTF_8)));
+		try (java.util.Scanner in = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A")) {
+			String page = in.next();
+			return page.substring(page.indexOf("id=\"diary\""), page.indexOf("<h3>People</h3>"));
+		}
+	}
+
+	/** The same invite without the addresses: what is left when two phones are on mobile data */
+	private static LinkInvite farAway(LinkInvite i) {
+		return new LinkInvite(false, i.expiresAtSeconds(), i.fingerprint(), i.secret(), Arrays.asList(LinkInvite.serverHint(i.server())));
+	}
+
+	private static LinkTrouble whyNot(LinkSessionManager who, String invite, boolean useServer) throws Exception {
+		try {
+			who.acceptInvite(invite, useServer);
+			throw new AssertionError("it should not connect");
+		} catch (LinkTrouble.JoinException e) {
+			return e.trouble();
+		}
+	}
+
+	@Test(timeout = 240000)
+	public void aFirstMeetingWorksThroughTheServerAlone() throws Exception {
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		LinkInvite made = alice.createInvite(false, Collections.<String>emptyList(), 10, true);
+		assertEquals(base, LinkInvite.parse(made.toText()).server());
+		String text = farAway(made).toText();
+		assertEquals("only who agrees to use the server does", null, whyNot(bob, text, false));
+		assertEquals(0, bob.contacts().size());
+		final LinkContact b = bob.acceptInvite(text, true);
+		waitFor("alice's contact", () -> alice.contacts().size() == 1);
+		final LinkContact a = alice.contacts().get(0);
+		waitFor("both online", () -> a.state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
+		assertTrue("the chat goes on through the server", a.viaServer() && b.viaServer());
+		waitFor("the handles", () -> !a.serverHandle().isEmpty() && !b.serverHandle().isEmpty());
+		assertTrue(bob.send(b, "from far away"));
+		assertEquals("from far away", aliceEvents.texts.poll(30, TimeUnit.SECONDS));
+		assertFalse("used once", alice.isPending(made));
+
+		// the line drops: no address on either side, and they find each other again
+		alice.setAddresses(a, Collections.<String>emptyList(), "");
+		bob.setAddresses(b, Collections.<String>emptyList(), "");
+		waitFor("the server to know both", () -> "ok".equals(alice.serverCheck()) && "ok".equals(bob.serverCheck()));
+		alice.disconnect(a);
+		waitFor("offline", () -> a.state() != LinkContact.State.ONLINE && b.state() != LinkContact.State.ONLINE);
+		alice.connectNow(a);
+		bob.connectNow(b);
+		waitFor("online again", () -> a.state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
+	}
+
+	@Test(timeout = 240000)
+	public void aMeetingAtTheServerThatFailsSaysWhy() throws Exception {
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		LinkInvite made = alice.createInvite(false, Collections.<String>emptyList(), 10, true);
+		String text = farAway(made).toText();
+		assertEquals("bob has the server of the website", LinkTrouble.OTHER_SERVER, whyNot(bob, text, true));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		alice.cancelInvite(made);
+		assertEquals(LinkTrouble.NOBODY_AT_SERVER, whyNot(bob, text, true));
+		assertTrue(bob.saveServerSettings("http://127.0.0.1:1/v1", "", "", false));
+		LinkInvite nowhere = new LinkInvite(false, made.expiresAtSeconds(), made.fingerprint(), made.secret(), Arrays.asList(LinkInvite.serverHint("http://127.0.0.1:1/v1")));
+		assertEquals(LinkTrouble.SERVER_PROBLEM, whyNot(bob, nowhere.toText(), true));
+		assertTrue(alice.saveServerSettings("http://127.0.0.1:1/v1", "", "", false));
+		final LinkInvite lost = alice.createInvite(false, Collections.<String>emptyList(), 10, true);
+		waitFor("the inviter to know that the server is away", () -> alice.serverProblem(lost) != null);
+	}
+
+	private static String refusal(LinkSessionManager who, String name) throws Exception {
+		try {
+			who.inviteByName(name, 10);
+			return "sent";
+		} catch (screept.crypter.link.server.ServerException e) {
+			return e.code();
+		}
+	}
+
+	@Test(timeout = 240000)
+	public void somebodyIsInvitedByUserName() throws Exception {
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertEquals("no_name", refusal(alice, "Bob"));
+		assertTrue(alice.saveServerSettings(base, "", "Alice", false));
+		assertEquals("unknown_user", refusal(alice, "Bob"));
+		assertEquals("own_name", refusal(alice, "ALICE"));
+		assertTrue(bob.saveServerSettings(base, "", "Bob", false));
+		assertEquals("ok", bob.serverCheck());
+
+		LinkInvite made = alice.inviteByName("bob", 10);
+		assertTrue(alice.isPending(made));
+		bob.serverCheck();
+		LinkSessionManager.NamedInvite got = bobEvents.named.poll(30, TimeUnit.SECONDS);
+		assertEquals("Alice", got.username());
+		assertEquals(alice.myFingerprintHex(), got.contactId());
+		bob.serverCheck();
+		assertEquals("shown once, even if the server still has it", null, bobEvents.named.poll(1, TimeUnit.SECONDS));
+		final LinkContact b = bob.acceptNamed(got);
+		assertEquals("who invited sees the name they wrote to", "Bob", aliceEvents.names.poll(30, TimeUnit.SECONDS));
+		waitFor("both online", () -> alice.contacts().size() == 1 && alice.contacts().get(0).state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
+		assertTrue(alice.contacts().get(0).viaServer() && b.viaServer());
+	}
+
+	@Test(timeout = 240000)
+	public void aChatThatIsOnlyDirectStaysSoWhenInvitedAgain() throws Exception {
+		LinkContact[] c = pair();
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		final LinkInvite again = alice.createInvite(false, Arrays.asList(LOCAL + ":" + alice.listenPort()), 10, true);
+		assertEquals(c[1], bob.acceptInvite(again.toText(), false));
+		waitFor("the invite to be used", () -> !alice.isPending(again));
+		waitFor("online", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
+		assertFalse(c[0].viaServer());
+		assertFalse(c[1].viaServer());
+	}
+
+	@Test(timeout = 240000)
+	public void theAccessCodeCanBeGivenWhileTheInviteWaits() throws Exception {
+		Path config = dir.toPath().resolve("srv").resolve("standalone").resolve("config.php");
+		String text = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
+		Files.write(config, text.replace("'settings' => array(", "'settings' => array('access_code' => 'sesame', ").getBytes(StandardCharsets.UTF_8));
+		assertTrue(alice.saveServerSettings(base, "", "Alice", false));
+		assertTrue(bob.saveServerSettings(base, "wrong", "", false));
+		final LinkInvite made = alice.createInvite(false, Collections.<String>emptyList(), 10, true);
+		waitFor("the server to ask", () -> alice.serverNeedsCode(made));
+		assertEquals("access_code", refusal(alice, "Bob"));
+		alice.setServerCode("sesame");
+		waitFor("the server to accept", () -> alice.serverProblem(made) == null && !alice.serverNeedsCode(made));
+		assertEquals("the rest stays", "Alice", alice.serverUsername());
+		try {
+			bob.acceptInvite(farAway(made).toText(), true);
+			fail("the code is wrong");
+		} catch (LinkTrouble.JoinException e) {
+			assertEquals(LinkTrouble.SERVER_PROBLEM, e.trouble());
+			assertTrue(LinkSessionManager.isCodeNeeded(e));
+		}
+		bob.setServerCode("sesame");
+		final LinkContact b = bob.acceptInvite(farAway(made).toText(), true);
+		waitFor("online", () -> b.state() == LinkContact.State.ONLINE);
+	}
+
+	/** Same key = same pipe: what an attempt that failed left there must not stop the next ones */
+	@Test(timeout = 240000)
+	public void aMeetingThatFailedDoesNotSpoilTheNextOne() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0], b = c[1];
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		alice.setViaServer(a, true);
+		bob.setViaServer(b, true);
+		waitFor("the handles", () -> !a.serverHandle().isEmpty() && !b.serverHandle().isEmpty());
+		byte[] token = LinkRelay.token(a.latestKeyCopy());
+		LinkServerClient server = new LinkServerClient(base, "", null);
+		for (int side = 0; side < 2; side++) {
+			server.pipePut(token, side, 1, new byte[] { 0, 1, 7 });
+			server.pipeClose(token, side);
+		}
+		alice.disconnect(a);
+		waitFor("offline", () -> a.state() != LinkContact.State.ONLINE && b.state() != LinkContact.State.ONLINE);
+		alice.setAddresses(a, Collections.<String>emptyList(), "");
+		bob.setAddresses(b, Collections.<String>emptyList(), "");
+		alice.connectNow(a);
+		bob.connectNow(b);
+		waitFor("both online again", () -> a.state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
 	}
 
 	@Test(timeout = 240000)

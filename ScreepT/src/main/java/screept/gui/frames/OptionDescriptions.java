@@ -63,7 +63,7 @@ public final class OptionDescriptions {
 
 	static Map<String, String> graphic() {
 		Map<String, String> m = new HashMap<String, String>();
-		m.put("GUI style", "Look and feel of the whole application: ScreepT Dark (the default dark theme), ScreepT Light, the classic light styles, Nimbus and others.\n\n"
+		m.put("GUI style", "Look and feel of the whole application: ScreepT Dark (the default dark theme), ScreepT Light, ScreepT Neon (cyberpunk), the classic light styles, Nimbus and others.\n\n"
 				+ "The change is applied immediately to every open window. Discard brings back the previous style.");
 		m.put("Theme", "Color theme of the file editor (syntax colors, background, selection).\n\n"
 				+ "It is independent from the GUI style, so you can have a dark window with a light editor, or the opposite. "
@@ -89,6 +89,8 @@ public final class OptionDescriptions {
 				+ "With it off, every file is read and saved with the encoding in the list. It applies to the files opened from now on; the footer shows the encoding of the file in front.");
 		m.put("Spellchecker dictionary", "Dictionary used by the spellchecker of the file editor.\n\nThe spellchecker is switched on and off from the file editor toolbar.");
 
+		m.put("Check JSON and XML while writing", "The first error of a JSON or XML file is underlined as soon as you stop typing; rest the mouse on it to read the reason.\n\n"
+				+ "Files over 1 million characters are checked only on request, from Text, Check JSON / XML.");
 		m.put("Auto-indentation", "When you press Enter, the new line starts with the same indentation as the previous one.");
 		m.put("Close curly braces", "Typing an opening curly brace adds the closing one automatically.");
 		m.put("Close markup tags", "In HTML and XML files, typing the end of an opening tag adds the matching closing tag automatically.");
@@ -131,6 +133,8 @@ public final class OptionDescriptions {
 		m.put("Language", "Language of menus, windows and messages. It changes at once.");
 		m.put("Volume", "Volume of the startup theme, the only sound of ScreepT. The number beside the slider is the current value.");
 		m.put("Save chats every", "Secure chat: a conversation marked \"Save this chat\" is written to disk, encrypted with your key, after this many new messages and always when the chat window is closed. A lower number loses less if the PC stops suddenly; a higher one writes less often.");
+		m.put("Suggest features while I work", "Now and then, when you stop for a moment, a small card in the corner of the window tells you about a feature close to the ones you are using.\n\n"
+				+ "Each one appears by itself only once, never while you type. In Help, Teach me something new, you find them all whenever you want.");
 		m.put("Startup sound", "Plays a 4 second theme when ScreepT starts. ScreepT makes no other sound.");
 		m.put("Tell me about errors", "Shows a window when an unexpected error happens inside ScreepT, so you know that something went wrong.\n\nErrors are written to the log in any case.");
 		m.put("Line endings of new files (EOL)", "Line ending used for new files: LF (Linux / macOS), CRLF (Windows) or CR.\n\nWith \"Keep original line endings\" on, existing files keep their own.");

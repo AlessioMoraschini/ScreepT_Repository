@@ -349,6 +349,7 @@ public final class HomeTerminalSession {
 			return;
 		}
 		userInteracted = true;
+		screept.gui.hints.HintCenter.used("terminal");
 		if (history.isEmpty() || !history.get(history.size() - 1).equals(question)) {
 			history.add(question);
 			if (history.size() > MAX_HISTORY) {

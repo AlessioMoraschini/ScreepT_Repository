@@ -919,15 +919,26 @@ public class CustomTabbedEditorTest {
 		tab.lastLazyInitParserDict = words.getPath(); // as in a new tab: the dictionary of the options, nothing loaded yet
 		SwingUtilities.invokeAndWait(() -> tab.applySpellChecker(true, words.getPath()));
 		long end = System.currentTimeMillis() + 10_000;
-		while (tab.textArea.getParserCount() == 0 && System.currentTimeMillis() < end) {
+		while (spellParsers(tab) == 0 && System.currentTimeMillis() < end) {
 			Thread.sleep(20);
 		}
-		assertEquals(1, tab.textArea.getParserCount());
+		assertEquals(1, spellParsers(tab));
 		SwingUtilities.invokeAndWait(() -> tab.applySpellChecker(true, words.getPath()));
-		assertEquals(1, tab.textArea.getParserCount());
+		assertEquals(1, spellParsers(tab));
 		assertTrue("the folder of the user words is created", new File(gui.texteditor.commons.utils.RsyntaxUtils.userDictionaryFolder, "spellDict_USER.txt").isFile());
 		SwingUtilities.invokeAndWait(() -> tab.applySpellChecker(false, words.getPath()));
-		assertEquals(0, tab.textArea.getParserCount());
+		assertEquals(0, spellParsers(tab));
+	}
+
+	/** The parsers of the text without the check of JSON and XML, always there */
+	private static int spellParsers(TabTextEditorObject tab) {
+		int count = 0;
+		for (int i = 0; i < tab.textArea.getParserCount(); i++) {
+			if (!(tab.textArea.getParser(i) instanceof gui.texteditor.commons.format.DataParser)) {
+				count++;
+			}
+		}
+		return count;
 	}
 
 	// ------------------------------------------------------------------ bookmarks

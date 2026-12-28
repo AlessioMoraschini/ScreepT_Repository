@@ -235,7 +235,12 @@ public final class LinkGroups {
 	}
 
 	/** An invitation to give to somebody: includes a one-time SCPT-Link invite of this PC so they can connect */
-	public synchronized GroupInvite invite(String idHex, boolean viaRelay, List<String> hints, int validMinutes)
+	public GroupInvite invite(String idHex, boolean viaRelay, List<String> hints, int validMinutes) throws IOException, CryptoException {
+		return invite(idHex, viaRelay, hints, validMinutes, false);
+	}
+
+	/** @param viaServer see {@link LinkSessionManager#createInvite(boolean, List, int, boolean)} */
+	public synchronized GroupInvite invite(String idHex, boolean viaRelay, List<String> hints, int validMinutes, boolean viaServer)
 			throws IOException, CryptoException {
 		Entry e = entry(idHex);
 		if (!e.node.isMember()) {
@@ -246,12 +251,17 @@ public final class LinkGroups {
 				it.remove(); // inviting again is changing one's mind
 			}
 		}
-		String link = manager.createInvite(viaRelay, hints, validMinutes).toText();
+		String link = manager.createInvite(viaRelay, hints, validMinutes, viaServer).toText();
 		return new GroupInvite(e.node.groupId(), e.node.groupName(), e.node.relay(), link);
 	}
 
 	/** Accepts an invitation: connects to the member and prepares the request that member (or any other) will approve */
 	public JoinTicket join(String inviteText, String myName, boolean wantHistory) throws IOException, CryptoException {
+		return join(inviteText, myName, wantHistory, false);
+	}
+
+	/** @param useServer whether the member who invites may be reached through the SCPT Link Server too */
+	public JoinTicket join(String inviteText, String myName, boolean wantHistory, boolean useServer) throws IOException, CryptoException {
 		GroupInvite invite = GroupInvite.parse(inviteText);
 		String id = hex(invite.groupId());
 		Entry e;
@@ -283,7 +293,7 @@ public final class LinkGroups {
 		}
 		if (!invite.linkInvite().isEmpty()) {
 			try {
-				LinkContact contact = manager.acceptInvite(invite.linkInvite());
+				LinkContact contact = manager.acceptInvite(invite.linkInvite(), useServer);
 				synchronized (this) {
 					e.via = contact.id();
 					save();

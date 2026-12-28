@@ -77,6 +77,8 @@ import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.om.themes.Themes;
 import gui.texteditor.commons.om.themes.ThemesWrapper;
 import gui.texteditor.commons.utils.RsyntaxUtils;
+import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
+import gui.texteditor.commons.utils.ZoomAnchor;
 import various.common.light.files.om.FileNamed;
 import gui.texteditor.commons.utils.panels.arch.PanelType;
 import initializer.configs.impl.INItializer;
@@ -88,6 +90,7 @@ import multimedia.conversion.gui.PdfSelector2TextFrame;
 import com.formdev.flatlaf.util.UIScale;
 import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
+import screept.gui.hints.HintCenter;
 import screept.gui.panels.quicknotes.QuickNotesDrawer;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.TextEditor;
@@ -186,6 +189,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 
 	public JToggleButton btnToggleFileView;
 	public JToggleButton toggleBtnMap;
+	public JToggleButton toggleBtnStructure;
 	public JToggleButton toggleBtnClipboard;
 	public JToggleButton toggleBtnConsole;
 	public JToggleButton toggleButtonSpellCheck;
@@ -280,6 +284,9 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		// PANELS (on/off)
 		btnToggleFileView = new ToolbarComponents.Toggle(EditorIcons.Kind.SIDEBAR, TextEditTooltips.tooltipFileViewBtn);
 		toggleBtnMap = new ToolbarComponents.Toggle(EditorIcons.Kind.MAP, TextEditTooltips.tooltipMapViewBtn);
+		toggleBtnStructure = new ToolbarComponents.Toggle(EditorIcons.Kind.STRUCTURE, I18n.t("structure.toggle_tip"));
+		toggleBtnStructure.setSelected(currentConfiguration.getTextEditorOpt().structureViewActive);
+		toggleBtnStructure.addActionListener(e -> parent.structurePane.toggle());
 		toggleBtnClipboard = new ToolbarComponents.Toggle(EditorIcons.Kind.CLIPBOARD, TextEditTooltips.tooltipClipboardViewBtn);
 		toggleBtnConsole = new ToolbarComponents.Toggle(EditorIcons.Kind.TERMINAL, TextEditTooltips.tooltipConsoleView);
 		toggleBtnConsole.setSelected(currentConfiguration.getTextEditorOpt().bottomViewActive);
@@ -288,7 +295,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		toggleButtonQuickNotes.addActionListener(e -> QuickNotesDrawer.getInstance(AppContext.live().frame()).toggle());
 		QuickNotesDrawer.addOpenListener(open -> SwingUtilities.invokeLater(() -> toggleButtonQuickNotes.setSelected(open)));
 		toggleButtonSpellCheck = new ToolbarComponents.Toggle(EditorIcons.Kind.SPELL, TextEditTooltips.tooltipSpellChecker);
-		addGroup(strip, btnToggleFileView, toggleBtnMap, toggleBtnClipboard, toggleBtnConsole, toggleButtonQuickNotes, toggleButtonSpellCheck);
+		addGroup(strip, btnToggleFileView, toggleBtnStructure, toggleBtnMap, toggleBtnClipboard, toggleBtnConsole, toggleButtonQuickNotes, toggleButtonSpellCheck);
 
 		// CURRENT FILE
 		btnViewInExplorer = new ToolbarComponents.Button(EditorIcons.Kind.FOLDER_OPEN, TextEditTooltips.tooltipViewInSysExplorer);
@@ -403,6 +410,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		slider_margin = new JSlider(0, 100, 0);
 
 		addHandlers();
+		watchFeatures();
 
 		if(currentConfiguration.getTextEditorOpt().spellChecker) {
 			// Initially not selected
@@ -412,6 +420,34 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		}
 
 		logger.info(this.getClass().getName() + ": ready!");
+	}
+
+	/** What the hints know of the editor: which functions are used, and how to open the ones they suggest */
+	private void watchFeatures() {
+		HintCenter.watch("find", btnFindText);
+		HintCenter.watch("goto", btnGoToLine);
+		HintCenter.watch("save", btnSaveTextFile);
+		btnSaveTextFile.addActionListener(e -> HintCenter.used("file.editor"));
+		HintCenter.watch("new.tab", btnNewTab);
+		HintCenter.watch("open", btnLoadTextFile);
+		HintCenter.watch("open.cmd", btnViewInCmd);
+		HintCenter.watch("format", btntTextFormat);
+		HintCenter.watch("templates", btnTemplates);
+		HintCenter.watch("structure", toggleBtnStructure);
+		HintCenter.watch("map", toggleBtnMap);
+		HintCenter.watch("clipboard", toggleBtnClipboard);
+		HintCenter.watch("console", toggleBtnConsole);
+		HintCenter.action("symbols", () -> gui.texteditor.commons.om.EditorExtras.showSymbols(parent.getCurrentTabEditor().loadedTabObj.textArea));
+		HintCenter.action("macros", () -> gui.texteditor.commons.om.EditorExtras.showMacros(parent.getCurrentTabEditor().loadedTabObj.textArea));
+		HintCenter.action("shortcuts", this::showShortcuts);
+	}
+
+	private void showShortcuts() {
+		HintCenter.used("shortcuts");
+		gui.texteditor.commons.dialogs.ShortcutsDialog.show(parent.parentFrame, saved -> {
+			currentConfiguration.getTextEditorOpt().customShortcuts = saved;
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "customShortcuts", saved);
+		});
 	}
 
 	/** Adds a group of toolbar components to the strip, with a thin separator before it (except for the first group) */
@@ -519,6 +555,12 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 	/** "Text" menu: clean-up and transformations of the selection (or of the whole text when nothing is selected) */
 	private JPopupMenu buildTextMenu() {
 		JPopupMenu menu = new JPopupMenu();
+		if (parent.isDataFile()) {
+			menu.add(menuItem(EditorIcons.Kind.INFO, I18n.t("datacheck.menu_check"), parent::checkCurrentData));
+			menu.add(buttonItem(EditorIcons.Kind.FORMAT, I18n.t("datacheck.menu_format"), btntTextFormat));
+			menu.add(menuItem(EditorIcons.Kind.REMOVE_SPACES, I18n.t("datacheck.menu_minify"), parent::minifyCurrentData));
+			menu.addSeparator();
+		}
 		menu.add(menuItem(EditorIcons.Kind.SORT, I18n.t("toolbar.sort_lines_az"), () -> transformText(t -> TextTransforms.sortLines(t, true))));
 		menu.add(menuItem(EditorIcons.Kind.SORT, I18n.t("toolbar.sort_lines_za"), () -> transformText(t -> TextTransforms.sortLines(t, false))));
 		menu.add(menuItem(EditorIcons.Kind.DEDUPE, I18n.t("toolbar.remove_duplicate_lines"), () -> transformText(TextTransforms::removeDuplicateLines)));
@@ -559,10 +601,7 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		menu.add(menuItem(EditorIcons.Kind.COPY, I18n.t("toolbar.print"),
 				() -> gui.texteditor.commons.om.EditorExtras.print(parent.getCurrentTabEditor().loadedTabObj.textArea)));
 		disableTextEntries(menu);
-		menu.add(menuItem(EditorIcons.Kind.TOOLS, I18n.t("toolbar.keyboard_shortcuts"), () -> gui.texteditor.commons.dialogs.ShortcutsDialog.show(parent.parentFrame, saved -> {
-			currentConfiguration.getTextEditorOpt().customShortcuts = saved;
-			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "customShortcuts", saved);
-		})));
+		menu.add(menuItem(EditorIcons.Kind.TOOLS, I18n.t("toolbar.keyboard_shortcuts"), this::showShortcuts));
 		return menu;
 	}
 
@@ -603,6 +642,19 @@ private void disableTextEntries(JPopupMenu menu) {
 		return menu;
 	}
 
+	/** The zoom keeps still what the mouse points at, in any of the panels; null when it is elsewhere (then the line of the caret is centered) */
+	private ZoomAnchor textUnderMouse() {
+		for (CustomTabbedEditor panel : parent.tabbedEditorsList) {
+			if (panel.loadedTabObj != null && !panel.loadedTabObj.isEmbeddedViewer()) {
+				ZoomAnchor anchor = ZoomAnchor.underMouse(panel.loadedTabObj.textArea);
+				if (anchor != null) {
+					return anchor;
+				}
+			}
+		}
+		return null;
+	}
+
 	/** Changes the font size of the editor, within the limits of the slider */
 	public void zoomBy(int points) {
 		sliderFontSize.setValue(sliderFontSize.getValue() + points);
@@ -620,6 +672,8 @@ private void disableTextEntries(JPopupMenu menu) {
 		menu.add(checkItem(EditorIcons.Kind.WHITESPACE, I18n.t("toolbar.show_whitespace"), options.whiteSpaceVisible, () -> toggleInvisibleCharacters(true)));
 		menu.add(checkItem(EditorIcons.Kind.EOL, I18n.t("toolbar.show_line_ends"), options.markEndOfLine, () -> toggleInvisibleCharacters(false)));
 		menu.add(checkItem(EditorIcons.Kind.TAB_SIZE, I18n.t("toolbar.show_tab_grid"), chckbxShowTabGrid.isSelected(), () -> chckbxShowTabGrid.doClick(0)));
+
+		menu.add(checkItem(EditorIcons.Kind.STRUCTURE, I18n.t("structure.title"), options.structureViewActive, () -> toggleBtnStructure.doClick(0)));
 
 		JMenu tabSizeMenu = new JMenu(I18n.t("toolbar.tab_size"));
 		tabSizeMenu.setIcon(EditorIcons.of(EditorIcons.Kind.TAB_SIZE, 16));
@@ -663,6 +717,7 @@ private void disableTextEntries(JPopupMenu menu) {
 
 	/** Applies a text transformation to the selection, or to the whole text when nothing is selected (one undo step) */
 	private void transformText(UnaryOperator<String> operation) {
+		HintCenter.used("text.transform");
 		TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
 		RSyntaxTextArea textArea = loadedTabObj.textArea;
 		int selectionStart = textArea.getSelectionStart();
@@ -1086,16 +1141,20 @@ private void disableTextEntries(JPopupMenu menu) {
 
 				Font font = loadedTabObj.textArea.getFont();
 				font = new Font(font.getName(), font.getStyle(), sliderFontSize.getValue());
+				ZoomAnchor underMouse = textUnderMouse();
 				lblSIZE.setText(String.valueOf(loadedTabObj.textArea.getFont().getSize()) + " Px");
 				currentConfiguration.getTextEditorOpt().setFont(font);
 				loadedTabObj.textArea.setFont(font);
 				parent.getCurrentTabEditor().applyFontToOtherTabs(font);
 				parent.applyFontToOtherPanels(font);
 
-				Font gutterFont = font.getSize() < 20 ? font.deriveFont(font.getSize()-2) : font.deriveFont(20F);
-				loadedTabObj.currentScrollPane.getGutter().setLineNumberFont(gutterFont);
+				RsyntaxUtils.fitLineNumbers(loadedTabObj.textArea);
 
-				RXTextUtilities.centerLineFullInScrollPane(loadedTabObj.textArea);
+				if (underMouse != null) {
+					underMouse.restore();
+				} else {
+					RXTextUtilities.centerLineFullInScrollPane(loadedTabObj.textArea);
+				}
 
 				GuiUtils.launchThreadSafeSwing(() -> {
 					loadedTabObj.textArea.revalidate();
@@ -1499,7 +1558,7 @@ private void disableTextEntries(JPopupMenu menu) {
 		tabTools = tools;
 		javax.swing.JComponent[] textFunctions = {
 				btnFindText, btnReplaceEscapesSeq, btnSpeak, btnDictate, btnFontChooser, btnTemplates, btnClear, btnRemoveSpaces, btnRemoveWord,
-				btnBase64Conversion, btnBase64Encode, btnBase64Decode, btnOpenInScreepT, btnTailMode, toggleBtnMap, toggleButtonSpellCheck,
+				btnBase64Conversion, btnBase64Encode, btnBase64Decode, btnOpenInScreepT, btnTailMode, toggleBtnMap, toggleBtnStructure, toggleButtonSpellCheck,
 				tabSizeSpinner, comboFileFormat, comboStylesScheme, sliderFontSize, slider_margin, chckbxShowTabGrid, chckbxLockLanguage
 		};
 		for (javax.swing.JComponent component : textFunctions) {

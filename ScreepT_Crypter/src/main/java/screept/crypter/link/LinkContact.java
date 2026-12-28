@@ -55,6 +55,7 @@ public final class LinkContact {
 	byte[] latestKey;
 	byte[] previousKey;
 	private volatile State state = State.OFFLINE;
+	private volatile LinkTrouble trouble;
 	/** When the contact was last known to be there (0 = never since this is kept). */
 	private volatile long lastSeen;
 	/** Messages of a saved chat the user has not seen yet. */
@@ -87,6 +88,11 @@ public final class LinkContact {
 		this.peerStatic = peerStatic.clone();
 		this.latestKey = latestKey == null ? null : latestKey.clone();
 		this.id = hex(SecureLink.fingerprint(peerStatic));
+	}
+
+	/** The id of the contact with that fingerprint */
+	public static String hexOf(byte[] fingerprint) {
+		return hex(fingerprint);
 	}
 
 	static String hex(byte[] b) {
@@ -210,8 +216,20 @@ public final class LinkContact {
 		return state;
 	}
 
+	/** Why the last call did not succeed; null when it did, or when it is not known */
+	public LinkTrouble trouble() {
+		return trouble;
+	}
+
+	void setTrouble(LinkTrouble trouble) {
+		this.trouble = trouble;
+	}
+
 	void setState(State state) {
 		this.state = state;
+		if (state == State.ONLINE) {
+			trouble = null;
+		}
 	}
 
 	/** The texts that did not surely arrive, oldest first (a copy): waiting for the contact, or sent and not confirmed */

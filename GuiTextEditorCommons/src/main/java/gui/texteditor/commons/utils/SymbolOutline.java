@@ -34,15 +34,28 @@ import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
  */
 public final class SymbolOutline {
 
+	/** What a declaration is: it only decides how it is painted */
+	public enum Kind {
+		TYPE, FUNCTION, HEADING, DATA
+	}
+
 	/** A declaration found in the text */
 	public static final class Symbol {
 		/** 0 based line */
 		public final int line;
 		public final String label;
+		/** The label without modifiers, return type and body: what the structure panel shows */
+		public final String name;
+		public final Kind kind;
+		/** Nesting, 0 for the outer declarations */
+		public final int level;
 
-		Symbol(int line, String label) {
+		Symbol(int line, String label, String name, Kind kind, int level) {
 			this.line = line;
 			this.label = label;
+			this.name = name;
+			this.kind = kind;
+			this.level = level;
 		}
 
 		@Override
@@ -53,6 +66,10 @@ public final class SymbolOutline {
 
 	private static final int MAX_LABEL = 110;
 	private static final int MAX_SYMBOLS = 20000;
+	/** Longer lines are data or minified code: no declaration to look for, and the patterns would be slow on them */
+	private static final int MAX_LINE = 2000;
+	private static final int MAX_LEVEL = 12;
+	private static final int TAB_COLUMNS = 4;
 
 	private static final String MODIFIERS = "(?:(?:public|private|protected|static|final|abstract|synchronized|native|default|override|virtual|inline|extern|async|unsafe|internal|sealed|partial|const|export|readonly)\\s+)*";
 
@@ -60,7 +77,10 @@ public final class SymbolOutline {
 	private static final Pattern C_TYPE = Pattern.compile("^\\s*(?:@\\w+\\s+)*" + MODIFIERS + "(?:class|interface|enum|struct|record|trait|object|namespace|union)\\s+[\\w$]+.*$");
 	private static final Pattern C_FUNCTION = Pattern.compile("^\\s*(?:@\\w+(?:\\([^)]*\\))?\\s+)*" + MODIFIERS + "(?:[\\w$<>\\[\\],.?:*&]+\\s+)+([\\w$~]+)\\s*\\([^;]*$");
 
-	private static final Pattern JS = Pattern.compile("^\\s*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?(?:function\\*?\\s+[\\w$]+|class\\s+[\\w$]+|(?:const|let|var)\\s+[\\w$]+\\s*=\\s*(?:async\\s*)?(?:function|\\([^)]*\\)\\s*=>|[\\w$]+\\s*=>)|(?:static\\s+)?(?:async\\s+)?[\\w$]+\\s*\\([^)]*\\)\\s*\\{).*$");
+	private static final Pattern JS = Pattern.compile("^\\s*(?:export\\s+)?(?:default\\s+)?(?:declare\\s+)?(?:abstract\\s+)?(?:async\\s+)?(?:function\\*?\\s+[\\w$]+|(?:class|interface|enum|namespace)\\s+[\\w$]+|(?:const|let|var)\\s+[\\w$]+\\s*=\\s*(?:async\\s*)?(?:function|\\([^)]*\\)\\s*=>|[\\w$]+\\s*=>)|(?:(?:public|private|protected|static|readonly|override|async|get|set)\\s+)*[\\w$]+\\s*\\([^)]*\\)\\s*(?::[^{=;]+)?\\{).*$");
+	private static final Pattern FIRST_WORD = Pattern.compile("^\\s*([\\w$]+)");
+	private static final Pattern LEADING_WORDS = Pattern.compile("^(?:(?:public|private|protected|static|final|abstract|synchronized|native|default|override|virtual|inline|extern|async|unsafe|internal|sealed|partial|const|let|var|export|declare|readonly|local|function\\*?|func|def|sub)\\s+|@\\w+(?:\\([^)]*\\))?\\s+)+");
+	private static final Pattern TYPE_WORD = Pattern.compile("^(?:class|interface|enum|struct|record|trait|object|namespace|union|package|type)\\s.*", Pattern.CASE_INSENSITIVE);
 	private static final Pattern PYTHON = Pattern.compile("^\\s*(?:async\\s+)?(?:def|class)\\s+\\w+.*$");
 	private static final Pattern PHP = Pattern.compile("^\\s*(?:(?:public|private|protected|static|final|abstract)\\s+)*(?:function\\s+&?\\w+|class\\s+\\w+|interface\\s+\\w+|trait\\s+\\w+).*$");
 	private static final Pattern GO = Pattern.compile("^(?:func|type)\\s+.*$");
@@ -85,7 +105,7 @@ public final class SymbolOutline {
 
 	/** True when the type of text is one we know how to read */
 	public static boolean supports(String syntax) {
-		return patternOf(syntax) != null || isCLike(syntax);
+		return patternOf(syntax) != null || isCLike(syntax) || DataOutline.supports(syntax);
 	}
 
 	public static List<Symbol> scan(String text, String syntax) {
@@ -93,8 +113,13 @@ public final class SymbolOutline {
 		if (text == null || text.isEmpty()) {
 			return result;
 		}
+		if (DataOutline.supports(syntax)) {
+			return DataOutline.scan(text, syntax, MAX_SYMBOLS);
+		}
 		boolean cLike = isCLike(syntax);
 		Pattern single = patternOf(syntax);
+		Levels levels = new Levels();
+		boolean js = single == JS;
 		if (!cLike && single == null) {
 			return result;
 		}
@@ -119,16 +144,78 @@ public final class SymbolOutline {
 					}
 				} else if (trimmed.startsWith("/*") && !trimmed.contains("*/")) {
 					inBlockComment = true;
-				} else if (matchesCLike(raw, trimmed)) {
-					result.add(new Symbol(line, shorten(trimmed)));
+				} else if (raw.length() <= MAX_LINE && matchesCLike(raw, trimmed)) {
+					result.add(symbol(line, raw, trimmed, levels));
 				}
-			} else if (single.matcher(raw).matches()) {
-				result.add(new Symbol(line, shorten(raw.trim())));
+			} else if (raw.length() <= MAX_LINE && single.matcher(raw).matches() && !(js && startsWithKeyword(raw))) {
+				result.add(symbol(line, raw, raw.trim(), levels));
 			}
 			line++;
 			start = end + 1;
 		}
 		return result;
+	}
+
+	/** "if (a) {" looks like a method of a class */
+	private static boolean startsWithKeyword(String raw) {
+		Matcher m = FIRST_WORD.matcher(raw);
+		return m.find() && NOT_A_NAME.contains(m.group(1));
+	}
+
+	private static Symbol symbol(int line, String raw, String trimmed, Levels levels) {
+		String label = shorten(trimmed);
+		int hashes = 0;
+		while (hashes < trimmed.length() && trimmed.charAt(hashes) == '#') {
+			hashes++;
+		}
+		if (hashes > 0) {
+			return new Symbol(line, label, label.substring(Math.min(hashes, label.length())).trim(), Kind.HEADING, levels.of(hashes));
+		}
+		String name = LEADING_WORDS.matcher(label).replaceFirst("");
+		int level = levels.of(columns(raw));
+		if (TYPE_WORD.matcher(name).matches()) {
+			return new Symbol(line, label, name.replaceFirst("\\s+(?:extends|implements|throws)\\s.*$", ""), Kind.TYPE, level);
+		}
+		int open = name.indexOf('(');
+		if (open > 0) {
+			// "Map<String, Integer> find(int a)": the last word before the arguments is the name, unless it is an assignment
+			String before = name.substring(0, open).trim();
+			int space = before.indexOf('=') >= 0 ? -1 : before.lastIndexOf(' ');
+			int close = name.indexOf(')', open);
+			name = before.indexOf('=') >= 0 ? before.substring(0, before.indexOf('=')).trim()
+					: before.substring(space + 1) + (close > 0 ? name.substring(open, close + 1) : name.substring(open));
+			return new Symbol(line, label, name, Kind.FUNCTION, level);
+		}
+		return new Symbol(line, label, name, label.startsWith("\\") || label.startsWith("[") ? Kind.HEADING : Kind.FUNCTION, level);
+	}
+
+	private static int columns(String raw) {
+		int columns = 0;
+		for (int i = 0; i < raw.length(); i++) {
+			char c = raw.charAt(i);
+			if (c == '\t') {
+				columns += TAB_COLUMNS;
+			} else if (c == ' ') {
+				columns++;
+			} else {
+				break;
+			}
+		}
+		return columns;
+	}
+
+	/** Nesting from the indentation: a declaration is inside the last one that starts more to the left */
+	private static final class Levels {
+		private final java.util.ArrayDeque<Integer> open = new java.util.ArrayDeque<Integer>();
+
+		int of(int depth) {
+			while (!open.isEmpty() && open.peek() >= depth) {
+				open.pop();
+			}
+			int level = Math.min(open.size(), MAX_LEVEL);
+			open.push(depth);
+			return level;
+		}
 	}
 
 	private static boolean matchesCLike(String raw, String trimmed) {
@@ -149,7 +236,7 @@ public final class SymbolOutline {
 		return !NOT_A_TYPE.contains(firstToken) && !trimmed.contains("=");
 	}
 
-	private static String shorten(String label) {
+	static String shorten(String label) {
 		String clean = label.replace('\t', ' ');
 		if (clean.endsWith("{")) {
 			clean = clean.substring(0, clean.length() - 1).trim();

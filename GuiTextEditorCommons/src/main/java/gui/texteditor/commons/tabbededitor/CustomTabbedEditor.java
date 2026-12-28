@@ -56,6 +56,7 @@ import javax.swing.UIManager;
 import gui.commons.tabs.ViewerIcons;
 import gui.commons.tabbedpaneutils.TabHeadPanel_Full;
 import various.common.light.gui.ShortcutKeys;
+import gui.texteditor.commons.utils.RsyntaxUtils;
 import gui.texteditor.commons.encrypted.EncryptedFileSupport;
 
 import javax.imageio.ImageIO;
@@ -1510,7 +1511,6 @@ public class CustomTabbedEditor implements ITabsManager {
 	}
 
 	private void applyFontToTabs(Font font, boolean includeSelected) {
-		Font gutterFont = font.getSize() < 20 ? font.deriveFont(font.getSize() - 2) : font.deriveFont(20F);
 		for (TabTextEditorObject tab : loadedList.getList()) {
 			if (tab == null || (tab == loadedTabObj && !includeSelected) || tab.isEmbeddedViewer()) {
 				continue;
@@ -1518,9 +1518,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			if (!font.equals(tab.textArea.getFont())) {
 				tab.textArea.setFont(font);
 			}
-			if (!gutterFont.equals(tab.currentScrollPane.getGutter().getFont())) {
-				tab.currentScrollPane.getGutter().setLineNumberFont(gutterFont);
-			}
+			RsyntaxUtils.fitLineNumbers(tab.textArea);
 		}
 	}
 

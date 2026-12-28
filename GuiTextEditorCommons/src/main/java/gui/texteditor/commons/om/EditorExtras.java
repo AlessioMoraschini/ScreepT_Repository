@@ -107,6 +107,7 @@ public final class EditorExtras {
 		area.getActionMap().put(ACT_SELECT_NEXT, new AbstractAction() {
 			@Override
 			public void actionPerformed(ActionEvent e) {
+				FeatureUse.report("select.next");
 				area.multiCaret.selectNext();
 			}
 		});
@@ -162,6 +163,7 @@ public final class EditorExtras {
 
 	/** Starts the recording, or stops it when already recording */
 	public static void toggleMacro(ColumnTextArea area) {
+		FeatureUse.report("macros");
 		if (RTextArea.isRecordingMacro()) {
 			RTextArea.endRecordingMacro();
 			paintRecording(recordingPane.get(), false);
@@ -186,6 +188,7 @@ public final class EditorExtras {
 
 	/** Opens the list of the functions/classes/titles of the text, to jump to one of them */
 	public static void showSymbols(ColumnTextArea area) {
+		FeatureUse.report("symbols");
 		SymbolPicker.show(SwingUtilities.getWindowAncestor(area), area);
 	}
 

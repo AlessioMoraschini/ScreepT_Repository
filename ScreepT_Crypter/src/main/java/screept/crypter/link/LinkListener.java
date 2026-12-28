@@ -43,6 +43,10 @@ public final class LinkListener implements Closeable {
 
 	public interface Handler {
 		void accepted(LinkConnection connection, SecureLink.Candidate matched);
+
+		/** Somebody spoke our language but has no invite or key we know. They were told nothing */
+		default void unknown(String host) {
+		}
 	}
 
 	private static final int MAX_PARALLEL_HANDSHAKES = 16;
@@ -130,7 +134,13 @@ public final class LinkListener implements Closeable {
 			LinkConnection connection = LinkConnection.handshake(socket, link);
 			deadline.close();
 			handler.accepted(connection, link.matched());
-		} catch (IOException | CryptoException | RuntimeException e) {
+		} catch (CryptoException e) {
+			java.net.InetAddress from = socket.getInetAddress();
+			closeQuietly(socket);
+			if (from != null) {
+				handler.unknown(from.getHostAddress());
+			}
+		} catch (IOException | RuntimeException e) {
 			closeQuietly(socket); // cancelled, malformed or not ours: stay silent
 		}
 	}

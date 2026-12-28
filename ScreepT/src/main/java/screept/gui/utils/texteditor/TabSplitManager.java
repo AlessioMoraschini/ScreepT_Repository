@@ -233,6 +233,7 @@ public class TabSplitManager {
 		editor.mainTabList.setTabLayoutPolicy(javax.swing.JTabbedPane.SCROLL_TAB_LAYOUT);
 		textEditor.tabbedEditorsList.add(editor);
 		secondary = editor;
+		screept.gui.hints.HintCenter.used("split");
 
 		tabsArea.removeAll();
 		split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, primary.getTabsComponent(), editor.getTabsComponent());

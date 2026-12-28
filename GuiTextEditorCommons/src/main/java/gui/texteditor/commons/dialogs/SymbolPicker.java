@@ -66,6 +66,7 @@ public final class SymbolPicker {
 		final JList<Symbol> list = new JList<Symbol>(model);
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		list.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+		((javax.swing.JComponent) list.getCellRenderer()).putClientProperty("i18n.content", Boolean.TRUE); // names of the file: never translated
 		list.setVisibleRowCount(16);
 		if (!model.isEmpty()) {
 			list.setSelectedIndex(0);
