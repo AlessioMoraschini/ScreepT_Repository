@@ -410,7 +410,7 @@ public class MainGuiGeneralAppStarter {
 		// the ScreepT Dark editor theme must exist for everyone; the first start after the update gives it to the editor, once
 		EditorThemeInstaller.ensureInstalled();
 		DarkThemeMigration.applyEditorThemeOnce(currentConfiguration);
-		DarkThemeMigration.applyEditorFontOnce(currentConfiguration);
+		DarkThemeMigration.restoreEditorFontOnce(currentConfiguration);
 		registerTabViewers();
 		System.setProperty("file.encoding", currentConfiguration.getGenOpt().getCharset());
 	}

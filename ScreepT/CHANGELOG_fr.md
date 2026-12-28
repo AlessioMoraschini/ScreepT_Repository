@@ -6,6 +6,7 @@
 - Chat sécurisé : écris aussi à qui n'est pas là. Si le chat peut utiliser le serveur, tes messages y attendent, scellés (il ne peut pas les lire), et ton contact les trouve un instant après avoir ouvert ScreepT, même si ton PC est alors éteint. Ils sont effacés du serveur dès leur arrivée, au plus tard après 30 jours. Il faut aux deux cette version (0.6.2 sur Android), le serveur autorisé pour ce chat et avoir été en ligne ensemble une fois depuis la mise à jour. Les fichiers et les groupes demandent toujours que les deux soient en ligne, ou le relais du groupe.
 
 ### Improved
+- Éditeur de fichiers : la police par défaut est de nouveau Consolas. Qui était passé à la nouvelle avec la 0.9.131 la retrouve ; toute autre police reste.
 - Chat sécurisé : chaque message dit où il est (pas encore envoyé, sur le serveur, arrivé), et un chat avec des messages en attente explique pourquoi et quoi faire, avec un bouton.
 - Le relais démarré depuis ScreepT explique dans sa fenêtre ce qu'il est, comment s'en servir et qui peut l'utiliser, et montre combien de chats y passent. Il a aussi des limites par adresse : une seule personne ne peut pas le remplir.
 - Chat sécurisé : plus besoin de reconnecter à la main. À l'ouverture du chat, au choix d'un contact ou au réveil du PC, les lignes qui ne sont vivantes qu'en apparence sont trouvées et refaites en quelques secondes, même si l'autre a changé de réseau ou d'adresse. Sans rien toucher, il s'en aperçoit seul en une demi-minute environ (il faut cette version des deux côtés, et le serveur 0.1.4).

@@ -6,6 +6,7 @@
 - Chat seguro: escreva também para quem não está. Se o chat puder usar o servidor, suas mensagens esperam lá, seladas (ele não pode lê-las), e seu contato as encontra um instante depois de abrir o ScreepT, mesmo que seu PC já esteja desligado. São apagadas do servidor assim que chegam, no máximo após 30 dias. Ambos precisam desta versão (0.6.2 no Android), do servidor permitido para esse chat e de ter estado online juntos uma vez desde a atualização. Arquivos e grupos ainda precisam dos dois online, ou do relay do grupo.
 
 ### Improved
+- Editor de arquivos: a fonte padrão volta a ser Consolas. Quem passou para a nova com a 0.9.131 a recupera; qualquer outra fonte fica.
 - Chat seguro: cada mensagem diz onde está (ainda não enviada, no servidor, entregue), e um chat com mensagens à espera explica por quê e o que fazer, com um botão.
 - O relay iniciado pelo ScreepT explica na sua janela o que é, como se usa e quem pode usá-lo, e mostra quantos chats passam por ele. Também tem limites por endereço: uma só pessoa não consegue enchê-lo.
 - Chat seguro: não é mais preciso reconectar à mão. Ao abrir o chat, escolher um contato ou acordar o PC, as linhas que só parecem vivas são encontradas e refeitas em poucos segundos, mesmo que o outro tenha mudado de rede ou endereço. Sem tocar em nada, ele percebe sozinho em cerca de meio minuto (os dois precisam desta versão, e do servidor 0.1.4).

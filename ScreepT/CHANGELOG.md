@@ -14,6 +14,7 @@
 - Secure chat: write to who is away. If the chat may use the server, your messages wait there, sealed (it cannot read them), and your contact finds them a moment after opening ScreepT, even if your PC is off by then. They are deleted from the server as soon as they arrive, after 30 days at most. Both need this version (0.6.2 on Android), the server allowed for that chat, and to have been online together once since the update. Files and groups still need both online, or the relay of the group.
 
 ### Improved
+- File editor: the default font is Consolas again. Who was moved to the new one by 0.9.131 gets it back; any other font stays.
 - Secure chat: every message says where it is (not sent yet, on the server, arrived), and a chat with messages that wait says why and what to do, with a button.
 - The relay started from ScreepT explains in its window what it is, how to use it and who can use it, and shows how many chats pass through it. It also has limits for each address, so one person cannot fill it.
 - Secure chat: nothing to reconnect by hand any more. Opening the chat, choosing a contact or waking up the PC finds the lines that only look alive and makes them again in a few seconds, even when the other one changed network or address. Left alone, it notices by itself in about half a minute (both need this version, and server 0.1.4).
