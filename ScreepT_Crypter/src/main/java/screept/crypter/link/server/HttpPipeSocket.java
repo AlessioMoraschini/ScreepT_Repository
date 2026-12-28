@@ -43,6 +43,12 @@ public final class HttpPipeSocket extends Socket {
 	private static final int MAX_CHUNK_BYTES = 16384;
 	/** Network trouble is tolerated this long before the stream fails */
 	private static final long FAILURE_WINDOW_MILLIS = 30000;
+	/** ...and for at least these attempts: a phone that slept half a minute after one failure has not tried for half a minute */
+	private static final int FAILURES = 4;
+	/** So many chunks, either way, in so little time: somebody writes. Sizes say nothing (they are padded), and by themselves the two send one every half minute. */
+	private static final int TALK_CHUNKS = 3;
+	private static final long TALK_MILLIS = 8000;
+	private static final long MINUTE = 60000L;
 
 	private final LinkServerClient client;
 	private final byte[] token;
@@ -50,19 +56,79 @@ public final class HttpPipeSocket extends Socket {
 	private int waitSeconds = MAX_WAIT_SECONDS;
 	private int chunkBytes = MAX_CHUNK_BYTES;
 	private boolean limitsKnown;
+	private int failures;
+	private volatile int nextMillis;
+	private volatile long talkedAt = System.currentTimeMillis();
+	/** When the last chunks passed, guarded by itself */
+	private final Deque<Long> passed = new ArrayDeque<Long>();
 
 	private final Object readLock = new Object();
 	private final Deque<byte[]> inbox = new ArrayDeque<byte[]>();
 	private int inboxOffset;
-	private int lastSeq;
+	private volatile int lastSeq;
 	private boolean peerSeen;
 	private boolean remoteClosed;
+
+	private final Object sent = new Object();
+	private boolean sentSomething;
 
 	private final Object writeLock = new Object();
 	private int nextSeq = 1;
 
 	private volatile boolean closed;
 	private volatile int timeoutMillis;
+
+	/**
+	 * One small question for all the silent pipes of a device replaces the polls of each: a pipe where nobody writes rests here until
+	 * it is told that there is something (or for {@link #REST_MILLIS}, if nobody tells anything).
+	 */
+	public static final class Bell {
+		private final java.util.Set<HttpPipeSocket> resting = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		private volatile boolean works;
+
+		public void setWorks(boolean works) {
+			this.works = works;
+		}
+
+		public java.util.List<HttpPipeSocket> resting() {
+			return new java.util.ArrayList<HttpPipeSocket>(resting);
+		}
+
+		public void ringAll() {
+			for (HttpPipeSocket p : resting()) {
+				p.ring();
+			}
+		}
+	}
+
+	private static final int REST_MILLIS = 25000;
+
+	/** Ends the pause between two polls: there is something to read, or somebody wants to know now */
+	public void ring() {
+		synchronized (sent) {
+			sentSomething = true;
+			sent.notifyAll();
+		}
+	}
+
+	/** How the server is asked about this pipe: token/side/last chunk read */
+	public String place() {
+		return LinkServerClient.hex(token) + "/" + side + "/" + lastSeq;
+	}
+
+	private void rest() throws IOException {
+		Bell bell = client.bell;
+		if (bell == null || !bell.works || waitSeconds > 0 || System.currentTimeMillis() - talkedAt < MINUTE) {
+			quiet(pace());
+			return;
+		}
+		bell.resting.add(this);
+		try {
+			quiet(REST_MILLIS);
+		} finally {
+			bell.resting.remove(this);
+		}
+	}
 
 	public HttpPipeSocket(LinkServerClient client, byte[] token, int side) {
 		this.client = client;
@@ -102,7 +168,7 @@ public final class HttpPipeSocket extends Socket {
 			if (System.currentTimeMillis() >= deadline) {
 				return false;
 			}
-			pause(waitSeconds == 0 ? 600 : 0);
+			pause(waitSeconds == 0 ? Math.max(700, nextMillis) : 0);
 		}
 		throw new SocketException("Socket closed");
 	}
@@ -110,6 +176,8 @@ public final class HttpPipeSocket extends Socket {
 	/** One request to the server; chunks that arrive are queued in order. Called with the read lock held. */
 	private void pollOnce(int wait) throws IOException {
 		LinkServerClient.PipePoll poll = client.pipePoll(token, side, lastSeq, wait);
+		failures = 0;
+		nextMillis = poll.nextMillis;
 		if (poll.peerPresent) {
 			peerSeen = true;
 		}
@@ -119,6 +187,7 @@ public final class HttpPipeSocket extends Socket {
 			}
 			lastSeq = chunk.seq;
 			if (chunk.data.length > 0) {
+				passed();
 				inbox.add(chunk.data);
 			}
 		}
@@ -129,6 +198,10 @@ public final class HttpPipeSocket extends Socket {
 
 	/** Rethrows what cannot be waited out; returns the time the trouble started */
 	private long tolerate(IOException e, long failingSince) throws IOException {
+		if (isBusy(e)) { // it is there and will answer: not a failure of the line
+			pause(busyPause());
+			return 0;
+		}
 		if (e instanceof ServerException) {
 			int status = ((ServerException) e).status();
 			if (status != 429 && status < 500) {
@@ -137,11 +210,62 @@ public final class HttpPipeSocket extends Socket {
 		}
 		long now = System.currentTimeMillis();
 		long since = failingSince == 0 ? now : failingSince;
-		if (now - since > FAILURE_WINDOW_MILLIS) {
+		if (++failures >= FAILURES && now - since > FAILURE_WINDOW_MILLIS) {
 			throw e;
 		}
 		pause(1500);
 		return since;
+	}
+
+	static boolean isBusy(IOException e) {
+		return e instanceof ServerException && "busy".equals(((ServerException) e).code());
+	}
+
+	/** Never the same for everybody, or they would all come back together */
+	private static long busyPause() {
+		return 1000 + (long) (Math.random() * 2000);
+	}
+
+	private void passed() {
+		long now = System.currentTimeMillis();
+		synchronized (passed) {
+			passed.add(now);
+			if (passed.size() > TALK_CHUNKS) {
+				passed.remove();
+			}
+			if (passed.size() == TALK_CHUNKS && now - passed.peek() < TALK_MILLIS) {
+				talkedAt = now;
+			}
+		}
+	}
+
+	/** Between two polls: short while the two talk, longer and longer when they do not, for the server and for the battery */
+	long pace() {
+		if (waitSeconds > 0) {
+			return nextMillis; // a server before 0.1.4 keeps the request waiting
+		}
+		long silent = System.currentTimeMillis() - talkedAt;
+		return Math.max(nextMillis, silent < MINUTE ? 500 : silent < 5 * MINUTE ? 1000 : silent < 30 * MINUTE ? 2500 : 5000);
+	}
+
+	/** A pause that ends when something is sent: an answer is probably on its way */
+	private void quiet(long millis) throws IOException {
+		if (millis <= 0) {
+			return;
+		}
+		synchronized (sent) {
+			if (!sentSomething) {
+				try {
+					sent.wait(millis);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					throw new IOException("Interrupted", e);
+				}
+			}
+			if (sentSomething) {
+				sentSomething = false;
+			}
+		}
 	}
 
 	private static void pause(long millis) throws IOException {
@@ -218,8 +342,8 @@ public final class HttpPipeSocket extends Socket {
 						} catch (IOException e) {
 							failingSince = tolerate(e, failingSince);
 						}
-						if (inbox.isEmpty() && !remoteClosed && waitSeconds == 0) {
-							pause(600);
+						if (inbox.isEmpty() && !remoteClosed) {
+							rest();
 						}
 					}
 				}
@@ -295,16 +419,27 @@ public final class HttpPipeSocket extends Socket {
 	/** One chunk, retried with the same number: the server ignores a repeat, so a lost answer does not duplicate bytes */
 	private void send(byte[] piece) throws IOException {
 		IOException last = null;
+		passed();
+		long giveUp = System.currentTimeMillis() + MINUTE;
 		for (int attempt = 0; attempt < 4; attempt++) {
 			try {
 				client.pipePut(token, side, nextSeq, piece);
 				nextSeq++;
+				synchronized (sent) {
+					sentSomething = true;
+					sent.notifyAll();
+				}
 				return;
 			} catch (ServerException e) {
 				if (e.status() != 429 && e.status() < 500) {
 					throw e;
 				}
 				last = e;
+				if (isBusy(e) && System.currentTimeMillis() < giveUp && !closed) {
+					attempt--;
+					pause(busyPause());
+					continue;
+				}
 			} catch (IOException e) {
 				last = e;
 			}
@@ -349,6 +484,9 @@ public final class HttpPipeSocket extends Socket {
 			return;
 		}
 		closed = true;
+		synchronized (sent) {
+			sent.notifyAll();
+		}
 		try {
 			client.pipeClose(token, side);
 		} catch (IOException e) {

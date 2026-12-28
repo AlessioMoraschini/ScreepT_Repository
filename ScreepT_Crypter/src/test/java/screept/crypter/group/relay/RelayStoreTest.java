@@ -83,4 +83,51 @@ public class RelayStoreTest {
 		assertFalse(GroupRelayLauncher.stop(dir));
 		assertFalse("forgotten", pid.exists());
 	}
+
+	@Test
+	public void theFileOnlyGrowsAndACutTailLosesOnlyItself() throws Exception {
+		File dir = folder();
+		GroupNode a = GroupNode.create("G", "A", new byte[32]);
+		RelayStore store = new RelayStore(dir);
+		File file = null;
+		long before = 0;
+		for (int i = 0; i < 5; i++) {
+			a.send("text " + i);
+			assertTrue(store.holder(a.groupId()).receive(a.missingFor(NOTHING)) > 0);
+			file = dir.listFiles((d, n) -> n.endsWith(".grp"))[0];
+			assertTrue(file.length() > before);
+			before = file.length();
+		}
+		int all = a.missingFor(NOTHING).size();
+		assertEquals(0, store.holder(a.groupId()).receive(a.missingFor(NOTHING)));
+		assertEquals("what is known is not written again", before, file.length());
+		assertEquals(all, new RelayStore(dir).holder(a.groupId()).missingFor(NOTHING).size());
+		try (java.io.RandomAccessFile cut = new java.io.RandomAccessFile(file, "rw")) {
+			cut.setLength(before - 5);
+		}
+		RelayStore again = new RelayStore(dir);
+		assertTrue(again.holder(a.groupId()).missingFor(NOTHING).size() >= all - 1);
+		again.holder(a.groupId()).receive(a.missingFor(NOTHING));
+		assertEquals(all, new RelayStore(dir).holder(a.groupId()).missingFor(NOTHING).size());
+		assertTrue(file.setLastModified(System.currentTimeMillis() - 200L * 86400000));
+		assertEquals("a group nobody uses goes away", 0, new RelayStore(dir).groupCount());
+	}
+
+	@Test
+	public void oneAddressCannotFillTheRelay() throws Exception {
+		RelayStore store = new RelayStore(folder());
+		int kept = 0;
+		for (int i = 0; i < RelayStore.MAX_NEW_A_DAY + 5; i++) {
+			GroupNode g = GroupNode.create("G" + i, "A", new byte[32]);
+			screept.crypter.group.GroupTarget t = store.holder(g.groupId(), "somebody");
+			kept += t != null && t.receive(g.missingFor(NOTHING)) > 0 ? 1 : 0;
+		}
+		assertEquals(RelayStore.MAX_NEW_A_DAY, kept);
+		assertTrue("the others go on", store.holder(GroupNode.create("G", "B", new byte[32]).groupId(), "another") != null);
+		screept.crypter.link.RelayGuests guests = new screept.crypter.link.RelayGuests(2, 10);
+		java.net.InetAddress far = java.net.InetAddress.getByName("198.51.100.7");
+		assertTrue(guests.enters(far) && guests.enters(far) && !guests.enters(far));
+		guests.left(far);
+		assertTrue(guests.enters(far) && guests.enters(java.net.InetAddress.getByName("198.51.100.8")));
+	}
 }

@@ -80,6 +80,8 @@ public final class LinkSessionManager implements Closeable {
 	/** Two connections made at the same moment by the two sides: within this time only one is kept, the same on both. */
 	private static final int TWIN_MILLIS = 5000;
 	private static final int REDIAL_CONNECT_MILLIS = 4000;
+	/** An address of a home network answers at once or is not here; used when there is also the server to try */
+	private static final int REDIAL_LAN_MILLIS = 1500;
 	private static final int MAX_ADDRESSES = 6;
 	/** Who made the invite looks at the server every 12 seconds at most */
 	private static final int JOIN_SERVER_MILLIS = 40000;
@@ -97,6 +99,14 @@ public final class LinkSessionManager implements Closeable {
 		}
 
 		default void messageReceived(LinkContact contact, String text, long timeMillis) {
+		}
+
+		/** The texts told up to now should be safe on disk when this returns: the server is about to delete its copy. Never on the screen thread. */
+		default void messagesStored() {
+		}
+
+		/** The server is being asked for what waits there (true), and the answer has come or not (false): only when somebody looks */
+		default void checking(boolean now, boolean worked) {
 		}
 
 		/** The contact deleted a text of theirs: {@code tag} is {@link LinkSessionManager#textTag}. */
@@ -141,6 +151,10 @@ public final class LinkSessionManager implements Closeable {
 
 		/** Something happened with a contact: one of the {@code NOTICE_*} codes (the window has the words for them). */
 		default void notice(LinkContact contact, String code) {
+		}
+
+		/** What {@link #serverStatus} says has changed */
+		default void serverStatusChanged() {
 		}
 
 		/** This PC has another address than last time ({@code publicOne}: the one on the internet): who has the old one cannot call us. */
@@ -296,6 +310,10 @@ public final class LinkSessionManager implements Closeable {
 		final LinkConnection connection;
 		final boolean initiator;
 		final long startedAt = System.currentTimeMillis();
+		/** When the last frame came: a line can be dead without saying so */
+		volatile long heardAt = startedAt;
+		/** The contact answers a ping that asks for it (see {@link #probe}) */
+		volatile boolean answersPings;
 		volatile boolean closing;
 		/** The other side has accepted us and has the key: only now something can be sent. */
 		volatile boolean ready;
@@ -307,7 +325,9 @@ public final class LinkSessionManager implements Closeable {
 		final Object sendLock = new Object();
 		volatile int rxCount;
 		/** The contact said its level, or showed that its version never does. Until then nobody knows if it confirms the texts it gets. */
-		private boolean levelKnown;
+		private volatile boolean levelKnown;
+		/** The contact knows letters: texts travel with their id, and can also be left at the server */
+		volatile boolean letters;
 		/** An old version: what it got will never be known. */
 		volatile boolean neverConfirms;
 		volatile boolean ackWaiting;
@@ -406,6 +426,7 @@ public final class LinkSessionManager implements Closeable {
 	/** After {@link #close} nothing is written: another manager may already use the same files. */
 	private volatile boolean sealed;
 	private volatile LinkUpnp upnp;
+	private final LinkMail mail = new LinkMail(this);
 
 	/**
 	 * Loads the contacts, starts listening and connecting.
@@ -441,7 +462,13 @@ public final class LinkSessionManager implements Closeable {
 		this.groups = new LinkGroups(me, new File(storeFile.getAbsoluteFile().getParentFile(), "link-groups.scpt"), this, events);
 		scheduler.scheduleWithFixedDelay(this::pingAll, PING_SECONDS, PING_SECONDS, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(this::reconnectAll, 1, RECONNECT_SECONDS, TimeUnit.SECONDS);
-		scheduler.scheduleWithFixedDelay(this::serverTick, 5, SERVER_TICK_SECONDS, TimeUnit.SECONDS);
+		LinkServerClient server = serverClient();
+		if (server != null) {
+			server.trustFastPath(state.serverFast);
+		}
+		mail.start(scheduler);
+		scheduler.schedule(() -> run(this::serverTick), 400, TimeUnit.MILLISECONDS);
+		scheduler.scheduleWithFixedDelay(() -> run(this::serverTickIfDue), 5, SERVER_LOOK_SECONDS, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(() -> noteOwnAddress(LinkNet.primaryAddress(), false), 0, OWN_ADDRESS_SECONDS, TimeUnit.SECONDS);
 		if (state.upnp) {
 			startUpnp();
@@ -748,6 +775,9 @@ public final class LinkSessionManager implements Closeable {
 		}
 		String status = serverCheck(); // the server must know us before it answers
 		if (!"ok".equals(status)) {
+			if (SERVER_CLOSED.equals(status)) {
+				throw new ServerException(401, "access_code", "A valid access code is needed");
+			}
 			server.lookup(serverIdentity(), wanted); // the same refusal, with its code
 			throw new IOException(status);
 		}
@@ -903,6 +933,12 @@ public final class LinkSessionManager implements Closeable {
 			if (server == null) {
 				return; // the server was switched off meanwhile: only the direct ways are left
 			}
+			if (keepOut()) {
+				pending.codeNeeded = true;
+				pending.serverProblem = SERVER_CLOSED;
+				sleep(1000);
+				continue;
+			}
 			try {
 				boolean here = server.pipePoll(token, 1, 0, 0).peerPresent;
 				pending.serverProblem = null;
@@ -912,7 +948,11 @@ public final class LinkSessionManager implements Closeable {
 					onAccepted(LinkDialer.meetViaServer(server, token, 1, link), link.matched());
 				}
 			} catch (IOException e) {
-				pending.codeNeeded = isCodeNeeded(e);
+				if (isCodeNeeded(e)) {
+					serverFailed(e);
+					continue;
+				}
+				pending.codeNeeded = false;
 				pending.serverProblem = e.getMessage() == null ? e.toString() : e.getMessage();
 			} catch (CryptoException e) {
 				// who came does not know the secret of the invite
@@ -1176,6 +1216,9 @@ public final class LinkSessionManager implements Closeable {
 			old.close(false);
 			settle(old);
 		}
+		synchronized (contact.queue) {
+			contact.onLine = session.unacked;
+		}
 		boolean clean = false;
 		boolean failed = false;
 		try {
@@ -1217,6 +1260,9 @@ public final class LinkSessionManager implements Closeable {
 			}
 			if (!closed) {
 				persist();
+				if (last && !clean && !wanted && session.ready) {
+					lineFell();
+				}
 				if (stranger) {
 					events.contactsChanged();
 					if (!wanted) {
@@ -1246,7 +1292,7 @@ public final class LinkSessionManager implements Closeable {
 		if (session.initiator) {
 			connection.waitingForAcceptance(false);
 		}
-		connection.send(SecureLink.TYPE_CAPS, new byte[] { (byte) LinkFiles.LEVEL }); // before any text can leave
+		connection.send(SecureLink.TYPE_CAPS, new byte[] { (byte) LinkFiles.LEVEL, CAP_ANSWERS_PINGS | CAP_LETTERS }); // before any text can leave
 		session.ready = true;
 		contact.seenAt(System.currentTimeMillis());
 		synchronized (lock) {
@@ -1334,10 +1380,10 @@ public final class LinkSessionManager implements Closeable {
 			} else {
 				// the first word of the session: how much of the previous one arrived
 				changed = !contact.doubt.isEmpty();
-				List<String> again = new ArrayList<String>();
+				List<LinkContact.Sent> again = new ArrayList<LinkContact.Sent>();
 				for (LinkContact.Sent sent : contact.doubt) {
 					if (!Arrays.equals(tag, contact.doubtTag) || sent.last > count) {
-						again.add(sent.text);
+						again.add(sent);
 					}
 				}
 				contact.doubt.clear();
@@ -1349,6 +1395,26 @@ public final class LinkSessionManager implements Closeable {
 			persist();
 			session.reply(() -> flushQueue(session));
 		}
+	}
+
+	/**
+	 * The contact knew letters and does not any more: it went back to an older version. @return true when something had already left in a
+	 * way it cannot read: the session begins again, and that is sent once more as it likes it.
+	 */
+	private boolean wentBack(Session session) {
+		LinkContact contact = session.contact;
+		if (contact.mailOut() == null) {
+			return false;
+		}
+		contact.setMailOut(null);
+		contact.forgetPosted();
+		synchronized (contact.queue) {
+			if (session.unacked.isEmpty()) {
+				return false;
+			}
+		}
+		session.close(false);
+		return true;
 	}
 
 	/** The contact has a version that never confirms: what left counts as arrived, what was in doubt goes out again. */
@@ -1444,15 +1510,38 @@ public final class LinkSessionManager implements Closeable {
 			if (frame == null) {
 				return false;
 			}
+			session.heardAt = System.currentTimeMillis();
 			if (!session.levelKnown && frame.type != SecureLink.TYPE_READY && frame.type != SecureLink.TYPE_CAPS && frame.type != SecureLink.TYPE_CLOSE) {
 				session.levelKnown = true; // who confirms says its level before anything else
-				neverConfirms(session);
+				if (!wentBack(session)) {
+					neverConfirms(session);
+				}
 			}
 			switch (frame.type) {
 			case SecureLink.TYPE_TEXT:
 				contact.seenAt(System.currentTimeMillis());
 				events.messageReceived(contact, clean(new String(frame.data, StandardCharsets.UTF_8)), System.currentTimeMillis());
 				confirmText(session);
+				mail.active();
+				break;
+			case SecureLink.TYPE_NOTE:
+				contact.seenAt(System.currentTimeMillis());
+				LinkLetter.Note note = LinkLetter.Note.of(frame.data);
+				if (note != null) {
+					noteArrived(contact, note, Long.MAX_VALUE);
+				}
+				confirmText(session);
+				mail.active();
+				break;
+			case SecureLink.TYPE_MAILBOX:
+				contact.setMailOut(frame.data);
+				if (contact.mailOut() == null) {
+					contact.forgetPosted();
+				}
+				persist();
+				break;
+			case SecureLink.TYPE_RECEIVED:
+				confirmed(contact, LinkLetter.idsOf(frame.data));
 				break;
 			case SecureLink.TYPE_ACK:
 				onAck(session, frame.data);
@@ -1462,6 +1551,15 @@ public final class LinkSessionManager implements Closeable {
 				break;
 			case SecureLink.TYPE_PING:
 				contact.seenAt(System.currentTimeMillis());
+				if (frame.data.length > 0) { // it asks whether we are really here
+					session.reply(() -> {
+						try {
+							session.connection.send(SecureLink.TYPE_PING, new byte[0]);
+						} catch (IOException | CryptoException e) {
+							// the reading side finds out
+						}
+					});
+				}
 				break;
 			case SecureLink.TYPE_CAPS:
 				synchronized (lock) {
@@ -1469,7 +1567,14 @@ public final class LinkSessionManager implements Closeable {
 						contact.setPeerLevel(frame.data.length > 0 ? frame.data[0] & 0xff : 0);
 					}
 				}
+				session.answersPings = frame.data.length > 1 && (frame.data[1] & CAP_ANSWERS_PINGS) != 0;
+				session.letters = frame.data.length > 1 && (frame.data[1] & CAP_LETTERS) != 0;
 				session.levelKnown = true;
+				if (session.letters) {
+					session.reply(() -> sendMailbox(session));
+				} else if (wentBack(session)) {
+					break;
+				}
 				if (frame.data.length == 0 || (frame.data[0] & 0xff) < LinkFiles.LEVEL_ACK) {
 					neverConfirms(session);
 				}
@@ -1662,10 +1767,12 @@ public final class LinkSessionManager implements Closeable {
 			session = sessions.get(contact.id());
 		}
 		synchronized (contact.flushLock) {
-			if (session != null && session.ready && contact.queued() == 0 && transmit(session, text)) {
+			mail.active();
+			LinkContact.Sent sent = new LinkContact.Sent(text);
+			if (session != null && session.ready && contact.nothingWaits() && transmit(session, sent)) {
 				return true;
 			}
-			contact.queue.add(text);
+			contact.queue.add(sent);
 		}
 		persist(); // the queue is saved: closing ScreepT does not lose what waits for an offline contact
 		synchronized (lock) {
@@ -1673,9 +1780,11 @@ public final class LinkSessionManager implements Closeable {
 		}
 		if (session != null && session.ready) {
 			flushQueue(session); // it came back between the two
+		} else {
+			mail.postSoon(contact);
 		}
 		events.stateChanged(contact);
-		return contact.queued() == 0;
+		return contact.nothingWaits();
 	}
 
 	/** Remembers how many messages of this chat the user has not seen, for the next start. */
@@ -1748,22 +1857,29 @@ public final class LinkSessionManager implements Closeable {
 		events.contactsChanged();
 	}
 
-	private boolean transmit(Session session, String text) {
+	private boolean transmit(Session session, LinkContact.Sent sent) {
 		synchronized (session.sendLock) {
-			List<String> parts = split(text);
-			LinkContact.Sent sent = new LinkContact.Sent(text, session.txCount + parts.size());
+			List<LinkLetter.Note> parts = sent.notes();
+			boolean letters = session.letters || (!session.levelKnown && session.contact.mailOut() != null); // as last time, until it says otherwise
 			synchronized (session.contact.queue) {
 				if (session.settled || session.closing) {
 					return false;
 				}
 				session.txCount += parts.size();
+				sent.last = session.txCount;
+				sent.leftAt = System.currentTimeMillis();
+				sent.plain = !letters;
 				if (!session.neverConfirms) {
 					session.unacked.add(sent); // before it leaves: the answer may be quicker than us
 				}
 			}
 			try {
-				for (String part : parts) {
-					session.connection.sendText(part);
+				for (LinkLetter.Note part : parts) {
+					if (letters) {
+						session.connection.send(SecureLink.TYPE_NOTE, part.toBytes());
+					} else {
+						session.connection.sendText(part.text);
+					}
 				}
 				return true;
 			} catch (IOException | CryptoException e) {
@@ -1798,12 +1914,175 @@ public final class LinkSessionManager implements Closeable {
 		return parts;
 	}
 
+	/** Gives the contact what it needs to leave letters for us, or takes it back when this chat may not use the server */
+	private void sendMailbox(Session session) {
+		if (!session.letters) {
+			return;
+		}
+		try {
+			byte[] secret = new byte[0];
+			if (serverEnabled() && session.contact.viaServer()) {
+				secret = session.contact.nextMailIn();
+				persist(); // before it is told: a letter to a box we forgot would be lost
+			}
+			session.connection.send(SecureLink.TYPE_MAILBOX, secret);
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+		}
+	}
+
+	// ------------------------------------------------------------------------- what LinkMail needs
+
+	void run(Runnable work) {
+		if (!closed) {
+			try {
+				executor.execute(work);
+			} catch (java.util.concurrent.RejectedExecutionException e) {
+				// closing
+			}
+		}
+	}
+
+	boolean serverUsable() {
+		return !closed && serverEnabled() && !keepOut();
+	}
+
+	void problem(String text) {
+		events.problem(text);
+	}
+
+	void changed(LinkContact contact) {
+		events.stateChanged(contact);
+	}
+
+	/** A text with its id, from the line or from a letter: shown once. @param at when it was certainly already written */
+	void noteArrived(LinkContact contact, LinkLetter.Note note, long at) {
+		synchronized (contact.arriving) {
+			if (contact.firstTime(note.id)) {
+				long now = System.currentTimeMillis();
+				events.messageReceived(contact, clean(note.text), at == Long.MAX_VALUE ? now : Math.min(now, Math.max(note.time, now - OLDEST_LETTER_MILLIS)));
+			}
+		}
+		mail.changed();
+	}
+
+	/** The server keeps them 30 days; a clock can be wrong */
+	private static final long OLDEST_LETTER_MILLIS = 31 * 86400000L;
+
+	/** What the letters brought is safe here */
+	void stored() {
+		events.messagesStored();
+		persist();
+	}
+
+	/** There is a line on which this contact can be told what arrived */
+	boolean takesReceipts(LinkContact contact) {
+		synchronized (lock) {
+			Session session = sessions.get(contact.id());
+			return session != null && session.ready && session.letters;
+		}
+	}
+
+	java.util.concurrent.Future<?> submit(Runnable work) {
+		try {
+			return executor.submit(work);
+		} catch (java.util.concurrent.RejectedExecutionException e) {
+			return null;
+		}
+	}
+
+	/** The contact has these texts of ours */
+	void confirmed(LinkContact contact, List<String> ids) {
+		if (contact.confirmed(ids)) {
+			persist();
+			events.stateChanged(contact);
+			Session session;
+			synchronized (lock) {
+				session = sessions.get(contact.id());
+			}
+			if (session != null && session.ready) {
+				session.reply(() -> flushQueue(session));
+			}
+		}
+	}
+
+	/** @return false when there is no line for it */
+	boolean sendReceived(LinkContact contact, byte[] ids) {
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		if (session == null || !session.ready || !session.letters) {
+			return false;
+		}
+		try {
+			for (int i = 0; i < ids.length; i += 8000) {
+				session.connection.send(SecureLink.TYPE_RECEIVED, Arrays.copyOfRange(ids, i, Math.min(ids.length, i + 8000)));
+			}
+			return true;
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+			return false;
+		}
+	}
+
+	/** The contact is at the server and looks for us */
+	void knockedBy(LinkContact contact) {
+		onlineAtServer.put(contact.id(), System.currentTimeMillis());
+		contact.seenAt(System.currentTimeMillis());
+		if (!isConnected(contact)) {
+			connectNow(contact);
+		}
+	}
+
+	/** The server is asked whether there are letters, and nothing else: the cheapest way for a phone that sleeps. Never waits. */
+	public void checkMail() {
+		if (serverUsable()) {
+			mail.tick();
+		}
+	}
+
+	void checking(boolean now, boolean worked) {
+		events.checking(now, worked);
+	}
+
+	/** What we write to this contact when it is away is left at the server, and it finds it as soon as it opens the app */
+	public boolean leavesLetters(LinkContact contact) {
+		return contact.viaServer() && contact.mailOut() != null && mail.works();
+	}
+
+	/** Values of {@link #whyItWaits}: the chat may not use the server; it may, but the contact has not said yet where its letters go; no room there; too many at once */
+	public static final String WAIT_OFF = "off";
+	public static final String WAIT_FIRST = "first";
+	public static final String WAIT_FULL = "full";
+	public static final String WAIT_RATE = "rate";
+
+	/** Why texts for a contact who is away stay on this device instead of waiting at the server; empty = no reason, or a passing one */
+	public String whyItWaits(LinkContact contact) {
+		if (contact.queued() == 0 || contact.state() == LinkContact.State.ONLINE || !serverEnabled() || serverClosed()) {
+			return "";
+		}
+		if (!contact.viaServer()) {
+			return WAIT_OFF;
+		}
+		if (contact.mailOut() == null) {
+			return WAIT_FIRST;
+		}
+		String trouble = contact.mailTrouble();
+		return trouble.isEmpty() ? "" : "rate_limited".equals(trouble) ? WAIT_RATE : WAIT_FULL;
+	}
+
+	/** False while the app is not in front (a phone, a hidden window): the server is asked seldom, and at once when it is true again */
+	public void setAttentive(boolean attentive) {
+		mail.setAttentive(attentive);
+	}
+
 	private void flushQueue(Session session) {
 		LinkContact contact = session.contact;
 		boolean any = false;
 		synchronized (contact.flushLock) {
 			while (true) {
-				String text;
+				LinkContact.Sent text;
 				synchronized (contact.queue) {
 					if (!contact.doubt.isEmpty() || contact.queue.isEmpty()) {
 						break; // first the contact says what it already has, then the rest in order
@@ -1814,7 +2093,7 @@ public final class LinkSessionManager implements Closeable {
 					break;
 				}
 				synchronized (contact.queue) {
-					contact.queue.remove(0);
+					contact.queue.remove(text); // unless a letter has just been confirmed
 				}
 				any = true;
 			}
@@ -1881,6 +2160,136 @@ public final class LinkSessionManager implements Closeable {
 		});
 	}
 
+	/** Second byte of CAPS, a set of flags that older versions do not read */
+	private static final byte CAP_ANSWERS_PINGS = 1;
+	private static final byte CAP_LETTERS = 2;
+	/** Closing waits at most this for the last texts to reach the server */
+	private static final int CLOSE_MILLIS = 2500;
+	/** Calls of {@link #wakeUp} closer than this are one */
+	private static final int WAKE_GAP_MILLIS = 5000;
+	private static final int PROBE_MILLIS = 6000;
+	/** An older version does not answer, but it sends something every 30 seconds (every 55 a phone that sleeps) */
+	private static final int SILENCE_MILLIS = 75000;
+	private final java.util.concurrent.atomic.AtomicLong wokenAt = new java.util.concurrent.atomic.AtomicLong();
+
+	/**
+	 * Somebody is looking at the chat again, or the device has just woken up: the lines that only look alive are found and made
+	 * again, who is not connected is called, and the server learns at once that we are here. Never waits.
+	 */
+	public void wakeUp() {
+		long now = System.currentTimeMillis();
+		long before = wokenAt.get();
+		if (closed || (now >= before && now - before < WAKE_GAP_MILLIS) || !wokenAt.compareAndSet(before, now)) {
+			return;
+		}
+		List<Session> all;
+		synchronized (lock) {
+			all = new ArrayList<Session>(sessions.values());
+		}
+		for (Session s : all) {
+			probe(s);
+		}
+		mail.hurry();
+		mail.lookNow();
+		callAway();
+	}
+
+	/** Calls who is not connected and tells the server that we are here; the lines that are up are not touched. Never waits. */
+	public void callAway() {
+		if (!closed) {
+			reconnectAll();
+			executor.execute(this::serverTick);
+		}
+	}
+
+	/**
+	 * For a phone that sleeps: "I am here" to the server, and a call to the contacts that are there. The schedulers of this class stand
+	 * still while the processor does. Never waits.
+	 */
+	public void tellServer() {
+		run(this::serverTick);
+		mail.tick();
+	}
+
+	/** Somebody who is not connected was at the server a moment ago: worth staying awake until we meet */
+	public boolean somebodyWaits() {
+		long now = System.currentTimeMillis();
+		for (LinkContact c : contacts()) {
+			Long told = onlineAtServer.get(c.id());
+			if (told != null && Math.abs(now - told) < ONLINE_NEWS_MILLIS && !isConnected(c)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Tried again at once, and the server is told: the contact may still think that the line is up */
+	private void lineFell() {
+		try {
+			scheduler.schedule(() -> {
+				long told = System.currentTimeMillis() - serverToldAt;
+				if (told < 0 || told > FELL_GAP_MILLIS) {
+					callAway();
+				}
+			}, 1, TimeUnit.SECONDS);
+		} catch (java.util.concurrent.RejectedExecutionException e) {
+			// closing
+		}
+	}
+
+	/** A line that falls again and again does not make a call to the server each time */
+	private static final int FELL_GAP_MILLIS = 5000;
+
+	/** Asks the other side whether it is there; without an answer the line is dropped and the contact called again */
+	private void probe(final Session session) {
+		if (!session.ready || session.closing) {
+			return;
+		}
+		final long asked = System.currentTimeMillis();
+		// through the server a phone that sleeps answers only at its next waking: there who lost the line says it (see dropDeadLines)
+		if (!session.answersPings || !session.connection.isDirect()) {
+			if (asked - session.heardAt > SILENCE_MILLIS) {
+				renew(session);
+			}
+			return;
+		}
+		try {
+			executor.execute(() -> {
+				try {
+					session.connection.send(SecureLink.TYPE_PING, new byte[] { 1 });
+				} catch (IOException | CryptoException e) {
+					// no answer will come
+				}
+			});
+			scheduler.schedule(() -> {
+				if (session.heardAt < asked) {
+					renew(session);
+				}
+			}, PROBE_MILLIS, TimeUnit.MILLISECONDS);
+		} catch (java.util.concurrent.RejectedExecutionException e) {
+			// closing
+		}
+	}
+
+	/** Drops a line that is dead and calls again, without a word to the user: it should not even be noticed */
+	private void renew(final Session session) {
+		if (closed || session.closing) {
+			return;
+		}
+		executor.execute(() -> {
+			session.close(false);
+			for (int i = 0; i < 50 && isConnected(session.contact); i++) { // its own thread puts things in order
+				try {
+					Thread.sleep(100);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					return;
+				}
+			}
+			connectNow(session.contact);
+		});
+	}
+
 	private boolean isConnected(LinkContact contact) {
 		synchronized (lock) {
 			return sessions.containsKey(contact.id());
@@ -1899,7 +2308,7 @@ public final class LinkSessionManager implements Closeable {
 				LinkConnection connection;
 				try {
 					connection = LinkDialer.connect((String) hp[0], (Integer) hp[1], SecureLink.knownContact(me, key, contact.peerStatic()), proxy(),
-							REDIAL_CONNECT_MILLIS);
+							atServer(contact) && !LinkNet.isPublicV4((String) hp[0]) ? REDIAL_LAN_MILLIS : REDIAL_CONNECT_MILLIS);
 				} catch (LinkDialer.UnreachableException e) {
 					trouble = LinkTrouble.worse(trouble, LinkTrouble.of(e, (String) hp[0], false, proxy() != null));
 					break; // next address
@@ -1951,6 +2360,16 @@ public final class LinkSessionManager implements Closeable {
 
 	/** How often we tell the server we are here and look up the contacts that are not connected. */
 	private static final int SERVER_TICK_SECONDS = 60;
+	/** How often it is checked whether that time has come: the server may ask for another one */
+	private static final int SERVER_LOOK_SECONDS = 10;
+	private volatile int serverEvery = SERVER_TICK_SECONDS;
+	private volatile long serverToldAt;
+	/** The server answers about all the contacts together (since 0.1.4) */
+	private volatile boolean serverTellsAll;
+	/** Contact id to when the server said it is online; removed when it says it is not */
+	private final Map<String, Long> onlineAtServer = new java.util.concurrent.ConcurrentHashMap<String, Long>();
+	/** Ids of the contacts that were online at the server and did not come to the last meeting */
+	private final Set<String> missed = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final int SERVER_LOOKUPS_PER_TICK = 30;
 	private volatile ServerIdentity serverIdentity;
 	private volatile String serverStatus = "";
@@ -2054,6 +2473,13 @@ public final class LinkSessionManager implements Closeable {
 		final LinkServerClient previous = serverClient();
 		final String previousUrl = serverUrl();
 		synchronized (lock) {
+			if (!u.equals(state.serverUrl)) {
+				state.serverFast = "";
+				mail.hurry();
+				for (LinkContact c : state.contacts) {
+					c.forgetPosted(); // it was left at the other server
+				}
+			}
 			state.serverUrl = u;
 			state.serverCode = code == null ? "" : code.trim();
 			state.serverUsername = username == null ? "" : username.trim();
@@ -2082,24 +2508,28 @@ public final class LinkSessionManager implements Closeable {
 		if (!serverEnabled()) {
 			return "ok";
 		}
+		mail.hurry();
 		synchronized (serverTickLock) {
 			serverRound();
+			if (serverUnused) {
+				tryTheDoor();
+			}
 		}
 		return serverStatus;
 	}
 
-	private LinkServerClient serverClient() {
+	LinkServerClient serverClient() {
 		String url;
 		String code;
 		synchronized (lock) {
 			url = state.serverOff ? "" : state.serverUrl;
 			code = state.serverCode;
 		}
-		return url.isEmpty() ? null : new LinkServerClient(url, code, proxy());
+		return url.isEmpty() ? null : new LinkServerClient(url, code, proxy()).withBell(mail.bell);
 	}
 
 	/** The key that signs for the server, made on first use and kept in the sealed state. */
-	private ServerIdentity serverIdentity() {
+	ServerIdentity serverIdentity() {
 		ServerIdentity id = serverIdentity;
 		if (id != null) {
 			return id;
@@ -2142,6 +2572,7 @@ public final class LinkSessionManager implements Closeable {
 		}
 		for (Session s : online) {
 			sendServerHandle(s);
+			s.reply(() -> sendMailbox(s));
 		}
 	}
 
@@ -2156,6 +2587,7 @@ public final class LinkSessionManager implements Closeable {
 		}
 		if (session != null) {
 			sendServerHandle(session);
+			session.reply(() -> sendMailbox(session));
 		}
 		if (enable && !closed) {
 			executor.execute(this::serverTick);
@@ -2184,9 +2616,91 @@ public final class LinkSessionManager implements Closeable {
 		executor.execute(this::serverTick);
 	}
 
-	/** Every minute: "I am here" to the server, then the address of the contacts who are not connected. Never throws. */
+	/** Values of {@link #serverStatus} that the apps have words for */
+	public static final String SERVER_CLOSED = "closed";
+	public static final String SERVER_BUSY = "busy";
+	/** Without the code there is nothing to do there: asked again only now and then, or when the settings change */
+	private static final long CLOSED_MILLIS = 30 * 60000L;
+	private volatile long closedAt;
+	/** The last round had no reason to call the server, so its "ok" says nothing */
+	private volatile boolean serverUnused;
+
+	/** Whether the server would let us in, for who has not used it yet: only when somebody asks, never in the background */
+	private void tryTheDoor() {
+		LinkServerClient server = serverClient();
+		if (server == null) {
+			return;
+		}
+		try {
+			if (server.info().codeRequired) {
+				try {
+					server.letters(Collections.<String>emptyList()); // nothing to take: only the code matters
+				} catch (ServerException e) {
+					if (e.status() != 404) { // a server before 0.1.5 let us in and does not know letters
+						throw e;
+					}
+				}
+			}
+			setServerStatus("ok");
+		} catch (IOException e) {
+			serverFailed(e);
+		}
+	}
+
+	/** The server lets in only who has its access code, and ours is missing or wrong */
+	public boolean serverClosed() {
+		return serverEnabled() && SERVER_CLOSED.equals(serverStatus);
+	}
+
+	private boolean keepOut() {
+		return serverClosed() && Math.abs(System.currentTimeMillis() - closedAt) < CLOSED_MILLIS;
+	}
+
+	void serverFailed(IOException e) {
+		if (isCodeNeeded(e)) {
+			closedAt = System.currentTimeMillis();
+			onlineAtServer.clear();
+			setServerStatus(SERVER_CLOSED);
+		} else if (e instanceof ServerException && "busy".equals(((ServerException) e).code())) {
+			serverEvery = 12 + (int) (Math.random() * 10); // sooner than usual, and not all together
+			setServerStatus(SERVER_BUSY);
+		} else {
+			setServerStatus(e.getMessage() == null ? e.toString() : e.getMessage());
+		}
+	}
+
+	/** Our public IPv4 address if somebody can tell it (the router, or the server), else null. Blocks: not for the screen thread. */
+	public String publicHost() {
+		LinkUpnp u = upnp;
+		String host = u == null ? null : u.externalAddress();
+		if (host == null) {
+			host = serverSeen;
+		}
+		LinkServerClient server = serverClient();
+		if (host == null && server != null && proxy() == null) {
+			try {
+				host = server.info().seenAddress;
+			} catch (IOException e) {
+				return null;
+			}
+		}
+		return host != null && LinkNet.isLiteral(host) && LinkNet.isPublicV4(host) ? host : null;
+	}
+
+	private void serverTickIfDue() {
+		long passed = System.currentTimeMillis() - serverToldAt;
+		if (passed < 0 || passed >= serverEvery * 1000L - 2000) {
+			serverTick();
+		}
+	}
+
+	private boolean atServer(LinkContact contact) {
+		return serverEnabled() && contact.viaServer() && !contact.serverHandle().isEmpty();
+	}
+
+	/** Every minute, or as often as the server asks: "I am here" to the server, then the address of the contacts who are not connected. Never throws. */
 	private void serverTick() {
-		if (closed || !serverEnabled()) {
+		if (closed || !serverEnabled() || keepOut()) {
 			return;
 		}
 		synchronized (serverTickLock) {
@@ -2198,7 +2712,9 @@ public final class LinkSessionManager implements Closeable {
 		try {
 			LinkServerClient server = serverClient();
 			ServerIdentity id = serverIdentity();
+			serverToldAt = System.currentTimeMillis();
 			List<String> allow = new ArrayList<String>();
+			List<String> calling = new ArrayList<String>();
 			List<LinkContact> away = new ArrayList<LinkContact>();
 			List<LinkContact> shared = new ArrayList<LinkContact>();
 			String user;
@@ -2213,56 +2729,112 @@ public final class LinkSessionManager implements Closeable {
 					if (c.viaServer() && !handle.isEmpty()) {
 						allow.add(handle);
 						shared.add(c);
-						if (!sessions.containsKey(c.id()) && away.size() < SERVER_LOOKUPS_PER_TICK) {
+						if (!sessions.containsKey(c.id())) {
 							away.add(c);
+							calling.add(handle);
 						}
 					}
 				}
 			}
 			if (allow.isEmpty() && user.isEmpty()) {
 				// no chat uses the server and no public name is wanted: the server is not told anything
-				setServerStatus("ok");
+				serverUnused = true;
+				if (!SERVER_CLOSED.equals(serverStatus)) { // found out by serverCheck
+					setServerStatus("ok");
+				}
 				return;
 			}
+			serverUnused = false;
 			LinkUpnp mapped = upnp;
 			int port = share ? (mapped != null && mapped.externalPort() > 0 ? mapped.externalPort() : listener.port()) : 0;
 			// the server tells us the address it sees; each contact gets it sealed, readable by that contact only
 			String seen = serverSeen;
 			LinkServerClient.Presence p;
 			try {
-				p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared));
+				p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared), calling);
 			} catch (ServerException e) {
 				String lower = user.toLowerCase(java.util.Locale.ROOT);
 				if (!"bad_username".equals(e.code()) || lower.equals(user)) {
 					throw e;
 				}
 				user = lower; // servers before 0.1.3 refuse capital letters
-				p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared));
+				p = server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, seen, port, shared), calling);
 			}
 			onNamedInvites(id, p.invites);
 			if (port > 0 && p.seenAddress != null && !p.seenAddress.equals(seen)) {
 				serverSeen = p.seenAddress;
 				noteOwnAddress(p.seenAddress, true);
-				server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, serverSeen, port, shared));
+				server.presence(id, user, name, "ScreepT", allow, sealedAddresses(id, serverSeen, port, shared), calling);
+			}
+			serverTellsAll = p.contacts != null;
+			serverEvery = p.everySeconds > 0 ? Math.max(15, Math.min(300, p.everySeconds)) : SERVER_TICK_SECONDS;
+			if (p.contacts != null) {
+				for (LinkContact c : shared) { // also of who is connected: when a line falls it is known at once where to go
+					heard(id, c, p.contacts.get(c.serverHandle()));
+				}
+				dropDeadLines(p.contacts);
+			} else {
+				for (LinkContact c : away.subList(0, Math.min(away.size(), SERVER_LOOKUPS_PER_TICK))) {
+					heard(id, c, server.lookup(id, c.serverHandle()));
+				}
 			}
 			for (LinkContact c : away) {
-				LinkServerClient.Found found = server.lookup(id, c.serverHandle());
-				if (found.found && found.online) {
-					c.seenAt(System.currentTimeMillis());
+				if (onlineAtServer.containsKey(c.id())) {
+					connectNow(c); // it is there: no need to wait for the next round
 				}
-				byte[] key = c.latestKeyCopy();
-				String address = found.found && found.sealed != null && key != null ? ServerAddress.open(key, c.serverHandle(), id.handle(), found.sealed) : null;
-				if (address != null) {
-					rememberAddress(c, address);
+			}
+			String fast = server.fastPath();
+			boolean learned;
+			synchronized (lock) {
+				learned = !fast.isEmpty() && !fast.equals(state.serverFast);
+				if (learned) {
+					state.serverFast = fast;
 				}
+			}
+			if (learned) {
+				persist();
 			}
 			setServerStatus("ok");
 		} catch (IOException e) {
-			setServerStatus(e.getMessage() == null ? e.toString() : e.getMessage());
+			serverFailed(e);
 		} catch (RuntimeException e) {
 			setServerStatus(e.toString());
 		}
 	}
+
+	/** @param found what the server says of the contact, null when it does not know it (or it does not list us) */
+	private void heard(ServerIdentity id, LinkContact c, LinkServerClient.Found found) {
+		if (found == null || !found.online) {
+			onlineAtServer.remove(c.id());
+		} else {
+			c.seenAt(System.currentTimeMillis());
+			onlineAtServer.put(c.id(), System.currentTimeMillis());
+		}
+		byte[] key = c.latestKeyCopy();
+		String address = found != null && found.sealed != null && key != null ? ServerAddress.open(key, c.serverHandle(), id.handle(), found.sealed) : null;
+		if (address != null) {
+			rememberAddress(c, address);
+		}
+	}
+
+	/** A contact that is looking for us while we think we are connected: our line is older than its call, so it is dead. */
+	private void dropDeadLines(Map<String, LinkServerClient.Found> told) {
+		long now = System.currentTimeMillis();
+		List<Session> all;
+		synchronized (lock) {
+			all = new ArrayList<Session>(sessions.values());
+		}
+		for (Session s : all) {
+			LinkServerClient.Found found = told.get(s.contact.serverHandle());
+			if (found != null && s.ready && found.calledSecondsAgo >= 0 && now - found.calledSecondsAgo * 1000 > s.startedAt + CALL_MARGIN_MILLIS) {
+				onlineAtServer.put(s.contact.id(), now);
+				renew(s);
+			}
+		}
+	}
+
+	/** The server counts in seconds, and the call of a contact may have crossed the start of this line */
+	private static final int CALL_MARGIN_MILLIS = 5000;
 
 	private Map<String, String> sealedAddresses(ServerIdentity id, String seen, int port, List<LinkContact> contacts) {
 		Map<String, String> out = new LinkedHashMap<String, String>();
@@ -2286,7 +2858,10 @@ public final class LinkSessionManager implements Closeable {
 	private void setServerStatus(String status) {
 		String before = serverStatus;
 		serverStatus = status;
-		if (!status.equals("ok") && !status.equals(before)) {
+		if (!status.equals(before)) {
+			events.serverStatusChanged();
+		}
+		if (!status.equals("ok") && !status.equals(before) && !status.equals(SERVER_CLOSED) && !status.equals(SERVER_BUSY)) {
 			events.problem("Server: " + status);
 		}
 	}
@@ -2306,29 +2881,79 @@ public final class LinkSessionManager implements Closeable {
 	 * so offline contacts cost the server nothing.
 	 */
 	private void dialViaServer(LinkContact contact) {
-		LinkServerClient server = serverClient();
-		byte[] key = contact.latestKeyCopy();
-		String handle = contact.serverHandle();
-		if (server == null || key == null || handle.isEmpty() || !contact.viaServer() || closed) {
-			return;
+		if (isOnlineAtServer(contact) && !isConnected(contact)) {
+			mail.knock(contact);
 		}
-		try {
-			LinkServerClient.Found found = server.lookup(serverIdentity(), handle);
-			if (!found.found || !found.online) {
+		for (int turn = 0; turn < ROOM_TURNS && !closed && !isConnected(contact) && isOnlineAtServer(contact); turn++) {
+			if (meetAtServer(contact, turn > 0 || missed.contains(contact.id()))) {
+				missed.remove(contact.id());
 				return;
 			}
-			boolean initiator = compare(myFingerprint, contact.fingerprint()) < 0;
+			missed.add(contact.id());
+		}
+	}
+
+	private boolean isOnlineAtServer(LinkContact contact) {
+		LinkServerClient server = serverClient();
+		if (server == null || !contact.hasKey() || !atServer(contact) || keepOut()) {
+			return false;
+		}
+		if (serverTellsAll) { // the next round says it, for everybody in one call
+			Long told = onlineAtServer.get(contact.id());
+			return told != null && Math.abs(System.currentTimeMillis() - told) < ONLINE_NEWS_MILLIS;
+		}
+		try {
+			LinkServerClient.Found found = server.lookup(serverIdentity(), contact.serverHandle());
+			return found.found && found.online;
+		} catch (IOException e) {
+			if (isCodeNeeded(e)) {
+				serverFailed(e);
+			}
+			return false;
+		}
+	}
+
+	/**
+	 * @param again nobody came last time. A line that dropped while the key was changing leaves one side a key behind, and with
+	 *              different keys the two wait in different rooms: so in turns, by the clock, one of the sides uses the key before.
+	 * @return true when they met, however long the session lasted
+	 */
+	private boolean meetAtServer(LinkContact contact, boolean again) {
+		LinkServerClient server = serverClient();
+		byte[] key = contact.latestKeyCopy();
+		if (server == null || key == null) {
+			return false;
+		}
+		boolean initiator = compare(myFingerprint, contact.fingerprint()) < 0;
+		int waitMillis = FIRST_WAIT_MILLIS;
+		if (again) {
+			long now = System.currentTimeMillis();
+			long turn = now / ROOM_MILLIS;
+			waitMillis = Math.max(1000, (int) ((turn + 1) * ROOM_MILLIS - now));
+			byte[] older = contact.previousKeyCopy();
+			if (older != null && turn % 3 == (initiator ? 1 : 2)) {
+				key = older;
+			}
+		}
+		try {
 			SecureLink link = initiator ? SecureLink.knownContact(me, key, contact.peerStatic()) : SecureLink.responder(me, candidates());
-			LinkConnection connection = LinkDialer.meetViaServer(server, LinkRelay.token(key), initiator ? 0 : 1, link);
+			LinkConnection connection = LinkDialer.meetViaServer(server, LinkRelay.token(key), initiator ? 0 : 1, link, waitMillis);
 			if (initiator) {
 				runSession(contact, connection, true, null);
 			} else {
 				onAccepted(connection, link.matched());
 			}
+			return true;
 		} catch (IOException | CryptoException e) {
-			// nobody came: the next round tries again
+			return false; // nobody came
 		}
 	}
+
+	/** How long the first meeting is waited for: the other side hears of it from the server within its next update */
+	private static final int FIRST_WAIT_MILLIS = 70000;
+	private static final int ROOM_MILLIS = 30000;
+	private static final int ROOM_TURNS = 5;
+	private static final int ONLINE_NEWS_MILLIS = 90000;
 
 	private static int compare(byte[] a, byte[] b) {
 		for (int i = 0; i < a.length && i < b.length; i++) {
@@ -2666,7 +3291,7 @@ public final class LinkSessionManager implements Closeable {
 		}
 	}
 
-	private void persist() {
+	void persist() {
 		try {
 			synchronized (lock) {
 				if (!sealed) {
@@ -2697,6 +3322,9 @@ public final class LinkSessionManager implements Closeable {
 	/** Says goodbye to everyone and stops listening. The identity belongs to the caller. */
 	@Override
 	public void close() {
+		if (!closed) {
+			mail.leaveAll(CLOSE_MILLIS);
+		}
 		closed = true;
 		List<Session> all;
 		synchronized (lock) {

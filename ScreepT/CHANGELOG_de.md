@@ -1,3 +1,21 @@
+## 0.9.132 - 2026-12-28
+
+> Immer in Verbindung
+
+### New
+- Sicherer Chat: Schreib auch, wenn der andere nicht da ist. Darf der Chat den Server benutzen, warten deine Nachrichten dort, versiegelt (er kann sie nicht lesen), und dein Kontakt findet sie gleich nach dem Öffnen von ScreepT, auch wenn dein PC dann aus ist. Sie werden vom Server gelöscht, sobald sie ankommen, spätestens nach 30 Tagen. Beide brauchen diese Version (0.6.2 unter Android), den für diesen Chat erlaubten Server und müssen seit dem Update einmal gleichzeitig online gewesen sein. Dateien und Gruppen brauchen weiterhin beide online oder das Relay der Gruppe.
+
+### Improved
+- Sicherer Chat: Jede Nachricht sagt, wo sie ist (noch nicht gesendet, auf dem Server, angekommen), und ein Chat mit wartenden Nachrichten erklärt, warum und was zu tun ist, mit einem Knopf.
+- Das aus ScreepT gestartete Relay erklärt in seinem Fenster, was es ist, wie man es benutzt und wer es benutzen kann, und zeigt, wie viele Chats darüber laufen. Es hat auch Grenzen pro Adresse, damit niemand allein es füllt.
+- Sicherer Chat: Von Hand neu verbinden ist nicht mehr nötig. Beim Öffnen des Chats, beim Wählen eines Kontakts oder wenn der PC aufwacht, werden Leitungen, die nur scheinbar bestehen, gefunden und in wenigen Sekunden erneuert, auch wenn der andere Netz oder Adresse gewechselt hat. Ohne dein Zutun merkt er es in etwa einer halben Minute (beide brauchen diese Version, dazu Server 0.1.4).
+- Sicherer Chat: Lässt der Server nur Personen mit Zugangscode hinein (er ist noch in Entwicklung), sagt ScreepT das, wo der Code hingehört und was ohne ihn hilft. Ist der Server ausgelastet, wartet der Chat, statt abzubrechen.
+- Sicherer Chat: Das auf diesem PC gestartete Relay zeigt die Adressen zum Verschicken, fürs gleiche Netz und von außen, jede mit Kopieren-Knopf. Mit UPnP bittet es auch den Router, den Port zu öffnen.
+- Auf der Startseite gibt es auch einen Knopf für den sicheren Chat.
+
+### Fixed
+- Sicherer Chat: Zwei Kontakte, deren Leitung im falschen Moment abbrach, konnten sich am Server suchen, ohne sich je zu treffen.
+
 ## 0.9.131 - 2026-12-28
 
 > Alles auf einen Blick

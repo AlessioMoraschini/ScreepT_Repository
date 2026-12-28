@@ -43,17 +43,48 @@ public class RelayWindowTest {
 		try (ServerSocket free = new ServerSocket(0)) {
 			port = free.getLocalPort();
 		}
-		Process first = RelayWindow.start(RelayWindow.relay(JAVA, port), "hello from the relay");
+		Process first = RelayWindow.start(RelayWindow.relay(JAVA, port), "hello from the relay", null);
 		try {
 			BufferedReader out = new BufferedReader(new InputStreamReader(first.getInputStream()));
 			assertEquals("hello from the relay", out.readLine());
 			assertTrue(GroupRelayLauncher.isRunning(port));
-			Process second = RelayWindow.start(RelayWindow.relay(JAVA, port), "never said");
+			Process second = RelayWindow.start(RelayWindow.relay(JAVA, port), "never said", null);
 			assertTrue("the port is taken", second.waitFor(20, TimeUnit.SECONDS));
 			assertTrue("the first goes on", first.isAlive() && GroupRelayLauncher.isRunning(port));
 		} finally {
 			first.destroy();
 		}
+	}
+
+	@Test
+	public void theAddressesAreReadyToBeSent() throws Exception {
+		final javax.swing.JTextField[] near = new javax.swing.JTextField[1];
+		final javax.swing.JTextField[] far = new javax.swing.JTextField[1];
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			RelayRow row = new RelayRow(() -> null, false);
+			near[0] = named(row, "relayNear");
+			far[0] = named(row, "relayFar");
+			assertTrue("nothing to send yet", !near[0].getParent().isVisible() && !far[0].getParent().isVisible());
+			row.update(true, "93.184.216.34:" + RelayWindow.PORT);
+			assertTrue(near[0].getParent().isVisible() && far[0].getParent().isVisible());
+			assertTrue(near[0].getText(), near[0].getText().matches("[0-9.]+:" + RelayWindow.PORT));
+			assertEquals("93.184.216.34:" + RelayWindow.PORT, far[0].getText());
+			row.update(true, null);
+			assertTrue("an address that is not known is not shown", !far[0].getParent().isVisible());
+		});
+	}
+
+	private static javax.swing.JTextField named(java.awt.Container in, String name) {
+		for (java.awt.Component c : in.getComponents()) {
+			if (name.equals(c.getName())) {
+				return (javax.swing.JTextField) c;
+			}
+			javax.swing.JTextField found = c instanceof java.awt.Container ? named((java.awt.Container) c, name) : null;
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	@Test

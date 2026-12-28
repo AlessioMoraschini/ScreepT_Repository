@@ -255,29 +255,29 @@ public class LinkServerClientTest {
 	}
 
 	@Test(timeout = 120000)
-	public void mailboxHoldsSealedMessagesUntilAcknowledged() throws Exception {
+	public void lettersWaitUntilTheyAreRead() throws Exception {
 		LinkServerClient client = new LinkServerClient(startServer("s", "'pipe_wait_max' => 0"), "", null);
+		ServerIdentity alice = ServerIdentity.generate();
 		byte[] box = random32();
-		long first = client.mailPut(box, "sealed one".getBytes(StandardCharsets.UTF_8), 3);
-		long second = client.mailPut(box, "sealed two".getBytes(StandardCharsets.UTF_8), 3);
-		assertTrue(second > first);
-		List<LinkServerClient.MailItem> items = client.mailGet(box, 0, 50);
+		String name = LinkServerClient.hex(box);
+		String drop = LinkServerClient.dropOf(box);
+		try {
+			client.letterPut(alice, drop, "sealed one".getBytes(StandardCharsets.UTF_8));
+			fail("the server does not know who writes");
+		} catch (ServerException e) {
+			assertEquals(403, e.status());
+		}
+		client.presence(alice, "", "", "ScreepT test", Collections.<String>emptyList(), Collections.<String, String>emptyMap());
+		assertEquals(0, client.news(Collections.<String>emptyList(), Arrays.asList(drop)).mail.size());
+		client.letterPut(alice, drop, "sealed one".getBytes(StandardCharsets.UTF_8));
+		client.letterPut(alice, drop, "sealed two".getBytes(StandardCharsets.UTF_8));
+		assertEquals("the small question tells it", Arrays.asList(1), client.news(Collections.<String>emptyList(), Arrays.asList(LinkServerClient.dropOf(random32()), drop)).mail);
+		List<LinkServerClient.LetterItem> items = client.letters(Arrays.asList(name + ":0")).items;
 		assertEquals(2, items.size());
 		assertEquals("sealed one", new String(items.get(0).blob, StandardCharsets.UTF_8));
-		assertEquals(1, client.mailGet(box, first, 50).size());
-		client.mailAck(box, first);
-		assertEquals(1, client.mailGet(box, 0, 50).size());
-		assertEquals("the drop id is no key to the box", 0, client.mailGet(hexToBytes(LinkServerClient.dropOf(box)), 0, 50).size());
-		client.mailAck(box, second);
-		assertEquals(0, client.mailGet(box, 0, 50).size());
-	}
-
-	private static byte[] hexToBytes(String hex) {
-		byte[] b = new byte[hex.length() / 2];
-		for (int i = 0; i < b.length; i++) {
-			b[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
-		}
-		return b;
+		assertEquals("the drop id is no key to the box", 0, client.letters(Arrays.asList(drop + ":0")).items.size());
+		assertEquals("what was read goes away", 1, client.letters(Arrays.asList(name + ":" + items.get(0).id)).items.size());
+		assertEquals(0, client.letters(Arrays.asList(name + ":" + items.get(1).id)).items.size());
 	}
 
 	@Test(timeout = 120000)
@@ -285,13 +285,13 @@ public class LinkServerClientTest {
 		String base = startServer("locked", "'access_code' => 'sesame', 'pipe_wait_max' => 0");
 		assertTrue(new LinkServerClient(base, "", null).info().codeRequired);
 		try {
-			new LinkServerClient(base, "wrong", null).mailGet(random32(), 0, 5);
+			new LinkServerClient(base, "wrong", null).letters(Collections.<String>emptyList());
 			fail("wrong code");
 		} catch (ServerException e) {
 			assertEquals(401, e.status());
 			assertEquals("access_code", e.code());
 		}
-		assertEquals(0, new LinkServerClient(base, "sesame", null).mailGet(random32(), 0, 5).size());
+		assertEquals(0, new LinkServerClient(base, "sesame", null).letters(Collections.<String>emptyList()).items.size());
 	}
 
 	@Test(timeout = 120000)

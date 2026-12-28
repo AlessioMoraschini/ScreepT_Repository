@@ -37,6 +37,8 @@ final class ChatMessage {
 	boolean saving;
 	/** Typed while the contact was offline: it leaves when they are back. */
 	boolean queued;
+	/** Left at the server: the contact finds it as soon as it opens the chat */
+	boolean atServer;
 	volatile boolean transferring;
 	volatile long done;
 	volatile long total;

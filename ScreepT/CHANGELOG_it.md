@@ -1,3 +1,21 @@
+## 0.9.132 - 2026-12-28
+
+> Sempre in contatto
+
+### New
+- Chat sicura: scrivi anche a chi non c'è. Se la chat può usare il server, i messaggi aspettano lì, sigillati (non può leggerli), e il contatto li trova un attimo dopo aver aperto ScreepT, anche se nel frattempo il tuo PC è spento. Vengono cancellati dal server appena arrivano, al massimo dopo 30 giorni. Servono a entrambi questa versione (0.6.2 su Android), il server permesso per quella chat, e di essere stati online insieme una volta dopo l'aggiornamento. File e gruppi richiedono ancora che siate online tutti e due, o il relay del gruppo.
+
+### Improved
+- Chat sicura: ogni messaggio dice dov'è (non ancora inviato, sul server, arrivato), e una chat con messaggi in attesa spiega perché e cosa fare, con un pulsante.
+- Il relay avviato da ScreepT spiega nella sua finestra cos'è, come si usa e chi può usarlo, e mostra quante chat ci passano. Ha anche limiti per ogni indirizzo: una persona sola non può riempirlo.
+- Chat sicura: non serve più riconnettere a mano. Quando apri la chat, scegli un contatto o il PC si risveglia, le linee che sembrano vive ma non lo sono vengono trovate e rifatte in pochi secondi, anche se l'altro ha cambiato rete o indirizzo. Se non tocchi nulla se ne accorge da sola in circa mezzo minuto (serve questa versione a entrambi, e il server 0.1.4).
+- Chat sicura: se il server fa entrare solo chi ha il codice di accesso (è ancora in sviluppo) ScreepT te lo dice, con il punto in cui scrivere il codice e cosa fare senza. Se il server è occupato la chat aspetta, invece di cadere.
+- Chat sicura: il relay avviato su questo PC mostra gli indirizzi da mandare, per la stessa rete e da fuori, ognuno con il suo pulsante Copia. Con UPnP attivo chiede anche al router di aprire la porta.
+- Nella home c'è anche il pulsante della chat sicura.
+
+### Fixed
+- Chat sicura: due contatti con la linea caduta nel momento sbagliato potevano cercarsi sul server senza incontrarsi mai.
+
 ## 0.9.131 - 2026-12-28
 
 > Tutto a colpo d'occhio

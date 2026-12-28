@@ -43,8 +43,12 @@ import screept.crypter.group.GroupTarget;
  */
 public final class GroupRelayServer implements java.io.Closeable {
 
-	static final int MAX_CONNECTIONS = 64;
+	static final int MAX_CONNECTIONS = 256;
+	private static final int MAX_FROM_ONE = 24;
+	private static final int MAX_FROM_ONE_A_MINUTE = 120;
 	static final int IDLE_MILLIS = 120000;
+	/** A frame that has begun must be whole within this: who sends a byte now and then would keep a place for hours */
+	private static final int FRAME_MILLIS = 30000;
 
 	private final RelayStore store;
 	private final ServerSocket server;
@@ -57,6 +61,7 @@ public final class GroupRelayServer implements java.io.Closeable {
 		}
 	});
 	private final AtomicInteger open = new AtomicInteger();
+	private final screept.crypter.link.RelayGuests guests = new screept.crypter.link.RelayGuests(MAX_FROM_ONE, MAX_FROM_ONE_A_MINUTE);
 	private volatile boolean closed;
 
 	public GroupRelayServer(File dir, String bind, int port) throws IOException {
@@ -82,7 +87,8 @@ public final class GroupRelayServer implements java.io.Closeable {
 		while (!closed) {
 			try {
 				final Socket socket = server.accept();
-				if (open.get() >= MAX_CONNECTIONS) {
+				final java.net.InetAddress from = socket.getInetAddress();
+				if (open.get() >= MAX_CONNECTIONS || !guests.enters(from)) {
 					socket.close();
 					continue;
 				}
@@ -94,6 +100,7 @@ public final class GroupRelayServer implements java.io.Closeable {
 							serve(socket);
 						} finally {
 							open.decrementAndGet();
+							guests.left(from);
 						}
 					}
 				});
@@ -110,11 +117,41 @@ public final class GroupRelayServer implements java.io.Closeable {
 		}
 	}
 
-	private void serve(Socket socket) {
+	/** The first byte of a frame may take long, the others not */
+	private static final class FrameClock extends java.io.FilterInputStream {
+		private final Socket socket;
+		private long end;
+
+		FrameClock(Socket socket) throws IOException {
+			super(socket.getInputStream());
+			this.socket = socket;
+		}
+
+		void nextFrame() {
+			end = 0;
+		}
+
+		@Override
+		public int read(byte[] b, int off, int len) throws IOException {
+			long now = System.nanoTime() / 1000000;
+			if (end != 0 && now >= end) {
+				throw new java.net.SocketTimeoutException("Too slow");
+			}
+			socket.setSoTimeout(end == 0 ? IDLE_MILLIS : (int) (end - now));
+			int n = super.read(b, off, len);
+			if (end == 0) {
+				end = System.nanoTime() / 1000000 + FRAME_MILLIS;
+			}
+			return n;
+		}
+	}
+
+	private void serve(final Socket socket) {
 		try {
-			socket.setSoTimeout(IDLE_MILLIS);
+			socket.setTcpNoDelay(true);
+			FrameClock clock = new FrameClock(socket);
 			final DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
-			DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+			DataInputStream in = new DataInputStream(new BufferedInputStream(clock));
 			GroupSync sync = new GroupSync(new GroupSync.Out() {
 				@Override
 				public void send(byte[] frame) throws IOException {
@@ -123,7 +160,7 @@ public final class GroupRelayServer implements java.io.Closeable {
 			}, new GroupSync.Lookup() {
 				@Override
 				public GroupTarget find(byte[] groupId) {
-					return store.holder(groupId);
+					return store.holder(groupId, screept.crypter.link.RelayGuests.nameOf(socket.getInetAddress()));
 				}
 			}, new GroupSync.Listener() {
 				@Override
@@ -137,6 +174,7 @@ public final class GroupRelayServer implements java.io.Closeable {
 				}
 			});
 			while (true) {
+				clock.nextFrame();
 				byte[] frame = RelayWire.read(in);
 				if (frame == null) {
 					return;

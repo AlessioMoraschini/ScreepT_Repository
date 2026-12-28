@@ -36,7 +36,13 @@ public final class GroupRelayMain {
 		File dir = args.length > 1 ? new File(args[1]) : new File(System.getProperty("user.home"), ".screept-group-relay");
 		GroupRelayServer server = new GroupRelayServer(dir, null, port);
 		GroupRelayLauncher.writePid(dir);
-		System.out.println("SCPT group relay listening on port " + server.port() + ", data in " + dir.getAbsolutePath());
+		System.out.println("ScreepT group relay: ON, port " + server.port() + "\n"
+				+ "  What it does: keeps the messages of a group, so that members who are never online together get them all.\n"
+				+ "  How to use it: one member writes <address of this PC>:" + server.port() + " in the group (Relay of the group) and presses Save for all.\n"
+				+ "  From outside this network the router must let TCP port " + server.port() + " in, towards this PC, which should stay on.\n"
+				+ "  What it sees: addresses, which groups and when. It has no key: it cannot read anything.\n"
+				+ "  Its data: " + dir.getAbsolutePath() + " (a group nobody uses for 180 days is deleted)\n"
+				+ "  To stop it: the button in ScreepT, or end this process.");
 		Thread.currentThread().join();
 	}
 }

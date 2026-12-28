@@ -682,7 +682,7 @@ final class ChatView extends JPanel implements Scrollable {
 
 		private int metaWidth() {
 			FontMetrics fm = getFontMetrics(ChatStyle.small());
-			int waiting = m.mine && m.queued ? fm.stringWidth(I18n.t("chat.msg_waiting")) + 28 : 0;
+			int waiting = m.mine && (m.queued || m.atServer) ? fm.stringWidth(I18n.t(m.queued ? "chat.msg_waiting" : "chat.msg_at_server")) + 28 : 0;
 			return fm.stringWidth("00:00") + (m.mine ? 20 : 0) + waiting;
 		}
 
@@ -830,8 +830,11 @@ final class ChatView extends JPanel implements Scrollable {
 				g2.setColor(onImage ? Color.WHITE : WAITING);
 				g2.drawString(label, 10 + 14, baseline);
 				ChatStyle.glyph(g2, ChatStyle.Glyph.CLOCK, 10, baseline - 10, 11, onImage ? Color.WHITE : WAITING);
+			} else if (m.mine && m.atServer) {
+				g2.setColor(ChatStyle.mix(ChatStyle.text(), ChatStyle.bubbleOut(), 0.30));
+				g2.drawString(I18n.t("chat.msg_at_server"), 10, baseline);
 			}
-			if (m.mine && m.error == null) {
+			if (m.mine && m.error == null && !m.atServer) { // the check only for what arrived
 				ChatStyle.glyph(g2, m.queued ? ChatStyle.Glyph.CLOCK : ChatStyle.Glyph.CHECK, w - 22, baseline - 10, 11,
 						onImage ? Color.WHITE : ChatStyle.mix(ChatStyle.text(), ChatStyle.bubbleOut(), 0.30));
 			}

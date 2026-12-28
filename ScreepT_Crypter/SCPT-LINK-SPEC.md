@@ -73,9 +73,20 @@ Known contact (`Noise_IKpsk0+hfs_...`), PSK = continuity key of the previous ses
 
 ## 6. Relay
 `SCR1 | token(32)`; token = `SHA-256("SCPT-Link/rendezvous/v1" || invite secret)`. The relay pairs two connections with the same
-token (wait 120 s, 256 waiting, 128 pairs) and copies bytes; the end-to-end handshake runs through it. It sees both addresses,
+token (wait 120 s, 256 waiting, 128 pairs; 64 connections and 240 new ones a minute for each address) and copies bytes; the end-to-end handshake runs through it. It sees both addresses,
 the token and the volume, never the content. Anyone who knows a token can occupy its slot (denial of service); they cannot
 open the chat without the PSK. Any contact with a reachable address can run one; the app can also be pointed at a manual `host:port`.
+
+## 6b. Letters: texts for who is away (optional, through the SCPT Link Server)
+- Frame types: MAILBOX 17 (a random 32-byte secret, made by the receiver for this contact and given inside the session; it changes with the sessions),
+  NOTE 18 (`id(16) | time(8) | UTF-8 text`), RECEIVED 19 (ids). Capability `CAP_LETTERS = 2` in the second byte of the capabilities.
+- `box = SHA-256("SCPT-Link/letter-box/v1|" || secret)`, `key = SHA-256("SCPT-Link/letter-key/v1|" || secret)`; the server is told `SHA-256(box)` by who writes.
+- Letter: `kind(1) | time(8) | length(4) | content | zero padding` to 256 ... 32768 bytes, sealed with ChaCha20-Poly1305 under `key` and a random nonce.
+  Kinds: TEXTS 1, RECEIVED 2, KNOCK 3 ("I am here: call me").
+- A text keeps its id on the line and in letters, so it is shown once. It leaves the queue of the sender only when its id comes back in RECEIVED, which is
+  sent after the receiver has it on its disk. A crash at the wrong moment can repeat a text, not lose it.
+- Limits: a letter has no forward secrecy of its own until the secret changes: who steals the secret from a device can read the letters still at the server
+  made with it. The server sees who leaves a letter, for which box, when, and the padded size.
 
 ## 7. Known limits (declare them in the UI)
 - Authentication of the *static keys* is classical (X25519); post-quantum authentication comes from the PSK. A static ML-KEM
@@ -88,7 +99,7 @@ open the chat without the PSK. Any contact with a reachable address can run one;
 - Local state (contacts, continuity keys) is one file sealed with ChaCha20-Poly1305 under `HKDF(private key, "SCPT-Link/store/v1")`, never in the app folder. The conversation is kept in memory only. Chat text is drawn as plain text with bold/italic/code styles, never as HTML.
 - IP addresses are visible to the contact and to a relay; metadata (who, when, how much) is visible to relays and the network.
 - NATs that block inbound connections need a relay; if neither side is reachable and no relay exists, no connection.
-- Offline delivery: only a local queue until the contact is online.
+- Offline delivery: section 6b for texts, when both allow the server; otherwise a local queue until the contact is online. Files and groups are not left at the server.
 - No formal model (ProVerif/Tamarin) yet: **not done**. No third-party audit.
 - The identity's X25519 key is also used to wrap files (Crypter); domain separation comes from the different labels and the
   prologue, but a dedicated link key would be cleaner.

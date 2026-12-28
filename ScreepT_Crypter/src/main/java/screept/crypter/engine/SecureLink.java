@@ -71,6 +71,12 @@ public final class SecureLink {
 	public static final int TYPE_ADDRESS = 15;
 	/** How many texts of a session arrived (8 byte tag of the session, 4 byte count): what was not confirmed is sent again. */
 	public static final int TYPE_ACK = 16;
+	/** The secret (32 bytes) to leave letters for the sender at the SCPT Link Server; empty = leave none. Only to who said it knows letters, like the next two. */
+	public static final int TYPE_MAILBOX = 17;
+	/** A text with its id (16) and time (8), so that it is shown once also when it arrives with a letter too. Counted like {@link #TYPE_TEXT}. */
+	public static final int TYPE_NOTE = 18;
+	/** Ids (16 bytes each) of texts that arrived with a letter. */
+	public static final int TYPE_RECEIVED = 19;
 
 	/** Frames are padded to these plaintext sizes, so the length shows only the bucket. */
 	private static final int[] BUCKETS = { 256, 512, 1024, 2048, 4096, 8192, 16384 };

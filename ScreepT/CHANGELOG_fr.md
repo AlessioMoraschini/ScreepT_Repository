@@ -1,3 +1,21 @@
+## 0.9.132 - 2026-12-28
+
+> Toujours en contact
+
+### New
+- Chat sécurisé : écris aussi à qui n'est pas là. Si le chat peut utiliser le serveur, tes messages y attendent, scellés (il ne peut pas les lire), et ton contact les trouve un instant après avoir ouvert ScreepT, même si ton PC est alors éteint. Ils sont effacés du serveur dès leur arrivée, au plus tard après 30 jours. Il faut aux deux cette version (0.6.2 sur Android), le serveur autorisé pour ce chat et avoir été en ligne ensemble une fois depuis la mise à jour. Les fichiers et les groupes demandent toujours que les deux soient en ligne, ou le relais du groupe.
+
+### Improved
+- Chat sécurisé : chaque message dit où il est (pas encore envoyé, sur le serveur, arrivé), et un chat avec des messages en attente explique pourquoi et quoi faire, avec un bouton.
+- Le relais démarré depuis ScreepT explique dans sa fenêtre ce qu'il est, comment s'en servir et qui peut l'utiliser, et montre combien de chats y passent. Il a aussi des limites par adresse : une seule personne ne peut pas le remplir.
+- Chat sécurisé : plus besoin de reconnecter à la main. À l'ouverture du chat, au choix d'un contact ou au réveil du PC, les lignes qui ne sont vivantes qu'en apparence sont trouvées et refaites en quelques secondes, même si l'autre a changé de réseau ou d'adresse. Sans rien toucher, il s'en aperçoit seul en une demi-minute environ (il faut cette version des deux côtés, et le serveur 0.1.4).
+- Chat sécurisé : quand le serveur ne laisse entrer que ceux qui ont le code d'accès (il est encore en développement), ScreepT le dit, avec l'endroit où écrire le code et que faire sans. Quand le serveur est occupé, le chat attend au lieu de tomber.
+- Chat sécurisé : le relais démarré sur ce PC montre les adresses à envoyer, pour le même réseau et de dehors, chacune avec son bouton Copier. Avec UPnP, il demande aussi au routeur d'ouvrir le port.
+- La page d'accueil a aussi un bouton pour le chat sécurisé.
+
+### Fixed
+- Chat sécurisé : deux contacts dont la ligne tombait au mauvais moment pouvaient se chercher sur le serveur sans jamais se rencontrer.
+
 ## 0.9.131 - 2026-12-28
 
 > Tout d'un coup d'œil

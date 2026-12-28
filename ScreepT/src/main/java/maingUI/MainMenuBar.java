@@ -763,6 +763,7 @@ public class MainMenuBar {
 				new HomeActions.Entry(I18n.t("home.search"), EditorIcons.Kind.SEARCH_FILES, mntmFileContentSearch),
 				new HomeActions.Entry(I18n.t("home.encrypt"), EditorIcons.Kind.LOCK, mntmCreepter),
 				new HomeActions.Entry(I18n.t("home.passwords"), EditorIcons.Kind.KEY, mntmPasswordVault),
+				new HomeActions.Entry(I18n.t("home.chat"), EditorIcons.Kind.CHAT, mntmLinkChat),
 				new HomeActions.Entry(I18n.t("home.guide"), EditorIcons.Kind.INFO, mntmUserDocumentation));
 	}
 

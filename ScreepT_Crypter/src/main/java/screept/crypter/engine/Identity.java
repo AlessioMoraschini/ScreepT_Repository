@@ -43,7 +43,7 @@ public final class Identity {
 	private final byte[] privateKey;
 	private final byte[] publicKey;
 
-	private Identity(byte[] privateKey) {
+	Identity(byte[] privateKey) {
 		this.privateKey = privateKey;
 		if (privateKey.length == Recipients.HYBRID_PRIVATE_BYTES) {
 			byte[] x = Arrays.copyOf(privateKey, X25519.KEY_BYTES);

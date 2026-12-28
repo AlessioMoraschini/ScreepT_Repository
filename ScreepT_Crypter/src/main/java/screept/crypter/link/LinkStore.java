@@ -67,6 +67,8 @@ final class LinkStore {
 		String serverCode = "";
 		String serverUsername = "";
 		boolean serverShare = true;
+		/** The lighter entry point of that server, learned last time: the first call of the next start goes there at once */
+		String serverFast = "";
 		/** ECDSA key that signs for the server (ServerIdentity.toBytes), or null until the server is first used. */
 		byte[] serverKey;
 	}
@@ -103,6 +105,7 @@ final class LinkStore {
 		state.serverUsername = p.getProperty("serverUser", "");
 		state.serverShare = !"false".equals(p.getProperty("serverShare"));
 		state.serverKey = b64(p.getProperty("serverKey"));
+		state.serverFast = p.getProperty("serverFast", "");
 		state.ownLocal = p.getProperty("ownLocal", "");
 		state.ownPublic = p.getProperty("ownPublic", "");
 		state.profileAvatar = readAvatar("me");
@@ -137,14 +140,27 @@ final class LinkStore {
 				if (text == null) {
 					break;
 				}
-				contact.doubt.add(new LinkContact.Sent(text, intOf(p.getProperty(c + "doubt" + d + "n"), Integer.MAX_VALUE)));
+				LinkContact.Sent sent = sent(p, c + "doubt" + d, text);
+				sent.last = intOf(p.getProperty(c + "doubt" + d + "n"), Integer.MAX_VALUE);
+				contact.doubt.add(sent);
 			}
 			for (int q = 0; q < MAX_QUEUED; q++) {
 				String waiting = p.getProperty(c + "queue" + q);
 				if (waiting == null) {
 					break;
 				}
-				contact.queue.add(waiting);
+				contact.queue.add(sent(p, c + "queue" + q, waiting));
+			}
+			contact.setMailKeys(b64(p.getProperty(c + "mailIn")), b64(p.getProperty(c + "mailInBefore")), b64(p.getProperty(c + "mailOut")), "true".equals(p.getProperty(c + "mailInUsed")));
+			for (String id : p.getProperty(c + "seen_ids", "").split(",")) {
+				if (!id.isEmpty()) {
+					contact.seen.add(id);
+				}
+			}
+			for (String id : p.getProperty(c + "owed_ids", "").split(",")) {
+				if (id.matches("[0-9a-f]{32}")) {
+					contact.owe(id);
+				}
 			}
 			state.contacts.add(contact);
 		}
@@ -170,6 +186,7 @@ final class LinkStore {
 		p.setProperty("serverCode", state.serverCode);
 		p.setProperty("serverUser", state.serverUsername);
 		p.setProperty("serverShare", String.valueOf(state.serverShare));
+		p.setProperty("serverFast", state.serverFast);
 		if (state.serverKey != null) {
 			p.setProperty("serverKey", b64(state.serverKey));
 		}
@@ -191,20 +208,32 @@ final class LinkStore {
 			p.setProperty(c + "unread", String.valueOf(contact.unread()));
 			p.setProperty(c + "rxTag", b64(contact.rxTag));
 			p.setProperty(c + "rxCount", String.valueOf(contact.rxCount));
-			List<String> waiting;
+			byte[][] mail = contact.mailKeys();
+			String[] names = { "mailIn", "mailInBefore", "mailOut" };
+			for (int k = 0; k < names.length; k++) {
+				if (mail[k] != null) {
+					p.setProperty(c + names[k], b64(mail[k]));
+				}
+			}
+			p.setProperty(c + "mailInUsed", String.valueOf(mail[3] != null));
+			synchronized (contact.seen) {
+				p.setProperty(c + "seen_ids", String.join(",", contact.seen));
+			}
+			p.setProperty(c + "owed_ids", String.join(",", contact.owed()));
+			List<LinkContact.Sent> waiting;
 			synchronized (contact.queue) {
-				waiting = new ArrayList<String>(contact.queue);
+				waiting = new ArrayList<LinkContact.Sent>(contact.queue);
 				if (contact.doubtTag != null) {
 					p.setProperty(c + "doubtTag", b64(contact.doubtTag));
 				}
 				int d = 0;
 				for (LinkContact.Sent sent : contact.doubt) {
-					p.setProperty(c + "doubt" + d, sent.text);
+					saveSent(p, c + "doubt" + d, sent);
 					p.setProperty(c + "doubt" + d++ + "n", String.valueOf(sent.last));
 				}
 			}
 			for (int q = 0; q < waiting.size() && q < MAX_QUEUED; q++) {
-				p.setProperty(c + "queue" + q, waiting.get(q));
+				saveSent(p, c + "queue" + q, waiting.get(q));
 			}
 			byte[] latest = contact.latestKeyCopy();
 			if (latest != null) {
@@ -283,6 +312,22 @@ final class LinkStore {
 		Files.write(tmp.toPath(), SecureLink.sealLocal(key, pic));
 		Files.move(tmp.toPath(), avatarFile(id).toPath(), StandardCopyOption.REPLACE_EXISTING);
 		written.put(id, now);
+	}
+
+	private static void saveSent(Properties p, String key, LinkContact.Sent sent) {
+		p.setProperty(key, sent.text);
+		p.setProperty(key + ".id", sent.id);
+		p.setProperty(key + ".time", String.valueOf(sent.time));
+		p.setProperty(key + ".at", (sent.plain ? "plain" : String.valueOf(sent.postedAt)));
+	}
+
+	private static LinkContact.Sent sent(Properties p, String key, String text) {
+		String id = p.getProperty(key + ".id");
+		LinkContact.Sent sent = id == null || !id.matches("[0-9a-f]{32}") ? new LinkContact.Sent(text) : new LinkContact.Sent(text, id, longOf(p.getProperty(key + ".time")));
+		String at = p.getProperty(key + ".at", "plain"); // from a version without ids: nobody knows if it had left
+		sent.plain = at.equals("plain") && key.contains("doubt");
+		sent.postedAt = sent.plain ? 0 : longOf(at);
+		return sent;
 	}
 
 	private static int intOf(String s, int fallback) {

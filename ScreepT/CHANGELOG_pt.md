@@ -1,3 +1,21 @@
+## 0.9.132 - 2026-12-28
+
+> Sempre em contato
+
+### New
+- Chat seguro: escreva também para quem não está. Se o chat puder usar o servidor, suas mensagens esperam lá, seladas (ele não pode lê-las), e seu contato as encontra um instante depois de abrir o ScreepT, mesmo que seu PC já esteja desligado. São apagadas do servidor assim que chegam, no máximo após 30 dias. Ambos precisam desta versão (0.6.2 no Android), do servidor permitido para esse chat e de ter estado online juntos uma vez desde a atualização. Arquivos e grupos ainda precisam dos dois online, ou do relay do grupo.
+
+### Improved
+- Chat seguro: cada mensagem diz onde está (ainda não enviada, no servidor, entregue), e um chat com mensagens à espera explica por quê e o que fazer, com um botão.
+- O relay iniciado pelo ScreepT explica na sua janela o que é, como se usa e quem pode usá-lo, e mostra quantos chats passam por ele. Também tem limites por endereço: uma só pessoa não consegue enchê-lo.
+- Chat seguro: não é mais preciso reconectar à mão. Ao abrir o chat, escolher um contato ou acordar o PC, as linhas que só parecem vivas são encontradas e refeitas em poucos segundos, mesmo que o outro tenha mudado de rede ou endereço. Sem tocar em nada, ele percebe sozinho em cerca de meio minuto (os dois precisam desta versão, e do servidor 0.1.4).
+- Chat seguro: quando o servidor só deixa entrar quem tem o código de acesso (ainda está em desenvolvimento), o ScreepT avisa, com o lugar onde escrever o código e o que fazer sem ele. Se o servidor está ocupado, o chat espera em vez de cair.
+- Chat seguro: o relay iniciado neste PC mostra os endereços para enviar, para a mesma rede e de fora, cada um com o seu botão Copiar. Com UPnP ativo, também pede ao roteador que abra a porta.
+- A página inicial também tem um botão para o chat seguro.
+
+### Fixed
+- Chat seguro: dois contatos cuja linha caía no momento errado podiam procurar-se no servidor sem nunca se encontrar.
+
 ## 0.9.131 - 2026-12-28
 
 > Tudo num relance

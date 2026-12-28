@@ -195,17 +195,26 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final Map<String, ChatMessage> incomingFiles = new HashMap<String, ChatMessage>();
 	/** Contacts whose "Save this chat" was turned off in this session while a saved copy exists. */
 	private final Set<String> unchecked = new HashSet<String>();
+	/** Contacts whose texts on their way were already put back on the screen after the start */
+	private final Set<String> restored = new HashSet<String>();
 	private final ExecutorService sender = daemon("SCPT-Link sender", 1);
 	private final ExecutorService transfers = daemon("SCPT-Link files", 0);
 	private final ExecutorService decoder = daemon("SCPT-Link pictures", 1);
 	private final ExecutorService saver = daemon("SCPT-Link saver", 1);
+	private long lastSecond = System.currentTimeMillis();
 	private final Timer typingTimer = new Timer(1000, e -> {
+		long second = System.currentTimeMillis();
+		if (second - lastSecond > SLEPT_MILLIS) { // the PC slept
+			resync();
+		}
+		lastSecond = second;
 		expireTyping();
 		checkAway();
 		checkLanguage();
 	});
 	/** Writes what waits in the saved chats every half minute: a crash loses little even below the line threshold */
 	private final Timer autosaveTimer = new Timer(30000, e -> autosaveAll());
+	private static final int SLEPT_MILLIS = 20000;
 	private Identity identity;
 	private LinkSessionManager manager;
 	private LinkHistory history;
@@ -344,6 +353,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				attention = false;
 				ChatAttention.hideToast();
 				seen();
+				resync();
 			}
 
 			@Override
@@ -1193,6 +1203,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			drafts.put(shownContact, input.getText()); // never sent by mistake to somebody else
 		}
 		if (now != null && !now.equals(shownContact)) {
+			resync();
 			input.setText(drafts.containsKey(now) ? drafts.remove(now) : "");
 		}
 		shownContact = now;
@@ -1213,6 +1224,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	}
 
 	/** The open chat is in front of the user: nothing in it is new any more */
+	/** Lines that only look alive are made again and who is away is called: nobody should need "reconnect" */
+	private void resync() {
+		if (manager != null) {
+			manager.wakeUp();
+		}
+	}
+
 	private void seen() {
 		ChatItem item = list.getSelectedValue();
 		if (item != null && manager != null) {
@@ -1254,8 +1272,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		syncingUi = sync;
 		boolean typing = isTyping(c);
 		String text = typing ? I18n.t("chat.typing") : stateText(c);
+		int left = typing ? 0 : c.postedTexts().size();
 		if (!typing && c.queued() > 0) {
 			text += "  -  " + I18n.fmt("chat.queued", c.queued());
+		} else if (left > 0) {
+			text += "  -  " + I18n.fmt("chat.left_there", left);
 		}
 		subtitle.setText(text);
 		subtitle.setToolTipText(text);
@@ -1280,20 +1301,43 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		boolean alone = manager.meetsWithoutAddress(c);
 		// with a relay or the server a closed address does not matter: only being unknown does
 		String why = c.trouble() == null || c.trouble() == LinkTrouble.NO_ANSWER || (alone && c.trouble() != LinkTrouble.NOT_RECOGNIZED) ? null : "chat.away_" + c.trouble().name().toLowerCase(java.util.Locale.ROOT);
-		String show = isAway(c) && !notBack().contains(c) ? c.id() + c.name() + alone + why : ""; // the notice about the move says it already
+		final boolean shut = !alone && c.viaServer() && manager.serverClosed();
+		final boolean letters = manager.leavesLetters(c);
+		final String waits = manager.whyItWaits(c);
+		String show = isAway(c) && !notBack().contains(c) ? c.id() + c.name() + alone + why + shut + letters + waits : ""; // the notice about the move says it already
 		if (show.equals(awayShown)) {
 			return;
 		}
 		awayShown = show;
 		List<ChatBanner> banners = new ArrayList<ChatBanner>();
 		if (!show.isEmpty()) {
-			ChatBanner b = new ChatBanner(NoticeBar.Level.INFO, I18n.fmt(why != null ? why : alone ? "chat.away_alone" : "chat.away_text", c.name())).action(I18n.t("chat.connect"), () -> {
+			boolean waiting = !waits.isEmpty() && !shut; // texts are waiting here: why, and what to do, matters more than the rest
+			ChatBanner b = new ChatBanner(waiting ? NoticeBar.Level.WARN : NoticeBar.Level.INFO, I18n.fmt(waiting ? "chat.wait_" + waits : shut ? "chat.away_server_closed" : why != null ? why : letters ? "chat.away_letters" : alone ? "chat.away_alone" : "chat.away_text", c.name()));
+			if (waiting && LinkSessionManager.WAIT_OFF.equals(waits)) {
+				b.action(I18n.t("chat.wait_allow"), () -> allowServer(c));
+			}
+			b.action(I18n.t("chat.connect"), () -> {
 				manager.connectNow(c);
 				status.setText(I18n.fmt("chat.calling", c.name()));
 			});
+			if (shut) {
+				b.action(I18n.t("chat.server_write_code"), this::settingsDialog);
+			}
 			banners.add(alone && c.trouble() != LinkTrouble.NOT_RECOGNIZED ? b : b.action(I18n.t("chat.invite_again"), () -> inviteAgain(c)));
 		}
 		contactBanners.show(banners);
+	}
+
+	private void allowServer(final LinkContact c) {
+		final LinkSessionManager m = manager;
+		sender.execute(() -> {
+			m.setViaServer(c, true);
+			SwingUtilities.invokeLater(() -> {
+				if (c == selected()) {
+					updateHeader();
+				}
+			});
+		});
 	}
 
 	/** Remembers since when somebody cannot be reached */
@@ -1454,10 +1498,49 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}.execute();
 	}
 
+	/** Asks the server how it is, off the screen thread */
+	private void askServer(final java.util.function.Consumer<String> then) {
+		final LinkSessionManager m = manager;
+		if (!m.serverEnabled()) {
+			return;
+		}
+		new SwingWorker<String, Void>() {
+			@Override
+			protected String doInBackground() {
+				return m.serverCheck();
+			}
+
+			@Override
+			protected void done() {
+				try {
+					then.accept(get());
+				} catch (Exception ignored) {
+					// closing: the next look says it
+				}
+			}
+		}.execute();
+	}
+
+	private void showServerState(JLabel label) {
+		String state = manager == null || !manager.serverEnabled() ? "" : manager.serverStatus();
+		boolean shut = LinkSessionManager.SERVER_CLOSED.equals(state);
+		label.setText(state.isEmpty() ? "" : ChatParts.wrap(shut ? serverClosedText() : LinkSessionManager.SERVER_BUSY.equals(state) ? I18n.t("chat.server_busy")
+				: escape(I18n.fmt("chat.server_status", ChatParts.problem(state))), 420));
+		label.setForeground(shut ? NoticeBar.colorOf(NoticeBar.Level.WARN) : ChatStyle.muted());
+	}
+
+	/** The server lets in only who has its code: why, and what to do without it (HTML) */
+	private static String serverClosedText() {
+		return I18n.t("chat.server_closed").replace("\n", "<br>");
+	}
+
 	/** Why an invite could not be used, and what to do about it (HTML) */
 	private static String joinProblem(Exception ex) {
 		Throwable cause = ex.getCause() == null || ex instanceof LinkTrouble.JoinException ? ex : ex.getCause();
 		LinkTrouble why = cause instanceof LinkTrouble.JoinException ? ((LinkTrouble.JoinException) cause).trouble() : null;
+		if (LinkSessionManager.isCodeNeeded(cause)) {
+			return serverClosedText();
+		}
 		if (why == null) {
 			return escape(I18n.fmt("chat.join_failed", ChatParts.problem(cause.getMessage()))) + "<br>" + I18n.t("chat.join_failed_help");
 		}
@@ -1721,10 +1804,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		sender.execute(() -> {
 			boolean left = mgr.send(c, m.text);
 			if (!left) {
-				SwingUtilities.invokeLater(() -> {
-					m.queued = true;
-					chatView.changed(m);
-				});
+				SwingUtilities.invokeLater(() -> markWaiting(c));
 			}
 		});
 		maybeAutosave(c);
@@ -2032,20 +2112,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				return;
 			}
 			refreshContacts();
-			if (contact.queued() > 0) {
-				markWaiting(contact);
-			}
-			if (contact.queued() == 0) {
-				List<ChatMessage> lines = chats.get(contact.id());
-				if (lines != null) {
-					for (ChatMessage m : lines) {
-						if (m.queued) {
-							m.queued = false;
-							chatView.changed(m);
-						}
-					}
-				}
-			}
+			markWaiting(contact);
 			if (contact == selected()) {
 				updateHeader();
 			}
@@ -2053,31 +2120,41 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	}
 
 	/**
-	 * After a restart the queue comes back from the saved state: show each waiting text as "not sent yet" (marking the line of the
-	 * saved history when there is one, adding it when there is not).
+	 * Shows where each of my last texts is: still here, left at the server, or arrived. After a restart the texts on their way come back
+	 * from the saved state: a line is added for those that the saved history does not have.
 	 */
 	private void markWaiting(LinkContact contact) {
-		List<String> waiting = contact.queuedTexts();
+		List<String> here = contact.queuedTexts();
+		List<String> left = contact.postedTexts();
 		List<ChatMessage> lines = chats.get(contact.id());
-		List<String> missing = new ArrayList<String>(waiting);
-		if (lines != null) {
-			for (ChatMessage m : lines) {
-				if (m.mine && m.queued && !m.isFile()) {
-					missing.remove(m.text);
-				}
+		for (int i = lines == null ? -1 : lines.size() - 1; i >= 0; i--) {
+			ChatMessage m = lines.get(i);
+			if (!m.mine || m.isFile()) {
+				continue;
 			}
-			for (int i = lines.size() - 1; i >= 0 && !missing.isEmpty(); i--) {
-				ChatMessage m = lines.get(i);
-				if (m.mine && !m.queued && !m.isFile() && missing.remove(m.text)) {
-					m.queued = true;
-					chatView.changed(m);
-				}
+			// the last of the same texts first: what was written later leaves later
+			boolean queued = here.contains(m.text);
+			if (queued) {
+				here.remove(here.lastIndexOf(m.text));
+			}
+			boolean atServer = !queued && left.contains(m.text);
+			if (atServer) {
+				left.remove(left.lastIndexOf(m.text));
+			}
+			if (m.queued != queued || m.atServer != atServer) {
+				m.queued = queued;
+				m.atServer = atServer;
+				chatView.changed(m);
 			}
 		}
-		for (String text : missing) {
-			ChatMessage m = remember(contact, new ChatMessage(true, System.currentTimeMillis(), text, null));
-			m.queued = true;
-			chatView.changed(m);
+		if (restored.add(contact.id())) { // only once: a line deleted here must not come back
+			for (int i = 0; i < left.size() + here.size(); i++) {
+				boolean atServer = i < left.size();
+				ChatMessage m = remember(contact, new ChatMessage(true, System.currentTimeMillis(), atServer ? left.get(i) : here.get(i - left.size()), null));
+				m.queued = !atServer;
+				m.atServer = atServer;
+				chatView.changed(m);
+			}
 		}
 	}
 
@@ -2150,6 +2227,42 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			notifyIncoming(contact, text);
 			maybeAutosave(contact);
+		});
+	}
+
+	/** The server deletes its copy after this: what it brought is on the screen, and on disk when the chat is saved */
+	@Override
+	public void messagesStored() {
+		final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+		SwingUtilities.invokeLater(() -> {
+			if (manager == null || saver.isShutdown()) {
+				done.countDown();
+				return;
+			}
+			autosaveAll();
+			saver.execute(done::countDown);
+		});
+		try {
+			done.await(3, java.util.concurrent.TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private long checkedAt;
+
+	@Override
+	public void checking(final boolean now, final boolean worked) {
+		SwingUtilities.invokeLater(() -> {
+			if (manager == null || System.currentTimeMillis() - checkedAt < 60000 && worked) {
+				return; // not at every click on the window
+			}
+			if (now) {
+				status.setText(I18n.t("chat.checking"));
+			} else {
+				checkedAt = worked ? System.currentTimeMillis() : 0;
+				status.setText(worked ? I18n.fmt("chat.checked", new SimpleDateFormat("HH:mm").format(new Date())) : I18n.t("chat.check_failed"));
+			}
 		});
 	}
 
@@ -2660,7 +2773,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		network.add(ChatParts.wrapped(I18n.t("chat.settings_hint"), 420), "gaptop 4");
 		network.add(new JLabel(I18n.t("chat.settings_relay")), "gaptop 12");
 		network.add(relay);
-		network.add(new RelayRow());
+		network.add(new RelayRow(manager::publicHost, manager.upnpEnabled()));
 		network.add(new JLabel(I18n.t("chat.settings_port")), "gaptop 6");
 		network.add(port, "w 100!");
 		final FirewallRow firewall = new FirewallRow(() -> portOf(port.getText()));
@@ -2684,13 +2797,19 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		serverTab.add(new JLabel(I18n.t("chat.server_user")), "gaptop 6");
 		serverTab.add(serverUser);
 		serverTab.add(serverShare, "gaptop 6");
-		if (manager.serverEnabled() && !manager.serverStatus().isEmpty()) {
-			serverTab.add(ChatParts.wrapped(escape(I18n.fmt("chat.server_status", ChatParts.problem(manager.serverStatus()))), 420), "gaptop 4");
-		}
+		final JLabel serverState = ChatParts.wrapped("", 420);
+		serverState.setName("serverState");
+		serverTab.add(serverState, "gaptop 6", 2);
+		showServerState(serverState);
 		javax.swing.JTabbedPane form = new javax.swing.JTabbedPane();
 		form.addTab(I18n.t("chat.settings_general"), general);
 		form.addTab(I18n.t("chat.settings_network"), network);
 		form.addTab(I18n.t("chat.server_title"), serverTab);
+		form.addChangeListener(e -> {
+			if (form.getSelectedComponent() == serverTab) {
+				askServer(result -> showServerState(serverState));
+			}
+		});
 		ChatStyle.cursors(form);
 		if (!settingsPrompt.test(form)) {
 			return; // cancelled by user
@@ -2707,30 +2826,18 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			JOptionPane.showMessageDialog(this, I18n.t("chat.server_bad_user"), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
 			wantedUser = "";
 		}
+		String before = manager.serverUrl() + "\n" + manager.serverCode();
 		manager.setServerAllowed(serverAuto.isSelected());
 		if (!manager.saveServerSettings(serverUrl.getText(), new String(serverCode.getPassword()), wantedUser, serverShare.isSelected())) {
 			JOptionPane.showMessageDialog(this, I18n.t("chat.server_bad_url"), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
-		} else if (manager.serverEnabled() && !wantedUser.isEmpty()) {
-			// the user name is first come, first served at the server: ask now, not at the next round
-			final LinkSessionManager m = manager;
-			new javax.swing.SwingWorker<String, Void>() {
-				@Override
-				protected String doInBackground() {
-					return m.serverCheck();
+		} else if (!wantedUser.isEmpty() || !before.equals(manager.serverUrl() + "\n" + manager.serverCode())) {
+			// the user name is first come, first served at the server, and a code may be wrong: ask now, not at the next round
+			askServer(result -> {
+				if (!"ok".equals(result)) {
+					JOptionPane.showMessageDialog(this, LinkSessionManager.SERVER_CLOSED.equals(result) ? ChatParts.wrap(serverClosedText(), 420)
+							: LinkSessionManager.SERVER_BUSY.equals(result) ? I18n.t("chat.server_busy") : I18n.fmt("chat.server_check_failed", result), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
 				}
-
-				@Override
-				protected void done() {
-					try {
-						String result = get();
-						if (!"ok".equals(result)) {
-							JOptionPane.showMessageDialog(LinkChatFrame.this, I18n.fmt("chat.server_check_failed", result), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
-						}
-					} catch (Exception ignored) {
-						// the status line shows the problem
-					}
-				}
-			}.execute();
+			});
 		}
 	}
 
@@ -2857,7 +2964,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 					codeRow[0].setVisible(ask);
 					ChatParts.refit(d);
 				}
-				state.setText(manager.isPending(inv) ? trouble != null ? ask ? I18n.t("chat.invite_code_needed") : I18n.fmt("chat.invite_server_problem", trouble) : sentTo[0] != null ? I18n.fmt("chat.invite_name_sent", sentTo[0]) : I18n.t("chat.invite_waiting")
+				state.setText(manager.isPending(inv) ? trouble != null ? ask ? ChatParts.wrap(serverClosedText(), 440) : I18n.fmt("chat.invite_server_problem", trouble) : sentTo[0] != null ? I18n.fmt("chat.invite_name_sent", sentTo[0]) : I18n.t("chat.invite_waiting")
 						: inv.isExpired(System.currentTimeMillis() / 1000) ? I18n.t("chat.invite_expired") : I18n.t("chat.invite_used"));
 			}
 		});

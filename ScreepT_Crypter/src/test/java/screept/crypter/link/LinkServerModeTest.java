@@ -93,6 +93,8 @@ public class LinkServerModeTest {
 	private LinkSessionManager alice;
 	private LinkSessionManager bob;
 	private File aliceState;
+	private final Identity aliceId = Identity.generate();
+	private final Identity bobId = Identity.generate();
 
 	@Before
 	public void setUp() throws Exception {
@@ -111,8 +113,8 @@ public class LinkServerModeTest {
 		aliceEvents = new Recorder();
 		bobEvents = new Recorder();
 		aliceState = new File(dir, "alice.state");
-		alice = new LinkSessionManager(Identity.generate(), aliceState, LOCAL, 0, aliceEvents);
-		bob = new LinkSessionManager(Identity.generate(), new File(dir, "bob.state"), LOCAL, 0, bobEvents);
+		alice = new LinkSessionManager(aliceId, aliceState, LOCAL, 0, aliceEvents);
+		bob = new LinkSessionManager(bobId, new File(dir, "bob.state"), LOCAL, 0, bobEvents);
 	}
 
 	@After
@@ -296,6 +298,223 @@ public class LinkServerModeTest {
 		assertTrue("the diary of the server tells how it went: " + diary, diary.contains("<td>Connected</td>"));
 	}
 
+	/** Two friends whose chat may use the server and who can meet only there */
+	private LinkContact[] atTheServer() throws Exception {
+		LinkContact[] c = pair();
+		for (LinkSessionManager m : Arrays.asList(alice, bob)) {
+			assertTrue(m.saveServerSettings(base, "", "", false));
+			LinkContact other = m == alice ? c[0] : c[1];
+			m.setViaServer(other, true);
+			m.setAddresses(other, Collections.<String>emptyList(), "");
+		}
+		waitFor("the boxes", () -> c[0].mailOut() != null && c[1].mailOut() != null && !c[0].serverHandle().isEmpty() && !c[1].serverHandle().isEmpty());
+		waitFor("the server", () -> "ok".equals(alice.serverCheck()) && "ok".equals(bob.serverCheck()));
+		alice.setAddresses(c[0], Collections.<String>emptyList(), "");
+		bob.setAddresses(c[1], Collections.<String>emptyList(), "");
+		return c;
+	}
+
+	private void openBob() throws Exception {
+		bobEvents = new Recorder();
+		bob = new LinkSessionManager(bobId, new File(dir, "bob.state"), LOCAL, 0, bobEvents);
+	}
+
+	private void openAlice() throws Exception {
+		aliceEvents = new Recorder();
+		alice = new LinkSessionManager(aliceId, aliceState, LOCAL, 0, aliceEvents);
+	}
+
+	@Test(timeout = 240000)
+	public void whatWasWrittenIsThereWithinTwoSecondsAlsoWhenTheWriterIsGone() throws Exception {
+		LinkContact a = atTheServer()[0];
+		bob.close();
+		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
+		StringBuilder longText = new StringBuilder();
+		for (int i = 0; i < 6000; i++) {
+			longText.append("long text ");
+		}
+		assertFalse(alice.send(a, "first"));
+		assertFalse(alice.send(a, longText.toString()));
+		assertFalse(alice.send(a, "last"));
+		assertEquals(3, a.queuedTexts().size() + a.postedTexts().size());
+		waitFor("the letters to be left", () -> a.postedTexts().size() == 3);
+		assertEquals("nothing is only here any more", 0, a.queued());
+		alice.close();
+		long opened = System.currentTimeMillis();
+		openBob();
+		assertEquals("first", bobEvents.texts.poll(20, TimeUnit.SECONDS));
+		long took = System.currentTimeMillis() - opened;
+		StringBuilder got = new StringBuilder();
+		while (got.length() < longText.length()) {
+			got.append(bobEvents.texts.poll(20, TimeUnit.SECONDS));
+		}
+		assertEquals(longText.toString(), got.toString());
+		assertEquals("last", bobEvents.texts.poll(20, TimeUnit.SECONDS));
+		System.out.println("OPENED TO FIRST TEXT " + took + " ms");
+		assertTrue("it took " + took + " ms", took < 2000);
+		// alice comes back when bob is gone: she learns that they arrived, and sends nothing twice
+		waitFor("the receipt to leave", () -> bob.contacts().get(0).mailOut() != null);
+		Thread.sleep(1500);
+		bob.close();
+		openAlice();
+		LinkContact again = alice.contacts().get(0);
+		waitFor("the receipt", () -> again.nothingWaits());
+		openBob();
+		waitFor("both online", () -> again.state() == LinkContact.State.ONLINE);
+		assertTrue(alice.send(again, "new") || !again.nothingWaits());
+		assertEquals("new", bobEvents.texts.poll(60, TimeUnit.SECONDS));
+		assertEquals("nothing twice", null, bobEvents.texts.poll(3, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void whoWritesAndClosesAtOnceLeavesItAnyway() throws Exception {
+		LinkContact a = atTheServer()[0];
+		bob.close();
+		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
+		alice.send(a, "written in a hurry");
+		alice.close();
+		openBob();
+		assertEquals("written in a hurry", bobEvents.texts.poll(3, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void aNewServerAddressMeansThatNothingWasLeftThere() throws Exception {
+		LinkContact a = atTheServer()[0];
+		bob.close();
+		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
+		alice.send(a, "moving");
+		waitFor("the letter to be left", () -> a.postedTexts().size() == 1);
+		assertTrue(alice.saveServerSettings("http://127.0.0.1:1/v1", "", "", false));
+		assertEquals(Arrays.asList("moving"), a.queuedTexts());
+	}
+
+	/** Every answer of the server comes this much later, and each connection has to be opened */
+	private static int slowDoor(int to, int millis) throws IOException {
+		ServerSocket door = new ServerSocket(0, 50, java.net.InetAddress.getByName(LOCAL));
+		Thread t = new Thread(() -> {
+			while (true) {
+				try {
+					java.net.Socket near = door.accept();
+					java.net.Socket far = new java.net.Socket(LOCAL, to);
+					for (java.net.Socket[] way : new java.net.Socket[][] { { near, far }, { far, near } }) {
+						Thread w = new Thread(() -> {
+							byte[] b = new byte[65536];
+							int n;
+							try {
+								while ((n = way[0].getInputStream().read(b)) > 0) {
+									Thread.sleep(millis / 2);
+									way[1].getOutputStream().write(b, 0, n);
+								}
+							} catch (IOException | InterruptedException e) {
+								// closed
+							}
+							try {
+								way[1].close();
+							} catch (IOException e) {
+								// closed
+							}
+						});
+						w.setDaemon(true);
+						w.start();
+					}
+				} catch (IOException e) {
+					return;
+				}
+			}
+		});
+		t.setDaemon(true);
+		t.start();
+		return door.getLocalPort();
+	}
+
+	@Test(timeout = 240000)
+	public void twentyFriendsWroteAndItIsAllThereWithinTwoSecondsAlsoOnASlowNetwork() throws Exception {
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		List<LinkSessionManager> friends = new ArrayList<LinkSessionManager>();
+		try {
+			for (int i = 0; i < 20; i++) {
+				LinkSessionManager f = new LinkSessionManager(Identity.generate(), new File(dir, "f" + i + ".state"), LOCAL, 0, new Recorder());
+				friends.add(f);
+				assertTrue(f.saveServerSettings(base, "", "", false));
+				LinkContact mine = f.acceptInvite(bob.createInvite(false, Arrays.asList(LOCAL + ":" + bob.listenPort()), 10).toText());
+				f.setViaServer(mine, true);
+			}
+			waitFor("all friends", () -> bob.contacts().size() == 20);
+			for (LinkContact c : bob.contacts()) {
+				bob.setViaServer(c, true);
+			}
+			waitFor("the boxes", () -> friends.stream().allMatch(f -> f.contacts().get(0).mailOut() != null));
+			String slow = base.replaceFirst(":[0-9]+/", ":" + slowDoor(new java.net.URL(base).getPort(), 200) + "/");
+			assertTrue(bob.saveServerSettings(slow, "", "", false));
+			bob.close();
+			for (LinkSessionManager f : friends) {
+				LinkContact c = f.contacts().get(0);
+				waitFor("offline", () -> c.state() != LinkContact.State.ONLINE);
+				f.send(c, "from " + friends.indexOf(f));
+				f.close();
+			}
+			long opened = System.currentTimeMillis();
+			openBob();
+			for (int i = 0; i < 20; i++) {
+				assertTrue("text " + i, bobEvents.texts.poll(20, TimeUnit.SECONDS) != null);
+			}
+			long took = System.currentTimeMillis() - opened;
+			System.out.println("OPENED TO TWENTY TEXTS " + took + " ms");
+			assertTrue("it took " + took + " ms", took < 2000);
+		} finally {
+			for (LinkSessionManager f : friends) {
+				f.close();
+			}
+		}
+	}
+
+	@Test(timeout = 240000)
+	public void withoutRoomForAnotherChatTheTextsArriveAnyway() throws Exception {
+		Path config = serverFile("standalone").resolve("config.php");
+		Files.write(config, new String(Files.readAllBytes(config), StandardCharsets.UTF_8).replace("'pipe_wait_max' => 0", "'pipe_wait_max' => 0, 'pipes_max' => 0").getBytes(StandardCharsets.UTF_8));
+		LinkContact[] c = atTheServer();
+		alice.disconnect(c[0]);
+		waitFor("offline", () -> c[0].state() != LinkContact.State.ONLINE && c[1].state() != LinkContact.State.ONLINE);
+		alice.send(c[0], "no pipe");
+		assertEquals("no pipe", bobEvents.texts.poll(8, TimeUnit.SECONDS));
+		bob.send(c[1], "none here");
+		assertEquals("none here", aliceEvents.texts.poll(8, TimeUnit.SECONDS));
+		assertTrue(c[0].state() != LinkContact.State.ONLINE);
+		waitFor("both to know", () -> c[0].nothingWaits() && c[1].nothingWaits());
+	}
+
+	@Test(timeout = 240000)
+	public void aTextThatWasLeftAndIsThenSentOnTheLineIsShownOnce() throws Exception {
+		LinkContact a = atTheServer()[0];
+		bob.close();
+		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
+		for (int i = 0; i < 5; i++) {
+			alice.send(a, "text " + i);
+		}
+		waitFor("the letters to be left", () -> a.postedTexts().size() == 5);
+		openBob(); // alice is there: the letters and the line bring the same texts
+		for (int i = 0; i < 5; i++) {
+			assertEquals("text " + i, bobEvents.texts.poll(60, TimeUnit.SECONDS));
+		}
+		waitFor("both online", () -> a.state() == LinkContact.State.ONLINE);
+		waitFor("all confirmed", () -> a.nothingWaits() && a.postedTexts().isEmpty());
+		assertEquals("nothing twice", null, bobEvents.texts.poll(3, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void aChatThatMayNotUseTheServerLeavesNothingThere() throws Exception {
+		LinkContact[] c = atTheServer();
+		LinkContact a = c[0];
+		alice.setViaServer(a, false);
+		waitFor("bob to be told", () -> c[1].mailOut() == null);
+		bob.close();
+		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
+		alice.send(a, "secret");
+		Thread.sleep(2500);
+		assertEquals(Arrays.asList("secret"), a.queuedTexts());
+		assertEquals(0, a.postedTexts().size());
+	}
+
 	private String dashboard() throws IOException {
 		java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(base.replace("/index.php/v1", "/admin.php")).openConnection();
 		c.setRequestProperty("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString("x:k".getBytes(StandardCharsets.UTF_8)));
@@ -397,6 +616,282 @@ public class LinkServerModeTest {
 		assertEquals("who invited sees the name they wrote to", "Bob", aliceEvents.names.poll(30, TimeUnit.SECONDS));
 		waitFor("both online", () -> alice.contacts().size() == 1 && alice.contacts().get(0).state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
 		assertTrue(alice.contacts().get(0).viaServer() && b.viaServer());
+	}
+
+	private Path serverFile(String name) {
+		return dir.toPath().resolve("srv").resolve(name);
+	}
+
+	/** Who has no access code is told so, and the server is left alone until something changes */
+	@Test(timeout = 240000)
+	public void aClosedServerIsNotCalledAgainAndAgain() throws Exception {
+		Path config = serverFile("standalone").resolve("config.php");
+		String text = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
+		Files.write(config, text.replace("'settings' => array(", "'settings' => array('access_code' => 'sesame', ").getBytes(StandardCharsets.UTF_8));
+		Thread.sleep(2500); // PHP looks at a file again after two seconds
+		assertTrue("nothing uses the server yet", alice.contacts().isEmpty() && alice.serverUsername().isEmpty());
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertEquals("no code", LinkSessionManager.SERVER_CLOSED, alice.serverCheck());
+		assertEquals("a wrong one", LinkSessionManager.SERVER_CLOSED, checkWith("wrong"));
+		assertEquals("the right one", "ok", checkWith("sesame"));
+		assertTrue(alice.saveServerSettings(base, "", "Alice", false));
+		waitFor("alice to know", () -> alice.serverClosed());
+		LinkInvite made = alice.createInvite(false, new ArrayList<String>(), 5, true);
+		waitFor("the invite to ask for the code", () -> alice.serverNeedsCode(made));
+		Thread.sleep(1500);
+		int calls = calls();
+		for (int i = 0; i < 3; i++) {
+			alice.wakeUp();
+			alice.tellServer();
+			Thread.sleep(3500);
+		}
+		assertEquals("no call without a code", calls, calls());
+		assertEquals("a wrong one with chats to look for", LinkSessionManager.SERVER_CLOSED, checkWith("wrong"));
+		assertEquals("ok", checkWith("sesame"));
+		waitFor("the invite to go on by itself", () -> !alice.serverNeedsCode(made) && alice.serverProblem(made) == null);
+	}
+
+	private String checkWith(String code) {
+		alice.setServerCode(code);
+		return alice.serverCheck();
+	}
+
+	private int calls() throws IOException {
+		return new String(Files.readAllBytes(serverFile("php.log")), StandardCharsets.UTF_8).split("index.php", -1).length;
+	}
+
+	/** A phone that sleeps asks the server only now and then: looking at the chat meanwhile must not drop the line */
+	@Test(timeout = 240000)
+	public void aSleepingPeerAtTheServerIsNotDropped() throws Exception {
+		LinkContact[] c = pair();
+		try (Cable cable = new Cable(alice.listenPort())) {
+			joinBy(cable, c[0], c[1]);
+			cable.cut();
+			waitFor("bob to notice", () -> c[1].state() != LinkContact.State.ONLINE);
+			alice.wakeUp();
+			waitFor("both at the server", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
+			Object line = session(alice);
+			Object pipe = field(field(session(bob), "connection"), "socket");
+			synchronized (field(pipe, "readLock")) { // bob reads nothing: it sleeps
+				for (int i = 0; i < 4; i++) {
+					alice.wakeUp();
+					Thread.sleep(10000);
+				}
+				assertTrue("the same line", line == session(alice) && c[0].state() == LinkContact.State.ONLINE);
+				assertTrue(alice.send(c[0], "good morning"));
+			}
+			assertEquals("good morning", bobEvents.texts.poll(20, TimeUnit.SECONDS));
+			assertTrue(line == session(alice));
+		}
+	}
+
+	private static Object session(LinkSessionManager who) throws Exception {
+		return ((java.util.Map<?, ?>) field(who, "sessions")).values().iterator().next();
+	}
+
+	private static Object field(Object of, String name) throws Exception {
+		java.lang.reflect.Field f = of.getClass().getDeclaredField(name);
+		f.setAccessible(true);
+		return f.get(of);
+	}
+
+	/** Longer than a failure of the network is waited out: busy is not a failure */
+	@Test(timeout = 240000)
+	public void aBusyServerDoesNotDropTheChat() throws Exception {
+		LinkContact[] c = pair();
+		try (Cable cable = new Cable(alice.listenPort())) {
+			joinBy(cable, c[0], c[1]);
+			cable.cut();
+			waitFor("bob to notice", () -> c[1].state() != LinkContact.State.ONLINE);
+			alice.wakeUp();
+			waitFor("both at the server", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
+			assertTrue(alice.send(c[0], "before"));
+			assertEquals("before", bobEvents.texts.poll(20, TimeUnit.SECONDS));
+			java.util.List<java.nio.channels.FileChannel> places = new ArrayList<java.nio.channels.FileChannel>();
+			for (int i = 0; i < 5; i++) {
+				java.nio.channels.FileChannel place = java.nio.channels.FileChannel.open(serverFile("standalone").resolve("data").resolve("slots").resolve(String.valueOf(i)),
+						java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+				places.add(place);
+				place.lock();
+			}
+			assertEquals(LinkSessionManager.SERVER_BUSY, alice.serverCheck());
+			// sending waits for the server, so it has a thread of its own, as in the apps
+			java.util.concurrent.FutureTask<Boolean> sending = new java.util.concurrent.FutureTask<Boolean>(() -> alice.send(c[0], "while busy"));
+			new Thread(sending).start();
+			Thread.sleep(38000);
+			assertEquals("nothing passes", null, bobEvents.texts.poll());
+			for (java.nio.channels.FileChannel place : places) {
+				place.close();
+			}
+			assertTrue("it left on the same line", sending.get(20, TimeUnit.SECONDS));
+			assertEquals("while busy", bobEvents.texts.poll(20, TimeUnit.SECONDS));
+			assertEquals("the same line", LinkContact.State.ONLINE, c[0].state());
+			assertEquals("ok", alice.serverCheck());
+		}
+	}
+
+	/** A cable between the two that can be cut so that only bob notices: what happens when a phone changes network */
+	private static final class Cable implements java.io.Closeable {
+		final java.net.ServerSocket door;
+		final java.util.List<java.net.Socket> nearBob = new java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>();
+		final java.util.List<java.net.Socket> all = new java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>();
+
+		Cable(final int alicePort) throws IOException {
+			door = new java.net.ServerSocket(0, 10, java.net.InetAddress.getByName(LOCAL));
+			run(() -> {
+				while (true) {
+					java.net.Socket b = door.accept();
+					java.net.Socket a = new java.net.Socket(LOCAL, alicePort);
+					nearBob.add(b);
+					all.add(a);
+					all.add(b);
+					run(() -> pump(a, b));
+					run(() -> pump(b, a));
+				}
+			});
+		}
+
+		private interface Work {
+			void go() throws IOException;
+		}
+
+		private static void run(final Work work) {
+			Thread t = new Thread(() -> {
+				try {
+					work.go();
+				} catch (IOException e) {
+					// cut
+				}
+			});
+			t.setDaemon(true);
+			t.start();
+		}
+
+		private static void pump(java.net.Socket from, java.net.Socket to) throws IOException {
+			byte[] buffer = new byte[8192];
+			for (int n; (n = from.getInputStream().read(buffer)) >= 0;) {
+				to.getOutputStream().write(buffer, 0, n);
+			}
+		}
+
+		void cut() throws IOException {
+			door.close();
+			for (java.net.Socket s : nearBob) {
+				s.close();
+			}
+		}
+
+		@Override
+		public void close() throws IOException {
+			door.close();
+			for (java.net.Socket s : all) {
+				s.close();
+			}
+		}
+	}
+
+	/** Both use the server and bob calls alice through the cable; then neither has an address of the other */
+	private void joinBy(Cable cable, final LinkContact a, final LinkContact b) throws Exception {
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		alice.setViaServer(a, true);
+		bob.setViaServer(b, true);
+		waitFor("the handles", () -> !a.serverHandle().isEmpty() && !b.serverHandle().isEmpty());
+		alice.setAddresses(a, Collections.<String>emptyList(), "");
+		bob.setAddresses(b, Collections.<String>emptyList(), "");
+		alice.setViaServer(a, false); // or they are together again at once, at the server
+		bob.setViaServer(b, false);
+		bob.disconnect(b);
+		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE && b.state() == LinkContact.State.OFFLINE);
+		bob.setAddresses(b, Arrays.asList(LOCAL + ":" + cable.door.getLocalPort()), "");
+		bob.connectNow(b);
+		waitFor("online by the cable", () -> a.state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE && !cable.nearBob.isEmpty());
+		alice.setViaServer(a, true);
+		bob.setViaServer(b, true);
+		Thread.sleep(8000); // the addresses they tell each other; and a call is believed only against a line that is not brand new
+		alice.setAddresses(a, Collections.<String>emptyList(), "");
+		bob.setAddresses(b, Collections.<String>emptyList(), "");
+	}
+
+	@Test(timeout = 240000)
+	public void whoLooksAliveAndIsNotComesBackByItself() throws Exception {
+		LinkContact[] c = pair();
+		try (Cable cable = new Cable(alice.listenPort())) {
+			joinBy(cable, c[0], c[1]);
+			long cut = System.currentTimeMillis();
+			cable.cut();
+			waitFor("bob to notice", () -> c[1].state() != LinkContact.State.ONLINE);
+			assertEquals("alice believes the line is up", LinkContact.State.ONLINE, c[0].state());
+			// nobody touches anything
+			waitFor("bob online again", () -> c[1].state() == LinkContact.State.ONLINE);
+			assertTrue(bob.send(c[1], "back"));
+			assertEquals("back", aliceEvents.texts.poll(20, TimeUnit.SECONDS));
+			System.out.println("BACK by itself after " + (System.currentTimeMillis() - cut) + " ms");
+		}
+	}
+
+	@Test(timeout = 240000)
+	public void lookingAtTheChatFindsTheDeadLine() throws Exception {
+		LinkContact[] c = pair();
+		try (Cable cable = new Cable(alice.listenPort())) {
+			joinBy(cable, c[0], c[1]);
+			long cut = System.currentTimeMillis();
+			cable.cut();
+			waitFor("bob to notice", () -> c[1].state() != LinkContact.State.ONLINE);
+			alice.wakeUp();
+			bob.wakeUp();
+			waitFor("both online again", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
+			assertTrue(alice.send(c[0], "still here"));
+			assertEquals("still here", bobEvents.texts.poll(20, TimeUnit.SECONDS));
+			long took = System.currentTimeMillis() - cut;
+			System.out.println("BACK by looking after " + took + " ms");
+			assertTrue("within half a minute: " + took, took < 30000);
+		}
+	}
+
+	@Test(timeout = 240000)
+	public void aGoodLineIsNotTouchedByLookingAtIt() throws Exception {
+		LinkContact[] c = pair();
+		final java.util.concurrent.atomic.AtomicBoolean fell = new java.util.concurrent.atomic.AtomicBoolean();
+		alice.wakeUp();
+		bob.wakeUp();
+		long end = System.currentTimeMillis() + 9000;
+		while (System.currentTimeMillis() < end) {
+			if (c[0].state() != LinkContact.State.ONLINE || c[1].state() != LinkContact.State.ONLINE) {
+				fell.set(true);
+			}
+			Thread.sleep(20);
+		}
+		assertFalse(fell.get());
+	}
+
+	/** The line fell while the key was changing: alice has the new one, bob is still at the one before */
+	@Test(timeout = 240000)
+	public void aSideThatIsAKeyBehindIsFoundAtTheServer() throws Exception {
+		LinkContact[] c = pair();
+		try (Cable cable = new Cable(alice.listenPort())) {
+			joinBy(cable, c[0], c[1]);
+			byte[] before = c[0].previousKeyCopy();
+			assertTrue("alice answered: she keeps the key before", before != null);
+			alice.setViaServer(c[0], false);
+			bob.setViaServer(c[1], false);
+			bob.disconnect(c[1]);
+			waitFor("offline", () -> c[0].state() == LinkContact.State.OFFLINE && c[1].state() == LinkContact.State.OFFLINE);
+			synchronized (c[1]) {
+				c[1].latestKey = before;
+				c[1].previousKey = null;
+			}
+			alice.setViaServer(c[0], true);
+			bob.setViaServer(c[1], true);
+			long start = System.currentTimeMillis();
+			long end = start + 200000;
+			while (System.currentTimeMillis() < end && !(c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE)) {
+				Thread.sleep(200);
+			}
+			assertEquals(LinkContact.State.ONLINE, c[0].state());
+			assertEquals(LinkContact.State.ONLINE, c[1].state());
+			System.out.println("BACK a key behind after " + (System.currentTimeMillis() - start) + " ms");
+		}
 	}
 
 	@Test(timeout = 240000)

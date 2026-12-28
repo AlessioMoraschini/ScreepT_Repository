@@ -132,7 +132,7 @@ public class LinkChatFrameTest {
 			@SuppressWarnings("unchecked")
 			final DefaultListModel<ChatItem> model = (DefaultListModel<ChatItem>) GuiTestSupport.get(f, "model");
 			waitFor("contact in the list", () -> model.size() == 1 && model.get(0).contact.state() == LinkContact.State.ONLINE);
-			assertEquals("Bob", model.get(0).title);
+			assertEquals("Bob", GuiTestSupport.edt(() -> model.get(0).title)); // the list is filled again on the interface thread
 
 			bob.send(bobSide, "hello **world** `code`");
 			final ChatView view = (ChatView) GuiTestSupport.get(f, "chatView");

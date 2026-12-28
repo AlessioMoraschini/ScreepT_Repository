@@ -59,17 +59,17 @@ public class HomeActionsTest {
 
 	@Test
 	public void buttonsClickTheMenuEntryAndLeaveTheKeyboardToTheAssistant() {
-		HomeActions actions = actions(6);
+		HomeActions actions = actions(7);
 		for (Component c : actions.getComponents()) {
 			assertFalse(c.isFocusable());
 			((JButton) c).doClick(0);
 		}
-		assertEquals(6, clicks.get());
+		assertEquals(7, clicks.get());
 	}
 
 	@Test
 	public void fitEveryPageWidth() {
-		HomeActions actions = actions(6);
+		HomeActions actions = actions(7);
 		for (int width : new int[] { 1920, 1000, 700, 420 }) {
 			actions.arrange(width, 100);
 			assertTrue(width + ": " + actions.getBounds(), actions.getX() >= 0 && actions.getX() + actions.getWidth() <= width);
@@ -86,7 +86,7 @@ public class HomeActionsTest {
 		SwingUtilities.invokeAndWait(() -> {
 			for (int[] size : new int[][] { { 1920, 1000 }, { 1000, 620 }, { 480, 420 } }) {
 				MatrixHomePanel page = new MatrixHomePanel(new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB));
-				page.setQuickActions(entries(6));
+				page.setQuickActions(entries(7));
 				page.setSize(size[0], size[1]);
 				page.doLayout();
 				HomeActions buttons = (HomeActions) page.getComponent(0);

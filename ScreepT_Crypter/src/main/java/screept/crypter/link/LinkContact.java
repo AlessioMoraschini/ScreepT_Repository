@@ -19,6 +19,7 @@
 package screept.crypter.link;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -69,19 +70,250 @@ public final class LinkContact {
 	/** One thread at a time empties the queue, so the order holds. */
 	final Object flushLock = new Object();
 
-	/** A text on its way: {@code last} is the number, in its session, of the last frame it was cut into. */
+	/** A text of ours until the contact confirms it. What can change is guarded by {@link #queue}. */
 	static final class Sent {
-		final String text;
-		final int last;
+		private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
-		Sent(String text, int last) {
+		final String text;
+		/** The same on the line and in a letter: who gets it twice shows it once */
+		final String id;
+		final long time;
+		/** The number, in its session, of the last frame it was cut into */
+		int last;
+		/** When it left on a line */
+		long leftAt;
+		/** It was left at the server, and when: 0 = it is not there */
+		long postedAt;
+		/** It left on a line without its id: a letter could show it twice */
+		boolean plain;
+
+		Sent(String text) {
+			this(text, newId(), System.currentTimeMillis());
+		}
+
+		Sent(String text, String id, long time) {
 			this.text = text;
-			this.last = last;
+			this.id = id;
+			this.time = time;
+		}
+
+		private static String newId() {
+			byte[] id = new byte[LinkLetter.ID_BYTES];
+			RANDOM.nextBytes(id);
+			return hex(id);
+		}
+
+		/** What travels: a long text is cut, and each piece has an id of its own; the last one has that of the text */
+		List<LinkLetter.Note> notes() {
+			List<String> parts = LinkSessionManager.split(text);
+			List<LinkLetter.Note> all = new ArrayList<LinkLetter.Note>();
+			for (int i = 0; i < parts.size(); i++) {
+				String own = i == parts.size() - 1 ? id : hex(Arrays.copyOf(screept.crypter.engine.GroupCrypto.sha256((id + i).getBytes(java.nio.charset.StandardCharsets.US_ASCII)), LinkLetter.ID_BYTES));
+				all.add(new LinkLetter.Note(own, time, parts.get(i)));
+			}
+			return all;
 		}
 	}
 
 	/** Texts typed while offline, sent when the contact is back; saved with the contacts. */
-	final List<String> queue = Collections.synchronizedList(new ArrayList<String>());
+	final List<Sent> queue = Collections.synchronizedList(new ArrayList<Sent>());
+	/** What left on the present line and is not confirmed yet (the list of the session); guarded by {@link #queue} */
+	List<Sent> onLine = new ArrayList<Sent>();
+
+	// ---------------------------------------------------------------------------------- letters through the server
+
+	/** The secret this contact uses to write to us, and the one before; what it gave us to write to it */
+	private byte[] mailIn;
+	private byte[] mailInBefore;
+	private boolean mailInSeen;
+	private byte[] mailOut;
+	private volatile String mailTrouble = "";
+	private static final int MAX_SEEN = 400;
+	/** The server deletes what nobody takes for 30 days: before that it is left again (the id makes it harmless) */
+	private static final long POSTED_MILLIS = 20 * 86400000L;
+	/** Held while a text is checked and shown: the line and a letter can bring the same ones at the same moment, in order each */
+	final Object arriving = new Object();
+	/** Ids of texts that came with a letter, until who wrote them is told; guarded by itself */
+	final java.util.LinkedHashSet<String> owed = new java.util.LinkedHashSet<String>();
+
+	/** Something is being told or left for this contact now; guarded by {@link #owed} */
+	boolean posting;
+
+	void owe(String id) {
+		synchronized (owed) {
+			if (owed.size() < MAX_SEEN) {
+				owed.add(id);
+			}
+		}
+	}
+
+	List<String> owed() {
+		synchronized (owed) {
+			return new ArrayList<String>(owed);
+		}
+	}
+
+	void paid(List<String> ids) {
+		synchronized (owed) {
+			owed.removeAll(ids);
+		}
+	}
+	/** Ids of the last texts that arrived; guarded by itself */
+	final java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<String>();
+
+	/** @return false when that text is here already */
+	boolean firstTime(String id) {
+		synchronized (seen) {
+			if (!seen.add(id)) {
+				return false;
+			}
+			if (seen.size() > MAX_SEEN) {
+				java.util.Iterator<String> oldest = seen.iterator();
+				oldest.next();
+				oldest.remove();
+			}
+			return true;
+		}
+	}
+
+	synchronized byte[] mailOut() {
+		return mailOut;
+	}
+
+	synchronized void setMailOut(byte[] secret) {
+		mailOut = secret == null || secret.length != LinkLetter.SECRET_BYTES ? null : secret.clone();
+	}
+
+	synchronized List<byte[]> mailIn() {
+		List<byte[]> all = new ArrayList<byte[]>();
+		if (mailIn != null) {
+			all.add(mailIn);
+		}
+		if (mailInBefore != null) {
+			all.add(mailInBefore);
+		}
+		return all;
+	}
+
+	/** A letter came with it: the contact has it, and the next session may bring a new one */
+	synchronized void mailInUsed(byte[] secret) {
+		mailInSeen |= Arrays.equals(secret, mailIn);
+	}
+
+	/** The secret to give in this session: a new one if the last was used; the one before stays good until the next change */
+	synchronized byte[] nextMailIn() {
+		if (mailIn == null || mailInSeen) {
+			mailInBefore = mailIn;
+			mailIn = new byte[LinkLetter.SECRET_BYTES];
+			Sent.RANDOM.nextBytes(mailIn);
+			mailInSeen = false;
+		}
+		return mailIn.clone();
+	}
+
+	synchronized byte[][] mailKeys() {
+		return new byte[][] { mailIn, mailInBefore, mailOut, mailInSeen ? new byte[1] : null };
+	}
+
+	synchronized void setMailKeys(byte[] in, byte[] before, byte[] out, boolean used) {
+		mailIn = in;
+		mailInBefore = before;
+		mailInSeen = used;
+		setMailOut(out);
+	}
+
+	/** Why the server takes no more letters for this contact ("box_full", "sender_full", "server_full"), or empty */
+	public String mailTrouble() {
+		return mailTrouble;
+	}
+
+	void setMailTrouble(String code) {
+		mailTrouble = code;
+	}
+
+	/** Everything not confirmed, in the order it was written */
+	private List<Sent> pending() {
+		List<Sent> all = new ArrayList<Sent>(onLine);
+		all.addAll(doubt);
+		all.addAll(queue);
+		return all;
+	}
+
+	boolean hasUnposted(long before) {
+		return !unposted(before, 1).isEmpty();
+	}
+
+	/** The first texts to leave at the server, up to about {@code bytes}: those that wait, and those not confirmed since {@code before} */
+	List<Sent> unposted(long before, int bytes) {
+		synchronized (queue) {
+			List<Sent> some = new ArrayList<Sent>();
+			long now = System.currentTimeMillis();
+			int sum = 0;
+			for (Sent s : pending()) {
+				if (s.plain || Math.abs(now - s.postedAt) < POSTED_MILLIS) {
+					continue;
+				}
+				if (onLine.contains(s) && s.leftAt > before) {
+					break; // in order: what was written after it waits too
+				}
+				sum += 40 + s.text.length() * 3;
+				if (!some.isEmpty() && sum > bytes) {
+					break;
+				}
+				some.add(s);
+				if (sum > bytes) {
+					break;
+				}
+			}
+			return some;
+		}
+	}
+
+	void posted(List<Sent> some) {
+		synchronized (queue) {
+			for (Sent s : some) {
+				s.postedAt = System.currentTimeMillis();
+			}
+		}
+	}
+
+	/** @return true when one of them was waiting for this */
+	boolean confirmed(List<String> ids) {
+		boolean any = false;
+		synchronized (queue) {
+			for (List<Sent> list : Arrays.asList(onLine, doubt, queue)) {
+				for (java.util.Iterator<Sent> i = list.iterator(); i.hasNext();) {
+					if (ids.contains(i.next().id)) {
+						i.remove();
+						any = true;
+					}
+				}
+			}
+		}
+		return any;
+	}
+
+	/** The contact cannot take letters any more: what is there goes on the line, as if it had never left */
+	void forgetPosted() {
+		synchronized (queue) {
+			for (Sent s : pending()) {
+				s.postedAt = 0;
+			}
+		}
+	}
+
+	/** Our texts that are at the server and that the contact has not confirmed yet, oldest first */
+	public List<String> postedTexts() {
+		synchronized (queue) {
+			List<String> out = new ArrayList<String>();
+			for (Sent s : pending()) {
+				if (s.postedAt != 0) {
+					out.add(s.text);
+				}
+			}
+			return out;
+		}
+	}
 
 	LinkContact(String name, byte[] peerStatic, byte[] latestKey) {
 		this.name = ShownName.of(name);
@@ -232,21 +464,30 @@ public final class LinkContact {
 		}
 	}
 
-	/** The texts that did not surely arrive, oldest first (a copy): waiting for the contact, or sent and not confirmed */
+	/** The texts that are still only here, oldest first (a copy): waiting for the contact, or sent and not confirmed on a line that fell */
 	public List<String> queuedTexts() {
 		synchronized (queue) {
 			List<String> out = new ArrayList<String>();
-			for (Sent s : doubt) {
-				out.add(s.text);
+			for (List<Sent> list : Arrays.asList(doubt, queue)) {
+				for (Sent s : list) {
+					if (s.postedAt == 0) {
+						out.add(s.text);
+					}
+				}
 			}
-			out.addAll(queue);
 			return out;
 		}
 	}
 
+	/** How many {@link #queuedTexts} there are */
 	public int queued() {
+		return queuedTexts().size();
+	}
+
+	/** Nothing is waiting, here or at the server: a new text can leave without overtaking another one */
+	boolean nothingWaits() {
 		synchronized (queue) {
-			return doubt.size() + queue.size();
+			return doubt.isEmpty() && queue.isEmpty();
 		}
 	}
 

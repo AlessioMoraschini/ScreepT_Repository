@@ -1,3 +1,21 @@
+## 0.9.132 - 2026-12-28
+
+> Siempre en contacto
+
+### New
+- Chat seguro: escribe también a quien no está. Si el chat puede usar el servidor, tus mensajes esperan allí, sellados (no puede leerlos), y tu contacto los encuentra un instante después de abrir ScreepT, aunque tu PC ya esté apagado. Se borran del servidor en cuanto llegan, como máximo a los 30 días. Ambos necesitáis esta versión (0.6.2 en Android), el servidor permitido para ese chat y haber estado en línea a la vez una vez desde la actualización. Los archivos y grupos siguen necesitando a ambos en línea, o el relay del grupo.
+
+### Improved
+- Chat seguro: cada mensaje dice dónde está (aún no enviado, en el servidor, entregado), y un chat con mensajes en espera explica por qué y qué hacer, con un botón.
+- El relay iniciado desde ScreepT explica en su ventana qué es, cómo se usa y quién puede usarlo, y muestra cuántos chats pasan por él. También tiene límites por dirección: una sola persona no puede llenarlo.
+- Chat seguro: ya no hace falta reconectar a mano. Al abrir el chat, elegir un contacto o despertar el PC, las líneas que solo parecen vivas se encuentran y se rehacen en pocos segundos, aunque el otro haya cambiado de red o dirección. Si no tocas nada, se da cuenta solo en medio minuto aproximadamente (ambos necesitan esta versión, y el servidor 0.1.4).
+- Chat seguro: si el servidor solo deja entrar a quien tiene el código de acceso (sigue en desarrollo), ScreepT lo dice, con dónde escribir el código y qué hacer sin él. Si el servidor está ocupado, el chat espera en vez de caerse.
+- Chat seguro: el relay iniciado en este PC muestra las direcciones para enviar, para la misma red y desde fuera, cada una con su botón Copiar. Con UPnP activo también pide al router que abra el puerto.
+- La página de inicio tiene también un botón para el chat seguro.
+
+### Fixed
+- Chat seguro: dos contactos cuya línea caía en el peor momento podían buscarse en el servidor sin encontrarse nunca.
+
 ## 0.9.131 - 2026-12-28
 
 > Todo de un vistazo

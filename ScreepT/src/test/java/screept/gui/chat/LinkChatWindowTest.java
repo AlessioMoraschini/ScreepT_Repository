@@ -709,6 +709,17 @@ public class LinkChatWindowTest {
 		shot(frame, "7-away");
 		write(frame, "waits here");
 		waitFor("kept for later", () -> item("Bob").contact.queued() == 1);
+		waitFor("why it waits, and what to do", () -> contactBanners().contains(I18n.fmt("chat.wait_off", "Bob")));
+		GuiTestSupport.edt(() -> {
+			assertTrue(button(frame, I18n.t("chat.wait_allow")) != null);
+			ChatMessage left = new ChatMessage(true, System.currentTimeMillis(), "this one is at the server", null);
+			left.atServer = true;
+			ChatView view = (ChatView) GuiTestSupport.get(frame, "chatView");
+			view.append(left);
+			view.append(new ChatMessage(true, System.currentTimeMillis(), "and this one arrived", null));
+			return null;
+		});
+		shot(frame, "7-states");
 	}
 
 	@Test(timeout = 120000)
@@ -1170,7 +1181,10 @@ public class LinkChatWindowTest {
 			shot(d, group == null ? code + "9-invite-advanced" : code + "9-invite-group-advanced");
 			dispose(d);
 		}
+		final boolean on = manager().serverEnabled();
 		GuiTestSupport.set(frame, "settingsPrompt", (Predicate<javax.swing.JComponent>) form -> {
+			assertTrue("why the server does not work is said", !on || ((JLabel) named(form, "serverState")).getText().length() > 100);
+			((RelayRow) named(form, "relayNear").getParent().getParent()).update(true, "93.184.216.34:47651"); // the tallest it gets
 			JDialog s = new JDialog(frame);
 			s.setContentPane(form);
 			s.pack();
@@ -1188,6 +1202,8 @@ public class LinkChatWindowTest {
 			asked.add("settings");
 			return false;
 		});
+		assertTrue(manager().saveServerSettings("http://127.0.0.1:9", "", "", false)); // never the real one from a test
+		GuiTestSupport.set(manager(), "serverStatus", LinkSessionManager.SERVER_CLOSED);
 		GuiTestSupport.call(frame, "settingsDialog");
 		assertTrue(asked.contains("settings"));
 		JDialog d = GuiTestSupport.edt(() -> groupPanel().details(id));

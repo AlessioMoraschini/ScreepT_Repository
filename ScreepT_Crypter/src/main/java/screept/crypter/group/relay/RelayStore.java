@@ -43,10 +43,18 @@ public final class RelayStore {
 
 	public static final int MAX_GROUPS = 500;
 	public static final int MAX_EVENTS_PER_GROUP = 20000;
+	/** New groups that one address may bring in a day */
+	static final int MAX_NEW_A_DAY = 40;
+	private static final long DAY = 86400000L;
+	/** A group nobody asks for: its members have all of it, and bring it again if they come back */
+	private static final long UNUSED_MILLIS = 180 * DAY;
 
 	private final File dir;
 	private final Map<String, GroupLog> groups = new HashMap<String, GroupLog>();
 	private final Map<String, Long> sizes = new HashMap<String, Long>();
+	private final Map<String, Long> used = new HashMap<String, Long>();
+	private final Map<String, Integer> newToday = new HashMap<String, Integer>();
+	private long today;
 	/** Everything is kept in memory: past this size the relay takes nothing new instead of stopping for everybody */
 	private final long maxBytes;
 	private long bytes;
@@ -66,7 +74,11 @@ public final class RelayStore {
 			for (File f : files) {
 				if (f.getName().endsWith(".grp") && f.getName().length() == 68) {
 					try {
-						load(f);
+						if (System.currentTimeMillis() - f.lastModified() > UNUSED_MILLIS) {
+							f.delete();
+						} else {
+							load(f);
+						}
 					} catch (IOException e) {
 						// a damaged file: that group starts again from what members send
 					}
@@ -89,7 +101,11 @@ public final class RelayStore {
 					break;
 				}
 				byte[] raw = new byte[length];
-				in.readFully(raw);
+				try {
+					in.readFully(raw);
+				} catch (java.io.EOFException cut) {
+					break; // the PC was switched off while writing: what is whole is good
+				}
 				blobs.add(raw);
 			}
 			log.receive(blobs);
@@ -97,18 +113,58 @@ public final class RelayStore {
 			in.close();
 		}
 		if (log.isCreated()) {
-			keep(f.getName().substring(0, 64), log);
+			String key = f.getName().substring(0, 64);
+			long size = 0;
+			for (GroupEvent e : log.all()) {
+				size += e.raw().length;
+			}
+			keep(key, log, size);
+			used.put(key, f.lastModified());
+			if (size + 2L * log.size() != f.length()) {
+				save(key, log); // without what was cut or written twice: from now on it only grows
+			}
 		}
 	}
 
-	private void keep(String key, GroupLog log) {
+	private void keep(String key, GroupLog log, long more) {
 		groups.put(key, log);
-		long now = 0;
-		for (GroupEvent e : log.all()) {
-			now += e.raw().length;
+		Long before = sizes.get(key);
+		sizes.put(key, (before == null ? 0 : before) + more);
+		bytes += more;
+	}
+
+	/** Remembered on disk once a day, as the date of the file */
+	private void use(String key) {
+		long now = System.currentTimeMillis();
+		Long last = used.get(key);
+		if (groups.containsKey(key) && (last == null || now - last > DAY)) {
+			used.put(key, now);
+			new File(dir, key + ".grp").setLastModified(now);
 		}
-		Long before = sizes.put(key, now);
-		bytes += now - (before == null ? 0 : before);
+	}
+
+	/** Takes away the groups nobody asked for in a long time */
+	private void sweep() {
+		long now = System.currentTimeMillis();
+		for (String key : new ArrayList<String>(groups.keySet())) {
+			Long last = used.get(key);
+			if (last != null && now - last > UNUSED_MILLIS && new File(dir, key + ".grp").delete()) {
+				groups.remove(key);
+				used.remove(key);
+				bytes -= sizes.remove(key);
+			}
+		}
+	}
+
+	private boolean mayBringNew(String who) {
+		long day = System.currentTimeMillis() / DAY;
+		if (day != today) {
+			today = day;
+			newToday.clear();
+			sweep();
+		}
+		Integer n = newToday.get(who);
+		return groups.size() < MAX_GROUPS && (who.isEmpty() || n == null || n < MAX_NEW_A_DAY);
 	}
 
 	public synchronized int groupCount() {
@@ -116,12 +172,18 @@ public final class RelayStore {
 	}
 
 	/** The holder of a group; creates it (empty) if there is room: it is dropped again if nothing valid arrives */
-	public synchronized GroupTarget holder(final byte[] groupId) {
+	public GroupTarget holder(byte[] groupId) {
+		return holder(groupId, "");
+	}
+
+	/** @param who the address that asks, empty = nobody in particular */
+	synchronized GroupTarget holder(final byte[] groupId, final String who) {
 		final String key = hex(groupId);
 		GroupLog existing = groups.get(key);
-		if (existing == null && groups.size() >= MAX_GROUPS) {
+		if (existing == null && !mayBringNew(who)) {
 			return null;
 		}
+		use(key);
 		final GroupLog fresh = existing != null ? existing : new GroupLog(groupId);
 		return new GroupTarget() {
 			/** Two members can bring the same new group together: the second one adds to what the first one left */
@@ -146,7 +208,8 @@ public final class RelayStore {
 			public int receive(List<byte[]> blobs) throws IOException {
 				synchronized (RelayStore.this) {
 					GroupLog log = log();
-					if (!groups.containsKey(key) && groups.size() >= MAX_GROUPS) {
+					boolean known = groups.containsKey(key);
+					if (!known && !mayBringNew(who)) {
 						return 0;
 					}
 					int before = log.size();
@@ -159,13 +222,31 @@ public final class RelayStore {
 						}
 						room.add(blob);
 					}
+					java.util.Set<GroupEvent> old = known ? java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<GroupEvent, Boolean>()) : null;
+					if (known) {
+						old.addAll(log.all());
+					}
 					log.receive(room);
 					log.dropUnapplied();
 					int added = log.size() - before;
 					if (log.isCreated()) {
-						keep(key, log);
 						if (added > 0) {
-							save(key, log);
+							List<GroupEvent> fresh = new ArrayList<GroupEvent>();
+							long more = 0;
+							for (GroupEvent e : log.all()) {
+								if (old == null || !old.contains(e)) {
+									fresh.add(e);
+									more += e.raw().length;
+								}
+							}
+							keep(key, log, more);
+							if (known) {
+								append(key, fresh);
+							} else {
+								save(key, log);
+								used.put(key, System.currentTimeMillis());
+								newToday.merge(who, 1, Integer::sum);
+							}
 						}
 					} else {
 						return 0; // not kept
@@ -174,6 +255,23 @@ public final class RelayStore {
 				}
 			}
 		};
+	}
+
+	/** Only what is new is written: a long chat would be written again whole at every message */
+	private void append(String key, List<GroupEvent> fresh) throws IOException {
+		java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+		DataOutputStream out = new DataOutputStream(all);
+		for (GroupEvent e : fresh) {
+			byte[] raw = e.raw();
+			out.writeShort(raw.length);
+			out.write(raw);
+		}
+		FileOutputStream file = new FileOutputStream(new File(dir, key + ".grp"), true);
+		try {
+			all.writeTo(file);
+		} finally {
+			file.close();
+		}
 	}
 
 	private void save(String key, GroupLog log) throws IOException {

@@ -54,6 +54,10 @@ public final class LinkRelay implements Closeable {
 	private static final int MAX_PAIRS = 128;
 	/** Threads that may be reading a first message, waiting or passing bytes */
 	static final int MAX_CONNECTIONS = 1024;
+	private static final int MAX_FROM_ONE = 64;
+	private static final int MAX_FROM_ONE_A_MINUTE = 240;
+	/** These threads only copy bytes */
+	private static final long STACK_BYTES = 128 * 1024;
 
 	private static final class Slot {
 		final CountDownLatch paired = new CountDownLatch(1);
@@ -69,6 +73,7 @@ public final class LinkRelay implements Closeable {
 	private final Map<String, Slot> waiting = new ConcurrentHashMap<String, Slot>();
 	private final AtomicInteger pairs = new AtomicInteger();
 	private final AtomicInteger open = new AtomicInteger();
+	private final RelayGuests guests = new RelayGuests(MAX_FROM_ONE, MAX_FROM_ONE_A_MINUTE);
 	private volatile boolean closed;
 
 	public LinkRelay(String bindAddress, int port) throws IOException {
@@ -77,6 +82,11 @@ public final class LinkRelay implements Closeable {
 
 	public int port() {
 		return server.getLocalPort();
+	}
+
+	/** How many pairs of people are using it now */
+	public int pairs() {
+		return pairs.get();
 	}
 
 	/** The meeting token for an invite secret. */
@@ -104,21 +114,28 @@ public final class LinkRelay implements Closeable {
 						}
 						continue;
 					}
-					if (open.incrementAndGet() > MAX_CONNECTIONS) {
-						open.decrementAndGet();
+					final InetAddress from = s.getInetAddress();
+					if (!guests.enters(from)) {
 						LinkListener.closeQuietly(s);
 						continue;
 					}
-					Thread h = new Thread(new Runnable() {
+					if (open.incrementAndGet() > MAX_CONNECTIONS) {
+						open.decrementAndGet();
+						guests.left(from);
+						LinkListener.closeQuietly(s);
+						continue;
+					}
+					Thread h = new Thread(null, new Runnable() {
 						@Override
 						public void run() {
 							try {
 								serve(s);
 							} finally {
 								open.decrementAndGet();
+								guests.left(from);
 							}
 						}
-					}, "SCPT-Link relay");
+					}, "SCPT-Link relay", STACK_BYTES);
 					h.setDaemon(true);
 					h.start();
 				}
@@ -133,6 +150,7 @@ public final class LinkRelay implements Closeable {
 		String key = null;
 		try {
 			s.setSoTimeout(FIRST_MESSAGE_TIMEOUT_MILLIS);
+			s.setTcpNoDelay(true); // what arrives goes on at once
 			DataInputStream in = new DataInputStream(s.getInputStream());
 			byte[] head = new byte[MAGIC.length + TOKEN_BYTES];
 			try (Deadline deadline = new Deadline(s, FIRST_MESSAGE_TIMEOUT_MILLIS)) {
