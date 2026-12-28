@@ -58,7 +58,7 @@ public final class MacroLibrary {
 
 	public static final String EXTENSION = ".macro";
 	public static final int MAX_REPEAT = 10000;
-	private static final String ACTION_PREFIX = "screept.macro:";
+	static final String ACTION_PREFIX = "screept.macro:";
 	private static final String KEYS_FILE = "shortcuts.properties";
 	private static final String INVALID_CHARS = "\\/:*?\"<>|";
 

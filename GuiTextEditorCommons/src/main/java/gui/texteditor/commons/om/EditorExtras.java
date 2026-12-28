@@ -19,25 +19,21 @@
 package gui.texteditor.commons.om;
 
 import java.awt.Color;
-import java.awt.Component;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.Window;
-import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.print.PrinterException;
 import java.lang.ref.WeakReference;
 
 import javax.swing.AbstractAction;
-import javax.swing.Icon;
 import javax.swing.InputMap;
 import javax.swing.JOptionPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.border.LineBorder;
+import javax.swing.text.BadLocationException;
 
-import org.fife.ui.rtextarea.Gutter;
+import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextScrollPane;
 
@@ -49,12 +45,14 @@ import gui.texteditor.commons.dialogs.SymbolPicker;
 import gui.texteditor.commons.utils.PrintSupport;
 import gui.texteditor.commons.utils.SequenceNumbers;
 import various.common.light.i18n.I18n;
+import various.common.light.gui.RXTextUtilities;
 import various.common.light.gui.ShortcutKeys;
 
 /**
  * Editor features built on top of the text area: macros (record/play, shared by all the tabs), bookmarks in the gutter
  * and the symbol list. Keys: Ctrl+F9 starts/stops the recording, F9 plays the last macro, Ctrl+Shift+O opens the symbol list,
- * F2 / Shift+F2 / Ctrl+F2 (inherited from the text area) go to the next / previous bookmark and toggle it.
+ * F2 / Shift+F2 / Ctrl+F2 (inherited from the text area) go to the next / previous bookmark and toggle it,
+ * Ctrl+Shift+F2 removes them all ({@link Bookmarks}); F7 / Shift+F7 move between the changes since the save.
  */
 public final class EditorExtras {
 
@@ -63,6 +61,9 @@ public final class EditorExtras {
 	public static final String ACT_SYMBOLS = "screept.goToSymbol";
 	public static final String ACT_SELECT_NEXT = "screept.selectNext";
 	public static final String ACT_PRINT = "screept.print";
+	public static final String ACT_CLEAR_BOOKMARKS = "screept.clearBookmarks";
+	public static final String ACT_NEXT_CHANGE = "screept.nextChange";
+	public static final String ACT_PREV_CHANGE = "screept.previousChange";
 
 	private static final Logger logger = Logger.getLogger(EditorExtras.class);
 
@@ -121,12 +122,34 @@ public final class EditorExtras {
 		EditorKeymap.register(area);
 	}
 
-	/** Bookmarks: click in the gutter (or Ctrl+F2) toggles one, F2 and Shift+F2 move between them */
+	/** Action of an action map that runs the given work */
+	public static AbstractAction action(Runnable work) {
+		return new AbstractAction() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				work.run();
+			}
+		};
+	}
+
+	/** Caret at the start of a line, in the middle of the view, opening the folds that hide it */
+	public static void goToLine(RTextArea area, int line) {
+		try {
+			int offset = area.getLineStartOffset(Math.max(0, Math.min(line, area.getLineCount() - 1)));
+			if (area instanceof RSyntaxTextArea && ((RSyntaxTextArea) area).isCodeFoldingEnabled()) {
+				((RSyntaxTextArea) area).getFoldManager().ensureOffsetNotInClosedFold(offset);
+			}
+			area.setCaretPosition(offset);
+			RXTextUtilities.centerLineFullInScrollPane(area);
+			area.requestFocusInWindow();
+		} catch (BadLocationException e) {
+			logger.warn("Cannot go to line " + line, e);
+		}
+	}
+
+	/** Bookmarks in the gutter, see {@link Bookmarks} */
 	public static void installBookmarks(RTextScrollPane scrollPane) {
-		scrollPane.setIconRowHeaderEnabled(true);
-		Gutter gutter = scrollPane.getGutter();
-		gutter.setBookmarkingEnabled(true);
-		gutter.setBookmarkIcon(new BookmarkIcon());
+		Bookmarks.install(scrollPane);
 	}
 
 	public static boolean isRecording() {
@@ -224,36 +247,6 @@ public final class EditorExtras {
 	private static void paintRecording(RTextScrollPane pane, boolean recording) {
 		if (pane != null) {
 			pane.setBorder(new LineBorder(recording ? RECORDING_BORDER : NORMAL_BORDER, 2));
-		}
-	}
-
-	/** Small flag drawn in the gutter on the bookmarked lines */
-	private static final class BookmarkIcon implements Icon {
-
-		private static final int SIZE = 12;
-
-		@Override
-		public void paintIcon(Component c, Graphics g, int x, int y) {
-			Graphics2D g2 = (Graphics2D) g.create();
-			try {
-				g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-				g2.setColor(new Color(80, 160, 255));
-				int[] xs = {x + 2, x + SIZE - 2, x + SIZE - 2, x + SIZE / 2, x + 2};
-				int[] ys = {y + 1, y + 1, y + SIZE - 1, y + SIZE - 4, y + SIZE - 1};
-				g2.fillPolygon(xs, ys, xs.length);
-			} finally {
-				g2.dispose();
-			}
-		}
-
-		@Override
-		public int getIconWidth() {
-			return SIZE;
-		}
-
-		@Override
-		public int getIconHeight() {
-			return SIZE;
 		}
 	}
 }

@@ -101,7 +101,7 @@ public class MacroLibraryTest {
 			library.register(area);
 
 			Stroke f8 = new Stroke(KeyEvent.VK_F8, false, false, false);
-			Stroke f7 = new Stroke(KeyEvent.VK_F7, false, false, false);
+			Stroke f6 = new Stroke(KeyEvent.VK_F6, false, false, false);
 			library.setKey("a", f8);
 			assertEquals("screept.macro:a", area.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_F8, 0)));
 			assertEquals(f8, library.keys().get("a"));
@@ -111,20 +111,20 @@ public class MacroLibraryTest {
 			assertEquals("keys.err_in_use", library.conflict("b", f8, null));
 			assertEquals("keys.err_needs_modifier", library.conflict("b", new Stroke(KeyEvent.VK_A, false, false, false), null));
 			assertNull(library.conflict("a", f8, null));
-			assertNull(library.conflict("b", f7, null));
+			assertNull(library.conflict("b", f6, null));
 
 			area.setText("");
 			area.getActionMap().get("screept.macro:a").actionPerformed(new ActionEvent(area, ActionEvent.ACTION_PERFORMED, ""));
 			assertEquals("A", area.getText());
 
 			// another key replaces the first one
-			library.setKey("a", f7);
+			library.setKey("a", f6);
 			assertNull(area.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_F8, 0)));
-			assertEquals("screept.macro:a", area.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_F7, 0)));
+			assertEquals("screept.macro:a", area.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_F6, 0)));
 
 			// deleting the macro frees its key
 			library.delete("a");
-			assertNull(area.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_F7, 0)));
+			assertNull(area.getInputMap().get(KeyStroke.getKeyStroke(KeyEvent.VK_F6, 0)));
 			assertTrue(library.keys().isEmpty());
 			assertEquals(Arrays.asList("b"), library.names());
 		});

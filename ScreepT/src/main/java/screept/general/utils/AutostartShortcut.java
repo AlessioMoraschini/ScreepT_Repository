@@ -28,6 +28,7 @@ import org.apache.commons.io.FileUtils;
 
 import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
+import various.common.light.gui.GuiUtils;
 
 /**
  * Start of ScreepT at login.
@@ -72,6 +73,17 @@ public final class AutostartShortcut {
 		String config = System.getenv("XDG_CONFIG_HOME");
 		File base = config != null && config.startsWith("/") ? new File(config) : new File(home, ".config");
 		return new File(base, "autostart/screept.desktop");
+	}
+
+	/** Shows the folder of the autostart entries: on Linux and macOS the one of the user, where {@link #add()} writes */
+	public static void viewFolder() {
+		if (windows()) {
+			SysUtils.viewAutostartFolder(false);
+			return;
+		}
+		File folder = unixEntry(SysUtils.getOsInfoLazy().isMac()).getParentFile();
+		folder.mkdirs(); // a new user may not have it yet
+		GuiUtils.openInFileSystem(folder);
 	}
 
 	/** Content of the Linux entry: the starter runs through sh, so it needs no execute permission */

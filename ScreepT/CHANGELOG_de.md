@@ -1,3 +1,16 @@
+## 0.9.130 - 2026-12-28
+
+> Lesezeichen und Änderungen immer zur Hand
+
+### New
+- Dateieditor, Lesezeichen: Strg+Umschalt+F2 entfernt alle, der Rechtsklick am Rand öffnet die Liste mit einer Vorschau jeder Zeile, und wer mit der Maus auf einem Fähnchen verweilt, sieht Position und Tasten.
+- Dateieditor: F7 und Umschalt+F7 springen zur nächsten und vorherigen Änderung seit dem letzten Speichern. Alle diese Tasten lassen sich unter Text, Tastenkürzel ändern.
+- Dokumentkarte: Sie zeigt die geänderten Zeilen in den Farben des Editors, aktualisiert beim Schreiben, und die Lesezeichen. Der Streifen daneben fasst die ganze Datei zusammen: Ein Klick springt zur Stelle.
+
+### Fixed
+- Lesezeichen bleiben auf ihren Zeilen, wenn eine Datei neu von der Festplatte gelesen wird; vorher landeten alle auf der ersten Zeile.
+- Linux: Ordner, Dateien und Webseiten öffnen sich auch auf Desktops ohne Java-Integration, das Netzwerkfenster findet das Gateway ohne netstat, die Schaltfläche für den Autostart-Ordner öffnet den richtigen, und der Neustart als Administrator, nur für Windows, kann ScreepT nicht mehr halb geschlossen zurücklassen.
+
 ## 0.9.129 - 2026-12-28
 
 > Stimme und Diktat, alles auf deinem PC, und klarere Worte zu dem, was noch Beta ist

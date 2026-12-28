@@ -929,4 +929,26 @@ public class CustomTabbedEditorTest {
 		SwingUtilities.invokeAndWait(() -> tab.applySpellChecker(false, words.getPath()));
 		assertEquals(0, tab.textArea.getParserCount());
 	}
+
+	// ------------------------------------------------------------------ bookmarks
+
+	@Test
+	public void bookmarksStayOnTheirLinesWhenTheFileIsReadAgain() throws Exception {
+		File f = write("marks.txt", "one\ntwo\nthree\nfour\nfive\n");
+		TabTextEditorObject tab = open(f);
+		SwingUtilities.invokeAndWait(() -> gui.texteditor.commons.om.Bookmarks.restore(tab.textArea, java.util.Arrays.asList(1, 3)));
+		Files.write(f.toPath(), "one\nTWO\nthree\nFOUR\nfive\n".getBytes(StandardCharsets.UTF_8));
+		SwingUtilities.invokeAndWait(() -> editor.reloadCurrentTab(false));
+		SwingUtilities.invokeAndWait(() -> { });
+		assertTrue(tab.textArea.getText().contains("TWO"));
+		assertEquals(java.util.Arrays.asList(1, 3), gui.texteditor.commons.om.Bookmarks.lines(tab.textArea));
+	}
+
+	@Test
+	public void theTabLeftAfterClosingEverythingHasNoBookmarks() throws Exception {
+		TabTextEditorObject tab = open(write("marks.txt", "one\ntwo\nthree\n"));
+		SwingUtilities.invokeAndWait(() -> gui.texteditor.commons.om.Bookmarks.restore(tab.textArea, java.util.Arrays.asList(1, 2)));
+		SwingUtilities.invokeAndWait(tab::resetData);
+		assertTrue(gui.texteditor.commons.om.Bookmarks.lines(tab.textArea).isEmpty());
+	}
 }

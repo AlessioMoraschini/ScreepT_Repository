@@ -559,8 +559,31 @@ public class NetworkUtils {
         return dnsServers;
 	}
 	
+	private static final String LINUX_ROUTES = "/proc/net/route";
+
+	/** Default gateway in the routing table of Linux (addresses in hexadecimal, last byte first), null when there is none */
+	static String gatewayOf(java.util.List<String> routes) {
+		for (String line : routes) {
+			String[] columns = line.trim().split("\\s+");
+			if (columns.length > 2 && columns[1].equals("00000000") && columns[2].matches("[0-9A-Fa-f]{8}") && !columns[2].equals("00000000")) {
+				long address = Long.parseLong(columns[2], 16);
+				return (address & 255) + "." + (address >> 8 & 255) + "." + (address >> 16 & 255) + "." + (address >> 24 & 255);
+			}
+		}
+		return null;
+	}
+
 	public static String getIpNetstatGateway() throws Exception {
 		
+		// many Linux distributions no longer have netstat
+		java.io.File linuxRoutes = new java.io.File(LINUX_ROUTES);
+		if (linuxRoutes.canRead()) {
+			String gateway = gatewayOf(java.nio.file.Files.readAllLines(linuxRoutes.toPath()));
+			if (gateway != null) {
+				return gateway;
+			}
+		}
+
 		Process result = Runtime.getRuntime().exec("netstat -rn");
 
         BufferedReader output = new BufferedReader(new InputStreamReader(result.getInputStream()));

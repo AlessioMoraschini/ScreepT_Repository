@@ -63,8 +63,10 @@ public class MainGuiManager {
 		this.ctx = ctx;
 	}
 
-	public static void restartApplication(boolean asAdmin) {
+	public static void restartApplication(boolean administrator) {
 
+		// the administrator prompt is of Windows only: elsewhere (shortcut, options) it is a normal restart
+		final boolean asAdmin = administrator && SysUtils.getOsInfoLazy().isWindows();
 		String adminFlag = asAdmin ? I18n.t("launcher.as_administrator") : "";
 
 		// Updates or plugins waiting for a restart keep their own procedure: no question about the launcher in that case

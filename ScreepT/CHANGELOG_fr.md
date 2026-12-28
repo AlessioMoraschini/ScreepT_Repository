@@ -1,3 +1,16 @@
+## 0.9.130 - 2026-12-28
+
+> Signets et modifications à portée de main
+
+### New
+- Éditeur de fichiers, signets : Ctrl+Maj+F2 les retire tous, le clic droit dans la marge ouvre la liste avec un aperçu de chaque ligne, et la souris posée sur un drapeau montre sa position et les touches.
+- Éditeur de fichiers : F7 et Maj+F7 vont à la modification suivante et précédente depuis le dernier enregistrement. Toutes ces touches se changent dans Texte, Raccourcis clavier.
+- Carte du document : elle montre les lignes modifiées avec les couleurs de l'éditeur, mises à jour pendant la frappe, et les signets. La bande à côté résume tout le fichier : un clic y mène.
+
+### Fixed
+- Les signets restent sur leurs lignes quand un fichier est relu depuis le disque ; avant, ils finissaient tous sur la première ligne.
+- Linux : dossiers, fichiers et pages web s'ouvrent aussi sur les bureaux sans intégration Java, le panneau réseau trouve la passerelle sans netstat, le bouton du dossier de démarrage automatique ouvre le bon, et le redémarrage en administrateur, réservé à Windows, ne peut plus laisser ScreepT à moitié fermé.
+
 ## 0.9.129 - 2026-12-28
 
 > Voix et dictée, tout sur votre PC, et des mots plus clairs sur ce qui est encore en bêta

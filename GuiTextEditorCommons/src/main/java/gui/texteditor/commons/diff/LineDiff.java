@@ -65,6 +65,45 @@ public final class LineDiff {
 			}
 			return true;
 		}
+
+		/** First line of every block of changes, in order: lines next to each other are one block, removed lines are a block too */
+		public int[] blocks() {
+			int[] starts = new int[removedBefore.length];
+			int count = 0;
+			boolean inBlock = false;
+			for (int line = 0; line <= marks.length; line++) {
+				boolean marked = line < marks.length && marks[line] != NONE;
+				if (!inBlock && (marked || removedBefore[line])) {
+					int start = Math.max(0, Math.min(line, marks.length - 1)); // removed after the last line: the last line
+					if (count == 0 || starts[count - 1] != start) {
+						starts[count++] = start;
+					}
+				}
+				inBlock = marked;
+			}
+			return Arrays.copyOf(starts, count);
+		}
+	}
+
+	/** Index of the block to visit from a line, going round at the ends; -1 when there are none */
+	public static int nextBlock(int[] blocks, int line, boolean forward) {
+		if (blocks.length == 0) {
+			return -1;
+		}
+		if (forward) {
+			for (int i = 0; i < blocks.length; i++) {
+				if (blocks[i] > line) {
+					return i;
+				}
+			}
+			return 0;
+		}
+		for (int i = blocks.length - 1; i >= 0; i--) {
+			if (blocks[i] < line) {
+				return i;
+			}
+		}
+		return blocks.length - 1;
 	}
 
 	private LineDiff() {

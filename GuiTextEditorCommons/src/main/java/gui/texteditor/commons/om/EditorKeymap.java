@@ -169,6 +169,9 @@ public final class EditorKeymap {
 		inputAction("bookmark.toggle", "Toggle bookmark", KeyEvent.VK_F2, true, false, false, RTextAreaEditorKit.rtaToggleBookmarkAction);
 		inputAction("bookmark.next", "Next bookmark", KeyEvent.VK_F2, false, false, false, RTextAreaEditorKit.rtaNextBookmarkAction);
 		inputAction("bookmark.prev", "Previous bookmark", KeyEvent.VK_F2, false, false, true, RTextAreaEditorKit.rtaPrevBookmarkAction);
+		inputAction("bookmark.clear", "Remove all bookmarks", KeyEvent.VK_F2, true, false, true, EditorExtras.ACT_CLEAR_BOOKMARKS);
+		inputAction("change.next", "Next change", KeyEvent.VK_F7, false, false, false, EditorExtras.ACT_NEXT_CHANGE);
+		inputAction("change.prev", "Previous change", KeyEvent.VK_F7, false, false, true, EditorExtras.ACT_PREV_CHANGE);
 		inputAction("line.delete", "Delete line", KeyEvent.VK_D, true, false, false, RTextAreaEditorKit.rtaDeleteLineAction);
 		inputAction("line.join", "Join lines", KeyEvent.VK_J, true, false, false, RTextAreaEditorKit.rtaJoinLinesAction);
 		inputAction("line.up", "Move line up", KeyEvent.VK_UP, false, true, false, RTextAreaEditorKit.rtaLineUpAction);
@@ -213,6 +216,11 @@ public final class EditorKeymap {
 	public static Stroke current(Entry entry) {
 		Stroke custom = CUSTOM.get(entry.id);
 		return custom != null ? custom : entry.def;
+	}
+
+	/** Key an action has now */
+	public static Stroke current(String id) {
+		return current(byId(id));
 	}
 
 	/** Text area to which the changed keys are applied (called once for each text area) */
@@ -280,18 +288,26 @@ public final class EditorKeymap {
 		return null;
 	}
 
+	private static boolean isMacro(Object action) {
+		return action != null && action.toString().startsWith(MacroLibrary.ACTION_PREFIX);
+	}
+
 	private static void apply(ColumnTextArea area) {
 		InputMap im = area.getInputMap();
 		// three passes, so that two actions can swap their keys: unbind the old custom keys, restore or shadow the defaults, bind the new keys
 		for (Entry e : ENTRIES) {
 			KeyStroke before = APPLIED.get(e.id);
-			if (e.inputAction != null && before != null && !before.equals(current(e).toKeyStroke())) {
+			if (e.inputAction != null && before != null && !before.equals(current(e).toKeyStroke()) && !isMacro(im.get(before))) {
 				im.remove(before);
 			}
 		}
 		for (Entry e : ENTRIES) {
-			if (e.inputAction != null) {
-				im.put(e.def.toKeyStroke(), CUSTOM.containsKey(e.id) ? "none" : e.inputAction);
+			if (e.inputAction == null) {
+				continue;
+			}
+			// a key the user already gave to a macro or to another action stays theirs, also when a new version makes it a default
+			if (!isMacro(im.get(e.def.toKeyStroke()))) {
+				im.put(e.def.toKeyStroke(), CUSTOM.containsKey(e.id) || CUSTOM.containsValue(e.def) ? "none" : e.inputAction);
 			}
 		}
 		for (Entry e : ENTRIES) {

@@ -6,6 +6,19 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.130 - 2026-12-28
+
+> Bookmarks and changes at your fingertips
+
+### New
+- File editor, bookmarks: Ctrl+Shift+F2 removes them all, the right click in the gutter opens the list with a preview of every line, and resting the mouse on a flag shows its position and the keys.
+- File editor: F7 and Shift+F7 move to the next and previous change since the last save. All these keys can be changed in Text, Keyboard shortcuts.
+- Document map: it shows the changed lines with the same colors of the editor, updated while you type, and the bookmarks. The strip beside it sums up the whole file: click it to jump.
+
+### Fixed
+- Bookmarks stay on their lines when a file is read again from the disk; before they all ended up on the first line.
+- Linux: opening folders, files and web pages also works on desktops without Java integration, the network panel finds the gateway without netstat, the button of the autostart folder opens the right one, and the restart as administrator, only for Windows, can no longer leave ScreepT half closed.
+
 ## 0.9.129 - 2026-12-28
 
 > Voice and dictation, all on your PC, and clearer words about what is still beta

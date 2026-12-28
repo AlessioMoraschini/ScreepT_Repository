@@ -1,3 +1,16 @@
+## 0.9.130 - 2026-12-28
+
+> Marcadores y cambios siempre a mano
+
+### New
+- Editor de archivos, marcadores: Ctrl+Mayús+F2 los quita todos, el clic derecho en el margen abre la lista con una vista previa de cada línea, y al dejar el ratón sobre una bandera se ven su posición y las teclas.
+- Editor de archivos: F7 y Mayús+F7 van al cambio siguiente y anterior desde el último guardado. Todas estas teclas se pueden cambiar en Texto, Atajos de teclado.
+- Mapa del documento: muestra las líneas cambiadas con los mismos colores del editor, actualizadas mientras escribes, y los marcadores. La franja de al lado resume todo el archivo: haz clic para saltar al punto.
+
+### Fixed
+- Los marcadores se quedan en sus líneas cuando un archivo se vuelve a leer del disco; antes acababan todos en la primera línea.
+- Linux: carpetas, archivos y páginas web se abren también en escritorios sin integración con Java, el panel de red encuentra la puerta de enlace sin netstat, el botón de la carpeta de inicio automático abre la correcta, y el reinicio como administrador, solo para Windows, ya no puede dejar ScreepT a medio cerrar.
+
 ## 0.9.129 - 2026-12-28
 
 > Voz y dictado, todo en tu PC, y palabras más claras sobre lo que aún es beta

@@ -725,4 +725,35 @@ public class TextEditorInteractionGuiTest {
 		click(l.itemNewFolder);
 		assertTrue("folder created", new File(workspaceFile("multi"), "brandNew").isDirectory());
 	}
+
+	/** The Text menu has the bookmarks and the changes, each with the key that works in the text */
+	@Test
+	public void theTextMenuHasBookmarksAndChanges() throws Exception {
+		edt(new Callable<Void>() {
+			@Override
+			public Void call() throws Exception {
+				java.lang.reflect.Method build = editor.subHeaderPanel.getClass().getDeclaredMethod("buildTextMenu");
+				build.setAccessible(true);
+				javax.swing.JPopupMenu menu = (javax.swing.JPopupMenu) build.invoke(editor.subHeaderPanel);
+				javax.swing.JMenu bookmarks = null;
+				boolean nextChange = false;
+				for (Component c : menu.getComponents()) {
+					if (c instanceof javax.swing.JMenu) {
+						bookmarks = (javax.swing.JMenu) c;
+					} else if (c instanceof javax.swing.JMenuItem
+							&& javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_F7, 0).equals(((javax.swing.JMenuItem) c).getAccelerator())) {
+						nextChange = true;
+					}
+				}
+				assertTrue("next change with its key", nextChange);
+				assertTrue("bookmarks submenu", bookmarks != null);
+				gui.texteditor.commons.om.ColumnTextArea area = editor.getCurrentTabEditor().loadedTabObj.textArea;
+				int before = gui.texteditor.commons.om.Bookmarks.lines(area).size();
+				bookmarks.getItem(0).doClick(0);
+				assertEquals(1, Math.abs(gui.texteditor.commons.om.Bookmarks.lines(area).size() - before));
+				gui.texteditor.commons.om.Bookmarks.removeAll(area);
+				return null;
+			}
+		});
+	}
 }

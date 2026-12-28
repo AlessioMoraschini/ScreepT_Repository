@@ -89,6 +89,7 @@ import gui.commons.general.MyFileView;
 import gui.commons.tabbedpaneutils.CustomTabbedPaneUI_v1;
 import gui.commons.tabbedpaneutils.TabUtils;
 import gui.commons.tabbedpaneutils.TabbedPaneMouseWheelListener;
+import gui.texteditor.commons.om.Bookmarks;
 import gui.texteditor.commons.om.ColumnTextArea;
 import gui.texteditor.commons.om.HistoryNode;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
@@ -1087,8 +1088,10 @@ public class CustomTabbedEditor implements ITabsManager {
 			}
 
 			alreadyLoading = true;
+			java.util.List<Integer> bookmarks = Bookmarks.lines(loadedTabObj.textArea);
 			loadedTabObj.textArea.setText("");
 			readFileIntoTab(loadedTabObj, new File(loadedTabObj.loadedFile.getAbsolutePath()), false);
+			Bookmarks.restore(loadedTabObj.textArea, bookmarks);
 			loadedTabObj.unsaved = false;
 			updateSavedLabelNTab(null);
 			alreadyLoading = false;
@@ -1600,6 +1603,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			tab.getTailMode().set(false);
 			closeMonitorOf(tab);
 			tab.fileMonitorManager = null; // only text tabs watch their file
+			Bookmarks.removeAll(tab.textArea); // of the file shown until now
 			tab.textArea.setText("");
 			if (wanted != null) {
 				try {

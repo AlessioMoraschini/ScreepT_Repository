@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertSame;
 
 import java.io.File;
@@ -259,5 +261,126 @@ public class DiffGutterTest {
 		for (boolean removed : marks.removedBefore) {
 			assertFalse(removed);
 		}
+	}
+
+	@Test
+	public void blocksAreGroupsOfLinesAndRemovals() {
+		String[] saved = {"a", "b", "c", "d", "e", "f"};
+		// b and c changed, f removed at the end of the text
+		assertArrayEquals(new int[] {1, 4}, LineDiff.diff(saved, new String[] {"a", "B", "C", "d", "e"}).blocks());
+		assertEquals(0, LineDiff.diff(saved, saved).blocks().length);
+		// everything removed: a valid line all the same
+		assertArrayEquals(new int[] {0}, LineDiff.diff(saved, new String[] {""}).blocks());
+	}
+
+	@Test
+	public void nextBlockGoesRound() {
+		int[] blocks = {1, 4, 9};
+		assertEquals(1, LineDiff.nextBlock(blocks, 1, true));
+		assertEquals(0, LineDiff.nextBlock(blocks, 9, true));
+		assertEquals(0, LineDiff.nextBlock(blocks, 4, false));
+		assertEquals(2, LineDiff.nextBlock(blocks, 0, false));
+		assertEquals(-1, LineDiff.nextBlock(new int[0], 3, true));
+	}
+
+	@Test
+	public void theActionsVisitTheChangesAlsoAfterASave() throws Exception {
+		editAndAwaitMarks("ONE\ntwo\nTHREE");
+		onEdt(() -> {
+			tab.textArea.setCaretPosition(0);
+			press("screept.nextChange");
+			assertEquals(2, tab.textArea.getCaretLineNumber());
+			press("screept.nextChange");
+			assertEquals(0, tab.textArea.getCaretLineNumber());
+			press("screept.previousChange");
+			assertEquals(2, tab.textArea.getCaretLineNumber());
+		});
+		saveOnDisk("ONE\ntwo\nTHREE");
+		onEdt(tab.diffGutter::saved);
+		onEdt(() -> {
+			press("screept.nextChange");
+			assertEquals("the faded marks are visited too", 0, tab.textArea.getCaretLineNumber());
+		});
+	}
+
+	private void press(String action) {
+		tab.textArea.getActionMap().get(action).actionPerformed(null);
+	}
+
+	/** The map paints the colors of the changes and the bookmarks of the text it shows, and forgets them with the changes */
+	@Test
+	public void theMapShowsChangesAndBookmarks() throws Exception {
+		org.junit.Assume.assumeFalse("needs a display server (the window is never shown)", java.awt.GraphicsEnvironment.isHeadless());
+		javax.swing.JFrame[] frame = new javax.swing.JFrame[1];
+		gui.texteditor.commons.utils.panels.MapTextAreaPanel[] map = new gui.texteditor.commons.utils.panels.MapTextAreaPanel[1];
+		gui.texteditor.commons.utils.panels.MapTextAreaPanel before = gui.texteditor.commons.utils.panels.MapTextAreaPanel.singletonInstance;
+		java.awt.Font fontBefore = resources.GeneralConfig.TXT_EDITOR_MINIMAP_FONT;
+		resources.GeneralConfig.TXT_EDITOR_MINIMAP_FONT = new java.awt.Font("Dialog", java.awt.Font.PLAIN, 4);
+		try {
+			onEdt(() -> map[0] = new gui.texteditor.commons.utils.panels.MapTextAreaPanel(
+					(gui.texteditor.commons.utils.dialog.ITextAreaDialogs) Proxy.newProxyInstance(getClass().getClassLoader(),
+							new Class<?>[] { gui.texteditor.commons.utils.dialog.ITextAreaDialogs.class },
+							(proxy, method, args) -> "getTargetTextArea".equals(method.getName()) ? tab.textArea
+									: method.getReturnType() == boolean.class ? (Object) false : null)));
+			editAndAwaitMarks("one\nTWO\nthree\nfour");
+			onEdt(() -> {
+				frame[0] = new javax.swing.JFrame();
+				frame[0].add(map[0]);
+				frame[0].addNotify();
+			});
+			onEdt(map[0]::sync);
+			onEdt(() -> { });
+			onEdt(() -> {
+				java.awt.image.BufferedImage image = paint(map[0]);
+				assertTrue("modified or added line", count(image, DiffGutter.MODIFIED) + count(image, DiffGutter.ADDED) > 0);
+				assertEquals(0, count(image, gui.texteditor.commons.om.Bookmarks.COLOR));
+				gui.texteditor.commons.om.Bookmarks.toggle(tab.textArea, 2);
+				assertTrue(count(paint(map[0]), gui.texteditor.commons.om.Bookmarks.COLOR) > 0);
+			});
+			saveOnDisk("one\nTWO\nthree\nfour");
+			onEdt(tab.diffGutter::saved);
+			onEdt(tab.diffGutter::refresh);
+			onEdt(() -> {
+				java.awt.image.BufferedImage image = paint(map[0]);
+				assertEquals(0, count(image, DiffGutter.MODIFIED) + count(image, DiffGutter.ADDED));
+			});
+		} finally {
+			gui.texteditor.commons.utils.panels.MapTextAreaPanel.singletonInstance = before;
+			resources.GeneralConfig.TXT_EDITOR_MINIMAP_FONT = fontBefore;
+			if (frame[0] != null) {
+				onEdt(frame[0]::dispose);
+			}
+		}
+	}
+
+	private static java.awt.image.BufferedImage paint(java.awt.Container panel) {
+		panel.setSize(260, 300);
+		layOut(panel);
+		java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(260, 300, java.awt.image.BufferedImage.TYPE_INT_RGB);
+		java.awt.Graphics g = image.getGraphics();
+		panel.paint(g);
+		g.dispose();
+		return image;
+	}
+
+	private static void layOut(java.awt.Container container) {
+		container.doLayout();
+		for (java.awt.Component child : container.getComponents()) {
+			if (child instanceof java.awt.Container) {
+				layOut((java.awt.Container) child);
+			}
+		}
+	}
+
+	private static int count(java.awt.image.BufferedImage image, java.awt.Color color) {
+		int found = 0;
+		for (int x = 0; x < image.getWidth(); x++) {
+			for (int y = 0; y < image.getHeight(); y++) {
+				if ((image.getRGB(x, y) & 0xFFFFFF) == (color.getRGB() & 0xFFFFFF)) {
+					found++;
+				}
+			}
+		}
+		return found;
 	}
 }

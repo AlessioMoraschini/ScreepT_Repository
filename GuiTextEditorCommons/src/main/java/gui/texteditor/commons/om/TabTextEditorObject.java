@@ -400,6 +400,7 @@ public class TabTextEditorObject {
 	public void resetData() {
 		try {
 			loadedFile = null;
+			Bookmarks.removeAll(textArea); // without text they would all end up on the first line
 			textArea.setText("");
 			unsaved = false;
 			if (textArea.undoManager != null) {

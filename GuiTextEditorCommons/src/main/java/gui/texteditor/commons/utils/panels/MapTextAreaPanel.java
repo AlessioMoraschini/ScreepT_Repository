@@ -22,6 +22,7 @@ import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
@@ -33,11 +34,15 @@ import javax.swing.JScrollPane;
 
 import org.fife.ui.rsyntaxtextarea.DocumentRange;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rtextarea.RTextArea;
 import org.fife.ui.rtextarea.RTextAreaHighlighter;
 import org.fife.ui.rtextarea.SearchContext;
 import org.fife.ui.rtextarea.SearchEngine;
 
 import gui.commons.guistyle.GUIStyleSettingsExtended;
+import gui.texteditor.commons.diff.DiffGutter;
+import gui.texteditor.commons.diff.LineDiff;
+import gui.texteditor.commons.om.Bookmarks;
 import gui.texteditor.commons.utils.dialog.ITextAreaDialogs;
 import gui.texteditor.commons.utils.panels.arch.IParentPanel;
 import gui.texteditor.commons.utils.panels.arch.TogglePanelTextArea;
@@ -50,6 +55,7 @@ import javax.swing.text.BadLocationException;
 
 import resources.GeneralConfig;
 import various.common.light.gui.RXTextUtilities;
+import various.common.light.i18n.I18n;
 
 public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPanel{
 	private static final long serialVersionUID = 8967000441862912408L;
@@ -61,7 +67,10 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	private static final Color MATCH_COLOR = new Color(255, 150, 0);
 	private static final int MAX_MARKED_LINES = 5000;
 	
-	/** Positions of the matches in the whole document, beside the map */
+	/** Width of the stripe of the changes on the left of the map */
+	private static final int CHANGES_STRIPE = 4;
+	
+	/** Positions of matches, changes and bookmarks in the whole document, beside the map */
 	private final MatchStrip matchStrip = new MatchStrip();
 	private RSyntaxTextArea txtAreaMiniMap;
 	private RSyntaxTextArea targetTemp;
@@ -72,7 +81,20 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	private SearchContext searchMarks;
 	
 	public MapTextAreaPanel(final ITextAreaDialogs dialogManager) {
-		this.txtAreaMiniMap = new RSyntaxTextArea();
+		this.txtAreaMiniMap = new RSyntaxTextArea() {
+			private static final long serialVersionUID = 1L;
+
+			/** The changes since the save, with the colors they have beside the line numbers of the editor */
+			@Override
+			protected void paintComponent(Graphics g) {
+				super.paintComponent(g);
+				DiffGutter changes = DiffGutter.of(targetTemp);
+				if (changes != null) {
+					Rectangle clip = g.getClipBounds();
+					changes.paint(g, this, clip != null ? clip : getVisibleRect(), 0, CHANGES_STRIPE, getWidth());
+				}
+			}
+		};
 		singletonInstance = this;
 		
 		this.currentScrollPane = new JScrollPane();
@@ -84,7 +106,6 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 		this.dialogManager = dialogManager;
 		
 		add(currentScrollPane, "cell 0 0,grow");
-		matchStrip.setVisible(false);
 		add(matchStrip, "cell 1 0,growy,w 12!");
 		currentScrollPane.setViewportView(txtAreaMiniMap);
 		currentScrollPane.setBorder(new EmptyBorder(0,0,0,0));
@@ -93,7 +114,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 		currentScrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
 		currentScrollPane.getVerticalScrollBar().setUnitIncrement(GeneralConfig.NORMAL_WHEEL_SPEED * 2);
 
-		txtAreaMiniMap.setBorder(new EmptyBorder(0,0,0,0));
+		txtAreaMiniMap.setBorder(new EmptyBorder(0,CHANGES_STRIPE + 1,0,0)); // the stripe does not cover the text
 		txtAreaMiniMap.setFont(GeneralConfig.TXT_EDITOR_MINIMAP_FONT);
 		txtAreaMiniMap.setAntiAliasingEnabled(true);
 		txtAreaMiniMap.setEditable(false);
@@ -173,6 +194,16 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	private void showText(String text) {
 		txtAreaMiniMap.setText(text);
 		txtAreaMiniMap.discardAllEdits();
+		matchStrip.repaint();
+	}
+
+	/** The changes or the bookmarks of a text area changed: painted again if the map shows it (any thread) */
+	public static void marksChanged(RTextArea area) {
+		MapTextAreaPanel map = singletonInstance;
+		if (map != null && map.targetTemp == area) {
+			map.txtAreaMiniMap.repaint();
+			map.matchStrip.repaint();
+		}
 	}
 
 	/** Highlights in the map the matches of a search (null or no mark all: nothing), also after the next syncs */
@@ -221,7 +252,6 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 			}
 		}
 		matchStrip.lines = lines;
-		matchStrip.setVisible(!lines.isEmpty());
 		matchStrip.repaint();
 	}
 
@@ -237,7 +267,10 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 		}
 	}
 
-	/** One tick for every line with a match, placed as in the whole document; a click goes to the nearest one */
+	/**
+	 * The whole document at a glance: changes on the left, a tick for every line with a match, a flag for every bookmark,
+	 * each placed as in the document. A click goes to the nearest one.
+	 */
 	private final class MatchStrip extends JComponent {
 		private static final long serialVersionUID = 1L;
 		private List<Integer> lines = new ArrayList<Integer>();
@@ -245,26 +278,49 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 		MatchStrip() {
 			setPreferredSize(new Dimension(12, 0));
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			setToolTipText(I18n.t("map.strip_tip"));
 			addMouseListener(new MouseAdapter() {
 				@Override
 				public void mousePressed(MouseEvent e) {
-					int nearest = -1;
-					for (int line : lines) {
-						if (nearest < 0 || Math.abs(y(line) - e.getY()) < Math.abs(y(nearest) - e.getY())) {
-							nearest = line;
+					if (SwingUtilities.isLeftMouseButton(e)) {
+						int nearest = nearest(e.getY());
+						if (nearest >= 0) {
+							goToLine(nearest);
 						}
-					}
-					if (nearest >= 0) {
-						goToLine(nearest);
 					}
 				}
 			});
 		}
 
+		/** Line of the mark closest to a height, -1 without marks */
+		private int nearest(int y) {
+			List<Integer> marked = new ArrayList<Integer>(lines);
+			marked.addAll(Bookmarks.lines(targetTemp));
+			DiffGutter changes = DiffGutter.of(targetTemp);
+			LineDiff.Result diff = changes == null ? null : changes.getShown();
+			if (diff != null) {
+				for (int line = 0; line < diff.removedBefore.length; line++) {
+					if (diff.removedBefore[line] || changes.colorOf(diff, line) != null) {
+						marked.add(Math.max(0, Math.min(line, diff.marks.length - 1)));
+					}
+				}
+			}
+			int nearest = -1;
+			for (int line : marked) {
+				if (nearest < 0 || Math.abs(y(line) - y) < Math.abs(y(nearest) - y)) {
+					nearest = line;
+				}
+			}
+			return nearest;
+		}
+
 		/** Top of the tick of a line: a short file keeps the ticks next to its lines in the map */
 		private int y(int line) {
-			double step = Math.min(txtAreaMiniMap.getLineHeight(), getHeight() / (double) Math.max(1, txtAreaMiniMap.getLineCount()));
-			return (int) (line * step);
+			return (int) (line * step());
+		}
+
+		private double step() {
+			return Math.min(txtAreaMiniMap.getLineHeight(), getHeight() / (double) Math.max(1, txtAreaMiniMap.getLineCount()));
 		}
 
 		@Override
@@ -273,9 +329,45 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 			g.fillRect(0, 0, getWidth(), getHeight());
 			g.setColor(new Color(128, 128, 128, 60));
 			g.fillRect(0, 0, getWidth(), getHeight());
+			paintChanges(g);
 			g.setColor(MATCH_COLOR);
 			for (int line : lines) {
-				g.fillRect(2, y(line), getWidth() - 4, 3);
+				g.fillRect(CHANGES_STRIPE + 1, y(line), getWidth() - CHANGES_STRIPE - 2, 3);
+			}
+			for (int line : Bookmarks.lines(targetTemp)) {
+				int y = y(line);
+				g.setColor(Color.WHITE);
+				g.fillRect(CHANGES_STRIPE + 1, y, 7, 6);
+				g.setColor(Bookmarks.COLOR);
+				g.fillRect(CHANGES_STRIPE + 2, y + 1, 5, 4);
+			}
+		}
+
+		private void paintChanges(Graphics g) {
+			DiffGutter changes = DiffGutter.of(targetTemp);
+			LineDiff.Result diff = changes == null ? null : changes.getShown();
+			if (diff == null) {
+				return;
+			}
+			int height = Math.max(3, (int) Math.ceil(step()));
+			int lastY = -1;
+			Color last = null;
+			for (int line = 0; line < diff.marks.length; line++) {
+				Color color = changes.colorOf(diff, line);
+				int y = y(line);
+				// many lines share a pixel in a long file: painted once
+				if (color != null && (y != lastY || color != last)) {
+					g.setColor(color);
+					g.fillRect(0, y, CHANGES_STRIPE, height);
+					lastY = y;
+					last = color;
+				}
+			}
+			g.setColor(changes.removedColor(diff));
+			for (int line = 0; line < diff.removedBefore.length; line++) {
+				if (diff.removedBefore[line]) {
+					g.fillRect(0, Math.max(0, y(line) - 1), CHANGES_STRIPE + 1, 3);
+				}
 			}
 		}
 	}

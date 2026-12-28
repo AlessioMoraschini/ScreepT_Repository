@@ -45,7 +45,11 @@ import org.apache.log4j.Logger;
 import org.fife.ui.rtextarea.Gutter;
 import org.fife.ui.rtextarea.RTextArea;
 
+import gui.texteditor.commons.om.EditorExtras;
+import gui.texteditor.commons.om.EditorHint;
 import gui.texteditor.commons.om.TabTextEditorObject;
+import gui.texteditor.commons.utils.panels.MapTextAreaPanel;
+import various.common.light.i18n.I18n;
 
 /**
  * Marks in the line number column the lines changed since the file was saved: blue modified, green added,
@@ -54,6 +58,9 @@ import gui.texteditor.commons.om.TabTextEditorObject;
  * <p>
  * When the editor saves the tab ({@link #saved()}) the marks that were shown stay, painted faded (same colours, half
  * opacity), until the first edit or until the file is read again ({@link #refresh()}).
+ * <p>
+ * The map of the document paints the same marks ({@link #of(RTextArea)}, {@link #paint}), and {@link #goToChange(boolean)}
+ * moves the caret between the blocks of changes.
  */
 public final class DiffGutter {
 
@@ -63,6 +70,7 @@ public final class DiffGutter {
 	static final int MAX_LINES = 150_000;
 	private static final int TICK_MS = 600;
 	private static final int STRIPE = 4;
+	private static final String AREA_KEY = "screept.diffGutter";
 
 	public static final Color ADDED = new Color(0x59A869);
 	public static final Color MODIFIED = new Color(0x4C8DDB);
@@ -72,6 +80,7 @@ public final class DiffGutter {
 	private static final Color FADED_ADDED = withAlpha(ADDED, FADED_ALPHA);
 	private static final Color FADED_MODIFIED = withAlpha(MODIFIED, FADED_ALPHA);
 	private static final Color FADED_REMOVED = withAlpha(REMOVED, FADED_ALPHA);
+	private static final int TINT_ALPHA = 60;
 
 	private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
 		Thread thread = new Thread(r, "diff-gutter");
@@ -126,6 +135,10 @@ public final class DiffGutter {
 		border.setColor(line);
 		gutter.setBorder(border);
 
+		textArea.putClientProperty(AREA_KEY, this);
+		textArea.getActionMap().put(EditorExtras.ACT_NEXT_CHANGE, EditorExtras.action(() -> goToChange(true)));
+		textArea.getActionMap().put(EditorExtras.ACT_PREV_CHANGE, EditorExtras.action(() -> goToChange(false)));
+
 		textArea.getDocument().addDocumentListener(docListener);
 		textArea.addPropertyChangeListener("document", e -> {
 			if (e.getOldValue() instanceof Document) {
@@ -153,6 +166,30 @@ public final class DiffGutter {
 
 	public static DiffGutter install(TabTextEditorObject tab, Gutter gutter) {
 		return new DiffGutter(tab, gutter);
+	}
+
+	/** Marks of a text area of the editor, null for the other text areas */
+	public static DiffGutter of(RTextArea area) {
+		return area == null ? null : (DiffGutter) area.getClientProperty(AREA_KEY);
+	}
+
+	/** What is painted now: the current marks or, after a save, the faded ones; null for nothing */
+	public LineDiff.Result getShown() {
+		LineDiff.Result diff = result;
+		return diff != null ? diff : faded;
+	}
+
+	/** Moves the caret to the next (or previous) block of changed lines, going round at the ends of the text */
+	public void goToChange(boolean forward) {
+		LineDiff.Result diff = getShown();
+		int[] blocks = diff == null ? new int[0] : diff.blocks();
+		int index = LineDiff.nextBlock(blocks, textArea.getCaretLineNumber(), forward);
+		if (index < 0) {
+			EditorHint.show(textArea, I18n.t(isComparable(tab.loadedFile) ? "changes.none" : "changes.not_tracked"));
+			return;
+		}
+		EditorExtras.goToLine(textArea, blocks[index]);
+		EditorHint.show(textArea, I18n.fmt("changes.position", index + 1, blocks.length));
 	}
 
 	/** Compares again now, reading the file again, even if the tab is not on screen (after a reload, an encoding change...) */
@@ -192,7 +229,7 @@ public final class DiffGutter {
 	private void dropFaded() {
 		if (faded != null) {
 			faded = null;
-			gutter.repaint();
+			repaintMarks();
 		}
 	}
 
@@ -280,24 +317,90 @@ public final class DiffGutter {
 	private void show(LineDiff.Result diff) {
 		if (result != diff) {
 			result = diff;
-			gutter.repaint();
+			repaintMarks();
 		}
 	}
 
-	private int lineAt(int y) {
+	/** Also from a thread that edits the document: only repaints */
+	private void repaintMarks() {
+		gutter.repaint();
+		MapTextAreaPanel.marksChanged(textArea);
+	}
+
+	private static int lineAt(RTextArea area, int y) {
 		try {
-			return textArea.getLineOfOffset(textArea.viewToModel(new Point(0, y)));
+			return area.getLineOfOffset(area.viewToModel(new Point(0, y)));
 		} catch (BadLocationException e) {
 			return 0;
 		}
 	}
 
-	/** Top of a line in the gutter (same coordinates as the text area), -1 if hidden by a fold */
-	private int top(int line) {
+	/** Top of a line in its text area (the gutter has the same coordinates), -1 if hidden by a fold */
+	private static int top(RTextArea area, int line) {
 		try {
-			return textArea.yForLine(line);
+			return area.yForLine(line);
 		} catch (BadLocationException e) {
 			return -1;
+		}
+	}
+
+	/** Color of a mark, null for a line without changes */
+	private static Color colorOf(byte mark, boolean fade) {
+		return mark == LineDiff.ADDED ? (fade ? FADED_ADDED : ADDED) : mark == LineDiff.MODIFIED ? (fade ? FADED_MODIFIED : MODIFIED) : null;
+	}
+
+	/** Color of a changed line as it is shown now, null when the line did not change */
+	public Color colorOf(LineDiff.Result diff, int line) {
+		return line < diff.marks.length ? colorOf(diff.marks[line], diff != result) : null;
+	}
+
+	public Color removedColor(LineDiff.Result diff) {
+		return diff != result ? FADED_REMOVED : REMOVED;
+	}
+
+	/**
+	 * Paints the marks beside the lines of a text area that shows this text: the one of the tab, or its copy in the map.
+	 * @param x0 left of the stripe
+	 * @param w width of the stripe
+	 * @param tintWidth the changed lines also get a light background as wide as this, 0 for none
+	 */
+	public void paint(Graphics g, RTextArea area, Rectangle clip, int x0, int w, int tintWidth) {
+		LineDiff.Result diff = getShown();
+		if (diff == null) {
+			return;
+		}
+		Graphics2D g2 = (Graphics2D) g.create();
+		try {
+			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			int lineCount = area.getLineCount();
+			int first = lineAt(area, clip.y);
+			int last = Math.min(lineAt(area, clip.y + clip.height) + 1, lineCount);
+			int lineHeight = area.getLineHeight();
+			for (int line = first; line <= last; line++) {
+				int top = line < lineCount ? top(area, line) : -1;
+				if (line < lineCount && top < 0) {
+					continue; // folded
+				}
+				Color color = line < lineCount ? colorOf(diff, line) : null;
+				if (color != null) {
+					int next = line + 1 < lineCount ? top(area, line + 1) : -1;
+					int h = next > top ? next - top : lineHeight;
+					if (tintWidth > 0) {
+						g2.setColor(withAlpha(color, color.getAlpha() * TINT_ALPHA / 255));
+						g2.fillRect(x0 + w, top, tintWidth, h);
+					}
+					g2.setColor(color);
+					g2.fillRect(x0, top, w, h);
+				}
+				if (line < diff.removedBefore.length && diff.removedBefore[line]) {
+					int edge = line < lineCount ? top : top(area, lineCount - 1) + lineHeight;
+					int half = Math.max(3, w);
+					g2.setColor(removedColor(diff));
+					g2.fillPolygon(new int[] {x0, x0 + w, x0}, new int[] {edge - half, edge, edge + half}, 3);
+				}
+			}
+		} finally {
+			g2.dispose();
 		}
 	}
 
@@ -318,48 +421,14 @@ public final class DiffGutter {
 		@Override
 		public void paintBorder(Component c, Graphics g, int x, int y, int width, int height) {
 			super.paintBorder(c, g, x, y, width, height);
-			LineDiff.Result diff = result;
-			boolean fade = diff == null;
-			if (fade) {
-				diff = faded;
-			}
-			if (diff == null || right <= 1) {
+			if (right <= 1) {
 				return;
 			}
 			Rectangle clip = g.getClipBounds();
 			if (clip == null) {
 				clip = ((JComponent) c).getVisibleRect();
 			}
-			Graphics2D g2 = (Graphics2D) g.create();
-			try {
-				g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-				int x0 = width - right;
-				int w = right - 1;
-				int lineCount = textArea.getLineCount();
-				int first = lineAt(clip.y);
-				int last = Math.min(lineAt(clip.y + clip.height) + 1, lineCount);
-				int lineHeight = textArea.getLineHeight();
-				for (int line = first; line <= last; line++) {
-					int top = line < lineCount ? top(line) : -1;
-					if (line < lineCount && top < 0) {
-						continue; // folded
-					}
-					if (line < lineCount && line < diff.marks.length && diff.marks[line] != LineDiff.NONE) {
-						int next = line + 1 < lineCount ? top(line + 1) : -1;
-						int h = next > top ? next - top : lineHeight;
-						g2.setColor(diff.marks[line] == LineDiff.ADDED ? (fade ? FADED_ADDED : ADDED) : (fade ? FADED_MODIFIED : MODIFIED));
-						g2.fillRect(x0, top, w, h);
-					}
-					if (line < diff.removedBefore.length && diff.removedBefore[line]) {
-						int edge = line < lineCount ? top : top(lineCount - 1) + lineHeight;
-						int half = Math.max(3, w);
-						g2.setColor(fade ? FADED_REMOVED : REMOVED);
-						g2.fillPolygon(new int[] {x0, x0 + w, x0}, new int[] {edge - half, edge, edge + half}, 3);
-					}
-				}
-			} finally {
-				g2.dispose();
-			}
+			paint(g, textArea, clip, width - right, right - 1, 0);
 		}
 	}
 }

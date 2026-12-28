@@ -1,3 +1,16 @@
+## 0.9.130 - 2026-12-28
+
+> Marcadores e alterações sempre à mão
+
+### New
+- Editor de ficheiros, marcadores: Ctrl+Shift+F2 remove todos, o clique direito na margem abre a lista com uma pré-visualização de cada linha, e parar o rato sobre uma bandeira mostra a posição e as teclas.
+- Editor de ficheiros: F7 e Shift+F7 vão para a alteração seguinte e anterior desde a última gravação. Todas estas teclas podem ser mudadas em Texto, Atalhos de teclado.
+- Mapa do documento: mostra as linhas alteradas com as mesmas cores do editor, atualizadas enquanto escreve, e os marcadores. A faixa ao lado resume todo o ficheiro: clique para saltar para o ponto.
+
+### Fixed
+- Os marcadores ficam nas suas linhas quando um ficheiro é lido de novo do disco; antes acabavam todos na primeira linha.
+- Linux: pastas, ficheiros e páginas web abrem também em ambientes sem integração com Java, o painel de rede encontra o gateway sem netstat, o botão da pasta de arranque automático abre a certa, e o reinício como administrador, só para Windows, já não pode deixar o ScreepT meio fechado.
+
 ## 0.9.129 - 2026-12-28
 
 > Voz e ditado, tudo no seu PC, e palavras mais claras sobre o que ainda é beta

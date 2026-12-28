@@ -556,7 +556,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				SysUtils.viewAutostartFolder(false);
+				AutostartShortcut.viewFolder();
 			}
 		});
 

@@ -540,7 +540,9 @@ public class MainMenuBar {
 			}
 			mnHelp.add(mntmReturnToWelcome);
 			mnHelp.add(mntmRestart);
-			mnHelp.add(mntmRestartAsAdmin);
+			if(new OSinfo().isWindows()) {
+				mnHelp.add(mntmRestartAsAdmin);
+			}
 			mnHelp.add(mntmExit);
 				// SUB-MENU
 				mnrestartPanel.add(mntmResetAllPanels);

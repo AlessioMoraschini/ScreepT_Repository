@@ -548,6 +548,10 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 				() -> gui.texteditor.commons.om.EditorExtras.insertNumbers(parent.getCurrentTabEditor().loadedTabObj.textArea)));
 		menu.add(menuItem(EditorIcons.Kind.GOTO, I18n.t("toolbar.go_to_symbol"),
 				() -> gui.texteditor.commons.om.EditorExtras.showSymbols(parent.getCurrentTabEditor().loadedTabObj.textArea)));
+		gui.texteditor.commons.om.TabTextEditorObject shownTab = parent.getCurrentTabEditor().loadedTabObj;
+		menu.add(gui.texteditor.commons.om.Bookmarks.submenu(shownTab.textArea));
+		menu.add(changeItem(EditorIcons.Kind.REDO, "changes.next", "change.next", () -> shownTab.diffGutter.goToChange(true)));
+		menu.add(changeItem(EditorIcons.Kind.UNDO, "changes.previous", "change.prev", () -> shownTab.diffGutter.goToChange(false)));
 		menu.add(menuItem(EditorIcons.Kind.TEXT, I18n.t("toolbar.user_languages"), () -> gui.texteditor.commons.dialogs.UserLanguagesDialog.show(parent.parentFrame, language -> {
 			gui.texteditor.commons.om.TabTextEditorObject tab = parent.getCurrentTabEditor().loadedTabObj;
 			tab.textArea.setSyntaxEditingStyle(gui.texteditor.commons.udl.UserLanguages.styleOf(language));
@@ -560,6 +564,12 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "customShortcuts", saved);
 		})));
 		return menu;
+	}
+
+	private JMenuItem changeItem(EditorIcons.Kind kind, String textId, String keyId, Runnable action) {
+		JMenuItem item = menuItem(kind, I18n.t(textId), action);
+		item.setAccelerator(gui.texteditor.commons.om.EditorKeymap.current(keyId).toKeyStroke());
+		return item;
 	}
 
 	/** On a viewer tab the entries that work on the text have nothing to work on */

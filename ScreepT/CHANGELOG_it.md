@@ -1,3 +1,16 @@
+## 0.9.130 - 2026-12-28
+
+> Segnalibri e modifiche a portata di mano
+
+### New
+- Editor di file, segnalibri: Ctrl+Shift+F2 li rimuove tutti, il clic destro nel margine apre l'elenco con l'anteprima di ogni riga, e fermando il mouse su una bandierina vedi posizione e tasti.
+- Editor di file: F7 e Shift+F7 vanno alla modifica successiva e precedente dall'ultimo salvataggio. Tutti questi tasti si possono cambiare in Testo, Scorciatoie da tastiera.
+- Mappa del documento: mostra le righe cambiate con gli stessi colori dell'editor, aggiornate mentre scrivi, e i segnalibri. La striscia accanto riassume tutto il file: cliccala per saltare al punto.
+
+### Fixed
+- I segnalibri restano sulle loro righe quando un file viene riletto dal disco; prima finivano tutti sulla prima riga.
+- Linux: cartelle, file e pagine web si aprono anche sui desktop senza integrazione con Java, il pannello di rete trova il gateway senza netstat, il pulsante della cartella di avvio automatico apre quella giusta, e il riavvio come amministratore, solo per Windows, non può più lasciare ScreepT chiuso a metà.
+
 ## 0.9.129 - 2026-12-28
 
 > Voce e dettatura, tutto sul tuo PC, e parole più chiare su ciò che è ancora beta
