@@ -128,6 +128,8 @@ final class LinkStore {
 			contact.setServerHandle(p.getProperty(c + "handle", ""));
 			contact.setViaServer("true".equals(p.getProperty(c + "viaserver")));
 			contact.seenAt(longOf(p.getProperty(c + "seen")));
+			contact.setRests("true".equals(p.getProperty(c + "rests")));
+			contact.lineAt = longOf(p.getProperty(c + "lineAt"));
 			contact.setUnread(intOf(p.getProperty(c + "unread"), 0));
 			byte[] rxTag = b64(p.getProperty(c + "rxTag"));
 			if (rxTag != null && rxTag.length == 8) {
@@ -205,6 +207,8 @@ final class LinkStore {
 			p.setProperty(c + "handle", contact.serverHandle());
 			p.setProperty(c + "viaserver", String.valueOf(contact.viaServer()));
 			p.setProperty(c + "seen", String.valueOf(contact.lastSeen()));
+			p.setProperty(c + "rests", String.valueOf(contact.rests()));
+			p.setProperty(c + "lineAt", String.valueOf(contact.lineAt));
 			p.setProperty(c + "unread", String.valueOf(contact.unread()));
 			p.setProperty(c + "rxTag", b64(contact.rxTag));
 			p.setProperty(c + "rxCount", String.valueOf(contact.rxCount));

@@ -350,6 +350,7 @@ public final class LinkGroups {
 		}
 		events.groupUpdated(offer.groupIdHex, 1);
 		gossip(offer.groupIdHex, null);
+		wake(offer.groupIdHex);
 		relayKick();
 	}
 
@@ -477,6 +478,7 @@ public final class LinkGroups {
 	private void afterChange(String idHex) {
 		events.groupUpdated(idHex, 0);
 		gossip(idHex, null);
+		wake(idHex);
 		relayKick();
 	}
 
@@ -501,8 +503,10 @@ public final class LinkGroups {
 				synchronized (LinkGroups.this) {
 					save();
 				}
+				manager.used(contact);
 				events.groupUpdated(id, added);
 				gossip(id, contactId);
+				tellResting(id, contactId);
 				relayKick();
 			}
 
@@ -707,6 +711,143 @@ public final class LinkGroups {
 		};
 	}
 
+	// ------------------------------------------------------------------------------- members without a line now
+
+	/** What we told each contact of what we have, and what it told us: the same again says nothing new */
+	private final Map<String, String> told = new java.util.concurrent.ConcurrentHashMap<String, String>();
+	private final Map<String, String> heard = new java.util.concurrent.ConcurrentHashMap<String, String>();
+	private final Set<String> telling = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private static final int DIGEST_BYTES = 8;
+	private static final int TELL_AGAIN_MINUTES = 5;
+	/** What have() holds for each event */
+	private static final int EVENT_BYTES = 8;
+
+	private synchronized boolean hasLine(LinkContact contact) {
+		return peers.containsKey(contact.id());
+	}
+
+	/** We did something in a group: who is there but has no line gets one */
+	private void wake(String idHex) {
+		for (LinkContact c : manager.contacts()) {
+			if (c.isHere() && !hasLine(c) && targetFor(c, idHex) != null) {
+				manager.open(c);
+			}
+		}
+	}
+
+	/** Something came from another member: who may not have got it hears of it with a letter, unless it tells us first that it has it */
+	private void tellResting(String idHex, String exceptContactId) {
+		for (LinkContact c : manager.contacts()) {
+			if (c.isHere() && !hasLine(c) && !c.id().equals(exceptContactId) && targetFor(c, idHex) != null) {
+				tellSoon(c, 1500 + (int) (Math.random() * 4500));
+			}
+		}
+	}
+
+	/** It may have missed what we told it: said again when it is back */
+	void forgetTold(LinkContact contact) {
+		told.remove(contact.id());
+		heard.remove(contact.id());
+	}
+
+	/** A contact is back at the server: do we have the same? */
+	void cameHere(LinkContact contact) {
+		tellSoon(contact, 1000 + (int) (Math.random() * 4000));
+	}
+
+	private void tellSoon(final LinkContact contact, int millis) {
+		if (!manager.leavesLetters(contact) || !telling.add(contact.id())) {
+			return;
+		}
+		try {
+			manager.scheduler().schedule(() -> manager.run(() -> {
+				telling.remove(contact.id());
+				String now = LinkContact.hex(digests(contact));
+				if (now.isEmpty() || !contact.isHere() || hasLine(contact) || now.equals(heard.get(contact.id())) || now.equals(told.get(contact.id()))) {
+					return;
+				}
+				told.put(contact.id(), now);
+				againLater(contact, now);
+				manager.leaveGroups(contact, unhex(now));
+			}), millis, java.util.concurrent.TimeUnit.MILLISECONDS);
+		} catch (java.util.concurrent.RejectedExecutionException e) {
+			// closing
+		}
+	}
+
+	/** Its line may have failed, the server being full: if there was none since, the same is told once more */
+	private void againLater(final LinkContact contact, final String what) {
+		final long toldAt = System.currentTimeMillis();
+		try {
+			manager.scheduler().schedule(() -> manager.run(() -> {
+				if (what.equals(told.get(contact.id())) && contact.lineAt < toldAt && contact.isHere()) {
+					manager.leaveGroups(contact, unhex(what));
+				}
+			}), TELL_AGAIN_MINUTES, java.util.concurrent.TimeUnit.MINUTES);
+		} catch (java.util.concurrent.RejectedExecutionException e) {
+			// closing
+		}
+	}
+
+	/** For each group we share with the contact: the length of its id, the id, a digest of what we have */
+	private byte[] digests(LinkContact contact) {
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		for (String id : ids()) {
+			GroupTarget target = targetFor(contact, id);
+			if (target != null && out.size() < 20000) {
+				byte[] raw = unhex(id);
+				out.write(raw.length);
+				out.write(raw, 0, raw.length);
+				out.write(digest(target), 0, DIGEST_BYTES);
+			}
+		}
+		return out.toByteArray();
+	}
+
+	/** The same for who has the same, in whatever order it arrived */
+	private static byte[] digest(GroupTarget target) {
+		byte[] have = target.have();
+		Set<String> all = new java.util.TreeSet<String>();
+		for (int i = 0; i + EVENT_BYTES <= have.length; i += EVENT_BYTES) {
+			all.add(hex(Arrays.copyOfRange(have, i, i + EVENT_BYTES)));
+		}
+		return Arrays.copyOf(screept.crypter.engine.GroupCrypto.sha256(all.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII)), DIGEST_BYTES);
+	}
+
+	/** A letter with the digests of a contact: something is different, so a line is worth having */
+	void toldBy(LinkContact contact, byte[] content) {
+		heard.put(contact.id(), LinkContact.hex(content));
+		int at = 0;
+		while (at < content.length) {
+			int length = content[at] & 0xff;
+			int end = at + 1 + length + DIGEST_BYTES;
+			if (length == 0 || end > content.length) {
+				return;
+			}
+			GroupTarget target = targetFor(contact, hex(Arrays.copyOfRange(content, at + 1, at + 1 + length)));
+			if (target != null && !hasLine(contact) && !Arrays.equals(digest(target), Arrays.copyOfRange(content, end - DIGEST_BYTES, end))) {
+				manager.open(contact);
+				return;
+			}
+			at = end;
+		}
+	}
+
+	/** A request to join, or the news that we left, that only this contact can take */
+	synchronized boolean needLine(LinkContact contact) {
+		for (Entry e : entries.values()) {
+			if (contact.id().equals(e.via) && !e.node.isMember() && !e.node.isLeft() && e.node.myAdmission() == null) {
+				return true;
+			}
+		}
+		for (GroupFarewell f : farewells.values()) {
+			if (!f.isDone() && f.knows(contact.peerStatic())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Tells the connected members of a group what we now have, so they can ask for what they lack */
 	private void gossip(final String idHex, final String exceptContactId) {
 		final List<Peer> now;
@@ -775,6 +916,7 @@ public final class LinkGroups {
 					for (byte[] id : en.getValue()) {
 						events.groupUpdated(hex(id), added);
 						gossip(hex(id), null);
+						tellResting(hex(id), null);
 					}
 				}
 			} catch (IOException | CryptoException | RuntimeException e) {

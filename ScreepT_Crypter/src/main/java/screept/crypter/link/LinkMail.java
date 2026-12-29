@@ -321,6 +321,12 @@ final class LinkMail {
 				manager.knockedBy(c);
 			}
 			break;
+		case LinkLetter.FRAME:
+			manager.frameArrived(c, letter.content);
+			break;
+		case LinkLetter.GROUPS:
+			manager.groups().toldBy(c, letter.content);
+			break;
 		default:
 			break; // from a newer version
 		}
@@ -478,12 +484,56 @@ final class LinkMail {
 	}
 
 	private void put(LinkContact c, int kind, byte[] content) throws IOException, CryptoException {
-		LinkServerClient server = manager.serverClient();
+		put(manager.serverClient(), c, kind, content);
+	}
+
+	void put(LinkServerClient server, LinkContact c, int kind, byte[] content) throws IOException, CryptoException {
 		byte[] secret = c.mailOut();
 		if (server == null || secret == null) {
 			throw new IOException("No server");
 		}
 		server.letterPut(manager.serverIdentity(), LinkServerClient.dropOf(LinkLetter.box(secret)), LinkLetter.seal(secret, kind, System.currentTimeMillis(), content));
+	}
+
+	/** Leaves something small that is not a text, now or as soon as the server takes it. Does not wait. @return false when it cannot be */
+	boolean leave(final LinkContact c, final int kind, final byte[] content) {
+		if (!canWrite(c)) {
+			return false;
+		}
+		manager.run(() -> leave(c, kind, content, 0));
+		return true;
+	}
+
+	private void leave(LinkContact c, int kind, byte[] content, int tries) {
+		try {
+			put(c, kind, content);
+		} catch (ServerException e) {
+			if (e.status() == 403) {
+				manager.tellServer();
+			}
+			if (e.status() != 404 && e.status() != 507) {
+				leaveLater(c, kind, content, tries);
+			}
+		} catch (IOException e) {
+			leaveLater(c, kind, content, tries);
+		} catch (CryptoException e) {
+			// it does not fit: never, for what we leave this way
+		}
+	}
+
+	private void leaveLater(LinkContact c, int kind, byte[] content, int tries) {
+		if (tries < 6) {
+			try {
+				manager.scheduler().schedule(() -> manager.run(() -> leave(c, kind, content, tries + 1)), 3L << tries, TimeUnit.SECONDS);
+			} catch (java.util.concurrent.RejectedExecutionException e) {
+				// closing
+			}
+		}
+	}
+
+	/** The line ended: the next one may be asked for at once */
+	void lineEnded(LinkContact c) {
+		knocked.remove(c.id());
 	}
 
 	/** The contact is at the server and we are not connected: it learns at once that we are here, instead of at its next update */

@@ -48,6 +48,7 @@ public final class LinkConnection implements Closeable {
 	private final OutputStream out;
 	/** False when a relay, a server or a proxy is in between: then the address of the socket is not the one of the contact */
 	private volatile boolean direct = true;
+	private volatile boolean atServer;
 
 	private LinkConnection(Socket socket, SecureLink link) throws IOException {
 		this.socket = socket;
@@ -97,6 +98,17 @@ public final class LinkConnection implements Closeable {
 	LinkConnection indirect() {
 		direct = false;
 		return this;
+	}
+
+	/** It passes through the server, which has only so many */
+	LinkConnection atServer() {
+		direct = false;
+		atServer = true;
+		return this;
+	}
+
+	boolean isAtServer() {
+		return atServer;
 	}
 
 	boolean isDirect() {

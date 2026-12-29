@@ -1,3 +1,13 @@
+## 0.9.133 - 2026-12-29
+
+> De la place pour bien plus de monde sur le même serveur
+
+### Improved
+- **Chat sécurisé, des lignes seulement au besoin.** Un chat qui passe par le serveur n'occupe une ligne que pendant que vous écrivez, envoyez un fichier ou qu'un groupe a des nouvelles, et la rend après environ trois minutes de silence. Avant, chaque paire de contacts avec ScreepT ouvert en gardait une, même sans se parler. Vous voyez toujours qui est là, le premier message après un silence peut prendre une ou deux secondes de plus, et un fichier attend la ligne tout seul.
+- **Groupes.** Les nouvelles arrivent aussi aux membres qui n'ont pas de ligne à ce moment-là, même par un ami commun.
+- **Supprimer pour tous** fonctionne aussi sans ligne.
+- Fonctionne avec les versions précédentes : la ligne n'est libérée qu'entre deux appareils qui ont tous les deux celle-ci (0.6.4 sur Android).
+
 ## 0.9.132 - 2026-12-28
 
 > Toujours en contact

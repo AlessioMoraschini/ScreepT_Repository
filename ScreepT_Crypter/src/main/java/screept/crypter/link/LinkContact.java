@@ -56,6 +56,18 @@ public final class LinkContact {
 	byte[] latestKey;
 	byte[] previousKey;
 	private volatile State state = State.OFFLINE;
+	/** Its version can do without a line through the server while nobody writes (see {@link LinkDemand}) */
+	private volatile boolean rests;
+	/** At the server, reachable at once although there is no line now */
+	private volatile boolean here;
+	volatile long wantedUntil;
+	volatile long wantedSince;
+	volatile boolean wantedByThem;
+	volatile long addressesTriedAt;
+	/** The last line: when it was made (saved), when it ended; and when they said that they close the app */
+	volatile long lineAt;
+	volatile long lineEndedAt;
+	volatile long leftAt;
 	private volatile LinkTrouble trouble;
 	/** When the contact was last known to be there (0 = never since this is kept). */
 	private volatile long lastSeen;
@@ -446,6 +458,41 @@ public final class LinkContact {
 
 	public State state() {
 		return state;
+	}
+
+	/** It is there: on a line, or at the server, where a line is made as soon as it is needed */
+	public boolean isHere() {
+		return state == State.ONLINE || here;
+	}
+
+	/** @return true when it changed */
+	boolean setHere(boolean here) {
+		boolean changed = this.here != here;
+		this.here = here;
+		return changed;
+	}
+
+	boolean rests() {
+		return rests;
+	}
+
+	void setRests(boolean rests) {
+		this.rests = rests;
+	}
+
+	/** It takes files and knows who types, as far as is known: without a line, what it said on the last one */
+	public boolean takesFiles() {
+		return peerLevel >= LinkFiles.LEVEL_FILES || (state != State.ONLINE && rests);
+	}
+
+	/** Nothing of ours is on its way or still to be told */
+	boolean nothingToSay() {
+		synchronized (queue) {
+			if (!onLine.isEmpty() || !doubt.isEmpty() || !queue.isEmpty()) {
+				return false;
+			}
+		}
+		return owed().isEmpty();
 	}
 
 	/** Why the last call did not succeed; null when it did, or when it is not known */

@@ -1280,13 +1280,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		subtitle.setText(text);
 		subtitle.setToolTipText(text);
-		subtitle.setForeground(typing || c.state() == LinkContact.State.ONLINE ? ChatStyle.accent() : ChatStyle.muted());
+		subtitle.setForeground(typing || c.isHere() ? ChatStyle.accent() : ChatStyle.muted());
 		updateAway(c);
 	}
 
 	/** Online, or when the person was last there */
 	private static String stateText(LinkContact c) {
-		if (c.state() == LinkContact.State.ONLINE) {
+		if (c.isHere()) {
 			return I18n.t("chat.state_online");
 		}
 		if (c.lastSeen() == 0) {
@@ -1317,7 +1317,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				b.action(I18n.t("chat.wait_allow"), () -> allowServer(c));
 			}
 			b.action(I18n.t("chat.connect"), () -> {
-				manager.connectNow(c);
+				manager.open(c);
 				status.setText(I18n.fmt("chat.calling", c.name()));
 			});
 			if (shut) {
@@ -1342,7 +1342,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	/** Remembers since when somebody cannot be reached */
 	private void trackAway(LinkContact c) {
-		if (c.state() == LinkContact.State.ONLINE) {
+		if (c.isHere()) {
 			awaySince.remove(c.id());
 		} else if (!awaySince.containsKey(c.id())) {
 			awaySince.put(c.id(), System.currentTimeMillis());
@@ -1362,7 +1362,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		for (LinkContact c : manager.contacts()) {
 			trackAway(c);
-			if (ownMove != null && c.state() == LinkContact.State.ONLINE && c.lastSeen() > ownMoveTime) {
+			if (ownMove != null && c.isHere() && c.lastSeen() > ownMoveTime) {
 				waitedAfterMove.remove(c.id());
 			}
 		}
@@ -1856,11 +1856,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		if (manager == null) {
 			return false;
 		}
-		if (c.state() != LinkContact.State.ONLINE) {
+		if (!c.isHere()) {
 			status.warn(I18n.fmt("chat.file_offline", c.name()));
 			return false;
 		}
-		if (c.peerLevel() < LinkFiles.LEVEL_FILES) {
+		if (!c.takesFiles()) {
 			status.warn(I18n.fmt("chat.file_old_peer", c.name()));
 			return false;
 		}
@@ -2288,7 +2288,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	@Override
 	public boolean canDeleteEveryone(ChatMessage m) {
 		LinkContact c = selected();
-		return m.mine && !m.isFile() && !m.queued && c != null && c.state() == LinkContact.State.ONLINE;
+		return m.mine && !m.isFile() && !m.queued && c != null && c.isHere();
 	}
 
 	@Override
@@ -3391,7 +3391,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				ChatStyle.avatar(g2, 14, y, d, item.title, item.contact.id(), item.contact.avatar());
 				g2.setColor(bg);
 				g2.fill(new Ellipse2D.Double(14 + d - 14, y + d - 14, 14, 14));
-				g2.setColor(item.contact.state() == LinkContact.State.ONLINE ? GREEN : GREY);
+				g2.setColor(item.contact.isHere() ? GREEN : GREY);
 				g2.fill(new Ellipse2D.Double(14 + d - 12, y + d - 12, 10, 10));
 			}
 			int tx = 14 + d + 12;

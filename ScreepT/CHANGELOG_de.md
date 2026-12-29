@@ -1,3 +1,13 @@
+## 0.9.133 - 2026-12-29
+
+> Platz für viel mehr Menschen auf demselben Server
+
+### Improved
+- **Sicherer Chat, Leitungen nur bei Bedarf.** Ein Chat über den Server belegt eine Leitung nur, während du schreibst, eine Datei sendest oder eine Gruppe Neuigkeiten hat, und gibt sie nach etwa drei Minuten Stille zurück. Vorher hielt jedes Paar von Kontakten mit offenem ScreepT eine, auch ohne ein Wort zu wechseln. Du siehst weiterhin, wer da ist, die erste Nachricht nach einer Pause kann ein bis zwei Sekunden länger brauchen, und eine Datei wartet von selbst auf die Leitung.
+- **Gruppen.** Neuigkeiten erreichen auch Mitglieder, die gerade keine Leitung haben, auch über einen gemeinsamen Freund.
+- **Für alle löschen** funktioniert auch ohne Leitung.
+- Funktioniert mit älteren Versionen: Die Leitung wird nur zwischen zwei Geräten frei, die beide diese Version haben (0.6.4 unter Android).
+
 ## 0.9.132 - 2026-12-28
 
 > Immer in Verbindung

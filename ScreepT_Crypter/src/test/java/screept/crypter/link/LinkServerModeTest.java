@@ -62,6 +62,26 @@ public class LinkServerModeTest {
 		final BlockingQueue<String> names = new LinkedBlockingQueue<String>();
 		final BlockingQueue<LinkSessionManager.NamedInvite> named = new LinkedBlockingQueue<LinkSessionManager.NamedInvite>();
 		final List<String> problems = Collections.synchronizedList(new ArrayList<String>());
+		final BlockingQueue<byte[]> files = new LinkedBlockingQueue<byte[]>();
+		final BlockingQueue<byte[]> deleted = new LinkedBlockingQueue<byte[]>();
+		final BlockingQueue<String> notices = new LinkedBlockingQueue<String>();
+
+		@Override
+		public void fileFinished(LinkContact contact, int id, boolean incoming, String name, byte[] data, String error, long timeMillis) {
+			if (incoming && data != null) {
+				files.add(data);
+			}
+		}
+
+		@Override
+		public void messageDeleted(LinkContact contact, byte[] tag) {
+			deleted.add(tag);
+		}
+
+		@Override
+		public void notice(LinkContact contact, String code) {
+			notices.add(code);
+		}
 
 		@Override
 		public void messageReceived(LinkContact contact, String text, long timeMillis) {
@@ -119,6 +139,10 @@ public class LinkServerModeTest {
 
 	@After
 	public void tearDown() {
+		LinkDemand.talkRest = 180000;
+		LinkDemand.syncRest = 30000;
+		LinkDemand.on = true;
+		LinkDemand.wantLasts = 90000;
 		if (alice != null) {
 			alice.close();
 		}
@@ -267,6 +291,7 @@ public class LinkServerModeTest {
 
 	@Test(timeout = 240000)
 	public void contactsFindEachOtherAndChatThroughTheServerWhenNeitherHasAnAddress() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		LinkContact[] c = pair();
 		final LinkContact a = c[0], b = c[1];
 		// the server is a choice made by each person; nobody publishes an address, so only the pipe can connect them
@@ -326,6 +351,7 @@ public class LinkServerModeTest {
 
 	@Test(timeout = 240000)
 	public void whatWasWrittenIsThereWithinTwoSecondsAlsoWhenTheWriterIsGone() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		LinkContact a = atTheServer()[0];
 		bob.close();
 		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
@@ -485,6 +511,7 @@ public class LinkServerModeTest {
 
 	@Test(timeout = 240000)
 	public void aTextThatWasLeftAndIsThenSentOnTheLineIsShownOnce() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		LinkContact a = atTheServer()[0];
 		bob.close();
 		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
@@ -540,6 +567,7 @@ public class LinkServerModeTest {
 
 	@Test(timeout = 240000)
 	public void aFirstMeetingWorksThroughTheServerAlone() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		assertTrue(alice.saveServerSettings(base, "", "", false));
 		assertTrue(bob.saveServerSettings(base, "", "", false));
 		LinkInvite made = alice.createInvite(false, Collections.<String>emptyList(), 10, true);
@@ -663,6 +691,7 @@ public class LinkServerModeTest {
 	/** A phone that sleeps asks the server only now and then: looking at the chat meanwhile must not drop the line */
 	@Test(timeout = 240000)
 	public void aSleepingPeerAtTheServerIsNotDropped() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		LinkContact[] c = pair();
 		try (Cable cable = new Cable(alice.listenPort())) {
 			joinBy(cable, c[0], c[1]);
@@ -698,6 +727,7 @@ public class LinkServerModeTest {
 	/** Longer than a failure of the network is waited out: busy is not a failure */
 	@Test(timeout = 240000)
 	public void aBusyServerDoesNotDropTheChat() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		LinkContact[] c = pair();
 		try (Cable cable = new Cable(alice.listenPort())) {
 			joinBy(cable, c[0], c[1]);
@@ -815,6 +845,7 @@ public class LinkServerModeTest {
 
 	@Test(timeout = 240000)
 	public void whoLooksAliveAndIsNotComesBackByItself() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		LinkContact[] c = pair();
 		try (Cable cable = new Cable(alice.listenPort())) {
 			joinBy(cable, c[0], c[1]);
@@ -832,6 +863,7 @@ public class LinkServerModeTest {
 
 	@Test(timeout = 240000)
 	public void lookingAtTheChatFindsTheDeadLine() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		LinkContact[] c = pair();
 		try (Cable cable = new Cable(alice.listenPort())) {
 			joinBy(cable, c[0], c[1]);
@@ -935,6 +967,7 @@ public class LinkServerModeTest {
 	/** Same key = same pipe: what an attempt that failed left there must not stop the next ones */
 	@Test(timeout = 240000)
 	public void aMeetingThatFailedDoesNotSpoilTheNextOne() throws Exception {
+		LinkDemand.on = false; // the line is always up, as with an older version
 		LinkContact[] c = pair();
 		final LinkContact a = c[0], b = c[1];
 		assertTrue(alice.saveServerSettings(base, "", "", false));
@@ -1076,5 +1109,217 @@ public class LinkServerModeTest {
 		assertTrue(answer, answer.toLowerCase().contains("user name"));
 		assertTrue(bob.saveServerSettings(base, "", "othername", false));
 		assertEquals("ok", bob.serverCheck());
+	}
+
+	// --------------------------------------------------------------------------------------- lines only when needed
+
+	/** Two friends at the server who have nothing to say: no line, and yet they see each other */
+	private LinkContact[] resting() throws Exception {
+		LinkDemand.talkRest = 1500;
+		LinkDemand.syncRest = 1000;
+		LinkDemand.wantLasts = 5000;
+		LinkContact[] c = atTheServer();
+		alice.disconnect(c[0]);
+		waitFor("the old line to end", () -> c[0].state() != LinkContact.State.ONLINE && c[1].state() != LinkContact.State.ONLINE);
+		alice.open(c[0]);
+		waitFor("a line at the server", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
+		waitFor("the line to be given back", () -> isResting(c[0]) && isResting(c[1]));
+		return c;
+	}
+
+	private static boolean isResting(LinkContact c) {
+		return c.state() != LinkContact.State.ONLINE && c.isHere();
+	}
+
+	private static String how(LinkContact c) {
+		return c.state() + (c.isHere() ? " here" : " gone") + (LinkDemand.wanted(c) ? " wanted" + (c.wantedByThem ? " by them" : "") : "");
+	}
+
+	private static void expect(BlockingQueue<String> texts, String text, int seconds) throws Exception {
+		assertEquals(text, texts.poll(seconds, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void whoHasNothingToSayTakesNoPlaceAndIsStillOnline() throws Exception {
+		LinkContact[] c = resting();
+		aliceEvents.notices.clear();
+		bobEvents.notices.clear();
+		for (int i = 0; i < 100; i++) { // more than one round with the server, which must not bring the line back
+			assertTrue("after " + i / 5 + " s: " + how(c[0]) + ", " + how(c[1]), isResting(c[0]) && isResting(c[1]));
+			if (i % 25 == 0) {
+				alice.wakeUp();
+				bob.callAway();
+			}
+			Thread.sleep(200);
+		}
+		assertEquals("nobody is told that a line was lost", 0, aliceEvents.notices.size() + bobEvents.notices.size());
+		assertFalse("a phone may sleep", alice.somebodyWaits());
+		LinkDemand.talkRest = 180000;
+		alice.send(c[0], "are you there?");
+		expect(bobEvents.texts, "are you there?", 8);
+		bob.send(c[1], "always");
+		expect(aliceEvents.texts, "always", 8);
+		waitFor("a line for who talks", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
+		waitFor("all confirmed", () -> c[0].nothingWaits() && c[1].nothingWaits());
+		assertEquals("nothing twice", null, bobEvents.texts.poll(3, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void whatIsWrittenWhileTheLineIsGivenBackArrivesOnceAndInOrder() throws Exception {
+		LinkContact[] c = resting();
+		LinkDemand.talkRest = 300;
+		LinkDemand.syncRest = 100;
+		java.util.Random random = new java.util.Random(7);
+		List<String> toBob = new ArrayList<String>();
+		List<String> toAlice = new ArrayList<String>();
+		for (int i = 0; i < 24; i++) {
+			boolean first = random.nextBoolean();
+			(first ? toBob : toAlice).add("n" + i);
+			(first ? alice : bob).send(first ? c[0] : c[1], "n" + i);
+			c[0].wantedUntil = 0;
+			c[1].wantedUntil = 0;
+			Thread.sleep(random.nextInt(2600));
+		}
+		for (String t : toBob) {
+			expect(bobEvents.texts, t, 30);
+		}
+		for (String t : toAlice) {
+			expect(aliceEvents.texts, t, 30);
+		}
+		waitFor("all confirmed", () -> c[0].nothingWaits() && c[1].nothingWaits());
+		assertEquals(null, bobEvents.texts.poll(3, TimeUnit.SECONDS));
+		assertEquals(null, aliceEvents.texts.poll(1, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void aFileAndADeletionNeedNoLineBefore() throws Exception {
+		LinkContact[] c = resting();
+		assertTrue(alice.sendDelete(c[0], "oops"));
+		org.junit.Assert.assertArrayEquals(LinkSessionManager.textTag("oops"), bobEvents.deleted.poll(10, TimeUnit.SECONDS));
+		assertTrue(c[0].takesFiles());
+		byte[] data = new byte[60000];
+		new java.util.Random(1).nextBytes(data);
+		alice.sendFile(c[0], "a.bin", data, null);
+		org.junit.Assert.assertArrayEquals(data, bobEvents.files.poll(30, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void aFileSentWhileTheLineIsGivenBackArrivesOnce() throws Exception {
+		LinkContact[] c = resting();
+		LinkDemand.talkRest = 5000;
+		LinkDemand.wantLasts = 2000;
+		for (int i = 0; i < 6; i++) {
+			byte[] data = new byte[3000 + i];
+			alice.sendFile(c[0], "f" + i, data, null);
+			byte[] got = bobEvents.files.poll(20, TimeUnit.SECONDS);
+			assertTrue("file " + i, got != null && got.length == data.length);
+			Thread.sleep(4300 + i * 300); // around the moment in which the line ends
+		}
+		assertEquals("nothing twice", null, bobEvents.files.poll(1, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void twoPhonesThatKeepTheLineUpGiveItBackAnyway() throws Exception {
+		LinkContact[] c = resting();
+		LinkDemand.talkRest = 5000;
+		alice.open(c[0]);
+		waitFor("a line", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
+		long end = System.currentTimeMillis() + 25000;
+		while (System.currentTimeMillis() < end && !(isResting(c[0]) && isResting(c[1]))) {
+			alice.sendTyping(c[0], false);
+			bob.sendTyping(c[1], false);
+			Thread.sleep(500);
+		}
+		assertTrue(isResting(c[0]) && isResting(c[1]));
+	}
+
+	@Test(timeout = 240000)
+	public void aPersonWhoStopsUsingTheServerSaysItWithoutALine() throws Exception {
+		LinkContact[] c = resting();
+		alice.setViaServer(c[0], false);
+		waitFor("bob to be told", () -> c[1].mailOut() == null);
+	}
+
+	@Test(timeout = 240000)
+	public void whoMovesToAnotherServerSaysItBeforeLeaving() throws Exception {
+		LinkContact[] c = resting();
+		assertTrue(alice.saveServerSettings("http://127.0.0.1:1/v1", "", "", false));
+		waitFor("bob to be told", () -> c[1].mailOut() == null);
+		bob.send(c[1], "where are you?");
+		Thread.sleep(3000);
+		assertEquals("it waits here, not in a box that nobody opens", Arrays.asList("where are you?"), c[1].queuedTexts());
+		assertEquals(0, c[1].postedTexts().size());
+	}
+
+	@Test(timeout = 240000)
+	public void whoStopsUsingAnyServerSaysItToo() throws Exception {
+		LinkContact[] c = resting();
+		alice.setServerAllowed(false);
+		waitFor("bob to be told", () -> c[1].mailOut() == null);
+	}
+
+	@Test(timeout = 240000)
+	public void theNewsOfAGroupReachWhoHasNoLineAlsoThroughAFriend() throws Exception {
+		LinkContact[] c = atTheServer();
+		final String id = alice.groups().create("Trip", "Alice");
+		bob.groups().join(alice.groups().invite(id, false, Arrays.asList(LOCAL + ":" + alice.listenPort()), 10).toText(), "Bob", true);
+		waitFor("the request", () -> !alice.groups().pendingOffers(id).isEmpty());
+		alice.groups().acceptJoin(alice.groups().pendingOffers(id).get(0));
+		waitFor("bob in the group", () -> bob.groups().with(id, n -> n.isMember() && n.canWrite()));
+		Recorder carolEvents = new Recorder(); // a friend of bob, whom alice does not know
+		try (LinkSessionManager carol = new LinkSessionManager(Identity.generate(), new File(dir, "carol.state"), LOCAL, 0, carolEvents)) {
+			LinkContact cb = carol.acceptInvite(bob.createInvite(false, Arrays.asList(LOCAL + ":" + bob.listenPort()), 10).toText());
+			waitFor("bob's contact", () -> bob.contacts().size() == 2 && cb.latestKeyCopy() != null);
+			LinkContact bc = bob.contacts().get(1);
+			assertTrue(carol.saveServerSettings(base, "", "", false));
+			carol.setViaServer(cb, true);
+			bob.setViaServer(bc, true);
+			waitFor("the boxes", () -> bc.mailOut() != null && cb.mailOut() != null && !cb.serverHandle().isEmpty() && !bc.serverHandle().isEmpty());
+			carol.groups().join(bob.groups().invite(id, false, Arrays.asList(LOCAL + ":" + bob.listenPort()), 10).toText(), "Carol", true);
+			waitFor("her request", () -> !bob.groups().pendingOffers(id).isEmpty());
+			bob.groups().acceptJoin(bob.groups().pendingOffers(id).get(0));
+			waitFor("carol in the group", () -> carol.groups().with(id, n -> n.isMember() && n.canWrite()) && alice.groups().with(id, n -> n.memberNames().size() == 3));
+			LinkDemand.talkRest = 1500;
+			LinkDemand.syncRest = 1000;
+			waitFor("nobody on a line", () -> {
+				for (Object[] one : new Object[][] { { alice, c[0] }, { bob, c[1] }, { bob, bc }, { carol, cb } }) {
+					LinkContact who = (LinkContact) one[1];
+					who.wantedUntil = 0;
+					((LinkSessionManager) one[0]).setAddresses(who, Collections.<String>emptyList(), "");
+					if (who.state() == LinkContact.State.ONLINE) {
+						((LinkSessionManager) one[0]).disconnect(who);
+					}
+				}
+				Thread.sleep(300);
+				return isResting(c[0]) && isResting(c[1]) && isResting(bc) && isResting(cb);
+			});
+			long began = System.currentTimeMillis();
+			alice.groups().send(id, "hello all");
+			waitFor("bob to read it", () -> bob.groups().with(id, n -> n.lastMessage() != null && "hello all".equals(n.lastMessage().text)));
+			long atBob = System.currentTimeMillis() - began;
+			waitFor("carol to read it", () -> carol.groups().with(id, n -> n.lastMessage() != null && "hello all".equals(n.lastMessage().text)));
+			System.out.println("GROUP bob " + atBob + " ms, carol " + (System.currentTimeMillis() - began) + " ms");
+			carol.close();
+			alice.groups().send(id, "without carol");
+			waitFor("bob to have it", () -> bob.groups().with(id, n -> "without carol".equals(n.lastMessage().text)));
+		}
+	}
+
+	@Test(timeout = 240000)
+	public void whatIsWrittenOnADeadLineArrivesOnceAlsoWhenLinesAreOnlyMadeIfNeeded() throws Exception {
+		LinkContact[] c = pair();
+		try (Cable cable = new Cable(alice.listenPort())) {
+			joinBy(cable, c[0], c[1]);
+			alice.send(c[0], "before");
+			expect(bobEvents.texts, "before", 10);
+			cable.cut();
+			waitFor("bob to notice", () -> c[1].state() != LinkContact.State.ONLINE);
+			alice.send(c[0], "she does not know yet");
+			bob.send(c[1], "he does");
+			expect(bobEvents.texts, "she does not know yet", 40);
+			expect(aliceEvents.texts, "he does", 40);
+			waitFor("all confirmed", () -> c[0].nothingWaits() && c[1].nothingWaits());
+			assertEquals("nothing twice", null, bobEvents.texts.poll(2, TimeUnit.SECONDS));
+		}
 	}
 }

@@ -107,7 +107,7 @@ public final class LinkDialer {
 			if (!socket.awaitPeer(waitMillis)) {
 				throw new IOException("Nobody came to the server pipe");
 			}
-			return LinkConnection.handshake(socket, link).indirect();
+			return LinkConnection.handshake(socket, link).atServer();
 		} catch (IOException e) {
 			LinkListener.closeQuietly(socket);
 			throw e;

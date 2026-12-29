@@ -6,6 +6,16 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.133 - 2026-12-29
+
+> Room for many more people on the same server
+
+### Improved
+- **Secure Chat, lines only when they are needed.** A chat that passes through the server takes a line only while you write, send a file or a group has news, and gives it back after about three minutes of silence. Before, every pair of contacts with ScreepT open kept one, even without saying a word. You go on seeing who is there, the first message after a silence may take a second or two more, and a file waits for the line by itself.
+- **Groups.** News also reach the members who have no line at that moment, through a common friend too.
+- **Delete for everybody** works without a line as well.
+- It works with the older versions: the line is given back only between two devices that both have this one (0.6.4 on Android).
+
 ## 0.9.132 - 2026-12-28
 
 > Always in touch

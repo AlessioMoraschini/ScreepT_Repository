@@ -43,6 +43,10 @@ final class LinkLetter {
 	static final int RECEIVED = 2;
 	/** "I am here and cannot reach you: call me" */
 	static final int KNOCK = 3;
+	/** One frame of a line (its type, then its content), for who has no line now: "delete that text", "leave me no more letters" */
+	static final int FRAME = 4;
+	/** What we have of the groups we share, in short: who has something else asks for a line */
+	static final int GROUPS = 5;
 
 	static final int SECRET_BYTES = 32;
 	static final int ID_BYTES = 16;

@@ -1,3 +1,13 @@
+## 0.9.133 - 2026-12-29
+
+> Posto per molte più persone sullo stesso server
+
+### Improved
+- **Chat sicura, linee solo quando servono.** Una chat che passa dal server prende una linea solo mentre scrivi, mandi un file o un gruppo ha novità, e la restituisce dopo circa tre minuti di silenzio. Prima ogni coppia di contatti con ScreepT aperto ne teneva una, anche senza dirsi niente. Continui a vedere chi c'è, il primo messaggio dopo un silenzio può metterci un secondo o due in più, e un file aspetta la linea da solo.
+- **Gruppi.** Le novità arrivano anche ai membri che in quel momento non hanno una linea, pure tramite un amico in comune.
+- **Elimina per tutti** funziona anche senza una linea.
+- Funziona con le versioni precedenti: la linea si libera solo tra due dispositivi che hanno entrambi questa (0.6.4 su Android).
+
 ## 0.9.132 - 2026-12-28
 
 > Sempre in contatto
