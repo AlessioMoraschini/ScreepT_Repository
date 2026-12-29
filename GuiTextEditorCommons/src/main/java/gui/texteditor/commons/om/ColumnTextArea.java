@@ -28,7 +28,6 @@ import java.awt.Rectangle;
 import java.awt.Robot;
 import java.awt.Shape;
 import java.awt.Toolkit;
-import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.UnsupportedFlavorException;
@@ -61,7 +60,6 @@ import various.common.light.gui.dialogs.font.om.FontMetricsWrapper;
 import various.common.light.om.ICommonShortcuts;
 import various.common.light.utility.string.StringWorker.EOL;
 
-@SuppressWarnings("restriction")
 public class ColumnTextArea extends RSyntaxTextArea {
 	private static final long serialVersionUID = -2828990655552935752L;
 
@@ -76,12 +74,6 @@ public class ColumnTextArea extends RSyntaxTextArea {
 	public static int UNDO_LIMIT = 4000;
 
 	public static int INTERLINE = 2;
-
-	/**
-     * Key used in app context to lookup Clipboard to use if access to
-     * System clipboard is denied.
-     */
-    private static Object SandboxClipboardKey = new Object();
 
 	public AtomicBoolean isRectangularModeOn = new AtomicBoolean(true);
 	RSyntaxTextArea thisTextArea;
@@ -606,11 +598,13 @@ public class ColumnTextArea extends RSyntaxTextArea {
 //    	int start = getSelectionStart();
 
     	if (isRectangularModeOn.get() && hasRectangle()) {
-    		Clipboard clipboard = getClipboard(null);
+    		// only public API here: the internal sun.* classes are closed from Java 9 on, and the paste found an empty clipboard
     		try {
-    			rectangularPaste((String)clipboard.getContents(null).getTransferData(DataFlavor.stringFlavor));
-			} catch (UnsupportedFlavorException | IOException e) {
-				logger.error(e);
+    			rectangularPaste((String) Toolkit.getDefaultToolkit().getSystemClipboard().getData(DataFlavor.stringFlavor));
+			} catch (UnsupportedFlavorException e) {
+				logger.debug("No text to paste in the clipboard");
+			} catch (IOException | IllegalStateException e) {
+				logger.error("Cannot read the clipboard", e);
 			}
 		}else {
 			super.paste();
@@ -744,29 +738,6 @@ public class ColumnTextArea extends RSyntaxTextArea {
 
 		super.endAtomicEdit();
 		return text;
-    }
-
-    private Clipboard getClipboard(JComponent c) {
-        try {
-			if (sun.swing.SwingUtilities2.canAccessSystemClipboard()) {
-			    return Toolkit.getDefaultToolkit().getSystemClipboard();
-			}
-		} catch (Throwable e) {
-			logger.error("SwingUtilities2 cannot access systemClipboard", e);
-		}
-
-        Clipboard clipboard = new Clipboard("DummyClipboard");
-
-		try {
-			clipboard = (Clipboard)sun.awt.AppContext.getAppContext().get(SandboxClipboardKey);
-			if (clipboard == null) {
-			    clipboard = new Clipboard("Sandboxed Component Clipboard");
-			    sun.awt.AppContext.getAppContext().put(SandboxClipboardKey, clipboard);
-			}
-		} catch (Throwable e) {
-			logger.error("AppContext cannot access systemClipboard", e);
-		}
-        return clipboard;
     }
 
     @Override

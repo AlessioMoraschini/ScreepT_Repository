@@ -574,6 +574,20 @@ public class ColumnTextAreaTest {
 
 	// ------------------------------------------------------------------ paste
 
+	/** The tests run on Java 8, where the internal classes are open: from Java 9 on they are not, and the block paste did nothing */
+	@Test
+	public void theTextAreaUsesNoInternalJavaClasses() throws Exception {
+		java.io.ByteArrayOutputStream code = new java.io.ByteArrayOutputStream();
+		try (java.io.InputStream in = ColumnTextArea.class.getResourceAsStream("ColumnTextArea.class")) {
+			for (int b = in.read(); b >= 0; b = in.read()) {
+				code.write(b);
+			}
+		}
+		String constants = code.toString("ISO-8859-1");
+		assertFalse(constants.contains("sun/swing/"));
+		assertFalse(constants.contains("sun/awt/"));
+	}
+
 	@Test
 	public void pastingABlockGoesOneLinePerRow() throws Exception {
 		ColumnTextArea area = make(GRID);
