@@ -100,6 +100,7 @@ import gui.commons.imagestudio.DialogFit;
 import net.miginfocom.swing.MigLayout;
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.Identity;
+import screept.crypter.link.LinkBackup;
 import screept.crypter.link.LinkContact;
 import screept.crypter.link.LinkFiles;
 import screept.crypter.link.LinkHistory;
@@ -232,6 +233,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private long typingSentAt;
 	private IntSupplier autosaveEvery = () -> DEFAULT_AUTOSAVE_EVERY;
 	private final JLabel keyInfo = new JLabel(" ");
+	private final JButton restoreBackup = new JButton(I18n.t("chat.backup_restore"));
 	private JComponent[] keyMissingParts = new JComponent[0];
 	private JComponent[] keyPresentParts = new JComponent[0];
 	/** Asks whether to accept somebody who used an invite; replaced by the tests, which never show a dialog. */
@@ -252,6 +254,21 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		chooser.setSelectedFile(new File(KeysDialog.identityFile().getName()));
 		return chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION ? chooser.getSelectedFile() : null;
 	};
+	/** The backup to begin again from, null when cancelled; replaced by the tests. */
+	private java.util.function.Supplier<File> backupSource = () -> {
+		JFileChooser chooser = new NativeFileChooser();
+		chooser.setDialogTitle(I18n.t("chat.backup_restore"));
+		return chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION ? chooser.getSelectedFile() : null;
+	};
+	/** Where a new backup goes, null when cancelled; replaced by the tests. */
+	private java.util.function.Supplier<File> backupTarget = () -> {
+		JFileChooser chooser = new NativeFileChooser();
+		chooser.setDialogTitle(I18n.t("chat.backup_export"));
+		chooser.setSelectedFile(new File("ScreepT_" + new SimpleDateFormat("yyyy-MM-dd").format(new Date()) + LinkBackup.EXTENSION));
+		return chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION ? chooser.getSelectedFile() : null;
+	};
+	/** Explains and asks for the password of the private key, null when cancelled; replaced by the tests. */
+	private java.util.function.BiFunction<String, String, char[]> backupPassword = this::askBackupPassword;
 	/** Asks to confirm the deletion of a chat; replaced by the tests. */
 	private java.util.function.Predicate<String> deletePrompt = text -> ChatParts.confirm(this, I18n.t("chat.delete_chat"), text, I18n.t("chat.delete_yes"));
 
@@ -402,6 +419,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		forgot.setName("chat.forgot");
 		forgot.addActionListener(e -> forgotPassword());
 		p.add(forgot, "gaptop 6");
+		restoreBackup.setName("chat.backup_restore");
+		restoreBackup.addActionListener(e -> restoreBackup());
+		p.add(restoreBackup, "gaptop 6");
 		p.add(unlockMessage);
 		keyMissingParts = new JComponent[] { noKey, createKeys };
 		keyPresentParts = new JComponent[] { keyInfo, passwordLabel, password, unlock, forgot };
@@ -424,6 +444,134 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		for (JComponent c : keyPresentParts) {
 			c.setVisible(has);
 		}
+	}
+
+	private char[] askBackupPassword(String title, String text) {
+		JPasswordField field = new JPasswordField(24);
+		various.common.light.gui.PasswordPicker.install(field);
+		try {
+			return JOptionPane.showConfirmDialog(this, new Object[] { ChatParts.wrapped(I18n.t(text), 420), new JLabel(I18n.t("chat.password")), field }, I18n.t(title),
+					JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION ? field.getPassword() : null;
+		} finally {
+			field.setText("");
+		}
+	}
+
+	/** Same key, contacts, groups and saved chats as when the backup was made, here or on another device */
+	void restoreBackup() {
+		final File source = backupSource.get();
+		if (source == null) {
+			return; // cancelled by user
+		}
+		final char[] pw = backupPassword.apply("chat.backup_restore", KeysDialog.identityFile().isFile() ? "chat.backup_restore_replace" : "chat.backup_restore_text");
+		if (pw == null) {
+			return; // cancelled by user
+		}
+		restoring(true);
+		transfers.execute(() -> {
+			Identity id = null;
+			String problem = null;
+			try {
+				id = KeysDialog.restoreBackup(source, pw);
+			} catch (CryptoException e) {
+				problem = I18n.fmt("chat.wrong_password", ChatParts.problem(e.getMessage()));
+			} catch (IOException | RuntimeException e) {
+				problem = I18n.fmt("chat.backup_restore_failed", ChatParts.problem(e.getMessage()));
+			} finally {
+				java.util.Arrays.fill(pw, '\0');
+			}
+			final Identity opened = id;
+			final String failure = problem;
+			SwingUtilities.invokeLater(() -> {
+				restoring(false);
+				if (opened == null) {
+					unlockMessage.setText(failure);
+				} else if (!isDisplayable()) {
+					opened.clear(); // closed meanwhile
+				} else {
+					start(opened);
+					status.ok(I18n.t("chat.backup_restored"));
+				}
+			});
+		});
+	}
+
+	private void restoring(boolean busy) {
+		for (JComponent[] parts : new JComponent[][] { keyMissingParts, keyPresentParts, { restoreBackup } }) {
+			for (JComponent c : parts) {
+				c.setEnabled(!busy);
+			}
+		}
+		unlockMessage.setText(busy ? I18n.t("chat.backup_restoring") : " ");
+		showUnlockFields();
+	}
+
+	/** Everything of the saved chats in one file, that the password of the private key opens */
+	private void exportBackup() {
+		final File target = backupTarget.get();
+		if (target == null) {
+			return; // cancelled by user
+		}
+		try {
+			if (KeysDialog.folder().getCanonicalFile().equals(target.getCanonicalFile().getParentFile())) {
+				status.warn(I18n.t("chat.key_export_same"));
+				return;
+			}
+		} catch (IOException e) {
+			status.error(I18n.fmt("chat.save_failed", ChatParts.problem(e.getMessage())));
+			return;
+		}
+		if (target.exists() && !ChatParts.confirm(this, I18n.t("chat.backup_export"), I18n.fmt("chat.overwrite", target.getName()), I18n.t("chat.backup_overwrite"))) {
+			return; // cancelled by user
+		}
+		final char[] pw = backupPassword.apply("chat.backup_export", "chat.backup_export_text");
+		if (pw == null) {
+			return; // cancelled by user
+		}
+		if (!flush(true)) {
+			java.util.Arrays.fill(pw, '\0');
+			return; // cancelled by user
+		}
+		final LinkHistory saved = history;
+		final LinkSessionManager chat = manager;
+		final List<String> ids = new ArrayList<String>();
+		for (LinkContact c : manager.contacts()) {
+			if (c.isPersistent()) {
+				ids.add(c.id());
+			}
+		}
+		status.setText(I18n.t("chat.backup_exporting"));
+		saver.execute(() -> { // after what is still being written
+			String problem = null;
+			File tmp = new File(target.getPath() + ".tmp");
+			try {
+				try (java.io.OutputStream out = new java.io.BufferedOutputStream(new java.io.FileOutputStream(tmp))) {
+					LinkBackup.export(chat.savedFiles(), KeysDialog.identityFile(), pw, out, lines -> {
+						for (String id : ids) {
+							for (LinkHistory.Entry e : saved.load(id)) {
+								lines.line(id, e);
+							}
+						}
+					});
+				}
+				Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			} catch (CryptoException e) {
+				problem = I18n.fmt("chat.wrong_password", ChatParts.problem(e.getMessage()));
+			} catch (IOException | RuntimeException e) {
+				problem = I18n.fmt("chat.save_failed", ChatParts.problem(e.getMessage()));
+			} finally {
+				java.util.Arrays.fill(pw, '\0');
+				tmp.delete();
+			}
+			final String failure = problem;
+			SwingUtilities.invokeLater(() -> {
+				if (failure != null) {
+					status.error(failure);
+				} else {
+					status.ok(I18n.fmt("chat.saved_to", target.getAbsolutePath()));
+				}
+			});
+		});
 	}
 
 	void unlock() {
@@ -2875,6 +3023,10 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		data.add(ChatParts.button("chat.data_open", this::openDataFolder));
 		data.add(ChatParts.button("chat.key_export", this::exportKey));
 		general.add(data);
+		JPanel backup = new JPanel(new MigLayout("insets 0"));
+		backup.add(ChatParts.button("chat.backup_export", this::exportBackup));
+		general.add(backup);
+		general.add(ChatParts.hint(I18n.t("chat.backup_hint"), 420));
 		JPanel network = tab();
 		network.add(upnp);
 		network.add(ChatParts.wrapped(I18n.t("chat.settings_hint"), 420), "gaptop 4");

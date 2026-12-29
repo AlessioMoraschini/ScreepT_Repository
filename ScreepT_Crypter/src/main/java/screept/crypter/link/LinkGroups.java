@@ -1015,6 +1015,12 @@ public final class LinkGroups {
 		}
 	}
 
+	/** The file as it is now, null without groups */
+	synchronized byte[] savedFile() throws IOException {
+		save();
+		return file.isFile() ? Files.readAllBytes(file.toPath()) : null;
+	}
+
 	/** Writes everything, sealed. The caller holds the lock */
 	private void save() {
 		if (manager.isSealed()) {
@@ -1047,7 +1053,7 @@ public final class LinkGroups {
 			}
 			File tmp = new File(dir, file.getName() + ".tmp");
 			Files.write(tmp.toPath(), SecureLink.sealLocal(key, out.toByteArray()));
-			Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE);
 		} catch (IOException | CryptoException e) {
 			events.problem("Could not save the group chats: " + e.getMessage());
 		}

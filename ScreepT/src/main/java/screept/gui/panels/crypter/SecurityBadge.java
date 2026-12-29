@@ -73,13 +73,38 @@ public final class SecurityBadge extends JLabel {
 		}
 		// one line for each thing: protection, password, key image
 		text += (password == null ? "" : "<br>" + passwordPart(password)) + (keyImageMissing ? "<br>" + line(AMBER, "Key image", "choose it to continue.") : "");
-		if (!ToolStyle.isDark()) { // the colors above are for dark backgrounds
-			text = text.replace(GREEN, "#1f7a3d").replace(AMBER, "#9a5b00").replace(RED, "#b3261e").replace(GREY, "#5f6670");
-		}
+		text = forTheme(text);
 		if (!text.equals(last)) {
 			last = text;
 			setText("<html>" + text + "</html>");
 		}
+	}
+
+	/** The colors here are for dark backgrounds */
+	private static String forTheme(String text) {
+		return ToolStyle.isDark() ? text : text.replace(GREEN, "#1f7a3d").replace(AMBER, "#9a5b00").replace(RED, "#b3261e").replace(GREY, "#5f6670");
+	}
+
+	private static String page(String text, int width) {
+		return "<html><body style='width:" + width + "px'>" + forTheme(text) + "</body></html>";
+	}
+
+	/** Only the line about the password, for who chooses a new one */
+	static String passwordLine(char[] password, int width) {
+		return page(passwordPart(password), width);
+	}
+
+	static String amber(String text, int width) {
+		return page("<span style='color:" + AMBER + "'>" + text + "</span>", width);
+	}
+
+	static String red(String text, int width) {
+		return page("<span style='color:" + RED + "'>" + text + "</span>", width);
+	}
+
+	/** One thing asked for, done or not yet */
+	static String check(boolean done, String text) {
+		return forTheme("<span style='color:" + (done ? GREEN : GREY) + "'>" + (done ? "&#10003; " : "&#9675; ") + text + "</span>");
 	}
 
 	/** "Security 8/10", ten squares and, when the password is the weak point, what it allows */

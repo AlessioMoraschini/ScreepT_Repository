@@ -577,6 +577,62 @@ public class LinkChatWindowTest {
 		assertEquals("off: not told", 2, bob.deleted.size());
 	}
 
+	@Test(timeout = 180000)
+	public void aBackupBeginsAgainOnAFreshInstallation() throws Exception {
+		Friend bob = bob();
+		LinkContact c = item("Bob").contact;
+		manager().setPersistent(c, true);
+		pick("Bob");
+		write(frame, "to be kept");
+		bob.manager.send(bob.me(), "me too");
+		waitFor("arrived", () -> bob.texts.contains("to be kept") && lines(c).size() == 2);
+		String me = manager().safetyNumber(c);
+		File out = Files.createTempDirectory("chatbackup").toFile();
+		File backup = new File(out, "x.scptbackup");
+		GuiTestSupport.set(frame, "backupTarget", (java.util.function.Supplier<File>) () -> backup);
+		GuiTestSupport.set(frame, "backupPassword", (java.util.function.BiFunction<String, String, char[]>) (title, text) -> "wrong".toCharArray());
+		GuiTestSupport.call(frame, "exportBackup");
+		Thread.sleep(2500);
+		assertEquals("who forgot the password finds out now", 0, out.list().length);
+		GuiTestSupport.set(frame, "backupPassword", (java.util.function.BiFunction<String, String, char[]>) (title, text) -> PASSWORD.clone());
+		GuiTestSupport.call(frame, "exportBackup");
+		waitFor("the backup", backup::isFile);
+		close();
+
+		Identity.generate().save(KeysDialog.identityFile(), "another key".toCharArray()); // somebody made a new key here
+		for (File f : dir.listFiles()) {
+			if (f.getName().startsWith("link")) {
+				f.delete();
+			}
+		}
+		open(); // with a password that is not the one of that key
+		assertNull(manager());
+		GuiTestSupport.set(frame, "backupSource", (java.util.function.Supplier<File>) () -> backup);
+		List<String> texts = new ArrayList<String>();
+		GuiTestSupport.set(frame, "backupPassword", (java.util.function.BiFunction<String, String, char[]>) (title, text) -> {
+			texts.add(text);
+			return PASSWORD.clone();
+		});
+		GuiTestSupport.call(frame, "restoreBackup");
+		waitFor("open", () -> GuiTestSupport.get(frame, "manager") != null);
+		assertEquals("says that something is replaced", Arrays.asList("chat.backup_restore_replace"), texts);
+		LinkContact again = item("Bob").contact;
+		assertEquals(me, manager().safetyNumber(again));
+		assertEquals("to be kept", lines(again).get(0).text);
+		assertEquals("me too", lines(again).get(1).text);
+		File[] aside = dir.listFiles((d, n) -> n.startsWith("before_restore_"));
+		assertEquals(1, aside.length);
+		assertTrue("the other key is not lost", new File(aside[0], KeysDialog.identityFile().getName()).isFile());
+		screept.crypter.link.LinkBackup.delete(aside[0]);
+		screept.crypter.link.LinkBackup.delete(out);
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<ChatMessage> lines(LinkContact c) throws Exception {
+		List<ChatMessage> all = ((Map<String, List<ChatMessage>>) GuiTestSupport.get(frame, "chats")).get(c.id());
+		return all == null ? new ArrayList<ChatMessage>() : all;
+	}
+
 	/** Who was away tells only the last one read, and what an old version read was never told: the newest of equal texts must not stay behind */
 	@Test(timeout = 120000)
 	@SuppressWarnings("unchecked")

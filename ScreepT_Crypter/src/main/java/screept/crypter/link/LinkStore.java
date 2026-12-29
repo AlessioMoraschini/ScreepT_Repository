@@ -262,8 +262,22 @@ final class LinkStore {
 		}
 		File tmp = new File(dir, file.getName() + ".tmp");
 		Files.write(tmp.toPath(), SecureLink.sealLocal(key, out.toByteArray()));
-		Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+		// not REPLACE_EXISTING: Java 8 on Windows deletes the old file first, and for an instant there is none
+		Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE);
 		syncAvatars(state);
+	}
+
+	/** The files just saved, by name: the state and the pictures. The caller holds the lock of the state. */
+	java.util.Map<String, byte[]> files() throws IOException {
+		java.util.Map<String, byte[]> found = new java.util.TreeMap<String, byte[]>();
+		found.put(file.getName(), Files.readAllBytes(file.toPath()));
+		File[] all = file.getAbsoluteFile().getParentFile().listFiles();
+		for (File f : all == null ? new File[0] : all) {
+			if (f.getName().startsWith(file.getName() + ".avatar.") && !f.getName().endsWith(".tmp")) {
+				found.put(f.getName(), Files.readAllBytes(f.toPath()));
+			}
+		}
+		return found;
 	}
 
 	// The pictures are kept apart (up to 1 MB each), sealed like the state, and written only when they change.
@@ -320,7 +334,7 @@ final class LinkStore {
 		}
 		File tmp = new File(avatarFile(id).getPath() + ".tmp");
 		Files.write(tmp.toPath(), SecureLink.sealLocal(key, pic));
-		Files.move(tmp.toPath(), avatarFile(id).toPath(), StandardCopyOption.REPLACE_EXISTING);
+		Files.move(tmp.toPath(), avatarFile(id).toPath(), StandardCopyOption.ATOMIC_MOVE);
 		written.put(id, now);
 	}
 

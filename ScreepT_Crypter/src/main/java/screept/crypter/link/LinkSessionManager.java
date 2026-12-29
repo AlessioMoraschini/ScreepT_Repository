@@ -1083,6 +1083,9 @@ public final class LinkSessionManager implements Closeable {
 		} else if (hint != null) {
 			contact.setAddresses(merge(Arrays.asList(hint), contact.addresses()));
 		}
+		if (known) {
+			contact.forgetPosted(); // see onInviteUsed
+		}
 		if (!known || useServer) { // somebody we already had keeps the choice made for that chat
 			contact.setViaServer(useServer && serverEnabled());
 		}
@@ -1187,6 +1190,7 @@ public final class LinkSessionManager implements Closeable {
 		if (friend != null) {
 			// their key is the one we have: it is them, whatever address they come from. Same chat, nothing to ask
 			rememberRelay(friend, pending.invite);
+			friend.forgetPosted(); // they may come from a backup, where the key of those letters is not: said again, shown once
 			persist();
 			events.notice(friend, NOTICE_REUNITED);
 			runSession(friend, connection, false, null);
@@ -3624,6 +3628,23 @@ public final class LinkSessionManager implements Closeable {
 		} catch (IOException | CryptoException e) {
 			events.problem("Could not save the chat contacts: " + e.getMessage());
 		}
+	}
+
+	/** Contacts, settings and groups as they are now, sealed, by file name: what {@link LinkBackup} takes. Never read from the disk while they are being written. */
+	public Map<String, byte[]> savedFiles() throws IOException, CryptoException {
+		Map<String, byte[]> files;
+		synchronized (lock) {
+			if (sealed) {
+				throw new IOException("The chat is closed");
+			}
+			store.save(state);
+			files = store.files();
+		}
+		byte[] ofGroups = groups.savedFile();
+		if (ofGroups != null) {
+			files.put("link-groups.scpt", ofGroups);
+		}
+		return files;
 	}
 
 	private static void sleep(long millis) {

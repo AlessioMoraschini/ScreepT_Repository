@@ -27,6 +27,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * A key pair for public key files: X25519 plus ML-KEM-768 (post-quantum, {@code scpt2...}), or X25519 alone for keys made
@@ -166,8 +168,40 @@ public final class Identity {
 		}
 	}
 
+	/** What the password of a new key must have. The ones chosen before this rule go on opening their key. */
+	public enum PasswordNeed {
+		LENGTH, UPPER, LOWER, DIGIT, SYMBOL
+	}
+
+	public static final int MIN_PASSWORD = 16;
+
+	/** What is still missing in the password of a new key; empty when it can be used. */
+	public static Set<PasswordNeed> missing(char[] password) {
+		Set<PasswordNeed> missing = EnumSet.allOf(PasswordNeed.class);
+		if (password.length >= MIN_PASSWORD) {
+			missing.remove(PasswordNeed.LENGTH);
+		}
+		for (char c : password) {
+			if (Character.isUpperCase(c)) {
+				missing.remove(PasswordNeed.UPPER);
+			} else if (Character.isLowerCase(c)) {
+				missing.remove(PasswordNeed.LOWER);
+			} else if (Character.isDigit(c)) {
+				missing.remove(PasswordNeed.DIGIT);
+			} else if (!Character.isLetter(c) && !Character.isWhitespace(c)) {
+				missing.remove(PasswordNeed.SYMBOL);
+			}
+		}
+		return missing;
+	}
+
 	public static Identity load(File file, char[] password) throws CryptoException, IOException {
-		byte[] plain = CryptoEngine.decrypt(Files.readAllBytes(file.toPath()), CryptoKey.of(password));
+		return load(Files.readAllBytes(file.toPath()), password);
+	}
+
+	/** @param content of a private key file */
+	public static Identity load(byte[] content, char[] password) throws CryptoException, IOException {
+		byte[] plain = CryptoEngine.decrypt(content, CryptoKey.of(password));
 		try {
 			boolean hybrid = plain.length == HYBRID_FILE_HEADER.length() + Recipients.HYBRID_PRIVATE_BYTES;
 			byte[] head = (hybrid ? HYBRID_FILE_HEADER : FILE_HEADER).getBytes(StandardCharsets.US_ASCII);

@@ -378,6 +378,11 @@ public final class SecureLink {
 		return Noise.hkdf(id.privateKey(), "SCPT-Link/history/v1".getBytes(StandardCharsets.US_ASCII), 1)[0];
 	}
 
+	/** The key of one backup of this identity: the salt is made for that backup and written in it. */
+	public static byte[] backupKey(Identity id, byte[] salt) {
+		return Noise.hkdf(id.privateKey(), Recipients.concat("SCPT-Link/backup/v1".getBytes(StandardCharsets.US_ASCII), salt), 1)[0];
+	}
+
 	/** {@code SLS1 | nonce(12) | ciphertext+tag}; the nonce is random, the file is rewritten whole. */
 	public static byte[] sealLocal(byte[] key, byte[] plain) throws CryptoException {
 		byte[] nonce = new byte[12];

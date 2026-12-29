@@ -64,6 +64,7 @@ import net.miginfocom.swing.MigLayout;
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.Identity;
 import screept.crypter.impl.manager.CryptoMode;
+import screept.crypter.link.LinkBackup;
 
 /**
  * Public keys of the Crypter: the user's own key pair (private key in a password protected file) and the people
@@ -138,14 +139,50 @@ public final class KeysDialog {
 			}
 			java.nio.file.Files.write(mine.toPath(), content);
 		}
+		mergePeople(new File(backupKey.getAbsoluteFile().getParentFile(), LinkBackup.PEOPLE), pub);
+	}
+
+	/**
+	 * Begins again from a backup of the chat (made on a PC or on a phone). The key and the chats that were here go in a folder with the date.
+	 *
+	 * @return the identity, open
+	 * @throws CryptoException when the password is wrong
+	 */
+	public static Identity restoreBackup(File backup, char[] password) throws CryptoException, IOException {
+		String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS").format(new Date());
+		String keyName = identityFile().getName();
+		final File staging = new File(folder(), "restore_" + stamp + ".tmp");
+		Identity id;
+		try (InputStream in = new java.io.BufferedInputStream(new FileInputStream(backup))) {
+			id = LinkBackup.restore(in, password, staging, keyName, me -> LinkBackup.history(staging, me));
+		}
+		try {
+			LinkBackup.install(staging, folder(), new File(folder(), "before_restore_" + stamp), keyName);
+		} catch (IOException e) {
+			id.clear();
+			LinkBackup.delete(staging);
+			throw e;
+		}
+		try {
+			mergePeople(new File(staging, LinkBackup.PEOPLE), id.publicKeyText());
+			LinkBackup.delete(staging);
+		} catch (IOException e) {
+			// key and chats are in place: this is no failed restore. The people of the Crypter stay in that folder
+			org.apache.log4j.Logger.getLogger(KeysDialog.class).warn("Contacts of the backup not merged, left in " + staging, e);
+		}
+		return id;
+	}
+
+	/** Adds the people of a backup to the current ones */
+	private static void mergePeople(File backup, String myPublic) throws IOException {
 		Properties current = loadStore();
-		Properties saved = loadStore(new File(backupKey.getAbsoluteFile().getParentFile(), "contacts.properties"));
+		Properties saved = loadStore(backup);
 		for (String k : saved.stringPropertyNames()) {
 			if ((k.startsWith(KEY) || k.startsWith(USE)) && current.getProperty(k) == null) {
 				current.setProperty(k, saved.getProperty(k));
 			}
 		}
-		current.setProperty(MY_PUBLIC, pub);
+		current.setProperty(MY_PUBLIC, myPublic);
 		saveStore(current);
 	}
 
@@ -470,30 +507,15 @@ public final class KeysDialog {
 				"Keys", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
 			return false; // cancelled by user
 		}
-		JPasswordField a = new JPasswordField(24), b = new JPasswordField(24);
-		various.common.light.gui.PasswordPicker.install(a);
-		various.common.light.gui.PasswordPicker.install(b);
-		JPanel form = new JPanel(new MigLayout("insets 0, wrap 2", "[][grow, fill]"));
-		form.add(new JLabel("Password of the private key"));
-		form.add(a);
-		form.add(new JLabel("Again"));
-		form.add(b);
-		form.add(hint(I18n.tr("Use the password you use in the Crypter: it opens the files sent to you.")), "span 2");
-		char[] pa = null, pb = null;
+		NewKeyForm form = new NewKeyForm();
+		char[] pa = null;
 		try {
-			while (true) {
+			do {
 				if (JOptionPane.showConfirmDialog(parent, form, "Create my keys", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
 					return false; // cancelled by user
 				}
-				pa = a.getPassword();
-				pb = b.getPassword();
-				if (pa.length >= 8 && Arrays.equals(pa, pb)) {
-					break;
-				}
-				JOptionPane.showMessageDialog(parent, "The two passwords must be the same and at least 8 characters long.", "Keys", JOptionPane.WARNING_MESSAGE);
-				Arrays.fill(pa, '\0');
-				Arrays.fill(pb, '\0');
-			}
+			} while (!form.accepted());
+			pa = form.password();
 			File id = identityFile();
 			if (id.isFile()) {
 				keepOldKey(id);
@@ -511,13 +533,9 @@ public final class KeysDialog {
 			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot create the keys:") + " " + ex.getMessage(), "Keys", JOptionPane.ERROR_MESSAGE);
 			return false;
 		} finally {
-			a.setText("");
-			b.setText("");
+			form.clear();
 			if (pa != null) {
 				Arrays.fill(pa, '\0');
-			}
-			if (pb != null) {
-				Arrays.fill(pb, '\0');
 			}
 		}
 	}
