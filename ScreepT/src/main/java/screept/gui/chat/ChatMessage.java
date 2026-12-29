@@ -30,6 +30,8 @@ final class ChatMessage {
 	final String text;
 	/** Null for a text. */
 	final String fileName;
+	/** Its id in the group it belongs to; null in a chat between two */
+	String groupLine;
 	volatile byte[] data;
 	/** Already written to the saved conversation. */
 	boolean persisted;
@@ -39,6 +41,8 @@ final class ChatMessage {
 	boolean queued;
 	/** Left at the server: the contact finds it as soon as it opens the chat */
 	boolean atServer;
+	/** Mine, and the contact had it on the screen */
+	boolean read;
 	volatile boolean transferring;
 	volatile long done;
 	volatile long total;
@@ -67,6 +71,16 @@ final class ChatMessage {
 
 	boolean isFile() {
 		return fileName != null;
+	}
+
+	/** What tells who wrote this line that it was read: the same on both sides, also on Android */
+	String readMark() {
+		return screept.crypter.link.LinkSessionManager.readMark(isFile() ? "file:" + (data == null ? total : data.length) : text);
+	}
+
+	/** What names this line when the contact is asked to delete it: the same on both sides */
+	String deleteName() {
+		return isFile() ? screept.crypter.link.LinkFiles.deleteMark(fileName, data == null ? total : data.length) : text;
 	}
 
 	/** Part of the saved conversation only when whole and not failed. */

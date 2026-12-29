@@ -103,6 +103,11 @@ public final class LinkFiles {
 		return frame.length < 4 ? 0 : ByteBuffer.wrap(frame).getInt();
 	}
 
+	/** Names a file in a "delete" request, see {@link LinkSessionManager#sendDelete}: no text can be mistaken for it by chance */
+	public static String deleteMark(String name, long size) {
+		return "screept:file:" + size + ":" + safeName(name);
+	}
+
 	/** A name that is safe to show and to propose as a file name: no folders, no control or reserved characters, bounded. */
 	public static String safeName(String raw) {
 		String s = raw == null ? "" : raw;

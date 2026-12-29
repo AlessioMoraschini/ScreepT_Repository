@@ -18,6 +18,7 @@
  */
 package screept.gui.chat;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -35,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -60,6 +62,7 @@ import org.junit.Test;
 import screept.crypter.engine.Identity;
 import screept.crypter.group.GroupNode;
 import screept.crypter.link.LinkContact;
+import screept.crypter.link.LinkFiles;
 import screept.crypter.link.LinkGroups;
 import screept.crypter.link.LinkInvite;
 import screept.crypter.link.LinkSessionManager;
@@ -80,6 +83,7 @@ public class LinkChatWindowTest {
 		final LinkSessionManager manager;
 		final List<String> texts = Collections.synchronizedList(new ArrayList<String>());
 		final List<LinkGroups.JoinOffer> offers = Collections.synchronizedList(new ArrayList<LinkGroups.JoinOffer>());
+		final List<byte[]> deleted = Collections.synchronizedList(new ArrayList<byte[]>());
 
 		Friend(Identity id, File state) throws Exception {
 			manager = new LinkSessionManager(id, state, "127.0.0.1", 0, this);
@@ -88,6 +92,11 @@ public class LinkChatWindowTest {
 		@Override
 		public void messageReceived(LinkContact contact, String text, long time) {
 			texts.add(text);
+		}
+
+		@Override
+		public void messageDeleted(LinkContact contact, byte[] tag) {
+			deleted.add(tag);
 		}
 
 		@Override
@@ -490,6 +499,124 @@ public class LinkChatWindowTest {
 		assertEquals(0, historyFiles().length);
 		open();
 		assertEquals(0, model().size());
+	}
+
+	@Test(timeout = 120000)
+	@SuppressWarnings("unchecked")
+	public void messagesAndFilesAreDeletedHereOrForEverybody() throws Exception {
+		Friend bob = bob();
+		LinkContact c = item("Bob").contact;
+		pick("Bob");
+		waitFor("capabilities", () -> bob.me().peerLevel() >= 1 && c.peerLevel() >= 1);
+		bob.manager.send(bob.me(), "his text");
+		bob.manager.sendFile(bob.me(), "his.png", new byte[3000], null);
+		waitFor("his", () -> chatText().contains("[his.png]") && chatText().contains("his text"));
+		List<ChatMessage> lines = ((Map<String, List<ChatMessage>>) GuiTestSupport.get(frame, "chats")).get(c.id());
+
+		assertTrue(bob.manager.sendDelete(bob.me(), LinkFiles.deleteMark("his.png", 2999)));
+		assertTrue(bob.manager.sendDelete(bob.me(), LinkFiles.deleteMark("his.png", 3000)));
+		waitFor("he took the picture back", () -> !chatText().contains("[his.png]"));
+		assertTrue(chatText().contains("his text"));
+
+		ChatMessage his = lines.get(lines.size() - 1);
+		GuiTestSupport.edt(() -> {
+			assertTrue(frame.canDelete(his));
+			assertFalse("only who wrote it", frame.canDeleteEveryone(his));
+			frame.delete(his, false);
+			return null;
+		});
+		assertFalse(chatText().contains("his text"));
+		assertTrue("he is not told", bob.deleted.isEmpty());
+
+		ChatMessage mine = new ChatMessage(true, 1, "", "mine.png");
+		mine.data = new byte[77];
+		GuiTestSupport.edt(() -> {
+			lines.add(mine);
+			assertTrue(frame.canDeleteEveryone(mine));
+			frame.delete(mine, true);
+			return null;
+		});
+		waitFor("he is asked to", () -> bob.deleted.size() == 1 && !lines.contains(mine));
+		assertArrayEquals(LinkSessionManager.textTag(LinkFiles.deleteMark("mine.png", 77)), bob.deleted.get(0));
+	}
+
+	@Test(timeout = 120000)
+	@SuppressWarnings("unchecked")
+	public void bothSidesLearnWhatWasRead() throws Exception {
+		Friend bob = bob();
+		LinkContact c = item("Bob").contact;
+		manager().setPersistent(c, true);
+		pick(null);
+		bob.manager.send(bob.me(), "one");
+		bob.manager.send(bob.me(), "two");
+		waitFor("unread", () -> item("Bob").unread == 2);
+		assertTrue("nothing is told before it is seen", bob.deleted.isEmpty());
+		pick("Bob");
+		waitFor("told", () -> bob.deleted.size() == 2);
+		assertArrayEquals(LinkSessionManager.textTag(LinkSessionManager.readMark("two")), bob.deleted.get(1));
+
+		write(frame, "first");
+		write(frame, "second");
+		write(frame, "third");
+		waitFor("arrived", () -> bob.texts.contains("third"));
+		List<ChatMessage> lines = ((Map<String, List<ChatMessage>>) GuiTestSupport.get(frame, "chats")).get(c.id());
+		assertFalse(lines.get(2).read);
+		bob.manager.sendDelete(bob.me(), LinkSessionManager.readMark("second"));
+		waitFor("read up to there", () -> lines.get(3).read);
+		assertTrue("and what came before", lines.get(2).read);
+		assertFalse(lines.get(4).read);
+		assertEquals(5, lines.size());
+		waitFor("kept for the next start", () -> c.readUntil() == lines.get(3).time);
+
+		manager().setReadReceipts(false);
+		pick(null);
+		bob.manager.send(bob.me(), "three");
+		waitFor("unread", () -> item("Bob").unread == 1);
+		pick("Bob");
+		Thread.sleep(800);
+		assertEquals("off: not told", 2, bob.deleted.size());
+	}
+
+	/** Who was away tells only the last one read, and what an old version read was never told: the newest of equal texts must not stay behind */
+	@Test(timeout = 120000)
+	@SuppressWarnings("unchecked")
+	public void theLastOfEqualTextsIsTheOneRead() throws Exception {
+		Friend bob = bob();
+		LinkContact c = item("Bob").contact;
+		pick("Bob");
+		for (int i = 0; i < 3; i++) {
+			write(frame, "test");
+		}
+		waitFor("arrived", () -> java.util.Collections.frequency(bob.texts, "test") == 3);
+		List<ChatMessage> lines = ((Map<String, List<ChatMessage>>) GuiTestSupport.get(frame, "chats")).get(c.id());
+		bob.manager.sendDelete(bob.me(), LinkSessionManager.readMark("test"));
+		waitFor("the last too", () -> lines.get(2).read);
+		assertTrue(lines.get(0).read && lines.get(1).read);
+		ChatMessage waits = new ChatMessage(true, System.currentTimeMillis(), "test", null);
+		waits.queued = true;
+		SwingUtilities.invokeAndWait(() -> lines.add(waits));
+		bob.manager.sendDelete(bob.me(), LinkSessionManager.readMark("test"));
+		Thread.sleep(800);
+		assertFalse("never left, so not read", waits.read);
+	}
+
+	@Test(timeout = 120000)
+	public void groupMessagesAreDeletedFromTheirMenu() throws Exception {
+		String id = manager().groups().create("Trip", "Me");
+		waitFor("the group in the list", () -> item("Trip") != null);
+		pick("Trip");
+		for (final boolean everyone : new boolean[] { false, true }) {
+			manager().groups().send(id, "wrong " + everyone);
+			waitFor("written", () -> groupPanel().view().plainText().contains("wrong " + everyone));
+			ChatMessage m = new ChatMessage(true, 1, "", null);
+			m.groupLine = manager().groups().with(id, n -> n.lastMessage().id);
+			GuiTestSupport.edt(() -> {
+				assertTrue(groupPanel().canDelete(m) && groupPanel().canDeleteEveryone(m));
+				groupPanel().delete(m, everyone);
+				return null;
+			});
+			waitFor("gone", () -> !groupPanel().view().plainText().contains("wrong"));
+		}
 	}
 
 	/** Files that carry this id in their name */

@@ -130,6 +130,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private static final int MAX_BANNERS = 2;
 	private static final int EXIT_STAY = 0;
 	private static final int EXIT_DELETE = 1;
+	/** How far back a "read" is looked for */
+	private static final int MOST_READS = 300;
 	private static final int EXIT_KEEP = 2;
 	private static final Color GREEN = new Color(0x3cb371);
 	private static final Color ORANGE = new Color(0xe8a33d);
@@ -188,6 +190,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final JCheckBox persistBox = new JCheckBox(I18n.t("chat.persist"));
 	private final Map<String, List<ChatMessage>> chats = new HashMap<String, List<ChatMessage>>();
 	private final Map<String, Integer> unread = new HashMap<String, Integer>();
+	/** Contact id to the "I have read it" not told yet, oldest first */
+	private final Map<String, List<String>> owedReads = new HashMap<String, List<String>>();
 	/** Something arrived while the window was not in front; cleared when it comes forward. */
 	private boolean attention;
 	private boolean badged;
@@ -521,7 +525,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				try {
 					List<ChatMessage> messages = new ArrayList<ChatMessage>();
 					for (LinkHistory.Entry e : history.load(c.id())) {
-						messages.add(ChatMessage.of(e));
+						ChatMessage m = ChatMessage.of(e);
+						m.read = m.mine && m.time <= c.readUntil();
+						messages.add(m);
 					}
 					chats.put(c.id(), messages);
 					for (ChatMessage m : messages) {
@@ -856,6 +862,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		final String id = c.id();
 		chats.remove(id);
 		unread.remove(id);
+		owedReads.remove(id);
 		drafts.remove(id);
 		typingUntil.remove(id);
 		awaySince.remove(id);
@@ -1237,13 +1244,92 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			if (item.isGroup()) {
 				manager.groups().markRead(item.groupId);
 				groupUnread.put(item.groupId, 0);
-			} else if (unread.remove(item.contact.id()) != null) {
-				keepUnread(item.contact);
+			} else {
+				Integer fresh = unread.remove(item.contact.id());
+				if (fresh != null) {
+					keepUnread(item.contact);
+					haveRead(item.contact, fresh);
+				}
 			}
 			item.unread = 0;
 			list.repaint();
 		}
 		updateBadge();
+	}
+
+	/** The last {@code count} messages of the contact are in front of the user now: the contact is told, if the user wants it */
+	private void haveRead(LinkContact c, int count) {
+		List<ChatMessage> lines = chats.get(c.id());
+		if (lines == null || !manager.readReceipts()) {
+			return;
+		}
+		java.util.LinkedList<String> marks = new java.util.LinkedList<String>();
+		for (int i = lines.size() - 1; i >= 0 && marks.size() < Math.min(count, MOST_READS); i--) {
+			ChatMessage m = lines.get(i);
+			if (!m.mine && !m.transferring && m.error == null) {
+				marks.addFirst(m.readMark());
+			}
+		}
+		owedReads.computeIfAbsent(c.id(), k -> new ArrayList<String>()).addAll(marks);
+		tellReads(c);
+	}
+
+	/** What cannot be told now is told when the contact is back */
+	private void tellReads(final LinkContact c) {
+		final boolean line = c.state() == LinkContact.State.ONLINE;
+		if (!line && !manager.leavesLetters(c) || sender.isShutdown()) {
+			return;
+		}
+		final List<String> marks = owedReads.remove(c.id());
+		if (marks == null || marks.isEmpty()) {
+			return;
+		}
+		final LinkSessionManager m = manager;
+		sender.execute(() -> {
+			// without a line each one is a letter: the last covers the others
+			final List<String> left = new ArrayList<String>(line ? marks : marks.subList(marks.size() - 1, marks.size()));
+			while (!left.isEmpty() && m.sendDelete(c, left.get(0))) {
+				left.remove(0);
+			}
+			if (!left.isEmpty()) {
+				SwingUtilities.invokeLater(() -> owedReads.computeIfAbsent(c.id(), k -> new ArrayList<String>()).addAll(0, left));
+			}
+		});
+	}
+
+	/** @return false when it does not say that one of our messages was read */
+	private boolean wasRead(LinkContact c, byte[] tag) {
+		List<ChatMessage> lines = chats.get(c.id());
+		int at = -1;
+		// the last of equal ones: who was away tells only the last read. First among what surely arrived, "at the server" may be old news
+		for (int i = lines == null ? -1 : lines.size() - 1, first = Math.max(0, i + 1 - MOST_READS); i >= first; i--) {
+			ChatMessage m = lines.get(i);
+			if (m.mine && !m.read && !m.queued && (at < 0 || !m.atServer) && java.util.Arrays.equals(LinkSessionManager.textTag(m.readMark()), tag)) {
+				at = i;
+				if (!m.atServer) {
+					break;
+				}
+			}
+		}
+		if (at < 0) {
+			return false;
+		}
+		for (int i = 0; i <= at; i++) {
+			ChatMessage m = lines.get(i);
+			if (m.mine && !m.read && (i == at || !m.transferring && !m.queued)) {
+				m.read = true;
+				chatView.changed(m);
+			}
+		}
+		final LinkSessionManager mgr = manager;
+		final long until = lines.get(at).time;
+		sender.execute(() -> mgr.setReadUntil(c, until));
+		return true;
+	}
+
+	@Override
+	public boolean showsRead() {
+		return manager != null && manager.readReceipts();
 	}
 
 	/** The count of a saved chat is there again after closing ScreepT, like its messages */
@@ -2113,6 +2199,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			refreshContacts();
 			markWaiting(contact);
+			tellReads(contact);
 			if (contact == selected()) {
 				updateHeader();
 			}
@@ -2224,6 +2311,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			if (contact != selected() || !isActive()) {
 				countUnread(contact); // the open chat counts too while the window is behind: cleared when it comes to the front
+			} else {
+				haveRead(contact, 1);
 			}
 			notifyIncoming(contact, text);
 			maybeAutosave(contact);
@@ -2269,10 +2358,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	@Override
 	public void messageDeleted(final LinkContact contact, final byte[] tag) {
 		SwingUtilities.invokeLater(() -> {
+			if (manager == null || isDeleted(contact) || wasRead(contact, tag)) {
+				return;
+			}
 			List<ChatMessage> lines = chats.get(contact.id());
 			for (int i = lines == null ? -1 : lines.size() - 1; i >= 0; i--) {
 				ChatMessage m = lines.get(i);
-				if (!m.mine && !m.isFile() && java.util.Arrays.equals(LinkSessionManager.textTag(m.text), tag)) {
+				if (!m.mine && !m.transferring && java.util.Arrays.equals(LinkSessionManager.textTag(m.deleteName()), tag)) {
 					removeLine(contact, m);
 					return;
 				}
@@ -2282,13 +2374,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	@Override
 	public boolean canDelete(ChatMessage m) {
-		return m.mine && manager != null;
+		return manager != null;
 	}
 
 	@Override
 	public boolean canDeleteEveryone(ChatMessage m) {
 		LinkContact c = selected();
-		return m.mine && !m.isFile() && !m.queued && c != null && c.isHere();
+		return m.mine && !m.queued && c != null && manager != null && (c.isHere() || !m.atServer && manager.leavesLetters(c));
 	}
 
 	@Override
@@ -2297,12 +2389,22 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		if (c == null || manager == null) {
 			return;
 		}
-		if (everyone) {
-			final String text = m.text;
-			final LinkSessionManager mgr = manager;
-			sender.execute(() -> mgr.sendDelete(c, text));
+		if (!everyone) {
+			removeLine(c, m);
+			return;
 		}
-		removeLine(c, m);
+		final String name = m.deleteName();
+		final LinkSessionManager mgr = manager;
+		sender.execute(() -> {
+			final boolean told = mgr.sendDelete(c, name);
+			SwingUtilities.invokeLater(() -> {
+				if (told) {
+					removeLine(c, m);
+				} else {
+					status.warn(I18n.t("chat.delete_all_offline")); // still here: it can be tried again
+				}
+			});
+		});
 	}
 
 	/** Takes a line out of a conversation; a saved conversation is written again without it. */
@@ -2452,6 +2554,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			if (data != null && incoming) {
 				if (contact != selected() || !isActive()) {
 					countUnread(contact);
+				} else {
+					haveRead(contact, 1);
 				}
 				notifyIncoming(contact, "\uD83D\uDCCE " + name);
 			}
@@ -2761,6 +2865,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		final JCheckBox onTop = new JCheckBox(I18n.t("chat.always_on_top"), manager.alwaysOnTop());
 		JPanel general = tab();
 		general.add(notify);
+		final JCheckBox receipts = new JCheckBox(I18n.t("chat.settings_receipts"), manager.readReceipts());
+		general.add(receipts);
+		general.add(ChatParts.hint(I18n.t("chat.settings_receipts_hint"), 400));
 		general.add(onTop);
 		general.add(ChatParts.wrapped(I18n.fmt("chat.data_text", escape(KeysDialog.folder().getAbsolutePath())), 420), "gaptop 12");
 		JPanel data = new JPanel(new MigLayout("insets 0"));
@@ -2820,6 +2927,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		manager.saveSettings(p, relay.getText(), socks.getText(), upnp.isSelected());
 		manager.setWindowPrefs(notify.isSelected(), onTop.isSelected());
+		manager.setReadReceipts(receipts.isSelected());
+		chatView.repaint();
 		AlwaysOnTopManager.keepOnTop(this, onTop.isSelected());
 		String wantedUser = serverUser.getText().trim();
 		if (!wantedUser.isEmpty() && !wantedUser.matches(LinkSessionManager.USERNAME)) {

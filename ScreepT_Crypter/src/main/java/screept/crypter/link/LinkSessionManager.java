@@ -1800,7 +1800,7 @@ public final class LinkSessionManager implements Closeable {
 		return Arrays.copyOf(sha256(clean(text).getBytes(StandardCharsets.UTF_8)), 8);
 	}
 
-	/** Asks a contact to delete a text we sent, on the line or with a letter. @return false when there is no way to tell it now */
+	/** Asks a contact to delete a text we sent (or a file: {@link LinkFiles#deleteMark}), on the line or with a letter. @return false when there is no way to tell it now */
 	public boolean sendDelete(LinkContact contact, String text) {
 		Session session;
 		synchronized (lock) {
@@ -1873,6 +1873,36 @@ public final class LinkSessionManager implements Closeable {
 			contact.setUnread(count);
 			persist();
 		}
+	}
+
+	/** The contact has read our messages up to this time: remembered for the next start */
+	public void setReadUntil(LinkContact contact, long time) {
+		if (time > contact.readUntil) {
+			contact.readUntil = time;
+			persist();
+		}
+	}
+
+	public boolean readReceipts() {
+		synchronized (lock) {
+			return state.readReceipts;
+		}
+	}
+
+	public void setReadReceipts(boolean on) {
+		synchronized (lock) {
+			state.readReceipts = on;
+		}
+		persist();
+	}
+
+	/**
+	 * "I have read X" travels as "delete the text X'" ({@link #sendDelete}), where nobody ever wrote X': who does not know it does nothing.
+	 * Each one covers all that was written before, so one that gets lost does no harm.
+	 * @param text what was read; for a file "file:" and its size
+	 */
+	public static String readMark(String text) {
+		return "screept:read:" + LinkContact.hex(textTag(text));
 	}
 
 	/** Tells the contact that we are typing (or stopped). Nothing is queued: it matters only now. */

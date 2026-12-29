@@ -85,7 +85,12 @@ final class ChatView extends JPanel implements Scrollable {
 		/** Reads the text aloud (speech plugin) */
 		void read(ChatMessage message);
 
-		/** True when the user may delete this line (his own, in a conversation that supports it). */
+		/** True when the second check, "read", is shown */
+		default boolean showsRead() {
+			return false;
+		}
+
+		/** True when the user may delete this line from this PC. */
 		default boolean canDelete(ChatMessage message) {
 			return false;
 		}
@@ -642,12 +647,12 @@ final class ChatView extends JPanel implements Scrollable {
 					menu.add(item(I18n.t("chat.menu_save_file"), () -> actions.save(m)));
 				}
 			}
-			if (m.mine && actions.canDelete(m)) {
+			if (!m.transferring && actions.canDelete(m)) {
 				if (menu.getComponentCount() > 0) {
 					menu.addSeparator();
 				}
 				menu.add(item(I18n.t("chat.menu_delete_me"), () -> actions.delete(m, false)));
-				if (!m.isFile()) {
+				if (m.mine && m.error == null) {
 					JMenuItem all = item(I18n.t("chat.menu_delete_all"), () -> actions.delete(m, true));
 					if (!actions.canDeleteEveryone(m)) {
 						all.setEnabled(false);
@@ -683,7 +688,7 @@ final class ChatView extends JPanel implements Scrollable {
 		private int metaWidth() {
 			FontMetrics fm = getFontMetrics(ChatStyle.small());
 			int waiting = m.mine && (m.queued || m.atServer) ? fm.stringWidth(I18n.t(m.queued ? "chat.msg_waiting" : "chat.msg_at_server")) + 28 : 0;
-			return fm.stringWidth("00:00") + (m.mine ? 20 : 0) + waiting;
+			return fm.stringWidth("00:00") + (m.mine ? 26 : 0) + waiting;
 		}
 
 		@Override
@@ -815,10 +820,10 @@ final class ChatView extends JPanel implements Scrollable {
 			g2.setFont(ChatStyle.small());
 			FontMetrics fm = g2.getFontMetrics();
 			String time = clock.format(new Date(m.time));
-			int right = w - 10 - (m.mine ? 16 : 0);
+			int right = w - 10 - (m.mine ? 22 : 0);
 			int baseline = h - 6;
 			if (onImage) {
-				int tw = fm.stringWidth(time) + (m.mine ? 16 : 0) + 12;
+				int tw = fm.stringWidth(time) + (m.mine ? 22 : 0) + 12;
 				g2.setColor(new Color(0, 0, 0, 120));
 				g2.fill(new RoundRectangle2D.Double(w - tw - 8, h - FOOTER - 1, tw, 16, 16, 16));
 			}
@@ -834,9 +839,16 @@ final class ChatView extends JPanel implements Scrollable {
 				g2.setColor(ChatStyle.mix(ChatStyle.text(), ChatStyle.bubbleOut(), 0.30));
 				g2.drawString(I18n.t("chat.msg_at_server"), 10, baseline);
 			}
-			if (m.mine && m.error == null && !m.atServer) { // the check only for what arrived
-				ChatStyle.glyph(g2, m.queued ? ChatStyle.Glyph.CLOCK : ChatStyle.Glyph.CHECK, w - 22, baseline - 10, 11,
-						onImage ? Color.WHITE : ChatStyle.mix(ChatStyle.text(), ChatStyle.bubbleOut(), 0.30));
+			// one check: it is on their device; two: they read it. Nothing in the groups, where nobody says what arrived to whom
+			if (m.mine && m.error == null && !m.transferring && m.groupLine == null) {
+				boolean read = m.read && !m.queued && actions.showsRead();
+				if (read || !m.atServer) {
+					Color color = onImage ? Color.WHITE : read ? ChatStyle.accent() : ChatStyle.mix(ChatStyle.text(), ChatStyle.bubbleOut(), 0.30);
+					ChatStyle.glyph(g2, m.queued ? ChatStyle.Glyph.CLOCK : ChatStyle.Glyph.CHECK, w - 22, baseline - 10, 11, color);
+					if (read) {
+						ChatStyle.glyph(g2, ChatStyle.Glyph.CHECK, w - 27, baseline - 10, 11, color);
+					}
+				}
 			}
 		}
 	}

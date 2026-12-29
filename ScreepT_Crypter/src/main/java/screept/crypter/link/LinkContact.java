@@ -73,6 +73,7 @@ public final class LinkContact {
 	private volatile long lastSeen;
 	/** Messages of a saved chat the user has not seen yet. */
 	private volatile int unread;
+	volatile long readUntil;
 	/** The last session in which texts arrived and how many: told to the contact, who sends again what is missing. */
 	byte[] rxTag = new byte[8];
 	int rxCount;
@@ -550,6 +551,11 @@ public final class LinkContact {
 	/** Messages not seen yet that a saved chat had when ScreepT was closed */
 	public int unread() {
 		return unread;
+	}
+
+	/** Time of the last of our messages that the contact has read; 0 = none we know of */
+	public long readUntil() {
+		return readUntil;
 	}
 
 	void setUnread(int unread) {

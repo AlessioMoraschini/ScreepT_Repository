@@ -99,6 +99,8 @@ final class GroupState {
 	/** key event id -> member id -> key sealed to that member */
 	final Map<String, Map<String, byte[]>> keyBlobs = new HashMap<String, Map<String, byte[]>>();
 	final List<GroupEvent> messages = new ArrayList<GroupEvent>();
+	/** Ids of the messages taken back by who wrote them: they stay in the log (others build on them) but are not shown */
+	final Set<String> withdrawn = new HashSet<String>();
 	final List<GroupEvent> grants = new ArrayList<GroupEvent>();
 	/** grant event id -> who it is for */
 	final Map<String, Member> grantFor = new HashMap<String, Member>();
@@ -169,6 +171,8 @@ final class GroupState {
 				return true;
 			}
 			return false;
+		case GroupEvent.WITHDRAW:
+			return applyWithdraw(ev, author);
 		default:
 			return false;
 		}
@@ -279,6 +283,18 @@ final class GroupState {
 			proposal.done = true;
 		}
 		return true;
+	}
+
+	/** Only the same person, also if they left and came back with another id */
+	private boolean applyWithdraw(GroupEvent ev, Member author) {
+		String target = Hex.of(ev.payload);
+		for (GroupEvent message : messages) {
+			if (message.idHex().equals(target)) {
+				Member writer = everyone.get(Hex.of(message.author));
+				return writer != null && Arrays.equals(writer.identity, author.identity) && withdrawn.add(target);
+			}
+		}
+		return false;
 	}
 
 	private boolean applyLeave(Member who) {

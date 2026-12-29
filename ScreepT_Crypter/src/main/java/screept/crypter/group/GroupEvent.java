@@ -48,6 +48,8 @@ public final class GroupEvent {
 	public static final int HISTORY_GRANT = 8;
 	/** A setting of the group that everybody shares: the relay (address of an always-on node that only stores events) */
 	public static final int SETTINGS = 9;
+	/** The author takes back one of their messages: the payload is its id. Older versions keep and hand on the event, and do nothing */
+	public static final int WITHDRAW = 10;
 
 	public static final int ID_BYTES = 32;
 	public static final int MAX_PARENTS = 8;

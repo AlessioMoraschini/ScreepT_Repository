@@ -61,6 +61,8 @@ public final class GroupNode implements GroupTarget {
 	/** key event id -> key */
 	private final Map<String, byte[]> keyring = new HashMap<String, byte[]>();
 	private final Set<String> myGrants = new HashSet<String>();
+	/** Ids of the messages this participant does not want to see any more: only here, nobody is told */
+	private final Set<String> hidden = new HashSet<String>();
 	private GroupState state;
 
 	/** One line of the conversation; {@code text} is null while the key of the message is missing */
@@ -192,6 +194,35 @@ public final class GroupNode implements GroupTarget {
 		out.write(latest.id());
 		out.write(GroupCrypto.seal(keyring.get(keyId), plain));
 		publish(GroupEvent.MESSAGE, out.toByteArray());
+	}
+
+	/** Takes back a message of this participant, for everybody */
+	public void withdraw(String messageId) throws IOException {
+		requireMember();
+		for (GroupEvent event : state().messages) {
+			if (event.idHex().equals(messageId) && isMine(event)) {
+				if (!state().withdrawn.contains(messageId)) {
+					publish(GroupEvent.WITHDRAW, event.id());
+				}
+				return;
+			}
+		}
+		throw new IOException("Not a message of ours");
+	}
+
+	/** The message is not shown here any more; the others keep it */
+	public void hide(String messageId) {
+		hidden.add(messageId);
+	}
+
+	private boolean isShown(GroupEvent message) {
+		return !hidden.contains(message.idHex()) && !state().withdrawn.contains(message.idHex());
+	}
+
+	/** Who left and came back has a new id: what they wrote before is still theirs */
+	private boolean isMine(GroupEvent event) {
+		GroupState.Member member = state().everyone.get(Hex.of(event.author));
+		return Arrays.equals(event.author, keys.memberId()) || (member != null && Arrays.equals(member.identity, identity));
 	}
 
 	/** Leaves for good: the others note it and change the key. The caller forgets the group afterwards */
@@ -514,7 +545,7 @@ public final class GroupNode implements GroupTarget {
 		return isMember() && hasAnyKey();
 	}
 
-	/** Messages of the others this participant can read: how many (nothing is decrypted) */
+	/** Messages of the others this participant can read, deleted ones included (the count never goes back): how many (nothing is decrypted) */
 	public int readableFromOthers() {
 		int n = 0;
 		GroupState s = state();
@@ -546,7 +577,9 @@ public final class GroupNode implements GroupTarget {
 		List<Line> out = new ArrayList<Line>();
 		GroupState s = state();
 		for (GroupEvent event : s.messages) {
-			out.add(line(s, event));
+			if (isShown(event)) {
+				out.add(line(s, event));
+			}
 		}
 		return out;
 	}
@@ -555,8 +588,8 @@ public final class GroupNode implements GroupTarget {
 	public Line lastMessage() {
 		GroupState s = state();
 		for (int i = s.messages.size() - 1; i >= 0; i--) {
-			Line line = line(s, s.messages.get(i));
-			if (line.text != null) {
+			Line line = isShown(s.messages.get(i)) ? line(s, s.messages.get(i)) : null;
+			if (line != null && line.text != null) {
 				return line;
 			}
 		}
@@ -575,9 +608,7 @@ public final class GroupNode implements GroupTarget {
 				text = null;
 			}
 		}
-		// who left and came back has a new id: what they wrote before is still theirs
-		boolean mine = Arrays.equals(event.author, keys.memberId()) || (member != null && Arrays.equals(member.identity, identity));
-		return new Line(event.idHex(), member == null ? "?" : member.name, mine, event.time, text);
+		return new Line(event.idHex(), member == null ? "?" : member.name, isMine(event), event.time, text);
 	}
 
 	private GroupState state() {
@@ -667,6 +698,10 @@ public final class GroupNode implements GroupTarget {
 		for (String id : checked) {
 			data.write(unhex(id)); // so loading does not check every signature again (ML-DSA is not free)
 		}
+		data.writeInt(hidden.size()); // last: the versions before 0.9.134 stop reading above
+		for (String id : hidden) {
+			data.write(unhex(id));
+		}
 		return out.toByteArray();
 	}
 
@@ -693,16 +728,23 @@ public final class GroupNode implements GroupTarget {
 			in.readFully(raw);
 			node.log.add(GroupEvent.parse(raw));
 		}
-		int checked = in.readInt();
+		node.log.markVerified(readIds(in));
+		if (in.available() > 0) {
+			node.hidden.addAll(readIds(in));
+		}
+		node.refresh();
+		return node;
+	}
+
+	private static List<String> readIds(DataInputStream in) throws IOException {
+		int count = in.readInt();
 		List<String> ids = new ArrayList<String>();
-		for (int i = 0; i < checked; i++) {
+		for (int i = 0; i < count; i++) {
 			byte[] id = new byte[GroupEvent.ID_BYTES];
 			in.readFully(id);
 			ids.add(Hex.of(id));
 		}
-		node.log.markVerified(ids);
-		node.refresh();
-		return node;
+		return ids;
 	}
 
 	private static void writeString(DataOutputStream out, String text) throws IOException {

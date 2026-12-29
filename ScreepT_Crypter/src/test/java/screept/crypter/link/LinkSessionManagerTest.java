@@ -234,6 +234,8 @@ public class LinkSessionManagerTest {
 		assertEquals("secret", bobEvents.texts.poll(10, TimeUnit.SECONDS));
 		assertTrue(alice.sendDelete(a, "secret"));
 		assertArrayEquals(LinkSessionManager.textTag("secret"), bobEvents.deleted.poll(10, TimeUnit.SECONDS));
+		assertTrue(alice.sendDelete(a, LinkFiles.deleteMark("C:/pictures/cat?.png", 1234)));
+		assertArrayEquals(LinkSessionManager.textTag(LinkFiles.deleteMark("cat_.png", 1234)), bobEvents.deleted.poll(10, TimeUnit.SECONDS));
 		alice.disconnect(a);
 		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE);
 		assertFalse(alice.sendDelete(a, "secret"));

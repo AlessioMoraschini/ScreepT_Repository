@@ -403,6 +403,24 @@ public final class LinkGroups {
 		afterChange(idHex);
 	}
 
+	/** Deletes a message here, or (only our own) for everybody: who has an older version keeps seeing it */
+	public void deleteMessage(String idHex, String messageId, boolean everybody) throws IOException {
+		synchronized (this) {
+			GroupNode node = entry(idHex).node;
+			if (everybody) {
+				node.withdraw(messageId);
+			} else {
+				node.hide(messageId);
+			}
+			save();
+		}
+		if (everybody) {
+			afterChange(idHex);
+		} else {
+			events.groupUpdated(idHex, 0);
+		}
+	}
+
 	public void approve(String idHex, String proposalId) throws IOException, CryptoException {
 		synchronized (this) {
 			entry(idHex).node.approve(proposalId);

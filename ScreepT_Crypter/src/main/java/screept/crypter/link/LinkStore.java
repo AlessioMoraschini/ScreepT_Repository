@@ -55,6 +55,8 @@ final class LinkStore {
 		byte[] profileAvatar;
 		boolean notify = true;
 		boolean alwaysOnTop;
+		/** Contacts are told what was read, and we see what they read */
+		boolean readReceipts = true;
 		/** The chats kept on top of the list, in this order: "c" + contact id or "g" + group id */
 		final List<String> favourites = new ArrayList<String>();
 		/** The addresses of this PC last time: in its network, and the public one when somebody told us. */
@@ -96,6 +98,7 @@ final class LinkStore {
 		state.profileName = p.getProperty("profileName", "");
 		state.notify = !"false".equals(p.getProperty("notify"));
 		state.alwaysOnTop = "true".equals(p.getProperty("onTop"));
+		state.readReceipts = !"false".equals(p.getProperty("readReceipts"));
 		for (int f = 0; f < LinkSessionManager.MAX_FAVOURITES && p.getProperty("favourite" + f) != null; f++) {
 			state.favourites.add(p.getProperty("favourite" + f));
 		}
@@ -131,6 +134,7 @@ final class LinkStore {
 			contact.setRests("true".equals(p.getProperty(c + "rests")));
 			contact.lineAt = longOf(p.getProperty(c + "lineAt"));
 			contact.setUnread(intOf(p.getProperty(c + "unread"), 0));
+			contact.readUntil = longOf(p.getProperty(c + "readUntil"));
 			byte[] rxTag = b64(p.getProperty(c + "rxTag"));
 			if (rxTag != null && rxTag.length == 8) {
 				contact.rxTag = rxTag;
@@ -178,6 +182,7 @@ final class LinkStore {
 		p.setProperty("profileName", state.profileName);
 		p.setProperty("notify", String.valueOf(state.notify));
 		p.setProperty("onTop", String.valueOf(state.alwaysOnTop));
+		p.setProperty("readReceipts", String.valueOf(state.readReceipts));
 		for (int f = 0; f < state.favourites.size(); f++) {
 			p.setProperty("favourite" + f, state.favourites.get(f));
 		}
@@ -210,6 +215,7 @@ final class LinkStore {
 			p.setProperty(c + "rests", String.valueOf(contact.rests()));
 			p.setProperty(c + "lineAt", String.valueOf(contact.lineAt));
 			p.setProperty(c + "unread", String.valueOf(contact.unread()));
+			p.setProperty(c + "readUntil", String.valueOf(contact.readUntil));
 			p.setProperty(c + "rxTag", b64(contact.rxTag));
 			p.setProperty(c + "rxCount", String.valueOf(contact.rxCount));
 			byte[][] mail = contact.mailKeys();

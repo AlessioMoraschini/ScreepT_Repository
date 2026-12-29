@@ -195,7 +195,9 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 				locked++;
 			} else {
 				ids.add(l.id);
-				shown.add(new ChatMessage(l.mine, l.time, l.mine ? l.text : "**" + l.author + "**\n" + l.text, null));
+				ChatMessage m = new ChatMessage(l.mine, l.time, l.mine ? l.text : "**" + l.author + "**\n" + l.text, null);
+				m.groupLine = l.id;
+				shown.add(m);
 			}
 		}
 		boolean same = id.equals(shownGroup);
@@ -426,6 +428,22 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	@Override
 	public void save(ChatMessage message) {
 		// no files in groups yet
+	}
+
+	@Override
+	public boolean canDelete(ChatMessage message) {
+		return groups != null && message.groupLine != null;
+	}
+
+	@Override
+	public boolean canDeleteEveryone(ChatMessage message) {
+		return message.mine && id != null && Boolean.TRUE.equals(groups.with(id, n -> n.isMember()));
+	}
+
+	@Override
+	public void delete(ChatMessage message, boolean everyone) {
+		final String group = id;
+		run(() -> groups.deleteMessage(group, message.groupLine, everyone));
 	}
 
 	@Override

@@ -83,6 +83,48 @@ public class GroupNodeTest {
 	}
 
 	@Test
+	public void onlyTheAuthorTakesBackAMessageForEverybody() throws Exception {
+		GroupNode a = GroupNode.create("G", "A", identity(1));
+		GroupNode b = invite(a, "B", 2, false);
+		a.send("one");
+		a.send("two");
+		GroupNode.meet(a, b);
+		int read = b.readableFromOthers();
+		String two = b.messages().get(1).id;
+		try {
+			b.withdraw(two);
+			fail("not B's message");
+		} catch (IOException expected) {
+			assertEquals("A:one|A:two|", texts(b));
+		}
+		a.withdraw(two);
+		a.withdraw(two);
+		GroupNode.meet(a, b);
+		assertEquals("A:one|", texts(a));
+		assertEquals("A:one|", texts(b));
+		assertEquals("one", b.lastMessage().text);
+		assertEquals("what was counted as read stays so", read, b.readableFromOthers());
+		b.send("three");
+		GroupNode.meet(a, b);
+		assertEquals("A:one|B:three|", texts(GroupNode.restore(a.snapshot())));
+	}
+
+	@Test
+	public void aMessageHiddenHereStaysForTheOthers() throws Exception {
+		GroupNode a = GroupNode.create("G", "A", identity(1));
+		GroupNode b = invite(a, "B", 2, false);
+		a.send("one");
+		a.send("two");
+		GroupNode.meet(a, b);
+		b.hide(b.messages().get(0).id);
+		GroupNode.meet(a, b);
+		assertEquals("A:two|", texts(GroupNode.restore(b.snapshot())));
+		assertEquals("A:one|A:two|", texts(a));
+		byte[] before = Arrays.copyOf(a.snapshot(), a.snapshot().length - 4); // as written until 0.9.133
+		assertEquals("A:one|A:two|", texts(GroupNode.restore(before)));
+	}
+
+	@Test
 	public void newsTravelThroughMembersWhoNeverMetTheAuthor() throws Exception {
 		GroupNode a = GroupNode.create("G", "A", identity(1));
 		GroupNode b = invite(a, "B", 2, false);
