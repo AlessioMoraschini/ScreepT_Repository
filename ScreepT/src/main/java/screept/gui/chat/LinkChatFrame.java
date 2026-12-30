@@ -98,6 +98,8 @@ import gui.commons.help.GuideAnchors;
 import gui.commons.help.GuideHelp;
 import gui.commons.imagestudio.DialogFit;
 import net.miginfocom.swing.MigLayout;
+import os.commons.utils.SysUtils;
+import resources.GeneralConfig;
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.Identity;
 import screept.crypter.link.LinkBackup;
@@ -107,6 +109,7 @@ import screept.crypter.link.LinkHistory;
 import screept.crypter.link.LinkInvite;
 import screept.crypter.link.LinkSessionManager;
 import screept.crypter.link.LinkTrouble;
+import screept.crypter.link.server.LinkServerClient;
 import screept.crypter.link.server.ServerException;
 import screept.gui.panels.crypter.KeysDialog;
 import screept.gui.speech.SpeechBar;
@@ -242,6 +245,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private boolean requestViaServer;
 	/** Asks what to do with the saved chats whose saving was turned off (names in, EXIT_* out); replaced by the tests. */
 	private java.util.function.Function<List<String>, Integer> exitPrompt = this::askExit;
+	/** Before files go through the server; replaced by the tests. */
+	private java.util.function.Predicate<JComponent> trafficPrompt = p -> JOptionPane.showConfirmDialog(this, p, I18n.t("chat.traffic_title"),
+			JOptionPane.OK_CANCEL_OPTION, JOptionPane.INFORMATION_MESSAGE) == JOptionPane.OK_OPTION;
 	/** Shows the settings; replaced by the tests. */
 	private java.util.function.Predicate<JComponent> settingsPrompt = form -> JOptionPane.showConfirmDialog(this, form, I18n.t("chat.settings_title"),
 			JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
@@ -2101,10 +2107,98 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		return true;
 	}
 
-	private void sendFiles(final LinkContact c, List<File> files) {
+	private void sendFiles(final LinkContact c, final List<File> files) {
 		if (!canSendFiles(c)) {
 			return;
 		}
+		if (manager.trafficNote() && manager.passesServer(c)) {
+			askTraffic(c, files);
+		} else {
+			sendNow(c, files);
+		}
+	}
+
+	/** How long the server may take to say how much of it is used: the files do not wait longer */
+	private static final int TRAFFIC_MILLIS = 2500;
+
+	/** The files pass through the server, which has a limit for a day: says how much of it is left, then sends */
+	private void askTraffic(final LinkContact c, final List<File> files) {
+		final LinkSessionManager m = manager;
+		final java.util.concurrent.FutureTask<LinkServerClient.Traffic> question = new java.util.concurrent.FutureTask<>(() -> m.serverTraffic(c));
+		Thread asking = new Thread(question, "chat-traffic");
+		asking.setDaemon(true);
+		asking.start();
+		new SwingWorker<LinkServerClient.Traffic, Void>() {
+			@Override
+			protected LinkServerClient.Traffic doInBackground() throws Exception {
+				return question.get(TRAFFIC_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
+			}
+
+			@Override
+			protected void done() {
+				LinkServerClient.Traffic traffic = null;
+				try {
+					traffic = get();
+				} catch (Exception e) {
+					// it does not say it: the files leave as always
+				}
+				if (m != manager) {
+					return; // closed in the meantime
+				}
+				long size = 0;
+				for (File f : files) {
+					size += f.isFile() && f.length() <= LinkFiles.MAX_FILE_BYTES ? f.length() : 0;
+				}
+				if (traffic == null || size == 0 || trafficPrompt.test(trafficPanel(traffic, size))) {
+					sendNow(c, files);
+				} // else cancelled by user
+			}
+		}.execute();
+	}
+
+	private JPanel trafficPanel(LinkServerClient.Traffic traffic, long size) {
+		JPanel p = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
+		int after = traffic.percent(size);
+		p.add(ChatParts.wrapped(I18n.fmt("chat.traffic_text", ChatStyle.size(size), traffic.percent(0), after), 400));
+		javax.swing.JProgressBar bar = new javax.swing.JProgressBar(0, 100);
+		bar.setValue(Math.min(100, after));
+		p.add(bar, "gaptop 8, h 8!");
+		if (after > 100) {
+			JLabel over = ChatParts.wrapped(I18n.t("chat.traffic_over"), 400);
+			over.setForeground(NoticeBar.colorOf(NoticeBar.Level.WARN));
+			p.add(over, "gaptop 8");
+		}
+		p.add(ChatParts.hint(I18n.fmt("chat.traffic_where", escape(I18n.t("chat.server_title"))), 400), "gaptop 8");
+		final JCheckBox hide = new JCheckBox(I18n.t("chat.traffic_hide"));
+		hide.setName("chat.traffic_hide");
+		hide.addActionListener(e -> manager.setTrafficNote(!hide.isSelected()));
+		p.add(hide, "gaptop 8");
+		return p;
+	}
+
+	private void showTraffic(final JLabel label) {
+		final LinkSessionManager m = manager;
+		final LinkContact c = selected();
+		new SwingWorker<LinkServerClient.Traffic, Void>() {
+			@Override
+			protected LinkServerClient.Traffic doInBackground() throws Exception {
+				return m.serverTraffic(c);
+			}
+
+			@Override
+			protected void done() {
+				try {
+					LinkServerClient.Traffic t = get();
+					label.setText(t == null ? "" : ChatParts.wrap(I18n.fmt("chat.traffic_state", t.percent(0), t.limit(0) >> 20,
+							java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(t.resetsSeconds * 1000))), 420));
+				} catch (Exception e) {
+					label.setText(""); // the state of the server is told next to it
+				}
+			}
+		}.execute();
+	}
+
+	private void sendNow(final LinkContact c, List<File> files) {
 		for (final File file : files) {
 			if (!file.isFile()) {
 				continue;
@@ -3048,6 +3142,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		network.add(socks);
 		JPanel serverTab = tab();
 		serverTab.add(ChatParts.wrapped(I18n.t("chat.server_hint"), 420));
+		serverTab.add(ChatParts.hint(I18n.t("chat.server_privacy_hint"), 420), "gaptop 4");
+		serverTab.add(ChatParts.button("chat.server_privacy", () -> SysUtils.openUrlInBrowser("https://" + GeneralConfig.WEBSITE
+				+ "/privacy/" + ("it".equals(I18n.getLanguage()) ? "#chat" : "#chat-en"))), "gaptop 4");
 		serverTab.add(serverAuto, "gaptop 6");
 		serverTab.add(new JLabel(I18n.t("chat.server_url")), "gaptop 8");
 		serverTab.add(serverUrl);
@@ -3060,6 +3157,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		serverState.setName("serverState");
 		serverTab.add(serverState, "gaptop 6", 2);
 		showServerState(serverState);
+		final JLabel traffic = ChatParts.hint("", 420);
+		traffic.setName("serverTraffic");
+		serverTab.add(traffic, "gaptop 4", 3);
 		javax.swing.JTabbedPane form = new javax.swing.JTabbedPane();
 		form.addTab(I18n.t("chat.settings_general"), general);
 		form.addTab(I18n.t("chat.settings_network"), network);
@@ -3067,6 +3167,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		form.addChangeListener(e -> {
 			if (form.getSelectedComponent() == serverTab) {
 				askServer(result -> showServerState(serverState));
+				showTraffic(traffic);
 			}
 		});
 		ChatStyle.cursors(form);

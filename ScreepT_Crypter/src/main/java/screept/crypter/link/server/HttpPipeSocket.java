@@ -39,8 +39,11 @@ public final class HttpPipeSocket extends Socket {
 
 	/** Longest the server is asked to hold a request */
 	private static final int MAX_WAIT_SECONDS = 8;
-	/** Raw bytes per chunk (base64 makes them a third bigger: the server accepts 24 KB of text by default) */
-	private static final int MAX_CHUNK_BYTES = 16384;
+	/**
+	 * Raw bytes per chunk, if the server takes them (base64 makes them a third bigger). Never less than a whole frame of {@link
+	 * screept.crypter.link.SecureLink}, 16402 bytes, when it can be: the rest would travel alone, and every chunk is a round trip.
+	 */
+	private static final int MAX_CHUNK_BYTES = 96 * 1024;
 	/** Network trouble is tolerated this long before the stream fails */
 	private static final long FAILURE_WINDOW_MILLIS = 30000;
 	/** ...and for at least these attempts: a phone that slept half a minute after one failure has not tried for half a minute */
@@ -54,6 +57,8 @@ public final class HttpPipeSocket extends Socket {
 	private final byte[] token;
 	private final int side;
 	private int waitSeconds = MAX_WAIT_SECONDS;
+	/** While somebody writes the server may hold the question: a text arrives at once, with fewer calls than asking twice a second */
+	private int talkSeconds;
 	private int chunkBytes = MAX_CHUNK_BYTES;
 	private boolean limitsKnown;
 	private int failures;
@@ -111,12 +116,28 @@ public final class HttpPipeSocket extends Socket {
 		}
 	}
 
+	/** @return null when the server does not count */
+	public LinkServerClient.Traffic traffic() throws IOException {
+		return client.traffic(token);
+	}
+
 	/** How the server is asked about this pipe: token/side/last chunk read */
 	public String place() {
 		return LinkServerClient.hex(token) + "/" + side + "/" + lastSeq;
 	}
 
-	private void rest() throws IOException {
+	/** @return seconds that the server may hold the next question */
+	private int hold(long leftMillis) {
+		int most = waitSeconds > 0 ? waitSeconds : System.currentTimeMillis() - talkedAt < MINUTE ? talkSeconds : 0;
+		return (int) Math.min(most, Math.max(0, leftMillis / 1000));
+	}
+
+	/** @param held seconds that the last question could wait at the server: then no pause is needed here */
+	private void rest(int held) throws IOException {
+		if (held > 0) {
+			quiet(nextMillis);
+			return;
+		}
 		Bell bell = client.bell;
 		if (bell == null || !bell.works || waitSeconds > 0 || System.currentTimeMillis() - talkedAt < MINUTE) {
 			quiet(pace());
@@ -140,6 +161,7 @@ public final class HttpPipeSocket extends Socket {
 		if (!limitsKnown) {
 			LinkServerClient.Info info = client.info();
 			waitSeconds = Math.max(0, Math.min(MAX_WAIT_SECONDS, info.pipeWaitMax));
+			talkSeconds = Math.max(0, Math.min(MAX_WAIT_SECONDS, info.pipeWaitTalk));
 			chunkBytes = Math.max(512, Math.min(MAX_CHUNK_BYTES, info.pipeChunkMax / 4 * 3 - 16));
 			limitsKnown = true;
 		}
@@ -151,12 +173,13 @@ public final class HttpPipeSocket extends Socket {
 		long deadline = System.currentTimeMillis() + timeoutMillis;
 		long failingSince = 0;
 		while (!closed) {
+			int wait = hold(deadline - System.currentTimeMillis());
 			synchronized (readLock) {
 				if (peerSeen) {
 					return true;
 				}
 				try {
-					pollOnce(waitSeconds);
+					pollOnce(wait);
 					failingSince = 0;
 				} catch (IOException e) {
 					failingSince = tolerate(e, failingSince);
@@ -168,7 +191,7 @@ public final class HttpPipeSocket extends Socket {
 			if (System.currentTimeMillis() >= deadline) {
 				return false;
 			}
-			pause(waitSeconds == 0 ? Math.max(700, nextMillis) : 0);
+			pause(wait == 0 ? Math.max(700, nextMillis) : 0);
 		}
 		throw new SocketException("Socket closed");
 	}
@@ -198,8 +221,8 @@ public final class HttpPipeSocket extends Socket {
 
 	/** Rethrows what cannot be waited out; returns the time the trouble started */
 	private long tolerate(IOException e, long failingSince) throws IOException {
-		if (isBusy(e)) { // it is there and will answer: not a failure of the line
-			pause(busyPause());
+		if (hasToWait(e)) { // it is there and will answer: not a failure of the line
+			pause(waitFor(e));
 			return 0;
 		}
 		if (e instanceof ServerException) {
@@ -220,6 +243,22 @@ public final class HttpPipeSocket extends Socket {
 	static boolean isBusy(IOException e) {
 		return e instanceof ServerException && "busy".equals(((ServerException) e).code());
 	}
+
+	/** The server counts our calls by the minute (a big file is made of many): the line is good, it only goes on later */
+	private static boolean isLimited(IOException e) {
+		return e instanceof ServerException && "rate_limited".equals(((ServerException) e).code());
+	}
+
+	private static boolean hasToWait(IOException e) {
+		return isBusy(e) || isLimited(e);
+	}
+
+	private static long waitFor(IOException e) {
+		return isLimited(e) ? limitedPause + busyPause() : busyPause();
+	}
+
+	/** Changed by the tests */
+	static volatile long limitedPause = 3000;
 
 	/** Never the same for everybody, or they would all come back together */
 	private static long busyPause() {
@@ -335,7 +374,7 @@ public final class HttpPipeSocket extends Socket {
 						if (left <= 0) {
 							throw new SocketTimeoutException("Read timed out");
 						}
-						int wait = (int) Math.min(waitSeconds, Math.max(0, left / 1000));
+						int wait = hold(left);
 						try {
 							pollOnce(wait);
 							failingSince = 0;
@@ -343,7 +382,7 @@ public final class HttpPipeSocket extends Socket {
 							failingSince = tolerate(e, failingSince);
 						}
 						if (inbox.isEmpty() && !remoteClosed) {
-							rest();
+							rest(wait);
 						}
 					}
 				}
@@ -420,7 +459,7 @@ public final class HttpPipeSocket extends Socket {
 	private void send(byte[] piece) throws IOException {
 		IOException last = null;
 		passed();
-		long giveUp = System.currentTimeMillis() + MINUTE;
+		long giveUp = System.currentTimeMillis() + MINUTE * 3 / 2; // longer than the minute of the limits
 		for (int attempt = 0; attempt < 4; attempt++) {
 			try {
 				client.pipePut(token, side, nextSeq, piece);
@@ -435,9 +474,9 @@ public final class HttpPipeSocket extends Socket {
 					throw e;
 				}
 				last = e;
-				if (isBusy(e) && System.currentTimeMillis() < giveUp && !closed) {
+				if (hasToWait(e) && System.currentTimeMillis() < giveUp && !closed) {
 					attempt--;
-					pause(busyPause());
+					pause(waitFor(e));
 					continue;
 				}
 			} catch (IOException e) {

@@ -61,7 +61,7 @@ public class QuickNotesStore {
 	private static final String TAGS_PREFIX = "<!-- tags:";
 	private static final Pattern NOTE_LINE = Pattern.compile("^- \\[([ xX])\\] (.*?)(?:\\s*<!-- (\\S+)(?: tags=(\\S*))? -->)?$",
 			Pattern.DOTALL); // a note can hold the line separators of the web pages (U+2028): without it the line is not a note and is lost
-	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+	static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
 	private static final int SAVE_DELAY_MS = 400;
 
 	/** Name of the file written in the backup folder (always the same: "update backup" overwrites it) */
@@ -69,8 +69,8 @@ public class QuickNotesStore {
 	private static final String BACKUP_DIR_KEY = "backupFolder";
 
 	private final File file;
-	private final List<QuickNote> notes = new ArrayList<>();
-	private final Set<String> knownTags = new TreeSet<>();
+	final List<QuickNote> notes = new ArrayList<>();
+	final Set<String> knownTags = new TreeSet<>();
 	private final Timer saveTimer;
 	private volatile boolean dirty;
 	private volatile boolean completedCollapsed;
@@ -79,12 +79,27 @@ public class QuickNotesStore {
 	private boolean unreadable;
 
 	public QuickNotesStore(File file) {
-		this.file = file.getAbsoluteFile();
-		saveTimer = new Timer(SAVE_DELAY_MS, e -> flush());
-		saveTimer.setRepeats(false);
+		this(file, true);
 		load();
 		// last edits typed right before closing the application must not be lost
 		Runtime.getRuntime().addShutdownHook(new Thread(this::flush, "QuickNotes-flush"));
+	}
+
+	/** For the notes that are not kept in the file: nothing is read, and who extends it saves them */
+	QuickNotesStore(File file, @SuppressWarnings("unused") boolean inFile) {
+		this.file = file.getAbsoluteFile();
+		saveTimer = new Timer(SAVE_DELAY_MS, e -> flush());
+		saveTimer.setRepeats(false);
+	}
+
+	/** @return true if there is something to save: from now on it counts as saved */
+	synchronized boolean takeDirty() {
+		boolean save = dirty && !discarded;
+		saveTimer.stop();
+		if (save) {
+			dirty = false; // before reading the notes: what changes meanwhile is saved the next time
+		}
+		return save;
 	}
 
 	/** Tags of the workspace, also the ones that no note has (created from the tag bar) */
@@ -201,11 +216,9 @@ public class QuickNotesStore {
 
 	/** Saves now if there are pending changes */
 	public synchronized void flush() {
-		if (!dirty || discarded) {
+		if (!takeDirty()) {
 			return;
 		}
-		saveTimer.stop();
-		dirty = false; // before reading the notes: what changes meanwhile is saved the next time
 		try {
 			write(serialize());
 		} catch (Exception e) {
@@ -422,7 +435,7 @@ public class QuickNotesStore {
 		return new QuickNote(unescape(m.group(2)), !" ".equals(m.group(1)), parseStamp(m.group(3)), tags);
 	}
 
-	private static LocalDateTime parseStamp(String stamp) {
+	static LocalDateTime parseStamp(String stamp) {
 		try {
 			return stamp == null ? null : LocalDateTime.parse(stamp, STAMP);
 		} catch (DateTimeParseException e) {

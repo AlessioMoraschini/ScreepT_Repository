@@ -6,6 +6,28 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.134 - 2026-12-30
+
+> A new home for the chat, notes together, Google Drive found again
+
+### New
+- **Quick notes, workspaces inside workspaces.** Up to four levels, like folders, chosen from a tree, with the favourites and the last ones used on top.
+- **Quick notes, shared workspaces.** More people write in the same notes through a folder that all of them see (Google Drive, OneDrive, Dropbox, a network disk), with no account to give to ScreepT. It works without connection too and joins everything later; if two people change the same note both texts stay. The notes are plain text in that folder: whoever sees it can read them.
+- File editor: favourite workspaces, on top of the workspace menu.
+- Secure chat: backup and restore of keys, contacts, groups and saved chats in one encrypted file, the same on PC and Android.
+- Secure chat: read receipts, that can be turned off.
+- Secure chat: how much of the traffic of the day is used on the server, in the settings and before sending a file. Privacy policy one click away.
+
+### Improved
+- **Secure chat, new and much faster server:** `https://chat.am-design-development.com/v1`, open to everybody, with [open source code](https://github.com/AlessioMoraschini/scpt-link-relay). Who had the server of ScreepT moves there by itself, any other address stays. **You and your contacts must use the same server: they have to update too** (0.6.7 or newer on Android).
+- Secure chat: delete for everybody works with files and groups too. A new key asks for a password of at least 16 characters and shows how strong it is.
+- The credits thank Agostino Buttarelli, friend and first real tester of ScreepT.
+
+### Fixed
+- **Google Drive and other disks that arrive late.** If the disk is not ready when ScreepT starts, the workspace, the recent ones and the open files are no longer lost: they open by themselves when it is there, also when its letter or the path of a shared folder changed.
+- Secure chat: a file sent in the very moment in which the other side gave back the line could get lost.
+- File editor: the block paste works again with Java 9 and newer.
+
 ## 0.9.133 - 2026-12-29
 
 > Room for many more people on the same server

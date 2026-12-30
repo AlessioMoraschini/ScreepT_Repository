@@ -127,7 +127,6 @@ public class QuickNotesPanel extends JPanel {
 	private QuickNotesStore store;
 	/** Tags chosen in the tag filter: a note is shown when it has all of them; empty = every note */
 	private final Set<String> activeTags = new LinkedHashSet<String>();
-	private boolean refreshingCombos;
 	private final Runnable closeAction;
 	private final Map<QuickNote, NoteCard> cards = new IdentityHashMap<>();
 	/** The card being dragged to another place (null when no drag is going on) */
@@ -153,7 +152,10 @@ public class QuickNotesPanel extends JPanel {
 	private final RoundTextField addField = new RoundTextField("Add a note and press Enter", false, () -> palette);
 	private final ScrollableListPanel listPanel = new ScrollableListPanel("4 12 14 12", 6);
 	private final JScrollPane scroll = new JScrollPane(listPanel);
-	private final JComboBox<WorkspaceItem> workspaceBox = new JComboBox<WorkspaceItem>();
+	/** Name of the workspace: a click opens the tree of all of them */
+	private final JButton workspaceBtn = new JButton();
+	/** Others wrote something while a note was being edited: it is shown when the user leaves the note */
+	private final Timer sharedNews = new Timer(700, e -> showSharedNews());
 	private final TagStrip tagStrip = new TagStrip();
 	private final JPopupMenu tagMenu = new JPopupMenu();
 	private final JCheckBox todoToggle = new JCheckBox("To do", true);
@@ -183,7 +185,7 @@ public class QuickNotesPanel extends JPanel {
 		header.add(searchBtn);
 		header.add(menuBtn);
 		header.add(closeBtn, "wrap");
-		header.add(workspaceBox, "span 3, growx, wrap");
+		header.add(workspaceBtn, "span 3, growx, wmin 0, wrap");
 		header.add(tagStrip, "span 2, growx");
 		header.add(newTagBtn, "wrap");
 		header.add(searchField, "span 3, growx, wrap");
@@ -233,14 +235,12 @@ public class QuickNotesPanel extends JPanel {
 		newTagBtn.addActionListener(e -> toggleNewTagField());
 		closeBtn.setToolTipText("Close (Esc)");
 		closeBtn.addActionListener(e -> closeAction.run());
-		workspaceBox.setToolTipText("Workspace");
-		workspaceBox.addActionListener(e -> {
-			WorkspaceItem picked = (WorkspaceItem) workspaceBox.getSelectedItem();
-			if (!refreshingCombos && picked != null && !picked.id.equals(workspaces.currentId())) {
-				switchWorkspace(picked.id);
-			}
-		});
-		refreshWorkspaceCombo();
+		workspaceBtn.putClientProperty("html.disable", Boolean.TRUE); // the names can come from other people
+		workspaceBtn.setHorizontalAlignment(SwingConstants.LEFT);
+		workspaceBtn.addActionListener(e -> showWorkspaces());
+		refreshWorkspaceButton();
+		sharedNews.setRepeats(false);
+		workspaces.watchShared(() -> SwingUtilities.invokeLater(this::showSharedNews));
 
 		searchField.getDocument().addDocumentListener(new SimpleDocumentListener(() -> rebuild(null)));
 		todoToggle.setToolTipText("Show the notes to do");
@@ -294,17 +294,8 @@ public class QuickNotesPanel extends JPanel {
 		menu.add(update);
 		menu.addSeparator();
 		menu.add(restore);
-		JMenuItem newWs = new JMenuItem("New workspace...");
-		newWs.addActionListener(e -> newWorkspace());
-		JMenuItem renameWs = new JMenuItem("Rename workspace...");
-		renameWs.addActionListener(e -> renameWorkspace());
-		JMenuItem deleteWs = new JMenuItem("Delete workspace...");
-		deleteWs.setEnabled(workspaces.ids().size() > 1);
-		deleteWs.addActionListener(e -> deleteWorkspace());
 		menu.addSeparator();
-		menu.add(newWs);
-		menu.add(renameWs);
-		menu.add(deleteWs);
+		addWorkspaceItems(menu, workspaces.currentId());
 		menu.addSeparator();
 		JMenuItem export = new JMenuItem("Export notes to file...");
 		export.addActionListener(e -> exportNotes());
@@ -340,7 +331,7 @@ public class QuickNotesPanel extends JPanel {
 	private void undoDelete() {
 		DeletedNote deleted = lastDeleted;
 		hideUndo();
-		if (deleted == null || !workspaces.ids().contains(deleted.workspaceId)) {
+		if (deleted == null || workspaces.name(deleted.workspaceId) == null) {
 			return;
 		}
 		deleted.store.insert(deleted.note, deleted.index);
@@ -371,13 +362,51 @@ public class QuickNotesPanel extends JPanel {
 		}
 	}
 
-	/** Asks for the name of a new workspace and switches to it */
-	private void newWorkspace() {
-		String name = JOptionPane.showInputDialog(this, I18n.t("msg.qn_new_workspace_name"), "");
+	/** What can be done with a workspace: the current one from the menu, or the one under the mouse in the tree */
+	private void addWorkspaceItems(JPopupMenu menu, String id) {
+		menu.add(item("app.qn_new_workspace", true, () -> newWorkspace(null)));
+		menu.add(item("app.qn_new_inside", workspaces.canHold(id), () -> newWorkspace(id)));
+		menu.add(item("app.qn_open_shared", true, this::openShared));
+		menu.addSeparator();
+		menu.add(item(workspaces.isFavourite(id) ? "app.qn_unstar" : "app.qn_star", true, () -> {
+			workspaces.setFavourite(id, !workspaces.isFavourite(id));
+			refreshWorkspaceButton();
+		}));
+		menu.add(item("app.qn_rename_workspace", true, () -> renameWorkspace(id)));
+		menu.add(item("app.qn_move_workspace", !workspaces.placesFor(id).isEmpty(), () -> moveWorkspace(id)));
+		menu.add(item(workspaces.isLink(id) ? "app.qn_unlink_workspace" : "app.qn_delete_workspace", workspaces.canDelete(id), () -> deleteWorkspace(id)));
+	}
+
+	private static JMenuItem item(String text, boolean enabled, Runnable action) {
+		JMenuItem item = new JMenuItem(I18n.t(text));
+		item.setEnabled(enabled);
+		item.addActionListener(e -> action.run());
+		return item;
+	}
+
+	/** Drops down the tree of the workspaces */
+	private void showWorkspaces() {
+		WorkspacePicker[] picker = new WorkspacePicker[1];
+		picker[0] = new WorkspacePicker(workspaces, workspaceBtn.getWidth(), this::switchWorkspace, (id, mouse) -> {
+			int x = mouse.getXOnScreen() - workspaceBtn.getLocationOnScreen().x;
+			int y = mouse.getYOnScreen() - workspaceBtn.getLocationOnScreen().y;
+			picker[0].setVisible(false);
+			JPopupMenu menu = new JPopupMenu();
+			addWorkspaceItems(menu, id);
+			menu.show(workspaceBtn, x, y);
+		});
+		picker[0].show(workspaceBtn, 0, workspaceBtn.getHeight());
+		picker[0].tree.requestFocusInWindow();
+	}
+
+	/** Asks for the name of a new workspace, inside another one or on the first level (null), and switches to it */
+	private void newWorkspace(String parent) {
+		String question = parent == null ? I18n.t("msg.qn_new_workspace_name") : I18n.fmt("msg.qn_new_inside_name", workspaces.path(parent));
+		String name = JOptionPane.showInputDialog(this, question, "");
 		if (name == null) {
 			return; // cancelled by user
 		}
-		String id = workspaces.create(name);
+		String id = workspaces.create(name, parent);
 		if (id == null) {
 			warnName();
 			return;
@@ -385,8 +414,51 @@ public class QuickNotesPanel extends JPanel {
 		switchWorkspace(id);
 	}
 
-	private void renameWorkspace() {
-		String id = workspaces.currentId();
+	/** Links a folder that more people see (cloud or network) as a workspace */
+	private void openShared() {
+		int go = JOptionPane.showConfirmDialog(this, I18n.t("msg.qn_shared_text"), I18n.t("msg.qn_shared_title"), JOptionPane.OK_CANCEL_OPTION,
+				JOptionPane.INFORMATION_MESSAGE);
+		File folder = go == JOptionPane.OK_OPTION ? chooseFolder(I18n.t("msg.qn_shared_choose"), null) : null;
+		if (folder == null) {
+			return; // cancelled by user
+		}
+		store.flush();
+		List<QuickNote> mine = store.getNotes();
+		String from = workspaces.path(workspaces.currentId());
+		String id = workspaces.openShared(folder);
+		if (id == null) {
+			JOptionPane.showMessageDialog(this, I18n.fmt("tree.disk_away", folder.getAbsolutePath()), I18n.t("msg.qn_shared_title"), JOptionPane.ERROR_MESSAGE);
+			return;
+		}
+		switchWorkspace(id);
+		if (!mine.isEmpty() && workspaces.isSharedEmpty(id) && JOptionPane.showConfirmDialog(this, I18n.fmt("msg.qn_shared_copy", String.valueOf(mine.size()), from),
+				I18n.t("msg.qn_shared_title"), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION) {
+			for (int i = 0; i < mine.size(); i++) {
+				QuickNote note = mine.get(i);
+				store.insert(new QuickNote(note.getText(), note.isDone(), note.getCreated(), note.getTags()), i);
+			}
+			store.flush();
+			rebuild(null);
+		}
+	}
+
+	/** The others wrote something, or the shared folder came or went: shown at once, unless a note is being edited or dragged */
+	private void showSharedNews() {
+		Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+		if (drag != null || focus != null && SwingUtilities.isDescendingFrom(focus, listPanel)) {
+			sharedNews.restart();
+			return;
+		}
+		QuickNotesStore before = store;
+		boolean changed = workspaces.pullShared();
+		store = workspaces.current(); // another one if somebody deleted the workspace shown
+		refreshWorkspaceButton();
+		if (changed || store != before) {
+			rebuild(null);
+		}
+	}
+
+	private void renameWorkspace(String id) {
 		String name = JOptionPane.showInputDialog(this, I18n.t("msg.qn_rename_workspace"), workspaces.name(id));
 		if (name == null) {
 			return; // cancelled by user
@@ -395,17 +467,35 @@ public class QuickNotesPanel extends JPanel {
 			warnName();
 			return;
 		}
-		refreshWorkspaceCombo();
+		refreshWorkspaceButton();
 	}
 
-	private void deleteWorkspace() {
-		String id = workspaces.currentId();
-		if (workspaces.ids().size() <= 1) {
-			JOptionPane.showMessageDialog(this, I18n.t("msg.qn_last_workspace"), I18n.t("msg.qn_delete_workspace"), JOptionPane.INFORMATION_MESSAGE);
-			return;
+	/** Asks where to put the workspace, with everything it holds */
+	private void moveWorkspace(String id) {
+		List<String> places = workspaces.placesFor(id);
+		String[] names = new String[places.size()];
+		for (int i = 0; i < names.length; i++) {
+			names[i] = places.get(i) == null ? I18n.t("msg.qn_first_level") : workspaces.path(places.get(i));
 		}
-		int choice = JOptionPane.showConfirmDialog(this, I18n.fmt("msg.qn_delete_workspace_q", workspaces.name(id)),
-				I18n.t("msg.qn_delete_workspace"), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+		Object chosen = JOptionPane.showInputDialog(this, I18n.fmt("msg.qn_move_to", workspaces.name(id)), I18n.t("msg.qn_workspace"), JOptionPane.QUESTION_MESSAGE,
+				null, names, names[0]);
+		if (chosen == null) {
+			return; // cancelled by user
+		}
+		if (!workspaces.move(id, places.get(java.util.Arrays.asList(names).indexOf(chosen)))) {
+			warnName();
+		}
+		refreshWorkspaceButton();
+	}
+
+	private void deleteWorkspace(String id) {
+		int inside = workspaces.branch(id).size() - 1;
+		String question = workspaces.isLink(id) ? I18n.fmt("msg.qn_unlink_q", workspaces.name(id))
+				: I18n.fmt(workspaces.isShared(id) ? "msg.qn_delete_shared_q" : "msg.qn_delete_workspace_q", workspaces.name(id));
+		if (inside > 0 && !workspaces.isLink(id)) {
+			question += "\n" + I18n.fmt("msg.qn_delete_inside", String.valueOf(inside));
+		}
+		int choice = JOptionPane.showConfirmDialog(this, question, I18n.t("msg.qn_delete_workspace"), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
 		if (choice != JOptionPane.YES_OPTION) {
 			return; // cancelled by user
 		}
@@ -425,29 +515,19 @@ public class QuickNotesPanel extends JPanel {
 	private void switchWorkspace(String id) {
 		workspaces.flushAll();
 		workspaces.setCurrent(id);
+		workspaces.pullShared();
 		store = workspaces.current();
 		activeTags.clear();
-		refreshWorkspaceCombo();
+		refreshWorkspaceButton();
 		rebuild(null);
 	}
 
-	/** Rebuilds the workspace list without firing the listener */
-	private void refreshWorkspaceCombo() {
-		refreshingCombos = true;
-		try {
-			workspaceBox.removeAllItems();
-			WorkspaceItem selected = null;
-			for (String id : workspaces.ids()) {
-				WorkspaceItem item = new WorkspaceItem(id, workspaces.name(id));
-				workspaceBox.addItem(item);
-				if (id.equals(workspaces.currentId())) {
-					selected = item;
-				}
-			}
-			workspaceBox.setSelectedItem(selected);
-		} finally {
-			refreshingCombos = false;
-		}
+	private void refreshWorkspaceButton() {
+		String id = workspaces.currentId();
+		String state = !workspaces.isShared(id) ? "" : " \u00B7 " + I18n.t(workspaces.isReachable(id) ? "app.qn_shared" : "app.qn_shared_away");
+		workspaceBtn.setText("\u25BE  " + workspaces.path(id) + state);
+		File folder = workspaces.sharedFolder(id);
+		workspaceBtn.setToolTipText(folder == null ? I18n.t("app.qn_workspace_tip") : folder.getAbsolutePath());
 	}
 
 	/** Tags of the current workspace with their counts; a chosen tag that no longer exists leaves the filter */
@@ -1893,22 +1973,6 @@ public class QuickNotesPanel extends JPanel {
 				g2.drawString(hot ? REMOVE : chip.shown, r.x + PAD_X, r.y + (r.height + fm.getAscent() - fm.getDescent()) / 2);
 			}
 			g2.dispose();
-		}
-	}
-
-	/** Entry of the workspace combo */
-	private static final class WorkspaceItem {
-		final String id;
-		final String label;
-
-		WorkspaceItem(String id, String label) {
-			this.id = id;
-			this.label = label;
-		}
-
-		@Override
-		public String toString() {
-			return label;
 		}
 	}
 

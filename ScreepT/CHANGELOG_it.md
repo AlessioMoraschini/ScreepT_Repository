@@ -1,3 +1,25 @@
+## 0.9.134 - 2026-12-30
+
+> Una casa nuova per la chat, note insieme, Google Drive ritrovato
+
+### New
+- **Note rapide, workspace dentro ai workspace.** Fino a quattro livelli, come cartelle, da scegliere in un albero, con preferiti e ultimi usati in cima.
+- **Note rapide, workspace condivisi.** Più persone scrivono nelle stesse note attraverso una cartella che vedono tutte (Google Drive, OneDrive, Dropbox, un disco di rete), senza dare account a ScreepT. Funziona anche senza connessione e unisce tutto dopo; se due persone cambiano la stessa nota restano entrambi i testi. In quella cartella le note sono testo semplice: chi la vede può leggerle.
+- Editor di file: workspace preferiti, in cima al menu dei workspace.
+- Chat sicura: backup e ripristino di chiavi, contatti, gruppi e chat salvate in un solo file cifrato, lo stesso su PC e Android.
+- Chat sicura: conferme di lettura, che si possono spegnere.
+- Chat sicura: quanto traffico del giorno è usato sul server, nelle impostazioni e prima di inviare un file. Informativa privacy a un clic.
+
+### Improved
+- **Chat sicura, server nuovo e molto più veloce:** `https://chat.am-design-development.com/v1`, aperto a tutti, con [codice open source](https://github.com/AlessioMoraschini/scpt-link-relay). Chi aveva il server di ScreepT ci passa da solo, ogni altro indirizzo resta. **Tu e i tuoi contatti dovete usare lo stesso server: devono aggiornare anche loro** (0.6.7 o successiva su Android).
+- Chat sicura: elimina per tutti funziona anche con file e gruppi. Una chiave nuova chiede una password di almeno 16 caratteri e mostra quanto è robusta.
+- I ringraziamenti citano Agostino Buttarelli, amico e primo vero tester di ScreepT.
+
+### Fixed
+- **Google Drive e altri dischi che arrivano tardi.** Se il disco non è pronto quando parte ScreepT, workspace, recenti e file aperti non si perdono più: si aprono da soli quando arriva, anche se è cambiata la lettera o il percorso di una cartella condivisa.
+- Chat sicura: un file inviato proprio mentre l'altro lato restituiva la linea poteva perdersi.
+- Editor di file: l'incolla rettangolare funziona di nuovo con Java 9 e successivi.
+
 ## 0.9.133 - 2026-12-29
 
 > Posto per molte più persone sullo stesso server

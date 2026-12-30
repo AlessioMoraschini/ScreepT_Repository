@@ -68,6 +68,8 @@ public final class LinkSessionManager implements Closeable {
 	static final int DEFAULT_INVITE_MINUTES = 30;
 	/** One frame carries at most 16381 bytes; longer texts are split. */
 	static final int MAX_CHUNK_BYTES = 16000;
+	/** Pieces of a file that travel together through the server: as many as one of its chunks holds */
+	private static final int FILE_PIECES_TOGETHER = 5;
 	static final int REQUEST_TIMEOUT_SECONDS = 120;
 
 	/** The connection broke without a goodbye. */
@@ -314,6 +316,8 @@ public final class LinkSessionManager implements Closeable {
 		volatile long heardAt = startedAt;
 		/** The contact answers a ping that asks for it (see {@link #probe}) */
 		volatile boolean answersPings;
+		/** Empty pings that came: the answers to ours */
+		volatile int pongs;
 		volatile boolean closing;
 		/** Given back because nobody writes, by us or by the contact */
 		volatile boolean resting;
@@ -1626,8 +1630,13 @@ public final class LinkSessionManager implements Closeable {
 				break;
 			case SecureLink.TYPE_PING:
 				contact.seenAt(System.currentTimeMillis());
-				if (frame.data.length > 0) { // it asks whether we are really here
+				if (frame.data.length == 0) {
+					session.pongs++;
+				} else { // it asks whether we are really here
 					session.reply(() -> {
+						if (session.closing) {
+							return; // it must not count on this line: the goodbye is on its way
+						}
 						try {
 							session.connection.send(SecureLink.TYPE_PING, new byte[0]);
 						} catch (IOException | CryptoException e) {
@@ -1899,6 +1908,49 @@ public final class LinkSessionManager implements Closeable {
 		}
 		persist();
 	}
+	/** Whether to say how much of the server is used before a file goes through it */
+	public boolean trafficNote() {
+		synchronized (lock) {
+			return state.trafficNote;
+		}
+	}
+
+	public void setTrafficNote(boolean on) {
+		synchronized (lock) {
+			state.trafficNote = on;
+		}
+		persist();
+	}
+
+	/** Would a file for this contact pass through the server now? Not when the two are connected directly. */
+	public boolean passesServer(LinkContact contact) {
+		Session session;
+		synchronized (lock) {
+			session = sessions.get(contact.id());
+		}
+		return session == null ? atServer(contact) : session.connection.isAtServer();
+	}
+
+	/**
+	 * Asks the server: not in the thread of the window.
+	 *
+	 * @param contact whose chat to count, or null for this network only
+	 * @return null when there is no server, or it does not count
+	 */
+	public LinkServerClient.Traffic serverTraffic(LinkContact contact) throws IOException {
+		Session session = null;
+		if (contact != null) {
+			synchronized (lock) {
+				session = sessions.get(contact.id());
+			}
+		}
+		if (session != null && session.connection.isAtServer()) {
+			return session.connection.traffic();
+		}
+		LinkServerClient server = serverClient();
+		return server == null ? null : server.traffic(null);
+	}
+
 
 	/**
 	 * "I have read X" travels as "delete the text X'" ({@link #sendDelete}), where nobody ever wrote X': who does not know it does nothing.
@@ -1965,14 +2017,20 @@ public final class LinkSessionManager implements Closeable {
 			if (!session.connection.isAtServer() || !demand.mayEndSoon(contact, session.usedAt, session.syncedAt)) {
 				return session;
 			}
+			int before = session.pongs;
 			try {
 				session.connection.send(SecureLink.TYPE_TYPING, new byte[] { 1 });
 				session.passed(SecureLink.TYPE_TYPING);
+				if (session.answersPings) {
+					session.connection.send(SecureLink.TYPE_PING, new byte[] { 1 });
+				}
 			} catch (IOException | CryptoException e) {
 				session.close(false);
 				continue;
 			}
-			for (long end = System.currentTimeMillis() + LinkDemand.holdMillis(); System.currentTimeMillis() < end && !session.closing && !session.resting;) {
+			// who answers has seen that we are writing, and keeps the line; a goodbye can take many seconds on a slow network
+			long end = System.currentTimeMillis() + (session.answersPings ? ANSWER_MILLIS : LinkDemand.holdMillis());
+			while (System.currentTimeMillis() < end && session.pongs == before && !session.closing && !session.resting) {
 				sleep(50);
 			}
 			if (!session.closing && !session.resting) {
@@ -1995,10 +2053,20 @@ public final class LinkSessionManager implements Closeable {
 		try {
 			session.connection.send(SecureLink.TYPE_FILE_META, LinkFiles.meta(id, data.length, sha256(data), LinkFiles.safeName(name)));
 			int sent = 0;
+			int together = 1;
 			while (sent < data.length) {
-				int n = Math.min(LinkFiles.CHUNK, data.length - sent);
-				session.connection.send(SecureLink.TYPE_FILE_CHUNK, LinkFiles.chunk(id, data, sent, n));
-				sent += n;
+				List<byte[]> pieces = new ArrayList<byte[]>();
+				while (pieces.size() < together && sent < data.length) {
+					int n = Math.min(LinkFiles.CHUNK, data.length - sent);
+					pieces.add(LinkFiles.chunk(id, data, sent, n));
+					sent += n;
+				}
+				long before = System.nanoTime();
+				session.connection.send(SecureLink.TYPE_FILE_CHUNK, pieces);
+				if (session.connection.isAtServer()) { // more at a time as long as the network is quick: a text waits for the pieces before it
+					long took = (System.nanoTime() - before) / 1000000;
+					together = took < 400 ? Math.min(FILE_PIECES_TOGETHER, together * 2) : took > 1000 ? Math.max(1, together / 2) : together;
+				}
 				session.passed(SecureLink.TYPE_FILE_CHUNK);
 				if (progress != null) {
 					progress.accept(sent);
@@ -2248,6 +2316,8 @@ public final class LinkSessionManager implements Closeable {
 
 	/** How long a file waits for a line: the other device may be asleep */
 	private static final int FILE_LINE_MILLIS = 75000;
+	/** A phone that sleeps answers at its next waking */
+	private static final int ANSWER_MILLIS = 30000;
 
 	/** The line to the contact, made now if it is there without one; null when there is none. Waits. */
 	private Session lineTo(LinkContact contact, long millis) {
@@ -2299,7 +2369,11 @@ public final class LinkSessionManager implements Closeable {
 						continue;
 					}
 				}
-				executor.execute(session::rest);
+				executor.execute(() -> {
+					if (demand.mayRest(c, session.usedAt, session.syncedAt)) { // still: something may have come right now
+						session.rest();
+					}
+				});
 			}
 		}
 	}
@@ -3225,7 +3299,12 @@ public final class LinkSessionManager implements Closeable {
 		}
 		if (serverTellsAll) { // the next round says it, for everybody in one call
 			Long told = onlineAtServer.get(contact.id());
-			return told != null && Math.abs(System.currentTimeMillis() - told) < ONLINE_NEWS_MILLIS;
+			if (told != null && Math.abs(System.currentTimeMillis() - told) < ONLINE_NEWS_MILLIS) {
+				return true;
+			}
+			if (!LinkDemand.wanted(contact)) {
+				return false;
+			} // somebody is waiting for this chat, and the contact may have come after the last round: ask now
 		}
 		try {
 			LinkServerClient.Found found = server.lookup(serverIdentity(), contact.serverHandle());

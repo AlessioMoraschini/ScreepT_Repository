@@ -57,6 +57,7 @@ final class LinkStore {
 		boolean alwaysOnTop;
 		/** Contacts are told what was read, and we see what they read */
 		boolean readReceipts = true;
+		boolean trafficNote = true;
 		/** The chats kept on top of the list, in this order: "c" + contact id or "g" + group id */
 		final List<String> favourites = new ArrayList<String>();
 		/** The addresses of this PC last time: in its network, and the public one when somebody told us. */
@@ -98,6 +99,7 @@ final class LinkStore {
 		state.profileName = p.getProperty("profileName", "");
 		state.notify = !"false".equals(p.getProperty("notify"));
 		state.alwaysOnTop = "true".equals(p.getProperty("onTop"));
+		state.trafficNote = !"false".equals(p.getProperty("trafficNote"));
 		state.readReceipts = !"false".equals(p.getProperty("readReceipts"));
 		for (int f = 0; f < LinkSessionManager.MAX_FAVOURITES && p.getProperty("favourite" + f) != null; f++) {
 			state.favourites.add(p.getProperty("favourite" + f));
@@ -170,6 +172,14 @@ final class LinkStore {
 			}
 			state.contacts.add(contact);
 		}
+		if (screept.crypter.link.server.LinkServerClient.OLD_DEFAULT_URL.equals(state.serverUrl)) {
+			state.serverUrl = screept.crypter.link.server.LinkServerClient.DEFAULT_URL;
+			state.serverFast = "";
+			state.serverCode = "";
+			for (LinkContact c : state.contacts) {
+				c.forgetPosted(); // it was left at the other server
+			}
+		}
 		return state;
 	}
 
@@ -182,6 +192,7 @@ final class LinkStore {
 		p.setProperty("profileName", state.profileName);
 		p.setProperty("notify", String.valueOf(state.notify));
 		p.setProperty("onTop", String.valueOf(state.alwaysOnTop));
+		p.setProperty("trafficNote", String.valueOf(state.trafficNote));
 		p.setProperty("readReceipts", String.valueOf(state.readReceipts));
 		for (int f = 0; f < state.favourites.size(); f++) {
 			p.setProperty("favourite" + f, state.favourites.get(f));

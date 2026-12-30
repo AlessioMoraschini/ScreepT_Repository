@@ -1,3 +1,25 @@
+## 0.9.134 - 2026-12-30
+
+> Une nouvelle maison pour le chat, des notes à plusieurs, Google Drive retrouvé
+
+### New
+- **Notes rapides, workspaces dans des workspaces.** Jusqu’à quatre niveaux, comme des dossiers, à choisir dans un arbre, avec les favoris et les derniers utilisés en haut.
+- **Notes rapides, workspaces partagés.** Plusieurs personnes écrivent dans les mêmes notes grâce à un dossier que toutes voient (Google Drive, OneDrive, Dropbox, disque réseau), sans donner de compte à ScreepT. Cela marche aussi sans connexion et tout est réuni ensuite ; si deux personnes changent la même note, les deux textes restent. Dans ce dossier les notes sont du texte simple : qui le voit peut les lire.
+- Éditeur de fichiers : workspaces favoris, en haut du menu des workspaces.
+- Chat sécurisé : sauvegarde et restauration des clés, contacts, groupes et chats enregistrés dans un seul fichier chiffré, le même sur PC et Android.
+- Chat sécurisé : confirmations de lecture, que l’on peut désactiver.
+- Chat sécurisé : le trafic du jour utilisé sur le serveur, dans les réglages et avant d’envoyer un fichier. Politique de confidentialité en un clic.
+
+### Improved
+- **Chat sécurisé, serveur nouveau et bien plus rapide :** `https://chat.am-design-development.com/v1`, ouvert à tous, avec un [code open source](https://github.com/AlessioMoraschini/scpt-link-relay). Qui avait le serveur de ScreepT y passe tout seul, toute autre adresse reste. **Vous et vos contacts devez utiliser le même serveur : ils doivent aussi mettre à jour** (0.6.7 ou plus récent sur Android).
+- Chat sécurisé : supprimer pour tous marche aussi avec les fichiers et les groupes. Une nouvelle clé demande un mot de passe d’au moins 16 caractères et montre sa robustesse.
+- Les remerciements citent Agostino Buttarelli, ami et premier vrai testeur de ScreepT.
+
+### Fixed
+- **Google Drive et autres disques qui arrivent tard.** Si le disque n’est pas prêt au démarrage de ScreepT, le workspace, les récents et les fichiers ouverts ne sont plus perdus : ils s’ouvrent tout seuls quand il est là, même si sa lettre ou le chemin d’un dossier partagé a changé.
+- Chat sécurisé : un fichier envoyé juste au moment où l’autre côté rendait la ligne pouvait se perdre.
+- Éditeur de fichiers : le collage en bloc marche à nouveau avec Java 9 et plus récent.
+
 ## 0.9.133 - 2026-12-29
 
 > De la place pour bien plus de monde sur le même serveur

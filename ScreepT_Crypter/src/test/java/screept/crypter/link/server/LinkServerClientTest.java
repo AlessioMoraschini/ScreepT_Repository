@@ -189,6 +189,80 @@ public class LinkServerClientTest {
 
 	// ------------------------------------------------------------------------------------------------------ tests
 
+	/** A big file makes more calls than a server allows in a minute: it goes on later, it does not fail */
+	@Test(timeout = 60000)
+	public void tooManyCallsMakeTheChatWaitAndNotEnd() throws Exception {
+		final java.util.concurrent.atomic.AtomicInteger refused = new java.util.concurrent.atomic.AtomicInteger();
+		final java.util.concurrent.atomic.AtomicInteger puts = new java.util.concurrent.atomic.AtomicInteger();
+		com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+				new java.net.InetSocketAddress(java.net.InetAddress.getByName("127.0.0.1"), 0), 0);
+		server.createContext("/", exchange -> {
+			String answer = "{\"proto\":1,\"limits\":{\"pipe_chunk_max\":24576}}";
+			int status = 200;
+			if (exchange.getRequestMethod().equals("POST")) {
+				int n = puts.incrementAndGet();
+				status = n == 2 ? 200 : 429;
+				answer = n == 1 ? "{\"error\":\"rate_limited\",\"message\":\"Too many requests\"}" : n == 2 ? "{\"ok\":true}" : "{\"error\":\"pipe_full\"}";
+				refused.addAndGet(status == 429 ? 1 : 0);
+			}
+			byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
+			while (exchange.getRequestBody().read() >= 0) {
+				// all of it, or the connection is not used again
+			}
+			exchange.sendResponseHeaders(status, bytes.length);
+			exchange.getResponseBody().write(bytes);
+			exchange.close();
+		});
+		server.start();
+		long pause = HttpPipeSocket.limitedPause;
+		HttpPipeSocket.limitedPause = 0;
+		try {
+			HttpPipeSocket socket = new HttpPipeSocket(new LinkServerClient("http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "", null), new byte[32], 0);
+			OutputStream out = socket.getOutputStream();
+			out.write(1);
+			out.flush();
+			assertEquals("refused once, then it passed", 1, refused.get());
+			out.write(2);
+			try {
+				out.flush();
+				fail("a pipe that carried too much is over");
+			} catch (IOException expected) {
+				assertEquals("pipe_full", ((ServerException) expected).code());
+			}
+		} finally {
+			HttpPipeSocket.limitedPause = pause;
+			server.stop(0);
+		}
+	}
+
+	@Test
+	public void stringsWithAndWithoutEscapesComeBackTheSame() throws Exception {
+		java.util.Random random = new java.util.Random(7);
+		String letters = "ab\\\"\n/u\u00e8 {}[],:";
+		for (int round = 0; round < 2000; round++) {
+			StringBuilder json = new StringBuilder("[");
+			List<Object> texts = new java.util.ArrayList<Object>();
+			for (int n = random.nextInt(6); n >= 0; n--) {
+				StringBuilder text = new StringBuilder();
+				boolean plain = random.nextBoolean();
+				for (int k = random.nextInt(9); k > 0; k--) {
+					text.append(letters.charAt(random.nextInt(plain ? 2 : letters.length())));
+				}
+				texts.add(text.toString());
+				json.append(MiniJson.quote(text.toString())).append(n == 0 ? "]" : " ,");
+			}
+			assertEquals(texts, MiniJson.parse(json.toString()));
+		}
+		for (String broken : new String[] { "\"", "\"ab", "\"ab\\", "\"ab\\\"", "[\"a\",\"b]" }) {
+			try {
+				MiniJson.parse(broken);
+			} catch (IOException expected) {
+				continue; // as it must be
+			}
+			fail(broken);
+		}
+	}
+
 	@Test(timeout = 120000)
 	public void infoAndKeyFormat() throws Exception {
 		LinkServerClient client = new LinkServerClient(startServer("s", "'pipe_wait_max' => 0"), "", null);

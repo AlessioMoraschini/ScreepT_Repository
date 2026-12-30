@@ -114,9 +114,11 @@ import screept.gui.utils.texteditor.TabbedEditorOwnerScreepT;
 import screept.gui.utils.texteditor.TextEditorUtils;
 import screept.gui.utils.tree.texteditor.TreeFileMouseListenerTxtEditor;
 import various.common.light.files.CustomFileFilters;
+import various.common.light.files.DriveFinder;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
 import various.common.light.files.om.FileNamed;
+import various.common.light.om.LimitedConcurrentList;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.RXTextUtilities;
 import various.common.light.om.ICommonShortcuts.ShortcutsEnabler;
@@ -462,6 +464,7 @@ public class TextEditor extends ModulePanel {
 			logger.warn("Buttons styling gone wrong: ", e);
 		}
 
+		findWorkspaceAgain();
 		initGuiFromConfig(true, true);
 
 		loadOpenedFilesAtStart();
@@ -793,26 +796,57 @@ public class TextEditor extends ModulePanel {
 		popup.add(clickItem(I18n.t("tree.workspace_choose"), toggleButtonFileTreeNewWorkspace));
 		popup.addSeparator();
 
-		FileNamed[] recent = currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces.getList().toArray(new FileNamed[0]);
-		if (recent.length == 0) {
+		File loaded = new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath);
+		LimitedConcurrentList<FileNamed> favourites = currentConfiguration.getTextEditorOpt().favouriteWorkspaces;
+		FileNamed starred = null;
+		for (FileNamed item : favourites.getList()) {
+			starred = item.mFile != null && sameFolder(item.mFile, loaded) ? item : starred;
+		}
+		final FileNamed marked = starred;
+		JCheckBoxMenuItem star = new JCheckBoxMenuItem(I18n.t("tree.workspace_favourite"), marked != null);
+		star.addActionListener(e -> {
+			if (marked != null) {
+				favourites.getList().remove(marked);
+			} else {
+				favourites.addLast(new FileNamed(loaded));
+			}
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "favouriteWorkspaces", favourites.toCharSeparatedString(">"));
+		});
+		popup.add(star);
+		popup.addSeparator();
+
+		ButtonGroup group = new ButtonGroup();
+		if (addWorkspaces(popup, group, "tree.favourite_workspaces", favourites, loaded)) {
+			popup.addSeparator();
+		}
+		if (!addWorkspaces(popup, group, "tree.recent_workspaces", currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces, loaded)) {
 			JMenuItem none = new JMenuItem(I18n.t("tree.recent_workspaces_none"));
 			none.setEnabled(false);
 			popup.add(none);
-		} else {
-			File loaded = new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath);
-			ButtonGroup group = new ButtonGroup();
-			for (FileNamed item : recent) {
-				if (item.mFile == null) {
-					continue;
-				}
-				JRadioButtonMenuItem entry = new JRadioButtonMenuItem(item.mFile.getAbsolutePath(), sameFolder(item.mFile, loaded));
-				entry.setToolTipText(I18n.t("tree.recent_workspaces_tip"));
-				group.add(entry);
-				entry.addActionListener(e -> openRecentWorkspace(item));
-				popup.add(entry);
-			}
 		}
 		return popup;
+	}
+
+	/** A title and the folders of the list, the loaded one marked; false when there are none */
+	private boolean addWorkspaces(JPopupMenu popup, ButtonGroup group, String title, LimitedConcurrentList<FileNamed> list, File loaded) {
+		boolean any = false;
+		for (FileNamed item : list.getList().toArray(new FileNamed[0])) {
+			if (item.mFile == null || item.mFile.getPath().isEmpty()) {
+				continue;
+			}
+			if (!any) {
+				JMenuItem header = new JMenuItem(I18n.t(title));
+				header.setEnabled(false);
+				popup.add(header);
+				any = true;
+			}
+			JRadioButtonMenuItem entry = new JRadioButtonMenuItem(item.mFile.getAbsolutePath(), sameFolder(item.mFile, loaded));
+			entry.setToolTipText(I18n.t("tree.recent_workspaces_tip"));
+			group.add(entry);
+			entry.addActionListener(e -> openRecentWorkspace(item));
+			popup.add(entry);
+		}
+		return any;
 	}
 
 	private JPopupMenu sortMenu() {
@@ -845,15 +879,20 @@ public class TextEditor extends ModulePanel {
 		textEditorUtils.reloadTree();
 	}
 
-	/** Same recovery as the File menu: an existing folder is loaded; a missing one is reported and removed from the list */
+	/** Same recovery as the File menu: an existing folder is loaded; a missing one is reported and removed from the list, unless its disk is away */
 	private void openRecentWorkspace(FileNamed item) {
 		File folder = item.mFile;
 		if (folder == null || sameFolder(folder, new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath))) {
 			return;
 		}
 		logger.info("Recent workspace picked: " + folder.getAbsolutePath());
-		if (folder.exists() && folder.isDirectory()) {
-			setWorkspace(folder);
+		File found = DriveFinder.find(folder);
+		if (found != null && found.isDirectory()) {
+			setWorkspace(found);
+			return;
+		}
+		if (DriveFinder.isAway(folder)) {
+			MainGUI.dialogHelper.error(I18n.fmt("tree.disk_away", folder.getAbsolutePath()), I18n.t("tree.workspace_menu_tip"));
 			return;
 		}
 		MainGUI.dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));
@@ -888,7 +927,8 @@ public class TextEditor extends ModulePanel {
 			// REFRESH
 			textEditorUtils.refreshTreeFromWorkspace(directory);
 			currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(directory, currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces, "lastSelectedWorkspaces");
-			mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+			if(mainApplication.menu != null) // still being built: it reads the list by itself
+				mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
 
 			if(!currentConfiguration.getTextEditorOpt().workspaceViewSelected)
 				toggleButtonFileTreeWorkspace.doClick(0);
@@ -1278,12 +1318,88 @@ public class TextEditor extends ModulePanel {
 				&& !FileWorker.checkIfHasMoreThanNLines(toLoadFile, GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES);
 	}
 
+	// ------------------------------------------------------------------ workspace and files on a disk that comes later
+
+	private static final int DISK_CHECK_MS = 3000;
+	/** Files of the last session whose disk is not there yet */
+	private final List<String> awayFiles = new java.util.concurrent.CopyOnWriteArrayList<String>();
+	private Thread diskWaiter;
+
+	/** Files of the last session still waiting for their disk */
+	public List<String> awayFiles() {
+		return new ArrayList<String>(awayFiles);
+	}
+
+	/** The disk of the workspace may have another letter now: the new place is saved */
+	private void findWorkspaceAgain() {
+		File saved = new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath);
+		File found = DriveFinder.find(saved);
+		if (found != null && !found.equals(saved)) {
+			logger.info("The workspace moved with its disk: " + saved + " -> " + found);
+			currentConfiguration.getTextEditorOpt().defaultWorkspacePath = found.getAbsolutePath();
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "defaultWorspaceLocation", found.getAbsolutePath());
+		}
+	}
+
+	/** Looks every few seconds, in the background, for the workspace and the files whose disk is missing, and opens them when it is back */
+	public void waitForDisk() {
+		File workspace = new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath);
+		if (DriveFinder.isAway(workspace)) {
+			dynLblCurrentDir.setText(I18n.t("tree.waiting_disk"));
+			dynLblCurrentDir.setToolTipText(I18n.fmt("tree.disk_away", workspace.getAbsolutePath()));
+		}
+		if (diskWaiter != null && diskWaiter.isAlive()) {
+			return;
+		}
+		diskWaiter = new Thread(() -> {
+			try {
+				boolean waiting = true;
+				while (waiting) {
+					Thread.sleep(DISK_CHECK_MS);
+					String path = currentConfiguration.getTextEditorOpt().defaultWorkspacePath;
+					File saved = new File(path);
+					File found = DriveFinder.isAway(saved) || !saved.exists() ? DriveFinder.find(saved) : null;
+					List<String> back = new ArrayList<String>();
+					List<String> still = awayFiles();
+					for (String file : still) {
+						if (DriveFinder.find(new File(file)) != null) {
+							back.add(file);
+						}
+					}
+					boolean shown = saved.exists();
+					SwingUtilities.invokeLater(() -> diskIsBack(path, shown ? saved : found, back));
+					waiting = back.size() < still.size() || !shown && found == null && DriveFinder.isAway(saved);
+				}
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}, "TextEditor-diskWaiter");
+		diskWaiter.setDaemon(true);
+		diskWaiter.start();
+	}
+
+	/** The tree shows the workspace again, unless another one was chosen meanwhile; the files come back as tabs, without taking the front */
+	void diskIsBack(String askedFor, File workspace, List<String> files) {
+		if (workspace != null && askedFor.equals(currentConfiguration.getTextEditorOpt().defaultWorkspacePath)
+				&& I18n.t("tree.waiting_disk").equals(dynLblCurrentDir.getText())) {
+			dynLblCurrentDir.setText("");
+			setWorkspace(workspace);
+		}
+		CustomTabbedEditor editor = tabbedEditorsList.get(0);
+		for (String path : files) {
+			File file = awayFiles.remove(path) ? DriveFinder.find(new File(path)) : null;
+			if (file != null && !editor.isOpenInAnotherTab(null, file)) {
+				editor.addLazyTab(file, editor.viewerAtStart(file));
+			}
+		}
+	}
+
 	/** The file of the last session that is shown first: the selected one if it is still open, else the last one that exists */
 	private static String pickFrontTab(List<String> openedFiles, String selectedAtStart) {
 		String last = null;
 		if (openedFiles != null) {
 			for (String path : openedFiles) {
-				if (new File(path).exists()) {
+				if (DriveFinder.find(new File(path)) != null) {
 					if (path.equals(selectedAtStart)) {
 						return path;
 					}
@@ -1317,8 +1433,12 @@ public class TextEditor extends ModulePanel {
 				&& currentConfiguration.getTextEditorOpt().getOpenedFileList().size() != 0) {
 
 			for (String pathToOpen : currentConfiguration.getTextEditorOpt().getOpenedFileList()) {
-				File toLoadFile = new File(pathToOpen);
-				if (toLoadFile.exists()) {
+				File toLoadFile = DriveFinder.find(new File(pathToOpen));
+				if (toLoadFile == null) {
+					if (DriveFinder.isAway(new File(pathToOpen))) {
+						awayFiles.add(pathToOpen);
+					}
+				} else {
 					if (lazyLoading && !pathToOpen.equals(frontPath)) {
 						if (currentTabbedEditor.addLazyTab(toLoadFile, currentTabbedEditor.viewerAtStart(toLoadFile)) != null) {
 							lazyTabs++;
@@ -1384,6 +1504,9 @@ public class TextEditor extends ModulePanel {
 			// pin again the tabs that were pinned (after removing the empty one: a pinned tab goes to the front)
 			currentTabbedEditor.restorePinnedTabs(currentConfiguration.getTextEditorOpt().getPinnedFileList());
 
+			if (frontPath != null) {
+				frontPath = DriveFinder.find(new File(frontPath)).getAbsolutePath(); // its disk may have another letter now
+			}
 				// now try to select the old opened one (the one loaded above: the others stay empty until shown)
 			String toOpenAtStart = frontPath != null ? frontPath : currentConfiguration.getTextEditorOpt().selectedAtStart;
 			try {
@@ -1413,6 +1536,9 @@ public class TextEditor extends ModulePanel {
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "firstTimeOpened", false);
 		}
 
+		if (!awayFiles.isEmpty()) {
+			waitForDisk();
+		}
 		currentTabbedEditor.lazyLoadDeferred = false;
 		currentTabbedEditor.loadLazyContent(currentTabbedEditor.mainTabList.getSelectedIndex());
 		logger.info("Restored the tabs of the last session in " + (System.currentTimeMillis() - restoreStart) + " ms (" + lazyTabs + " of them load when shown)");

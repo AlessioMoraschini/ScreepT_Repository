@@ -681,19 +681,30 @@ public class QuickNotesPanelGuiTest {
 	// ------------------------------------------------------------------ workspaces, close
 
 	@Test
-	public void workspaceComboSwitchesTheNotesShown() throws Exception {
+	public void workspaceTreeSwitchesTheNotesShown() throws Exception {
 		add("main note");
 		final String other = workspaces.create("Shopping");
 		workspaces.setCurrent(QuickNotesWorkspaces.MAIN_ID);
 		workspaces.store(other).addFirst("eggs");
-		call(panel, "refreshWorkspaceCombo");
-		@SuppressWarnings("unchecked")
-		final JComboBox<Object> box = (JComboBox<Object>) get(panel, "workspaceBox");
-		assertEquals(2, box.getItemCount());
+		final AtomicInteger menus = new AtomicInteger();
+		final WorkspacePicker picker = edt(new Callable<WorkspacePicker>() {
+			@Override
+			public WorkspacePicker call() {
+				return new WorkspacePicker(workspaces, 300, id -> {
+					try {
+						GuiTestSupport.call(panel, "switchWorkspace", id);
+					} catch (Exception e) {
+						throw new AssertionError(e);
+					}
+				}, (id, e) -> menus.incrementAndGet());
+			}
+		});
+		assertEquals(2, picker.tree.getRowCount());
 		edt(new Runnable() {
 			@Override
 			public void run() {
-				box.setSelectedIndex(1);
+				picker.tree.setSelectionRow(1);
+				picker.tree.getActionMap().get("qn-pick").actionPerformed(null);
 			}
 		});
 		flushEdt();

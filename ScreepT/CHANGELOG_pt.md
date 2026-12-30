@@ -1,3 +1,25 @@
+## 0.9.134 - 2026-12-30
+
+> Uma casa nova para o chat, notas em conjunto, Google Drive reencontrado
+
+### New
+- **Notas rápidas, workspaces dentro de workspaces.** Até quatro níveis, como pastas, escolhidos numa árvore, com os favoritos e os últimos usados no topo.
+- **Notas rápidas, workspaces partilhados.** Várias pessoas escrevem nas mesmas notas através de uma pasta que todas veem (Google Drive, OneDrive, Dropbox, um disco de rede), sem dar nenhuma conta ao ScreepT. Funciona também sem ligação e junta tudo depois; se duas pessoas mudarem a mesma nota ficam os dois textos. Nessa pasta as notas são texto simples: quem a vê pode lê-las.
+- Editor de ficheiros: workspaces favoritos, no topo do menu dos workspaces.
+- Chat seguro: cópia de segurança e restauro de chaves, contactos, grupos e chats guardados num só ficheiro cifrado, o mesmo no PC e no Android.
+- Chat seguro: confirmações de leitura, que se podem desligar.
+- Chat seguro: quanto tráfego do dia foi usado no servidor, nas definições e antes de enviar um ficheiro. Política de privacidade a um clique.
+
+### Improved
+- **Chat seguro, servidor novo e muito mais rápido:** `https://chat.am-design-development.com/v1`, aberto a todos, com [código aberto](https://github.com/AlessioMoraschini/scpt-link-relay). Quem tinha o servidor do ScreepT passa para lá sozinho, qualquer outro endereço mantém-se. **Você e os seus contactos têm de usar o mesmo servidor: eles também têm de atualizar** (0.6.7 ou posterior no Android).
+- Chat seguro: eliminar para todos funciona também com ficheiros e grupos. Uma chave nova pede uma palavra-passe com pelo menos 16 caracteres e mostra se é robusta.
+- Os agradecimentos citam Agostino Buttarelli, amigo e primeiro verdadeiro testador do ScreepT.
+
+### Fixed
+- **Google Drive e outros discos que chegam tarde.** Se o disco não estiver pronto quando o ScreepT arranca, o workspace, os recentes e os ficheiros abertos já não se perdem: abrem-se sozinhos quando ele chega, mesmo que tenha mudado a letra ou o caminho de uma pasta partilhada.
+- Chat seguro: um ficheiro enviado no preciso momento em que o outro lado devolvia a linha podia perder-se.
+- Editor de ficheiros: a colagem em bloco volta a funcionar com Java 9 e posteriores.
+
 ## 0.9.133 - 2026-12-29
 
 > Espaço para muito mais pessoas no mesmo servidor

@@ -105,6 +105,7 @@ import screept.gui.panels.home.HomeActions;
 import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
 import screept.gui.utils.BetaNotice;
 import screept.plugins.ScreepTApplicationApi;
+import various.common.light.files.DriveFinder;
 import various.common.light.files.om.FileNamed;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.MenuSetter;
@@ -1029,7 +1030,7 @@ public class MainMenuBar {
 			Collections.reverse(valueCopy);
 			mnLastOpenedFile.removeAll();
 			for (FileNamed file : valueCopy) {
-				if (file.mFile != null && file.mFile.exists()) {
+				if (file.mFile != null && (file.mFile.exists() || DriveFinder.isAway(file.mFile))) { // a disk not mounted yet comes back
 					JMenuItem newOccurrence = new JMenuItem(file.toString());
 					newOccurrence.setFont(GeneralConfig.MENU_LASTFILES_FONT);
 					try {
@@ -1058,7 +1059,7 @@ public class MainMenuBar {
 			Collections.reverse(valueCopy);
 			mnLastWorkspaces.removeAll();
 			for (FileNamed file : valueCopy) {
-				if (file.mFile != null && file.mFile.exists()) {
+				if (file.mFile != null && (file.mFile.exists() || DriveFinder.isAway(file.mFile))) { // a disk not mounted yet comes back
 					JMenuItem newOccurrence = new JMenuItem(file.toString());
 					newOccurrence.setFont(GeneralConfig.MENU_LASTFILES_FONT);
 					try {
@@ -1179,8 +1180,10 @@ public class MainMenuBar {
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							File toLoad = new File(target.getToolTipText());
-							if (toLoad.exists()) {
+							File toLoad = reachable(new File(target.getToolTipText()));
+							if (toLoad == null) {
+								return;
+							} else if (toLoad.exists()) {
 								ctx.textEditor().getCurrentTabEditor().loadFile(toLoad);
 							} else {
 								ctx.textEditor().dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));
@@ -1191,6 +1194,16 @@ public class MainMenuBar {
 				}
 			}
 		});
+	}
+
+	/** The file where its disk is now; null, after telling it, when the disk is not there at the moment */
+	private File reachable(File saved) {
+		File found = DriveFinder.find(saved);
+		if (found == null && DriveFinder.isAway(saved)) {
+			ctx.textEditor().dialogHelper.error(I18n.fmt("tree.disk_away", saved.getAbsolutePath()), I18n.t("tree.workspace_menu_tip"));
+			return null;
+		}
+		return found == null ? saved : found;
 	}
 
 	public void addListenerToJMenuItemLastWorkspaces(final JMenuItem target) {
@@ -1209,8 +1222,10 @@ public class MainMenuBar {
 					SwingUtilities.invokeLater(new Runnable() {
 						@Override
 						public void run() {
-							File toLoad = new File(target.getToolTipText());
-							if (toLoad.exists() && toLoad.isDirectory()) {
+							File toLoad = reachable(new File(target.getToolTipText()));
+							if (toLoad == null) {
+								return;
+							} else if (toLoad.exists() && toLoad.isDirectory()) {
 								ctx.textEditor().setWorkspace(toLoad);
 							} else {
 								ctx.textEditor().dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));

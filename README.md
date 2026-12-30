@@ -276,6 +276,10 @@ ScreepT is open source under the [Apache License 2.0](LICENSE) (attributions in 
 
 The software is provided "as is", without warranty, and you use it at your own risk: see the terms of use shown at the first start ([`ScreepT/ROOT_DIR_APP_FILES/License_ScreepT.html`](ScreepT/ROOT_DIR_APP_FILES/License_ScreepT.html)). Third-party libraries keep their own licenses (see `ScreepT/ROOT_DIR_APP_FILES/Libraries_licenses` in the application).
 
+## Thanks
+
+To [Agostino Buttarelli](https://github.com/Agobut), friend and first real tester of ScreepT, for the great help since the very first versions.
+
 ## Author
 
 Alessio Moraschini, AM-Design-Development: [am-design-development.com](https://www.am-design-development.com)

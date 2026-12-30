@@ -1,3 +1,25 @@
+## 0.9.134 - 2026-12-30
+
+> Ein neues Zuhause für den Chat, gemeinsame Notizen, Google Drive wiedergefunden
+
+### New
+- **Schnellnotizen, Workspaces in Workspaces.** Bis zu vier Ebenen, wie Ordner, in einem Baum wählbar, mit Favoriten und zuletzt verwendeten ganz oben.
+- **Schnellnotizen, geteilte Workspaces.** Mehrere Personen schreiben in denselben Notizen über einen Ordner, den alle sehen (Google Drive, OneDrive, Dropbox, Netzlaufwerk), ohne ScreepT ein Konto zu geben. Es geht auch ohne Verbindung und wird später zusammengeführt; ändern zwei dieselbe Notiz, bleiben beide Texte. Die Notizen sind dort einfacher Text: Wer den Ordner sieht, kann sie lesen.
+- Datei-Editor: Favoriten für Workspaces, oben im Workspace-Menü.
+- Sicherer Chat: Sicherung und Wiederherstellung von Schlüsseln, Kontakten, Gruppen und gespeicherten Chats in einer verschlüsselten Datei, gleich auf PC und Android.
+- Sicherer Chat: Lesebestätigungen, die man abschalten kann.
+- Sicherer Chat: wie viel vom Tagesverkehr auf dem Server verbraucht ist, in den Einstellungen und vor dem Senden einer Datei. Datenschutzerklärung mit einem Klick.
+
+### Improved
+- **Sicherer Chat, neuer und viel schnellerer Server:** `https://chat.am-design-development.com/v1`, offen für alle, mit [Open-Source-Code](https://github.com/AlessioMoraschini/scpt-link-relay). Wer den Server von ScreepT hatte, wechselt von selbst, jede andere Adresse bleibt. **Du und deine Kontakte müsst denselben Server nutzen: Auch sie müssen aktualisieren** (0.6.7 oder neuer auf Android).
+- Sicherer Chat: Für alle löschen geht auch mit Dateien und Gruppen. Ein neuer Schlüssel verlangt ein Passwort mit mindestens 16 Zeichen und zeigt, wie stark es ist.
+- Die Danksagung nennt Agostino Buttarelli, Freund und erster echter Tester von ScreepT.
+
+### Fixed
+- **Google Drive und andere Laufwerke, die spät kommen.** Ist das Laufwerk beim Start von ScreepT nicht bereit, gehen Workspace, letzte Workspaces und offene Dateien nicht mehr verloren: Sie öffnen sich von selbst, sobald es da ist, auch wenn sich der Buchstabe oder der Pfad eines geteilten Ordners geändert hat.
+- Sicherer Chat: Eine Datei, die genau in dem Moment gesendet wurde, in dem die andere Seite die Leitung zurückgab, konnte verloren gehen.
+- Datei-Editor: Das Einfügen von Blöcken funktioniert wieder mit Java 9 und neuer.
+
 ## 0.9.133 - 2026-12-29
 
 > Platz für viel mehr Menschen auf demselben Server

@@ -39,8 +39,10 @@ import java.util.Map;
  */
 public final class LinkServerClient {
 
-	/** The server of the ScreepT website: pre-filled in the chat settings, but nothing is sent to it until a chat is set to use it */
-	public static final String DEFAULT_URL = "https://www.am-design-development.com/wp-json/scpt-link/v1";
+	/** The server of ScreepT: pre-filled in the chat settings, but nothing is sent to it until a chat is set to use it */
+	public static final String DEFAULT_URL = "https://chat.am-design-development.com/v1";
+	/** The default until 0.9.133, switched off: who had it goes to the new one */
+	public static final String OLD_DEFAULT_URL = "https://www.am-design-development.com/wp-json/scpt-link/v1";
 
 	private static final int CONNECT_MILLIS = 10000;
 	private static final int READ_MILLIS = 15000;
@@ -106,6 +108,8 @@ public final class LinkServerClient {
 		public final boolean codeRequired;
 		public final boolean signatures;
 		public final int pipeWaitMax;
+		/** The same, for who asks it only while two people write; 0 from servers that do not know it */
+		public final int pipeWaitTalk;
 		public final int pipeChunkMax;
 		public final int mailboxBlobMax;
 		/** The address the server sees us coming from, empty from servers before 0.1.4 */
@@ -122,8 +126,43 @@ public final class LinkServerClient {
 			this.signatures = Boolean.TRUE.equals(m.get("signatures"));
 			Map<String, Object> limits = obj(m.get("limits"));
 			this.pipeWaitMax = (int) num(limits, "pipe_wait_max");
+			this.pipeWaitTalk = (int) num(limits, "pipe_wait_talk");
 			this.pipeChunkMax = (int) num(limits, "pipe_chunk_max");
 			this.mailboxBlobMax = (int) num(limits, "mailbox_blob_max");
+		}
+	}
+
+	/** How much of the traffic of today was used, in bytes: above the limit files go slowly, texts do not */
+	public static final class Traffic {
+		private final long chatUsed;
+		private final long chatLimit;
+		private final long addressUsed;
+		private final long addressLimit;
+		/** When the count starts again */
+		public final long resetsSeconds;
+
+		public Traffic(Map<String, Object> m) {
+			Map<String, Object> chat = obj(m.get("chat"));
+			Map<String, Object> address = obj(m.get("address"));
+			this.chatUsed = num(chat, "used");
+			this.chatLimit = num(chat, "limit");
+			this.addressUsed = num(address, "used");
+			this.addressLimit = num(address, "limit");
+			this.resetsSeconds = num(m, "resets");
+		}
+
+		private boolean chatIsNearer(long more) {
+			return chatLimit > 0 && (addressLimit <= 0 || (double) (chatUsed + more) / chatLimit > (double) (addressUsed + more) / addressLimit);
+		}
+
+		/** Of the limit that comes first (of this chat, or of the network we are in), with so many bytes more */
+		public int percent(long more) {
+			long limit = limit(more);
+			return limit <= 0 ? 0 : (int) Math.min(999, Math.round(100.0 * ((chatIsNearer(more) ? chatUsed : addressUsed) + more) / limit));
+		}
+
+		public long limit(long more) {
+			return chatIsNearer(more) ? chatLimit : addressLimit;
 		}
 	}
 
@@ -326,6 +365,19 @@ public final class LinkServerClient {
 			}
 		}
 		return poll;
+	}
+
+	/** @param token of a chat in progress, or null; @return null when this server does not count */
+	public Traffic traffic(byte[] token) throws IOException {
+		try {
+			Traffic t = new Traffic(call("GET", token == null ? "/usage" : "/usage?chat=" + hex(token), null, READ_MILLIS));
+			return t.limit(0) > 0 ? t : null;
+		} catch (ServerException e) {
+			if (e.status() == 404) {
+				return null;
+			}
+			throw e;
+		}
 	}
 
 	public void pipeClose(byte[] token, int side) throws IOException {

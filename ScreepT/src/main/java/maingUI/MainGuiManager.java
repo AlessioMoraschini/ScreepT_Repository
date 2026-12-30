@@ -408,6 +408,12 @@ public class MainGuiManager {
 					}
 				}
 			}
+			// files on a disk that is not back yet: they are opened at the next start
+			for (String away : initTxtWriter.awayFiles()) {
+				if (!currentConfiguration.getTextEditorOpt().getOpenedFileList().contains(away)) {
+					currentConfiguration.getTextEditorOpt().getOpenedFileList().add(away);
+				}
+			}
 			currentConfiguration.getTextEditorOpt().setSecondPanelFileList(secondPanelFiles);
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "secondPanelFilesAtStart",
 					currentConfiguration.listToString(secondPanelFiles));

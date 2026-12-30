@@ -26,9 +26,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.SecureLink;
+import screept.crypter.link.server.HttpPipeSocket;
+import screept.crypter.link.server.LinkServerClient;
 
 /**
  * An established SCPT-Link session over a socket. Frames are a 2 byte length and the ciphertext. {@link #receive()}
@@ -58,6 +61,11 @@ public final class LinkConnection implements Closeable {
 	}
 
 	static void writeWire(OutputStream out, byte[] wire) throws IOException {
+		out.write(framed(wire));
+		out.flush();
+	}
+
+	private static byte[] framed(byte[] wire) throws IOException {
 		if (wire.length > 65535) {
 			throw new IOException("Frame too long");
 		}
@@ -65,8 +73,7 @@ public final class LinkConnection implements Closeable {
 		all[0] = (byte) (wire.length >>> 8);
 		all[1] = (byte) wire.length;
 		System.arraycopy(wire, 0, all, 2, wire.length);
-		out.write(all);
-		out.flush();
+		return all;
 	}
 
 	static byte[] readWire(DataInputStream in) throws IOException {
@@ -111,6 +118,11 @@ public final class LinkConnection implements Closeable {
 		return atServer;
 	}
 
+	/** What this chat has used of the server today; null when it does not pass there, or the server does not count */
+	LinkServerClient.Traffic traffic() throws IOException {
+		return socket instanceof HttpPipeSocket ? ((HttpPipeSocket) socket).traffic() : null;
+	}
+
 	boolean isDirect() {
 		return direct;
 	}
@@ -136,6 +148,14 @@ public final class LinkConnection implements Closeable {
 
 	public synchronized void send(int type, byte[] data) throws IOException, CryptoException {
 		writeWire(out, link.seal(type, data));
+	}
+
+	/** Several frames of the same type that leave together: through the server each departure costs a round trip. Texts wait for them. */
+	synchronized void send(int type, List<byte[]> all) throws IOException, CryptoException {
+		for (byte[] data : all) {
+			out.write(framed(link.seal(type, data)));
+		}
+		out.flush();
 	}
 
 	public void sendText(String text) throws IOException, CryptoException {

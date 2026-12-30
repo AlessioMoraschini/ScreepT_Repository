@@ -1,3 +1,25 @@
+## 0.9.134 - 2026-12-30
+
+> Una casa nueva para el chat, notas en común, Google Drive recuperado
+
+### New
+- **Notas rápidas, workspaces dentro de workspaces.** Hasta cuatro niveles, como carpetas, que se eligen en un árbol, con los favoritos y los últimos usados arriba.
+- **Notas rápidas, workspaces compartidos.** Varias personas escriben en las mismas notas a través de una carpeta que todas ven (Google Drive, OneDrive, Dropbox, un disco de red), sin dar ninguna cuenta a ScreepT. Funciona también sin conexión y lo une todo después; si dos personas cambian la misma nota quedan los dos textos. En esa carpeta las notas son texto simple: quien la ve puede leerlas.
+- Editor de archivos: workspaces favoritos, arriba en el menú de workspaces.
+- Chat seguro: copia de seguridad y restauración de claves, contactos, grupos y chats guardados en un solo archivo cifrado, el mismo en PC y Android.
+- Chat seguro: confirmaciones de lectura, que se pueden desactivar.
+- Chat seguro: cuánto tráfico del día se ha usado en el servidor, en los ajustes y antes de enviar un archivo. Política de privacidad a un clic.
+
+### Improved
+- **Chat seguro, servidor nuevo y mucho más rápido:** `https://chat.am-design-development.com/v1`, abierto a todos, con [código abierto](https://github.com/AlessioMoraschini/scpt-link-relay). Quien tenía el servidor de ScreepT pasa solo, cualquier otra dirección se mantiene. **Tú y tus contactos debéis usar el mismo servidor: ellos también tienen que actualizar** (0.6.7 o posterior en Android).
+- Chat seguro: eliminar para todos funciona también con archivos y grupos. Una clave nueva pide una contraseña de al menos 16 caracteres y muestra lo robusta que es.
+- Los agradecimientos citan a Agostino Buttarelli, amigo y primer probador de verdad de ScreepT.
+
+### Fixed
+- **Google Drive y otros discos que llegan tarde.** Si el disco no está listo cuando arranca ScreepT, el workspace, los recientes y los archivos abiertos ya no se pierden: se abren solos cuando llega, aunque haya cambiado la letra o la ruta de una carpeta compartida.
+- Chat seguro: un archivo enviado justo cuando el otro lado devolvía la línea podía perderse.
+- Editor de archivos: el pegado en bloque vuelve a funcionar con Java 9 y posteriores.
+
 ## 0.9.133 - 2026-12-29
 
 > Sitio para mucha más gente en el mismo servidor

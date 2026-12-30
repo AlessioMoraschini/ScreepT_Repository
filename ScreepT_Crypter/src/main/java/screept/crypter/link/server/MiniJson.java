@@ -35,9 +35,11 @@ final class MiniJson {
 
 	private final String s;
 	private int pos;
+	private int escape;
 
 	private MiniJson(String s) {
 		this.s = s;
+		this.escape = s.indexOf('\\');
 	}
 
 	static Object parse(String text) throws IOException {
@@ -193,9 +195,24 @@ final class MiniJson {
 		}
 	}
 
+	/** Where the next backslash is, looked for once: a file in an answer has none, and it is read in one go */
+	private int nextEscape() {
+		if (escape >= 0 && escape < pos) {
+			escape = s.indexOf('\\', pos);
+		}
+		return escape;
+	}
+
 	private String string() throws IOException {
-		StringBuilder b = new StringBuilder();
 		pos++;
+		int quote = s.indexOf('"', pos);
+		int slash = nextEscape();
+		if (quote >= 0 && (slash < 0 || slash > quote)) {
+			String plain = s.substring(pos, quote);
+			pos = quote + 1;
+			return plain;
+		}
+		StringBuilder b = new StringBuilder();
 		while (true) {
 			if (pos >= s.length()) {
 				throw bad("unterminated string");

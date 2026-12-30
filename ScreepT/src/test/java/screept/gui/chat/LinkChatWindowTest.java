@@ -1346,6 +1346,13 @@ public class LinkChatWindowTest {
 		}
 	}
 
+	private static java.util.Map<String, Object> part(long usedMb, long limitMb) {
+		java.util.Map<String, Object> m = new java.util.HashMap<String, Object>();
+		m.put("used", usedMb << 20);
+		m.put("limit", limitMb << 20);
+		return m;
+	}
+
 	private void dialogsFit(String code) throws Exception {
 		String id = manager().groups().create("Trip " + code, "Me");
 		waitFor("the group", () -> item("Trip " + code) != null);
@@ -1386,6 +1393,20 @@ public class LinkChatWindowTest {
 			return false;
 		});
 		assertTrue(manager().saveServerSettings("http://127.0.0.1:9", "", "", false)); // never the real one from a test
+		java.util.Map<String, Object> used = new java.util.HashMap<String, Object>();
+		used.put("chat", part(290, 300));
+		used.put("address", part(300, 500));
+		for (long size : new long[] { 1 << 20, 48 << 20 }) {
+			JDialog t = GuiTestSupport.edt(() -> {
+				JDialog x = new JDialog(frame);
+				x.setContentPane((javax.swing.JPanel) GuiTestSupport.call(frame, "trafficPanel", new screept.crypter.link.server.LinkServerClient.Traffic(used), size));
+				x.pack();
+				return x;
+			});
+			assertTrue("traffic " + t.getSize(), t.getWidth() < 600 && t.getHeight() < 320);
+			shot(t, code + "9-traffic-" + (size >> 20));
+			dispose(t);
+		}
 		GuiTestSupport.set(manager(), "serverStatus", LinkSessionManager.SERVER_CLOSED);
 		GuiTestSupport.call(frame, "settingsDialog");
 		assertTrue(asked.contains("settings"));

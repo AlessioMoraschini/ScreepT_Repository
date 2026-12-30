@@ -78,6 +78,7 @@ import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.TextEditor;
+import various.common.light.files.DriveFinder;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
 import various.common.light.files.om.FileNamed;
@@ -741,7 +742,12 @@ public class TextEditorUtils {
 		CustomTabbedEditor currentTabEditor = currentTextEditor.getCurrentTabEditor();
 
 		// WORKSPACE VALIDATION
-		if(workspaceRoot == null || workspaceRoot.getName().equals("") || !workspaceRoot.exists()) {
+		if (DriveFinder.isAway(workspaceRoot)) {
+			// Google Drive is mounted some time after the login: the editor waits for it, the user has nothing to choose
+			currentTextEditor.waitForDisk();
+			return;
+		}
+		if(workspaceRoot == null || !workspaceRoot.exists()) {
 			currentTextEditor.toggleButtonFileTreeNewWorkspace.doClick(0);
 			logger.info("Tree refresh from workspace skipped, workspace is null or it doese not exist. Redirecting to new workspace selection");
 			return;
