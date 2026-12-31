@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.FileVisitor;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
@@ -15,6 +14,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
+
+import gui.commons.utils.ntfs.FastFileTree;
 
 /**
  * Names of all the files under a folder, read once and kept in memory: typing in the search box only filters this list
@@ -62,7 +63,7 @@ class FileNameIndex {
 			return;
 		}
 		try {
-			Files.walkFileTree(root.toPath(), new FileVisitor<Path>() {
+			FastFileTree.walk(root.toPath(), new FileVisitor<Path>() {
 				@Override
 				public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
 					if (cancelled.get()) {

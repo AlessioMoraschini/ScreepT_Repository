@@ -12,7 +12,6 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -34,6 +33,7 @@ import javax.swing.SwingUtilities;
 
 import org.apache.commons.io.FilenameUtils;
 
+import gui.commons.utils.ntfs.FastFileTree;
 import gui.texteditor.commons.filesearch.FileSearchActions;
 import gui.texteditor.commons.filesearch.resultview.FileSearchResultViewer;
 import gui.texteditor.commons.logsearch.SearchMonitor;
@@ -141,7 +141,7 @@ public class FileContentSearch {
 			final long[] sums = new long[2];
 			for(File root : rawSources) {
 				try {
-					Files.walkFileTree(root.toPath(), new SimpleFileVisitor<Path>() {
+					FastFileTree.walk(root.toPath(), new SimpleFileVisitor<Path>() {
 						@Override
 						public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
 							if(!(attrs.isRegularFile() || attrs.isSymbolicLink()))
@@ -295,7 +295,7 @@ public class FileContentSearch {
 				if(stopSearch.get())
 					break;
 				try {
-					Files.walkFileTree(root.toPath(), new SimpleFileVisitor<Path>() {
+					FastFileTree.walk(root.toPath(), new SimpleFileVisitor<Path>() {
 						@Override
 						public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
 							if(!(attrs.isRegularFile() || attrs.isSymbolicLink()))
@@ -671,7 +671,7 @@ public class FileContentSearch {
 	private static void collectFiles(File dir, List<File> out, LazyProgress progress) {
 		final int[] seen = {0};
 		try {
-			Files.walkFileTree(dir.toPath(), new SimpleFileVisitor<Path>() {
+			FastFileTree.walk(dir.toPath(), new SimpleFileVisitor<Path>() {
 				@Override
 				public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
 					if(attrs.isRegularFile() || attrs.isSymbolicLink())
