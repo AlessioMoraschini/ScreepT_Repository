@@ -1212,7 +1212,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<p><b>CreepT and the SCP2 format: design, measurements and known limits</b><br>
 				A.M. Design and Development. SCP2 version 2, analysed on ScreepT 0.9.118, December 2026.</p>
 
-				<p><span class="highlightBoldedGrey">Status:</span> beta. This paper is written by the developers of the program. It has not been peer reviewed, the code has not been independently audited and the design has not been formally verified. Read it as a description you can check and try to disprove, not as a promise of security.</p>
+				<p><span class="highlightBoldedGrey">Status:</span> beta. This paper is written by the developers of the program. It has not been peer reviewed, the code has not been independently audited. Some properties of the design have a machine-checked proof (section 8): it covers the design, not the code. Read it as a description you can check and try to disprove, not as a promise of security.</p>
 
 				<h3>Abstract</h3>
 				<p>CreepT is the encryption module of ScreepT, a portable desktop application written in Java 8 with no native code for its cryptography. Its file format, SCP2, combines a memory-hard password hash (Argon2id or scrypt), a per-layer key schedule, a key commitment and chunked authenticated encryption (AES-GCM, optionally cascaded with ChaCha20-Poly1305). It also offers a public key mode that combines X25519 with the post-quantum ML-KEM-768, and a mode that hides the encrypted data in a picture. We describe the construction, report what we measured, and list the weaknesses we know of, including two in the picture mode that we found while writing this paper and fixed before publishing it. The last section is an invitation to break it.</p>
@@ -1282,6 +1282,16 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<p><b>Throughput.</b> Intel Core i7-11800H (8 cores, 16 threads), Windows 11. In memory, 128 MiB of different random data at every run, two warm-up runs, median of seven, chunks in parallel, key derivation excluded.</p>
 				<table border="1" cellpadding="6" cellspacing="0">
 					<tr><th>Mode</th><th>Java 8u162, encrypt / decrypt</th><th>Java 17.0.12, encrypt / decrypt</th><th>Key derivation, once (Java 8)</th></tr>
+				<p><b>Machine-checked proofs (December 2026).</b> The framing described in section 3 is also modelled in the proof assistant Lean 4, and these statements are proved for files of any length:</p>
+				<ul>
+					<li>a file that is accepted gives back exactly the original text: no block cut, swapped, copied or added;</li>
+					<li>what is released before an error is a true beginning of the text, and it is complete only when the end is reached without errors;</li>
+					<li>in a cascade, one layer that authenticates is enough, whatever the other one does;</li>
+					<li>two blocks written with the same key never share a nonce, as long as the prefixes of the files are different;</li>
+					<li>two different headers never have the same bytes;</li>
+					<li>a version 2 file accepted with two different sets of keys gives a collision of SHA-256 or of HMAC-SHA256.</li>
+				</ul>
+				<p>The proofs assume that nobody without the key can make a new block that opens, which is what AES-GCM and ChaCha20-Poly1305 are designed for. They say <b>nothing</b> about confidentiality, the strength of the primitives or of the password, the public key envelopes, the Shuffle layer, sets of files, side channels, and the Java code: the code is tied to the format by its tests, and by an independent reader, written from the specification with OpenSSL only, that opened all our sample files. The file is <i>ScreepT_Crypter/formal/Scp2.lean</i>: anybody can check it again in a few seconds.</p>
 					<tr><td>AES-128</td><td>237 / 221 MB/s</td><td>1587 / 1411 MB/s</td><td>0.13 s</td></tr>
 					<tr><td>Standard</td><td>237 / 218 MB/s</td><td>1812 / 1506 MB/s</td><td>0.13 s</td></tr>
 					<tr><td>Maximum</td><td>125 / 118 MB/s</td><td>1401 / 1224 MB/s</td><td>0.47 s</td></tr>
@@ -1294,7 +1304,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<p><img src="Images/creept-stego.png" alt="Line chart: with the old format 96 bits stay identical across pictures made with the same password, with the new format none do" width="640"/></p>
 				<p>We then tested the fix itself, and the first way we stored the salt was wrong: it filled the first 128 colour values. On a white screenshot or a smooth gradient about 64 of them were altered, against fewer than one in an average window of the same size, and a one-line detector without the password flagged 80 pictures out of 80. That layout was never released. With the salt stored as parities the same detector flagged 0 out of 400 (0.8 to 0.9 altered values where the salt used to be, 0.85 elsewhere). This rules out that detector, not better ones.</p>
 				<p>Pictures made by ScreepT up to 0.9.117 still open, and remain detectable: hide the data again if that matters. One limit is inherent and stays: the copies made by the split mode come from the same cover photo, so comparing two of them shows that they were modified, as does comparing any picture with its original. <b>The content stays encrypted</b> in all these cases. Never publish the original cover.</p>
-				<p><b>9.2 Key commitment: young, and only in version 2.</b> AES-GCM and ChaCha20-Poly1305 do not bind a ciphertext to a single key. Version 2 adds the commitment of section 4, a common construction which, as used here, nobody outside the project has reviewed. Files of version 1, written up to ScreepT 0.9.117, have no commitment, and the reader still opens them: a malicious author can therefore still hand over a version 1 file that opens to different content with different keys.</p>
+				<p><b>9.2 Key commitment: young, and only in version 2.</b> AES-GCM and ChaCha20-Poly1305 do not bind a ciphertext to a single key. Version 2 adds the commitment of section 4, a common construction which, as used here, nobody outside the project has reviewed (the reduction to a hash collision is proved, section 8). Files of version 1, written up to ScreepT 0.9.117, have no commitment, and the reader still opens them: a malicious author can therefore still hand over a version 1 file that opens to different content with different keys.</p>
 				<p><b>9.3 No sender authentication.</b> Anyone who knows your public key can encrypt a file for you. Anyone who can open a file knows its file key, so a recipient of a multi-recipient file could forge a modified version for the others. There are no signatures.</p>
 				<p><b>9.4 Post-quantum, with conditions.</b> A public key file resists a quantum adversary only if it was encrypted for post-quantum keys alone (section 6); files made with older keys rely on X25519. The password modes use only symmetric cryptography and hashing, where Grover's algorithm roughly halves the key length: comfortable for AES-256 and ChaCha20, less so for the AES-128 mode.</p>
 				<p><b>9.5 Metadata and sets of files.</b> Sizes are not padded. In the file-by-file and zip modes, names and folder structure are visible; the default single-archive mode hides both. The set information of section 3 detects renamed, swapped, missing and foreign files, within limits: it cannot notice that a whole folder was deleted or replaced by an older complete copy of itself, it does not cover empty folders, and folders encrypted by version 1 have none.</p>
@@ -1310,6 +1320,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li>break the key commitment (9.2): one version 2 file that opens with two different keys;</li>
 					<li>detect or extract hidden data from a single picture, without the original;</li>
 					<li>find a mistake in our ML-KEM-768 code, or a way to make a file fall back to X25519 alone without the sender noticing;</li>
+					<li>show that our Lean model does not match the format, or that a hypothesis of it is false in practice;</li>
 					<li>measure timing leaks in our Argon2, ChaCha20-Poly1305, X25519 or ML-KEM code;</li>
 					<li>find secrets left behind in memory, temporary files or logs.</li>
 				</ul>
