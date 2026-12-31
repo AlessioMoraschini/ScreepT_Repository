@@ -79,6 +79,7 @@ import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
 import java.util.function.Supplier;
 import javax.swing.UIManager;
+import javax.swing.ToolTipManager;
 import javax.swing.text.JTextComponent;
 
 import org.apache.log4j.Logger;
@@ -111,6 +112,7 @@ import various.common.light.gui.Fonts;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.MenuSetter;
 import various.common.light.om.LimitedConcurrentList;
+import screept.general.utils.ProcessRights;
 
 /**
  * Menu bar of the main window: menus, items, top-right toggles, recent files/workspaces lists.
@@ -182,6 +184,7 @@ public class MainMenuBar {
 			JMenuItem mntmOptimizeResourcesUsage;
 			JMenuItem mntmPinApplicationOnTop;
 			JMenuItem mntmLanguage;
+			JMenuItem mntmRights;
 			JMenuItem mntmContextHelp;
 
 	CustomJmenuItem mntmNewFile;
@@ -318,7 +321,7 @@ public class MainMenuBar {
 
 				while (MainGUI.mainAppRunning) {
 
-					MainGUI.BASE_TITLE = I18n.fmt("ui.user_is_using_app", ctx.config().getGenOpt().getUserName(), GeneralConfig.APPLICATION_NAME);
+					MainGUI.BASE_TITLE = ProcessRights.current().titlePrefix() + I18n.fmt("ui.user_is_using_app", ctx.config().getGenOpt().getUserName(), GeneralConfig.APPLICATION_NAME);
 
 					if(ctx.navigator().isTextEditorActive(false)) {
 						ctx.frame().setTitle(MainGUI.BASE_TITLE + " - " + I18n.t("app.text_editor"));
@@ -344,6 +347,7 @@ public class MainMenuBar {
 
 	/** Size of the icons on the right of the bar, compared with their images */
 	private static final double TOP_RIGHT_ICON_SCALE = 0.82;
+	private static final int RIGHTS_TIP_MS = 60000;
 
 	/******************  BEGIN MAIN MENU-BAR SETUP  *****************************/
 
@@ -410,6 +414,7 @@ public class MainMenuBar {
 			sizeTopRightElement(toggle, new Dimension(36, 25));
 
 		sizeTopRightElement(mntmOptimizeResourcesUsage, new Dimension(36, 25));
+		sizeTopRightElement(mntmRights, new Dimension(36, 25));
 		sizeTopRightElement(mntmLanguage, new Dimension(36, 25));
 		sizeTopRightElement(mntmPinApplicationOnTop, new Dimension(36, 25));
 		sizeTopRightElement(mntmContextHelp, new Dimension(36, 25));
@@ -449,6 +454,8 @@ public class MainMenuBar {
 
 		menuBar.add(mntmOptimizeResourcesUsage);
 		mntmOptimizeResourcesUsage.setMargin(menuEntryMargin);
+		menuBar.add(mntmRights);
+		mntmRights.setMargin(menuEntryMargin);
 		menuBar.add(mntmLanguage);
 		mntmLanguage.setMargin(menuEntryMargin);
 		menuBar.add(mntmPinApplicationOnTop);
@@ -650,6 +657,7 @@ public class MainMenuBar {
 
 		// ICON ON RIGHT OF BAR
 		styleTopRightElement(mntmOptimizeResourcesUsage);
+		styleTopRightElement(mntmRights);
 		styleTopRightElement(mntmLanguage);
 		styleTopRightElement(mntmPinApplicationOnTop);
 		styleTopRightElement(mntmContextHelp);
@@ -1722,6 +1730,7 @@ public class MainMenuBar {
 		mntmOptimizeResourcesUsage = item("", () -> actions.optimizeResources(mntmOptimizeResourcesUsage));
 
 		AtomicBoolean restarting = new AtomicBoolean();
+		createRights(restarting);
 		mntmRestart = item(I18n.t("app.restart"), MenuActions.once(restarting, () -> MainGuiManager.restartApplication(false)));
 		mntmRestartAsAdmin = item(I18n.t("app.restart_as_administrator"), MenuActions.once(restarting, () -> MainGuiManager.restartApplication(true)));
 		mntmExit = item(I18n.t("common.exit"), MenuActions.once(MainGuiManager::askForExit));
@@ -1731,6 +1740,49 @@ public class MainMenuBar {
 
 		mntmFullScreenMode = item(I18n.t("app.full_screen_mode"), actions::toggleFullScreen);
 		mntmImmersiveMode = item(I18n.t("app.switch_immersive_mode_on_off_press"), () -> MainGUI.mainGuiUtils.immersiveModeToggle());
+	}
+
+	/** The shield: rights ScreepT runs with, what changes as administrator and how to switch */
+	private void createRights(AtomicBoolean restarting) {
+		ActionListener restart = MenuActions.once(restarting, () -> MainGuiManager.restartApplication(true));
+		mntmRights = item("", e -> {
+			ProcessRights rights = ProcessRights.current();
+			if (rights.canBecomeAdministrator()) {
+				restart.actionPerformed(e); // it asks for confirmation
+			} else {
+				MainGUI.dialogHelper.info(rights.description(), GeneralConfig.APPLICATION_SHORT_NAME);
+			}
+		});
+		mntmRights.setIcon(new ShieldIcon(20, false));
+		mntmRights.addMouseListener(new MouseAdapter() {
+			private int usualDelay;
+
+			@Override
+			public void mouseEntered(MouseEvent e) {
+				ToolTipManager tips = ToolTipManager.sharedInstance();
+				usualDelay = tips.getDismissDelay();
+				tips.setDismissDelay(RIGHTS_TIP_MS); // long to read
+				if (mntmRights.getToolTipText() != null) {
+					mntmRights.setToolTipText(ProcessRights.current().description()); // the language can have changed
+				}
+			}
+
+			@Override
+			public void mouseExited(MouseEvent e) {
+				if (usualDelay > 0) {
+					ToolTipManager.sharedInstance().setDismissDelay(usualDelay);
+				}
+			}
+		});
+		Thread reader = new Thread(() -> {
+			ProcessRights rights = ProcessRights.current();
+			SwingUtilities.invokeLater(() -> {
+				mntmRights.setIcon(new ShieldIcon(20, rights.isElevated()));
+				mntmRights.setToolTipText(rights.description());
+			});
+		}, "process-rights");
+		reader.setDaemon(true);
+		reader.start();
 	}
 
 	/** Load, import, save, export, reload and reset of the configuration (ini files) and of the panels */

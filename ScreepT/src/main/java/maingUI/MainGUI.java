@@ -63,6 +63,7 @@ import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.commons.guistyle.scale.UiScaleManager;
 import gui.commons.handlers.AlwaysOnTopManager;
+import gui.commons.handlers.ElevatedFileDrop;
 import gui.commons.handlers.EscapeToCloseHandler;
 import initializer.configs.arch.InitOwner;
 import initializer.configs.impl.INItializer;
@@ -216,6 +217,7 @@ public class MainGUI {
 				applyPreferredStyle();
 				EscapeToCloseHandler.install(mainFrameScreept);
 				AlwaysOnTopManager.install(mainFrameScreept);
+				ElevatedFileDrop.install();
 			});
 
 			loader.update("Resetting last viewed panel: " + currentConfiguration.getGenOpt().getLastPanelOpened() + " ...", 80, 0);
