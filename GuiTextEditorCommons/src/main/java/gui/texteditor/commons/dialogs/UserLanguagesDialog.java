@@ -48,6 +48,7 @@ import javax.swing.ListSelectionModel;
 import gui.commons.imagestudio.DialogFit;
 import gui.texteditor.commons.udl.UserLanguage;
 import gui.texteditor.commons.udl.UserLanguages;
+import various.common.light.gui.dialogs.msg.JOptionHelper;
 import various.common.light.i18n.I18n;
 
 /**
@@ -66,7 +67,7 @@ public final class UserLanguagesDialog {
 
 		final DefaultListModel<String> model = new DefaultListModel<String>();
 		final List<UserLanguage> current = new ArrayList<UserLanguage>();
-		final JList<String> list = new JList<String>(model);
+		final JList<String> list = I18n.userContent(new JList<String>(model));
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
 		final JTextField name = new JTextField(22);
@@ -148,7 +149,7 @@ public final class UserLanguagesDialog {
 		JButton btnDelete = new JButton(I18n.t("udl.delete"));
 		btnDelete.addActionListener(e -> {
 			int row = list.getSelectedIndex();
-			if (row >= 0 && row < current.size()) {
+			if (row >= 0 && row < current.size() && new JOptionHelper(dialog).confirmDelete(I18n.fmt("udl.delete_question", current.get(row).name), I18n.t("udl.title"))) {
 				try {
 					UserLanguages.delete(current.get(row));
 					reload.run();

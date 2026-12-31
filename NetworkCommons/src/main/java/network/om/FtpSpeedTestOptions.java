@@ -41,4 +41,10 @@ public enum FtpSpeedTestOptions {	SHORT_TEST(GeneralConfig.DOWN_SHORT_FILE, Gene
 		this.downSize = downSize * MB_multiplier;
 		this.upSize = upSize * KB_multiplier;
 	}
+
+	/** As shown in the list of the sizes */
+	@Override
+	public String toString() {
+		return downSize / MB_multiplier + " MB";
+	}
 }

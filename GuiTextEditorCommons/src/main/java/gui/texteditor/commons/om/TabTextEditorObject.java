@@ -101,6 +101,7 @@ import resources.IconsPathConfigurator;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
 import various.common.light.files.watcher.FileChangeMonitor;
+import various.common.light.gui.Fonts;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.MenuSetter;
 import various.common.light.gui.RXTextUtilities;
@@ -119,7 +120,7 @@ public class TabTextEditorObject {
 
 	static Logger logger = Logger.getLogger(TabTextEditorObject.class);
 
-	public static final Font DEFAULT_FONT = new Font("Segoe UI", Font.BOLD, 18);
+	public static final Font DEFAULT_FONT = Fonts.of("Segoe UI", Font.BOLD, 18);
 
 	public static final int TXT_AREA_PARSER_DELAY = 500;
 
@@ -786,7 +787,7 @@ public class TabTextEditorObject {
 
 		MenuSetter.setIconTextGap(textArea.getPopupMenu(), iconGap);
 		MenuSetter.setMargin(textArea.getPopupMenu(), new Insets(3, 3, 3, 3));
-		MenuSetter.setFont(textArea.getPopupMenu(), new Font("Segoe UI", Font.PLAIN, 16));
+		MenuSetter.setFont(textArea.getPopupMenu(), Fonts.of("Segoe UI", Font.PLAIN, 16));
 
 
 		filePropertiesItem.setAccelerator(KeyStroke.getKeyStroke( java.awt.event.KeyEvent.VK_ENTER, ALT_MASK));
@@ -920,7 +921,7 @@ public class TabTextEditorObject {
 				stringActions.add(replaceSpacesWithTabs);
 
 				MenuSetter.setMargin(stringActions, new Insets(3, 3, 3, 3));
-				MenuSetter.setFont(stringActions, new Font("Segoe UI", Font.PLAIN, 16));
+				MenuSetter.setFont(stringActions, Fonts.of("Segoe UI", Font.PLAIN, 16));
 			}
 		});
 	}
@@ -985,7 +986,7 @@ public class TabTextEditorObject {
 		eolActions.add(replacePrintedToFileCRLF);
 
 		MenuSetter.setMargin(eolActions, new Insets(3, 3, 3, 3));
-		MenuSetter.setFont(eolActions, new Font("Segoe UI", Font.PLAIN, 16));
+		MenuSetter.setFont(eolActions, Fonts.of("Segoe UI", Font.PLAIN, 16));
 	}
 
 	private AbstractAction getReplaceEol(EOL eolType, boolean saveToFile) {
@@ -1148,7 +1149,7 @@ public class TabTextEditorObject {
 			if(tag != null) {
 				tags.add(tag);
 				currentConfig.getTextEditorOpt().lastTagsUsed.setList(tags);
-				currentConfig.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastTagsUsed", currentConfig.getTextEditorOpt().lastTagsUsed.toCharSeparatedString(";"));
+				currentConfig.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastTagsUsed", currentConfig.getTextEditorOpt().lastTagsUsed.toQuotedString(";"));
 
 				String text = StringWorker.trimToEmpty(textArea.getSelectedText());
 				tag = htmlLike ? GuiUtils.encapsulateInTag(text, tag) : tag+text+tag;

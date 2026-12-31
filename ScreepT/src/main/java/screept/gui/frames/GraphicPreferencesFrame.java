@@ -84,6 +84,7 @@ import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.TextEditor;
 import various.common.light.files.om.FileNamed;
+import various.common.light.gui.Fonts;
 import various.common.light.gui.GuiUtils;
 
 public class GraphicPreferencesFrame extends ParentFrame {
@@ -1180,6 +1181,9 @@ public class GraphicPreferencesFrame extends ParentFrame {
 	}
 
 	private void refreshTextEditorArea() {
+		if (currentEditor == null) {
+			return; // preferences opened before the editor
+		}
 		try {
 			currentEditor.getCurrentTabEditor().loadedTabObj.textArea.repaint();
 		} catch (Exception e) {
@@ -1314,8 +1318,8 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		GuiOption guiOpt = currentConfiguration.getGuiOpt();
 
 		// use the same font as main gui but change font size
-		UIManager.put("MenuBar.font", new Font("Segoe UI", Font.BOLD, guiOpt.getMenuFontSize()));
-		UIManager.put("Menu.font", new Font("Segoe UI", Font.BOLD, guiOpt.getMenuFontSize()));
+		UIManager.put("MenuBar.font", Fonts.of("Segoe UI", Font.BOLD, guiOpt.getMenuFontSize()));
+		UIManager.put("Menu.font", Fonts.of("Segoe UI", Font.BOLD, guiOpt.getMenuFontSize()));
 //		GUIStyleSettings.updateAllWindowsLaf();
 
 	}

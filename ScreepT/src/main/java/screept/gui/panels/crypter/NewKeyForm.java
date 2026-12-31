@@ -80,10 +80,12 @@ final class NewKeyForm extends JPanel {
 			}
 		};
 		first.getDocument().addDocumentListener(typed);
+		again.getDocument().addDocumentListener(typed);
 		refresh();
 	}
 
 	private void refresh() {
+		problem.setText(" ");
 		char[] pw = first.getPassword();
 		strength.setText(SecurityBadge.passwordLine(pw, WIDTH));
 		Set<PasswordNeed> missing = Identity.missing(pw);

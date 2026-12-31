@@ -235,6 +235,23 @@ public class LinkServerClientTest {
 		}
 	}
 
+	/** Without internet the only text of Java is the name of the server: the user is told what to look at */
+	@Test(timeout = 60000)
+	public void aServerThatCannotBeReachedIsToldInWords() throws Exception {
+		int free;
+		try (java.net.ServerSocket s = new java.net.ServerSocket(0)) {
+			free = s.getLocalPort();
+		}
+		for (String url : new String[] { "http://no-such-server.invalid/v1", "http://127.0.0.1:" + free + "/v1" }) {
+			try {
+				new LinkServerClient(url, "", null).info();
+				fail("nobody answers at " + url);
+			} catch (IOException e) {
+				assertEquals(LinkServerClient.UNREACHABLE, e.getMessage());
+			}
+		}
+	}
+
 	@Test
 	public void stringsWithAndWithoutEscapesComeBackTheSame() throws Exception {
 		java.util.Random random = new java.util.Random(7);

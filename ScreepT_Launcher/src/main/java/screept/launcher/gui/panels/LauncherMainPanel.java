@@ -141,7 +141,7 @@ public class LauncherMainPanel extends JFrame{
 		header.add(label, "cell 1 0,alignx right,aligny top");
 		// not when opened from ScreepT: the running application owns the setting and would write it back
 		if (!ScreepTLauncher.settingsOnly) {
-			header.add(languageCombo(), "cell 1 1,alignx right,h 22!");
+			header.add(languageCombo(), "cell 1 1,alignx right,h 22!,wmin 122");
 		}
 		mainPanel.add(header, "cell 0 0,growx");
 

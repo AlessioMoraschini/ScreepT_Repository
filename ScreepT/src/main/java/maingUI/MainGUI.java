@@ -220,9 +220,18 @@ public class MainGUI {
 
 			loader.update("Resetting last viewed panel: " + currentConfiguration.getGenOpt().getLastPanelOpened() + " ...", 80, 0);
 			SwingUtilities.invokeLater(() -> {
-				restoreLastPanel();
+				try {
+					restoreLastPanel();
+				} catch (RuntimeException | OutOfMemoryError e) { // the window must always come: without it ScreepT cannot even be closed
+					logger.error("Cannot show again the last panel, home page instead", e);
+					window.showHomePage();
+				}
 				loader.update("Restoring Gui Elements From configuration...", 99, 0);
-				updateGuiFromCurrConfig();
+				try {
+					updateGuiFromCurrConfig();
+				} catch (RuntimeException e) {
+					logger.error("Cannot apply the configuration to the window", e);
+				}
 				SwingUtilities.invokeLater(SignalFileListener::startSignalListener);
 				// the loader closes once the frame has faded in; completeStart runs off the EDT (it waits before looking for updates)
 				showReady(loader, () -> completeStart(window, loader));
@@ -651,7 +660,7 @@ public class MainGUI {
 			return null; // cancelled by user
 		}
 
-		File selectedFile = FileVarious.uniqueJavaObjFile(FileVarious.changeExtension(fileChooser.getSelectedFile(), ".zip"));
+		File selectedFile = FileVarious.uniqueJavaObjFile(FileVarious.withExtension(fileChooser.getSelectedFile(), ".zip"));
 		if (selectedFile == null || !FilenameUtils.getExtension(selectedFile.getName()).equalsIgnoreCase("zip")) {
 			dialogHelper.error(I18n.t("app.please_specify_a_valid_zip_file"), "Wrong File format");
 			return null;

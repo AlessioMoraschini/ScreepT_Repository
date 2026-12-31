@@ -41,7 +41,7 @@ public class FileCellRendererIni implements TreeCellRenderer {
 	private Font oldFont;
 	
 	public FileCellRendererIni() {
-		iconContainer = new JLabel();
+		iconContainer = various.common.light.i18n.I18n.userContent(new JLabel());
 		oldFont = iconContainer.getFont();
 		iconContainer.setFont(gui.commons.frameutils.frame.arch.ToolStyle.font(2f, Font.PLAIN));
     }

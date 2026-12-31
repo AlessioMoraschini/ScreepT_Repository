@@ -63,7 +63,7 @@ public class TextEditTooltips {
 	public static final String tooltipRedo = "[Alt + Z] Redo Last";
 	public static final String tooltipClearText = "[Ctrl + canc] Erase the content of the current opened file displayed (without save)";
 	public static final String tooltipBoldText = "Set bold style to all text";
-	public static final String tooltipQuickFileSearch = "[Ctrl + Altr + R] Search recursively files in workspace or custom folder by entering wildcard file name to search for";
+	public static final String tooltipQuickFileSearch = "[Ctrl + Alt + R] Search recursively files in workspace or custom folder by entering wildcard file name to search for";
 	public static final String tooltipStyledCopy = "[Alt + C] Copy all selected text to OS clipboards (keeping style)";
 	public static final String tooltipThemeEditor = "Import/Export/Modify themes, or define your own";
 	public static final String tooltipViewInSysExplorer = "[Ctrl + Shift + Enter]View in System Explorer";

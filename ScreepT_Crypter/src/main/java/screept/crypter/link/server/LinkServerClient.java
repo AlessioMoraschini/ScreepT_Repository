@@ -44,6 +44,9 @@ public final class LinkServerClient {
 	/** The default until 0.9.133, switched off: who had it goes to the new one */
 	public static final String OLD_DEFAULT_URL = "https://www.am-design-development.com/wp-json/scpt-link/v1";
 
+	/** Said instead of the text of Java, which is only the name of the server or "connect timed out" */
+	public static final String UNREACHABLE = "The server cannot be reached, check the internet connection";
+
 	private static final int CONNECT_MILLIS = 10000;
 	private static final int READ_MILLIS = 15000;
 	private static final int MAX_ANSWER = 4 * 1024 * 1024;
@@ -558,6 +561,8 @@ public final class LinkServerClient {
 				throw new ServerException(status, str(answer, "error"), str(answer, "message"));
 			}
 			return answer;
+		} catch (java.net.UnknownHostException | java.net.ConnectException | java.net.NoRouteToHostException | java.net.SocketTimeoutException e) {
+			throw new IOException(UNREACHABLE, e); // the text of Java is only the name of the server, or "connect timed out"
 		} finally {
 			if (!whole) { // else the connection is used again: the next question needs no new handshake
 				c.disconnect();

@@ -534,6 +534,10 @@ public class ConfigurationManagerPanelGuiTest {
 		assertFalse(target.getAesOpt().isFlagAes());
 		File missing = new File(tmp.getRoot(), "missing.ini");
 		assertFalse("a missing file is refused", INIfileChoosER.loadIniIntoTarget(target, missing));
+		File letter = tmp.newFile("letter.ini");
+		java.nio.file.Files.write(letter.toPath(), "[Dear]\r\nfriend = you\r\n".getBytes("UTF-8"));
+		assertFalse("not a configuration: every option would go back to its default", INIfileChoosER.loadIniIntoTarget(target, letter));
+		assertFalse("empty", INIfileChoosER.loadIniIntoTarget(target, tmp.newFile("empty.ini")));
 		assertEquals("and the previous one stays", other.getAbsoluteFile(), target.getIniFile().getFile().getAbsoluteFile());
 	}
 

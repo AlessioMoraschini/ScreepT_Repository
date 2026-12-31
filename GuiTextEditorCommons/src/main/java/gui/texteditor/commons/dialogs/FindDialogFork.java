@@ -51,6 +51,7 @@ import various.common.light.gui.GUIStyleSettings;
 import various.common.light.gui.GuiUtils;
 import various.common.light.utility.reflection.ReflectionUtils;
 import various.common.light.utility.string.StringWorker;
+import various.common.light.gui.Fonts;
 
 
 /**
@@ -263,22 +264,22 @@ public class FindDialogFork extends AbstractFindReplaceDialog {
 			for(JButton button : ReflectionUtils.retrieveFieldsByType(reference, JButton.class)) {
 				button.putClientProperty("JComponent.sizeVariant", "large");
 				button.putClientProperty("Nimbus.Overrides.InheritDefaults", false);
-				button.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+				button.setFont(Fonts.of("Segoe UI", Font.PLAIN, 15));
 			}
 			for(JCheckBox checkBox : ReflectionUtils.retrieveFieldsByType(reference, JCheckBox.class)) {
 				checkBox.putClientProperty("JComponent.sizeVariant", "large");
 				checkBox.putClientProperty("Nimbus.Overrides.InheritDefaults", false);
-				checkBox.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+				checkBox.setFont(Fonts.of("Segoe UI", Font.PLAIN, 15));
 			}
 			for(JComboBox<?> comboBox : ReflectionUtils.retrieveFieldsByType(reference, JComboBox.class)) {
 				comboBox.putClientProperty("JComponent.sizeVariant", "large");
 				comboBox.putClientProperty("Nimbus.Overrides.InheritDefaults", false);
-				comboBox.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+				comboBox.setFont(Fonts.of("Segoe UI", Font.PLAIN, 15));
 			}
 			for(JTextField txtField : ReflectionUtils.retrieveFieldsByType(reference, JTextField.class)) {
 				txtField.putClientProperty("JComponent.sizeVariant", "large");
 				txtField.putClientProperty("Nimbus.Overrides.InheritDefaults", false);
-				txtField.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+				txtField.setFont(Fonts.of("Segoe UI", Font.PLAIN, 15));
 			}
 			
 			SwingUtilities.updateComponentTreeUI(reference);

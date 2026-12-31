@@ -137,6 +137,7 @@ public final class FindResultsPanel extends JPanel {
 		list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		list.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
 		list.setCellRenderer(new Row());
+		I18n.userContent(list);
 		sizeCells();
 		list.addMouseListener(new MouseAdapter() {
 			@Override

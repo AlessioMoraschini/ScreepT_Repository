@@ -25,6 +25,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 
 import gui.commons.dialogutils.ExtensionFileFilter;
+import gui.texteditor.commons.udl.UserLanguages;
 import resources.GeneralResourcesPaths;
 import resources.IconsPathConfigurator;
 
@@ -142,7 +143,7 @@ public enum SupportedFileTextEditor {
 	public static boolean isSupported(File target) {
 		boolean supported = false;
 		if(target != null && target.exists()) {
-			if (fromKnownFileName(target) != null) {
+			if (fromKnownFileName(target) != null || UserLanguages.forFile(target) != null) {
 				return true;
 			}
 			String extension = FilenameUtils.getExtension(target.getName());

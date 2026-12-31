@@ -1,2 +1,3 @@
 # Linux does not start a script with Windows line endings
 /ScreepT/ROOT_DIR_APP_FILES/ScreepT.sh text eol=lf
+/ScreepT/ROOT_DIR_APP_FILES/bin/scpt text eol=lf

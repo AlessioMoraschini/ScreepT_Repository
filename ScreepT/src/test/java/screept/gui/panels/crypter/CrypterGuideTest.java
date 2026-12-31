@@ -119,4 +119,18 @@ public class CrypterGuideTest {
 			assertFalse(CrypterScore.explainHtml(CrypterScore.of(CryptoMode.SECURE_ULTRA, new CrypterSettings(), true)).contains("crypter.score_"));
 		}
 	}
+
+	/** The title of the guide was always white: on the light theme its band is pale and the text could not be read */
+	@Test
+	public void theTitleOfTheGuideIsReadableOnALightTheme() {
+		CrypterGuide.Palette p = new CrypterGuide.Palette();
+		p.text = new Color(0x1E1F22);
+		p.muted = Color.GRAY;
+		p.link = p.accent = new Color(0x3574F0);
+		p.content = Color.WHITE;
+		String page = CrypterGuide.html(p);
+		String banner = page.substring(0, page.indexOf("</table>"));
+		assertFalse(banner, banner.contains("#ffffff"));
+		assertTrue(banner, banner.contains(CrypterScore.hex(p.text)));
+	}
 }

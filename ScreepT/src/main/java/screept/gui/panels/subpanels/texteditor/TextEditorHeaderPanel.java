@@ -66,6 +66,7 @@ import gui.texteditor.commons.encrypted.EncryptedFileSupport;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import maingUI.MainGuiGeneralAppStarter;
 import various.common.light.files.FileVarious;
+import various.common.light.gui.Fonts;
 import various.common.light.utility.string.StringWorker;
 import screept.gui.panels.TextEditor;
 import screept.gui.utils.texteditor.EncryptedFilesScreepT;
@@ -116,7 +117,7 @@ public class TextEditorHeaderPanel extends JPanel{
 		setBackground(new Color(30,30,30));
 
 		lblEncState = new JLabel(" ");
-		lblEncState.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+		lblEncState.setFont(Fonts.of("Segoe UI", Font.PLAIN, 13));
 		lblEncState.putClientProperty(WrapRowLayout.GROW, UIScale.scale(170));
 		add(lblEncState);
 

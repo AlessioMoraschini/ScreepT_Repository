@@ -19,14 +19,17 @@
 package screept.gui.frames;
 
 import maingUI.AppContext;
+import maingUI.MainGUI;
 import various.common.light.i18n.I18n;
 import gui.commons.frameutils.frame.arch.ParentFrame;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import initializer.configs.impl.om.TextEditorOption;
 import net.miginfocom.swing.MigLayout;
+import screept.crypter.engine.FileCrypter;
 import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.TextEditor;
 import various.common.light.files.om.FileNamed;
+import various.common.light.gui.Fonts;
 import various.common.light.gui.GuiUtils;
 
 import java.awt.Color;
@@ -39,7 +42,6 @@ import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.io.File;
-import java.io.IOException;
 
 import javax.swing.border.LineBorder;
 import javax.swing.JComboBox;
@@ -52,7 +54,6 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 	public static ImportExportWorkspcCryptFrame singletonInstance = null;
 	
 	protected TextEditorOption textOptions;
-	protected TextEditor textEditor;
 	
 	protected JButton btnImport;
 	protected JButton btnExport;
@@ -94,10 +95,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 		logger.info("Opening frame: " + getClass().getName());
 		
 		if(textEditor == null) {
-			ctx.navigator().startTextEditor(true);
-			this.textEditor = ctx.textEditor();
-		} else {
-			this.textEditor = textEditor;
+			ctx.navigator().startTextEditor(true); // it is ready before a button of this window can be pressed
 		}
 		
 		this.textOptions = (txtOptions != null) ? txtOptions : ctx.config().getTextEditorOpt();
@@ -117,7 +115,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 		
 		JLabel lblMode = new JLabel("Selected for import:");
 		lblMode.setForeground(new Color(210, 180, 140));
-		lblMode.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+		lblMode.setFont(Fonts.of("Segoe UI", Font.PLAIN, 16));
 		getContentPane().add(lblMode, "cell 0 1,alignx center,aligny center");
 		
 		labelToImportDyn = new JLabel("- No workspace selected to import -");
@@ -125,14 +123,14 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 		getContentPane().add(labelToImportDyn, "cell 1 1 2 1,alignx center");
 		
 		btnSelectImport = new JButton("Select new to import");
-		btnSelectImport.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+		btnSelectImport.setFont(Fonts.of("Segoe UI", Font.PLAIN, 14));
 		btnSelectImport.setBackground(new Color(210, 180, 140));
 		btnSelectImport.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		getContentPane().add(btnSelectImport, "cell 3 1,growx,aligny center");
 		
 		btnImport = new JButton("Import Selected");
 		btnImport.setForeground(Color.BLACK);
-		btnImport.setFont(new Font("Segoe UI", Font.BOLD, 14));
+		btnImport.setFont(Fonts.of("Segoe UI", Font.BOLD, 14));
 		btnImport.setBackground(new Color(205, 133, 63));
 		btnImport.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		getContentPane().add(btnImport, "cell 4 1 2 1,growx,aligny center");
@@ -144,18 +142,18 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 		
 		lblSelectedForExport = new JLabel("Selected for export:");
 		lblSelectedForExport.setForeground(new Color(176, 196, 222));
-		lblSelectedForExport.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+		lblSelectedForExport.setFont(Fonts.of("Segoe UI", Font.PLAIN, 16));
 		getContentPane().add(lblSelectedForExport, "cell 0 3,alignx center");
 		
 		comboBoxExport = new JComboBox<FileNamed>(txtOptions.lastSelectedWorkspaces.getList());
-		comboBoxExport.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+		comboBoxExport.setFont(Fonts.of("Segoe UI", Font.PLAIN, 14));
 		comboBoxExport.setCursor(GuiUtilsExtended.CURSOR_HAND);
 //		comboBoxExport = new JComboBox<FileNamed>();
 		getContentPane().add(comboBoxExport, "cell 1 3 3 1,growx,aligny center");
 		
 		btnExport = new JButton("Export Selected");
 		btnExport.setForeground(Color.BLACK);
-		btnExport.setFont(new Font("Segoe UI", Font.BOLD, 14));
+		btnExport.setFont(Fonts.of("Segoe UI", Font.BOLD, 14));
 		btnExport.setBackground(new Color(119, 136, 153));
 		btnExport.setCursor(GuiUtilsExtended.CURSOR_HAND);
 		getContentPane().add(btnExport, "cell 4 3 2 1,growx,aligny center");
@@ -206,7 +204,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 			
 			@Override
 			public void actionPerformed(ActionEvent e) {
-				File selectedToImport = fileChooser.directoRead(ctx.app().getMainFrame(), "Select crypted workspace to import");
+				File selectedToImport = fileChooser.fileAndDirRead(ctx.app().getMainFrame()); // one .dir.scpt archive, or a folder of encrypted files
 				
 				updateToImport(selectedToImport);
 			}
@@ -226,11 +224,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 			public void actionPerformed(ActionEvent e) {
 				try {
 					if (selectedForExport != null && selectedForExport.exists() && selectedForExport.isDirectory()) {
-						while (textEditor == null || textEditor.textEditorUtils == null) {
-							Thread.sleep(250);
-							textEditor = ctx.textEditor();
-						}
-						textEditor.textEditorUtils.openFileInScreeptWithReturnAction(selectedForExport, getAfterExportRunnable());
+						ctx.textEditor().textEditorUtils.openFileInScreeptWithReturnAction(selectedForExport, false, getAfterExportRunnable());
 					} else {
 						dialogHelper.error(I18n.t("app.please_select_a_workspace_before_to"), "Invalid selection");
 					}
@@ -247,8 +241,8 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 				try {
-					if (selectedForImport != null && selectedForImport.exists() && selectedForImport.isDirectory()) {
-						textEditor.textEditorUtils.openFileInScreeptWithReturnAction(selectedForImport, getAfterImportRunnable(selectedForImport));
+					if (selectedForImport != null && selectedForImport.exists()) {
+						ctx.textEditor().textEditorUtils.openFileInScreeptWithReturnAction(selectedForImport, true, getAfterImportRunnable(selectedForImport));
 					} else {
 						dialogHelper.error(I18n.t("app.please_select_a_workspace_before_to_2"), "Invalid selection");
 					}
@@ -268,8 +262,9 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 			public void run() {
 				try {
 					CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
-					File completed = new File(cipherPanel.getCompletedDirectoryImportExport().getCanonicalPath() + File.separator + selectedForExport.getName());
-					if(completed != null && completed.exists() && completed.isDirectory()) {
+					File destination = cipherPanel.getCompletedDirectoryImportExport();
+					if(new File(destination, selectedForExport.getName() + FileCrypter.DIR_EXT).exists()
+							|| new File(destination, selectedForExport.getName()).isDirectory()) { // encrypted file by file
 						ctx.navigator().startTextEditor(false);
 						
 						resetCrypterActions();
@@ -289,29 +284,43 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 				try {
 					final CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
 					if(cipherPanel != null) {
-						File completed = new File(cipherPanel.getCompletedDirectoryImportExport().getCanonicalPath() + File.separator + selectedForImport.getName());
-						if(completed != null && completed.exists() && completed.isDirectory()) {
-							try {
-								textEditor.setWorkspace(completed);
-								textOptions.addFileToTopLimitedList(completed, textOptions.lastSelectedWorkspaces, "lastSelectedWorkspaces");
-								ctx.app().menu.updateLastOpenedWorkspaces(textOptions.lastSelectedWorkspaces);
-								textEditor.textEditorUtils.refreshTreeFromWorkspace(completed);
-								
-								ctx.navigator().startTextEditor(true);
-								
-								resetCrypterActions();
-							} catch (Exception e) {
-								logger.error("Cannot set imported workspace: ", e);
-							}
+						File completed = importedWorkspace(selectedForImport, cipherPanel.getCompletedDirectoryImportExport());
+						if(completed != null) {
+							MainGUI.mainGuiUtils.openFolderAsWorkspace(completed);
+							resetCrypterActions();
 						}
 					}
-				} catch (IOException e1) {
+				} catch (Exception e1) {
 					logger.error("Cannot do action after import!", e1);
 				}
 			}
 		};
 	}
 	
+	/** The folder decrypted from {@code encrypted} inside {@code destination}, null if there is none */
+	static File importedWorkspace(File encrypted, File destination) {
+		String name = encrypted.getName();
+		if(name.endsWith(FileCrypter.DIR_EXT)) {
+			return folder(destination, workspaceOf(encrypted));
+		}
+		if(encrypted.isDirectory()) { // the folder that holds the archive, or a workspace encrypted file by file
+			File same = folder(destination, name);
+			File[] archives = encrypted.listFiles((dir, file) -> file.endsWith(FileCrypter.DIR_EXT));
+			return archives != null && archives.length == 1 && same != null ? folder(same, workspaceOf(archives[0])) : same;
+		}
+		File[] folders = destination.listFiles(File::isDirectory); // a zip or a picture: its only folder
+		return folders != null && folders.length == 1 ? folders[0] : null;
+	}
+
+	private static String workspaceOf(File archive) {
+		return archive.getName().substring(0, archive.getName().length() - FileCrypter.DIR_EXT.length());
+	}
+
+	private static File folder(File parent, String name) {
+		File f = new File(parent, name);
+		return f.isDirectory() ? f : null;
+	}
+
 	private void resetCrypterActions() {
 		SwingUtilities.invokeLater(new Runnable() {
 			public void run() {
@@ -326,7 +335,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 		
 		if (toImport != null) {
 			try {
-				if (toImport.exists() && toImport.isDirectory()) {
+				if (toImport.exists()) {
 					selectedForImport = toImport;
 					labelToImportDyn.setText(toImport.getCanonicalPath());
 				} else {

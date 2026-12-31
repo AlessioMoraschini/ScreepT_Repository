@@ -230,13 +230,13 @@ public class NetInfoFrame extends ParentFrame{
 
 	private JPanel buildInterfaceCard() {
 		JPanel card = ToolStyle.card(new MigLayout("insets 14 16 14 16, wrap 3, gapy 6", "[right][grow,fill][]", ""));
-		card.add(ToolStyle.caption("Interface"), "span 3, left, wrap 6");
+		card.add(ToolStyle.caption(I18n.t("net.interface")), "span 3, left, wrap 6");
 
 		dynLblAdapterName = infoRow(card, I18n.t("net.adapter_name"));
 		dynLblHostName = infoRow(card, I18n.t("net.host_name"));
 		dynLblMacAddress = infoRow(card, I18n.t("net.mac_address"));
 		dynLblMTU = infoRow(card, "MTU");
-		card.add(ToolStyle.caption("Addressing"), "span 3, left, gaptop 10, wrap 6");
+		card.add(ToolStyle.caption(I18n.t("net.addressing")), "span 3, left, gaptop 10, wrap 6");
 		dynLblLocalIP = infoRow(card, I18n.t("net.local_ip"));
 		dynLblPublicIP = infoRow(card, I18n.t("net.public_ip"));
 		dynLblSubnetMask = infoRow(card, I18n.t("net.subnet_mask"));
@@ -294,10 +294,10 @@ public class NetInfoFrame extends ParentFrame{
 
 		dynLblLatency = bigValue();
 		progressBarLatency = progress();
-		metric(card, "Latency", dynLblLatency, progressBarLatency);
+		metric(card, I18n.t("net.latency"), dynLblLatency, progressBarLatency);
 		dynLblDOWNspeed = bigValue();
 		progressBarDown = progress();
-		metric(card, "Download", dynLblDOWNspeed, progressBarDown);
+		metric(card, I18n.t("hw.download"), dynLblDOWNspeed, progressBarDown);
 		dynLblUPspeed = bigValue();
 		progressBarUp = progress();
 		metric(card, "Upload", dynLblUPspeed, progressBarUp);

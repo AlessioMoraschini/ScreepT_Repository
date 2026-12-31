@@ -21,7 +21,7 @@ import various.common.light.utility.log.SafeLogger;
 public class ThemeEntries {
 
 	public static final String SEC_EDITOR = "Editor";
-	public static final String SEC_HIGHLIGHT = "Highlights";
+	public static final String SEC_HIGHLIGHT = "Highlighted text";
 	public static final String SEC_GUTTER = "Gutter and folding";
 	public static final String SEC_OPTIONS = "Options";
 	public static final String SEC_LANGUAGES = "Embedded languages";

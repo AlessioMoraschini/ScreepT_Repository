@@ -19,8 +19,10 @@
 package gui.texteditor.commons.udl;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -29,6 +31,8 @@ import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+
+import gui.texteditor.commons.om.SupportedFileTextEditor;
 
 public class UserLanguagesFilesTest {
 
@@ -55,5 +59,14 @@ public class UserLanguagesFilesTest {
 		UserLanguages.delete(UserLanguages.byName("C#"));
 		assertNull(UserLanguages.byName("C#"));
 		assertNotNull(UserLanguages.byName("C++"));
+	}
+
+	@Test
+	public void aFileOfALanguageOfTheUserOpensWithoutAQuestion() throws Exception {
+		java.io.File file = tmp.newFile("program.x");
+		UserLanguages.setFolder(tmp.newFolder());
+		assertFalse(SupportedFileTextEditor.isSupported(file));
+		UserLanguages.save(language("Mine", "one"));
+		assertTrue(SupportedFileTextEditor.isSupported(file));
 	}
 }

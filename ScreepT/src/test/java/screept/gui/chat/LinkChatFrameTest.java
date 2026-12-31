@@ -66,6 +66,17 @@ public class LinkChatFrameTest {
 		throw new AssertionError("Timed out waiting for " + what);
 	}
 
+	/** The name of the Windows account often is the real one: a group never gets it unless it is typed */
+	@Test
+	public void theAccountOfThePcIsNeverTheNameInAGroup() {
+		String account = System.getProperty("user.name");
+		javax.swing.JTextField field = LinkChatFrame.groupNameField("");
+		assertEquals("", field.getText());
+		assertEquals(various.common.light.i18n.I18n.t("chat.anonymous"), LinkChatFrame.groupNameOf(field));
+		assertFalse(LinkChatFrame.groupNameOf(field).equals(account));
+		assertEquals("Lina", LinkChatFrame.groupNameOf(LinkChatFrame.groupNameField(" Lina ")));
+	}
+
 	@Test
 	public void markdownKnowsBoldItalicAndCodeAndLeavesTheRestAlone() {
 		List<ChatMarkdown.Run> runs = ChatMarkdown.parse("a **b** *c* `d` 2*3 <b>x</b> **");

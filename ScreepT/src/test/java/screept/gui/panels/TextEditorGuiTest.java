@@ -94,6 +94,32 @@ public class TextEditorGuiTest {
 		return tabs().mainTabList.getTabCount();
 	}
 
+	/** Map and clipboard share the right panel: the button of the one that went away stayed pressed */
+	@Test
+	public void onlyTheButtonOfTheRightPanelShownIsPressed() throws Exception {
+		initializer.configs.impl.om.TextEditorOption options = editor.currentConfiguration.getTextEditorOpt();
+		javax.swing.JToggleButton map = editor.subHeaderPanel.toggleBtnMap, clipboard = editor.subHeaderPanel.toggleBtnClipboard;
+		javax.swing.JToggleButton[] clicks = { map, clipboard, map, map, clipboard, clipboard };
+		for (int i = 0; i < clicks.length; i++) {
+			final javax.swing.JToggleButton click = clicks[i];
+			edt(() -> click.doClick(0));
+			flushEdt();
+			flushEdt();
+			assertEquals("map, click " + i, options.mapViewActive, map.isSelected());
+			assertEquals("clipboard, click " + i, options.clipboardViewActive, clipboard.isSelected());
+		}
+	}
+
+	/** A new look at every change of tab put the strip back to its start: with many files the tab just chosen went out of sight */
+	@Test
+	public void theStripOfTheTabsStaysWhereItIsWhenATabIsShown() throws Exception {
+		edt(() -> {
+			javax.swing.plaf.TabbedPaneUI look = editor.getCurrentTabEditor().mainTabList.getUI();
+			editor.initGuiFromConfig(false, true);
+			org.junit.Assert.assertSame(look, editor.getCurrentTabEditor().mainTabList.getUI());
+		});
+	}
+
 	/** The first of the list is Assembly: a new note was colored like code */
 	@Test
 	public void aNewTabIsPlainText() throws Exception {
@@ -483,6 +509,25 @@ public class TextEditorGuiTest {
 	}
 
 	@Test
+	public void aLockedTreeKeepsItsFolderWhenAFileIsCreatedOrRenamed() throws Exception {
+		final File root = tmp.newFolder("locked");
+		final File made = newFile(root, "made.txt", "x");
+		final boolean before = fx.conf.getTextEditorOpt().treeLocked;
+		try {
+			edt(() -> {
+				editor.setTreeLocked(true);
+				editor.textEditorUtils.changeTreeDepth(root, null);
+				editor.textEditorUtils.refreshTree(made, false);
+			});
+			flushEdt();
+			assertEquals(root, ((various.common.light.files.om.FileNamed) editor.leftFileTree.getModel().getRoot()).getFile());
+			assertEquals("the new file is selected", made, ((various.common.light.files.om.FileNamed) editor.leftFileTree.getLastSelectedPathComponent()).getFile());
+		} finally {
+			edt(() -> editor.setTreeLocked(before));
+		}
+	}
+
+	@Test
 	public void footerShowsWhereTheCaretIsInTheTabInFront() throws Exception {
 		final File f = newFile(tmp.getRoot(), "footer.txt", "ab\ncdef\n");
 		open(f);
@@ -624,6 +669,23 @@ public class TextEditorGuiTest {
 	}
 
 	@Test
+	public void aRestoredSecondPanelLooksLikeTheFirst() throws Exception {
+		File f = newFile(tmp.getRoot(), "beside.txt", "text");
+		edt(() -> editor.tabSplit.restoreSecondPanel(Arrays.asList(f.getAbsolutePath())));
+		flushEdt();
+		CustomTabbedEditor second = editor.tabbedEditorsList.get(1);
+		javax.swing.JLabel icon = (javax.swing.JLabel) ((java.awt.Container) second.mainTabList.getTabComponentAt(0))
+				.getComponent(gui.commons.tabbedpaneutils.TabUtils.TAB_ICON_ORDER);
+		assertEquals("icon of the type of the file", new gui.commons.general.MyFileView().getIcon(f).getClass(), icon.getIcon().getClass());
+		edt(() -> {
+			for (CustomTabbedEditor panel : editor.tabbedEditorsList) {
+				javax.swing.SwingUtilities.updateComponentTreeUI(panel.getTabsComponent()); // what a change of look and feel does
+				assertEquals(gui.commons.tabbedpaneutils.CustomTabbedPaneUI_v1.class, panel.mainTabList.getUI().getClass());
+			}
+		});
+	}
+
+	@Test
 	public void secondPanelTabsFollowFontAndTheme() throws Exception {
 		File f = newFile(tmp.getRoot(), "second.txt", "in the second panel\n");
 		final File g = newFile(tmp.getRoot(), "second2.txt", "also");
@@ -739,8 +801,10 @@ public class TextEditorGuiTest {
 		String ext = editor.CURRENT_EXT_OUT;
 		assertEquals("plain" + ext, editor.textEditorUtils.adaptFileExt(new File(tmp.getRoot(), "plain")).getName());
 		assertEquals("notes.md", editor.textEditorUtils.adaptFileExt(new File(tmp.getRoot(), "notes.md")).getName());
-		assertEquals("an absurdly long extension is not one", "archive" + ext,
-				editor.textEditorUtils.adaptFileExt(new File(tmp.getRoot(), "archive.extremelylong")).getName());
+		for (String typed : new String[] { "app.properties", "build.gradle", ".gitignore", "data.jsonc", "Dockerfile" }) {
+			assertEquals("the name typed by the user is kept", typed, editor.textEditorUtils.adaptFileExt(new File(tmp.getRoot(), typed)).getName());
+		}
+		assertEquals("Sig. Rossi" + ext, editor.textEditorUtils.adaptFileExt(new File(tmp.getRoot(), "Sig. Rossi")).getName());
 	}
 
 	@Test

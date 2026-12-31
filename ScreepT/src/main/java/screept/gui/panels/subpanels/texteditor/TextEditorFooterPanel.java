@@ -42,6 +42,7 @@ import net.miginfocom.swing.MigLayout;
 import screept.gui.panels.TextEditor;
 import screept.gui.utils.texteditor.TextEditorUtils;
 import various.common.light.gui.GuiUtils;
+import various.common.light.gui.Fonts;
 
 /**
  * Bottom bar of the text editor, always on one row: the current file (it takes the space that is left), then framed blocks
@@ -54,8 +55,8 @@ public class TextEditorFooterPanel extends JPanel{
 	/** Names are a softer gray than the values (the bar is gray) */
 	private static final Color NAME_COLOR = new Color(185, 185, 185);
 	private static final Color VALUE_COLOR = Color.WHITE;
-	private static final Font NAME_FONT = new Font("Segoe UI", Font.PLAIN, 11);
-	private static final Font VALUE_FONT = new Font("Segoe UI", Font.BOLD, 12);
+	private static final Font NAME_FONT = Fonts.of("Segoe UI", Font.PLAIN, 11);
+	private static final Font VALUE_FONT = Fonts.of("Segoe UI", Font.BOLD, 12);
 
 	public TextEditor parent;
 	public TextEditorUtils parentUtils;
@@ -108,7 +109,7 @@ public class TextEditorFooterPanel extends JPanel{
 		lblCurrentFile.setMinimumSize(new Dimension(40, 22));
 		lblCurrentFile.setBackground(Color.DARK_GRAY);
 		lblCurrentFile.setOpaque(true);
-		lblCurrentFile.setFont(new Font("Tahoma", Font.PLAIN, 13));
+		lblCurrentFile.setFont(Fonts.of("Tahoma", Font.PLAIN, 13));
 		lblCurrentFile.setForeground(SystemColor.activeCaption);
 		lblCurrentFile.putClientProperty(WrapRowLayout.GROW, com.formdev.flatlaf.util.UIScale.scale(200));
 		add(lblCurrentFile);
@@ -167,7 +168,7 @@ public class TextEditorFooterPanel extends JPanel{
 		dynLblSearchEsit = new JLabel("");
 		dynLblSearchEsit.setHorizontalAlignment(SwingConstants.CENTER);
 		dynLblSearchEsit.setForeground(new Color(255, 222, 173));
-		dynLblSearchEsit.setFont(new Font("Segoe UI", Font.BOLD, 13));
+		dynLblSearchEsit.setFont(Fonts.of("Segoe UI", Font.BOLD, 13));
 		dynLblSearchEsit.setBackground(Color.WHITE);
 		dynLblSearchEsit.putClientProperty(WrapRowLayout.GROUP, true);
 		dynLblSearchEsit.putClientProperty(WrapRowLayout.GROW, 0);

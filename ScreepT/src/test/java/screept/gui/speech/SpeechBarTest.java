@@ -379,7 +379,7 @@ public class SpeechBarTest {
 		engine.downloaded = true;
 		loud = 0;
 		toggleDictation();
-		until("recorded", () -> bar.isDictating() && message().contains("0:01"));
+		until("recorded", () -> bar.isDictating() && message().matches("(?s).*0:0[1-9].*"));
 		press("speech.done");
 		until("told", () -> message().equals(I18n.t("speech.heard_nothing")));
 		assertEquals("Prima frase. Seconda frase. Terza frase.", text.getText());
@@ -390,7 +390,7 @@ public class SpeechBarTest {
 		engine.downloaded = true;
 		config.getSpeechOpt().autoStop = 1;
 		toggleDictation();
-		until("recorded", () -> bar.isDictating() && message().contains("0:01"));
+		until("recorded", () -> bar.isDictating() && message().matches("(?s).*0:0[1-9].*"));
 		loud = 0;
 		until("written by itself", () -> text.getText().contains("ciao mondo"));
 	}

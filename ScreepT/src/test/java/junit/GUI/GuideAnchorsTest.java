@@ -54,6 +54,17 @@ public class GuideAnchorsTest {
 		assertTrue(text.contains("Partitioning oracle attacks"));
 	}
 
+	/** The guide is copied by the build with its variables replaced: ${file} became the path of the pom on the PC of who built it */
+	@Test
+	public void noVariableOfTheBuildIsWrittenPlainInTheGuides() throws IOException {
+		for (File guide : new File("ROOT_DIR_APP_FILES/Readme").listFiles((dir, name) -> name.endsWith(".html"))) {
+			String html = new String(java.nio.file.Files.readAllBytes(guide.toPath()), "UTF-8");
+			for (String variable : new String[] {"${file}", "${basedir}", "${version}", "${name}", "${user."}) {
+				assertTrue(guide.getName() + " " + variable, !html.contains(variable));
+			}
+		}
+	}
+
 	@Test
 	public void theCommandLineSectionHasEveryTool() throws IOException {
 		String all = section(GuideAnchors.CLI).body().text();

@@ -67,4 +67,52 @@ public class PrintSupportTest {
 	public void theHeaderCannotBeReadAsAFormat() {
 		assertEquals("a''b '{'0}", PrintSupport.escape("a'b {0}"));
 	}
+
+	/** The guide promises the colors of the language */
+	@Test
+	public void theColorsOfTheLanguageArePrinted() throws Exception {
+		RSyntaxTextArea source = new RSyntaxTextArea();
+		source.setSyntaxEditingStyle(SyntaxConstants.SYNTAX_STYLE_JAVA);
+		source.setText("public class A { String s = \"text text text\"; }");
+		BufferedImage image = page(source, 0);
+		int colored = 0;
+		for (int y = 0; y < image.getHeight(); y++) {
+			for (int x = 0; x < image.getWidth(); x++) {
+				Color c = new Color(image.getRGB(x, y));
+				colored += Math.max(c.getRed(), Math.max(c.getGreen(), c.getBlue())) - Math.min(c.getRed(), Math.min(c.getGreen(), c.getBlue())) > 80 ? 1 : 0;
+			}
+		}
+		assertTrue("colored pixels: " + colored, colored > 20);
+	}
+
+	@Test
+	public void aWordLongerThanThePageAndALongFileAreAllPrinted() throws Exception {
+		RSyntaxTextArea source = new RSyntaxTextArea();
+		StringBuilder text = new StringBuilder();
+		for (int i = 0; i < 2000; i++) {
+			text.append(i % 50 == 0 ? "\uD83D\uDE00x" : "xx");
+		}
+		for (int i = 0; i < 200; i++) {
+			text.append("\n\tline ").append(i);
+		}
+		source.setText(text.toString());
+		Printable pages = PrintSupport.printCopy(source).getPrintable(null, null);
+		PageFormat format = new PageFormat();
+		BufferedImage image = new BufferedImage(612, 792, BufferedImage.TYPE_INT_RGB);
+		int count = 0;
+		while (pages.print(image.createGraphics(), format, count) == Printable.PAGE_EXISTS) {
+			count++;
+		}
+		assertTrue("pages: " + count, count >= 4 && count <= 8);
+	}
+
+	private static BufferedImage page(RSyntaxTextArea source, int index) throws Exception {
+		BufferedImage image = new BufferedImage(612, 792, BufferedImage.TYPE_INT_RGB);
+		Graphics2D g = image.createGraphics();
+		g.setColor(Color.WHITE);
+		g.fillRect(0, 0, 612, 792);
+		assertEquals(Printable.PAGE_EXISTS, PrintSupport.printCopy(source).getPrintable(null, null).print(g, new PageFormat(), index));
+		g.dispose();
+		return image;
+	}
 }

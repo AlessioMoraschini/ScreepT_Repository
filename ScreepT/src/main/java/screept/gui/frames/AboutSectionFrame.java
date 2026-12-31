@@ -82,6 +82,7 @@ import screept.gui.frames.about.PadlockArt;
 import screept.gui.frames.about.UnlockLevel;
 import screept.gui.style.CardPalette;
 import various.common.light.easteregg.EasterEgg;
+import various.common.light.gui.Fonts;
 
 /**
  * About ScreepT, dark pixel-art screen (independent from the current look and feel):
@@ -347,13 +348,13 @@ public class AboutSectionFrame extends ParentFrame {
 
 	private static JLabel label(String text, Color color, int style, int size) {
 		JLabel label = new JLabel(text);
-		label.setFont(new Font("Segoe UI", style, size));
+		label.setFont(Fonts.of("Segoe UI", style, size));
 		label.setForeground(color);
 		return label;
 	}
 
 	private static Font monospaced(int style, int size) {
-		Font consolas = new Font("Consolas", style, size);
+		Font consolas = Fonts.of("Consolas", style, size);
 		return "Consolas".equals(consolas.getFamily()) ? consolas : new Font(Font.MONOSPACED, style, size);
 	}
 

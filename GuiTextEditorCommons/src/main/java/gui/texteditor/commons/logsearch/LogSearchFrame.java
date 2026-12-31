@@ -18,6 +18,7 @@
  */
 package gui.texteditor.commons.logsearch;
 
+import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.help.GuideHelp;
 import gui.commons.help.GuideAnchors;
 import various.common.light.gui.ShortcutKeys;
@@ -93,6 +94,7 @@ import javax.swing.event.DocumentListener;
 import gui.commons.dialogutils.GenericFileChooserDialog;
 import gui.commons.guistyle.laf.ScreepTDarkLaf;
 import resources.IconsPathConfigurator;
+import various.common.light.gui.Fonts;
 
 /**
  * LogSearch: opens a big text file read-only, a portion at a time (see {@link LogFileIndex}), and searches it while you type.
@@ -531,7 +533,7 @@ public class LogSearchFrame extends JFrame {
 		lblDetails.setFont(lblDetails.getFont().deriveFont(Font.PLAIN, 12f));
 		lblDetails.setForeground(muted());
 		lblStale.setFont(lblStale.getFont().deriveFont(Font.BOLD, 12f));
-		lblStale.setForeground(new Color(0xE0, 0x9A, 0x2B));
+		lblStale.setForeground(ToolStyle.asText(ToolStyle.ORANGE));
 		// name, path and warning on one line: the path takes the free space and is cut with ... when it does not fit
 		JPanel pathAndWarning = new JPanel(new BorderLayout(10, 0));
 		pathAndWarning.setOpaque(false);
@@ -1082,7 +1084,7 @@ public class LogSearchFrame extends JFrame {
 			return;
 		}
 		if (change == LogFileIndex.Change.MISSING) {
-			lblStale.setForeground(new Color(0xD0, 0x50, 0x48));
+			lblStale.setForeground(ToolStyle.errorText());
 			lblStale.setText(I18n.t("log.file_missing"));
 			return;
 		}
@@ -1093,10 +1095,10 @@ public class LogSearchFrame extends JFrame {
 				reloadFromDisk(true);
 			}
 		} else if (change == LogFileIndex.Change.APPENDED) {
-			lblStale.setForeground(new Color(0xE0, 0x9A, 0x2B));
+			lblStale.setForeground(ToolStyle.asText(ToolStyle.ORANGE));
 			lblStale.setText(I18n.t("log.stale_appended"));
 		} else {
-			lblStale.setForeground(new Color(0xD0, 0x50, 0x48));
+			lblStale.setForeground(ToolStyle.errorText());
 			lblStale.setText(I18n.t("log.stale_modified"));
 		}
 	}
@@ -1132,7 +1134,7 @@ public class LogSearchFrame extends JFrame {
 			return;
 		}
 		if (!file.isFile()) {
-			lblStale.setForeground(new Color(0xD0, 0x50, 0x48));
+			lblStale.setForeground(ToolStyle.errorText());
 			lblStale.setText(I18n.t("log.file_missing"));
 			return;
 		}
@@ -1220,7 +1222,7 @@ public class LogSearchFrame extends JFrame {
 			}
 		}
 		if (query != null) {
-			search = new LogSearcher(index.file(), query);
+			search = new LogSearcher(index, query);
 			search.start();
 			jumpToFirst = true;
 		}
@@ -1360,7 +1362,7 @@ public class LogSearchFrame extends JFrame {
 		btnMarks.setEnabled(idx != null);
 		btnGoto.setEnabled(idx != null && idx.lineCount() > 0);
 
-		pillLines.setText(idx == null ? "" : String.format("%,d lines%s", idx.lineCount(), indexing ? " …" : ""));
+		pillLines.setText(idx == null ? "" : String.format("%,d %s%s", idx.lineCount(), I18n.t("log.lines_word"), indexing ? " …" : ""));
 		if (indexing || !detailsDone) {
 			updateDetails();
 			detailsDone = !indexing;
@@ -1413,7 +1415,7 @@ public class LogSearchFrame extends JFrame {
 				state = I18n.t("log.indexing") + percent(idx.progress());
 				active = idx.progress();
 			} else if (current != null) {
-				state = current.isCancelled() ? I18n.t("log.search_stopped") : String.format("Searched %,d lines", current.linesScanned());
+				state = current.isCancelled() ? I18n.t("log.search_stopped") : I18n.fmt("app.log_searched_lines", String.format("%,d", current.linesScanned()));
 			} else {
 				state = idx == null ? I18n.t("log.no_file") : "Ready";
 			}
@@ -1425,7 +1427,9 @@ public class LogSearchFrame extends JFrame {
 
 		if (jumpToFirst && hasMatches) {
 			jumpToFirst = false;
-			jumpToMatch(true);
+			LineSet lines = grepModel.matchLines;
+			int position = lines.lowerBound(currentLine()); // from the current line, itself included: a letter more does not move away
+			showLine(lines.get(position < lines.size() ? position : 0), true);
 		}
 		if (searching || indexing || map.needsRepaint()) {
 			map.repaint();
@@ -1481,7 +1485,7 @@ public class LogSearchFrame extends JFrame {
 	}
 
 	private void applyFont() {
-		Font mono = new Font(monoFamily, Font.PLAIN, fontSize);
+		Font mono = Fonts.of(monoFamily, Font.PLAIN, fontSize);
 		lineMetrics = null;
 		for (JList<Integer> list : Arrays.asList(mainList, matchList)) {
 			list.setFont(mono);
@@ -1871,7 +1875,7 @@ public class LogSearchFrame extends JFrame {
 		}
 		JPopupMenu menu = new JPopupMenu();
 		for (final String text : recent) {
-			JMenuItem item = new JMenuItem();
+			JMenuItem item = I18n.userContent(new JMenuItem());
 			item.putClientProperty("html.disable", Boolean.TRUE);
 			item.setText(text.length() > 90 ? text.substring(0, 90) + "\u2026" : text);
 			item.addActionListener(e -> searchAndRemember(text));
@@ -1948,7 +1952,7 @@ public class LogSearchFrame extends JFrame {
 			protected void done() {
 				try {
 					get();
-					lblStatus.setText(String.format("Saved %,d lines to %s", lineTotal, target.getName()));
+					lblStatus.setText(I18n.fmt("log.lines_saved", String.format("%,d", lineTotal), target.getName()));
 				} catch (Exception e) {
 					lblStatus.setText(I18n.t("log.cannot_save_the_file") + (e.getCause() != null ? e.getCause().getMessage() : e.getMessage()));
 				}
@@ -2347,6 +2351,7 @@ public class LogSearchFrame extends JFrame {
 
 		LineList(javax.swing.ListModel<Integer> model) {
 			super(model);
+			I18n.userContent(this);
 		}
 
 		@Override
@@ -3040,7 +3045,7 @@ public class LogSearchFrame extends JFrame {
 		@Override
 		public String getToolTipText() {
 			int count = index == null ? 0 : index.levelCount(level);
-			return String.format("%s: %,d lines. Click shows or hides them in the matches, right click shows only this level.", LogLevel.NAMES[level], count);
+			return I18n.tr(String.format("%s: %,d lines. Click shows or hides them in the matches, right click shows only this level.", LogLevel.NAMES[level], count));
 		}
 
 		private String countText() {

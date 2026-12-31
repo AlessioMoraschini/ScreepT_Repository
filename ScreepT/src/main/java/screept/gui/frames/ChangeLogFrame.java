@@ -39,6 +39,7 @@ import screept.gui.frames.releasenotes.ReleaseNotes;
 import screept.gui.frames.releasenotes.ReleaseNotes.Release;
 import screept.gui.frames.releasenotes.ReleaseNotesPanel;
 import various.common.light.files.FileWorker;
+import various.common.light.gui.Fonts;
 import various.common.light.gui.GuiUtils;
 
 /**
@@ -65,7 +66,7 @@ public class ChangeLogFrame extends ParentFrame{
 			dispose();
 		}else {
 			JTextArea textArea = new JTextArea();
-			textArea.setFont(new Font("Segoe UI", Font.PLAIN, 16));
+			textArea.setFont(Fonts.of("Segoe UI", Font.PLAIN, 16));
 			textArea.setMargin(new Insets(10, 15, 10, 15));
 			JScrollPane scrollPane = new JScrollPane();
 			scrollPane.setViewportView(textArea);

@@ -76,6 +76,27 @@ public class LogCliToolTest {
 	}
 
 	@Test
+	public void theAccentsOfAnAnsiLogAreReadAndFound() throws Exception {
+		File ansi = tmp.newFile("ansi.log");
+		java.nio.file.Files.write(ansi.toPath(), "start\r\nERROR Caf\u00E9 closed\r\n".getBytes("windows-1252"));
+		for (String[] query : new String[][] { { "caf\u00E9" }, { "CAF\u00C9", "closed" }, { "closed" }, { "-s", "Caf\u00E9" }, { "-e", "f\u00E9 c.osed" }, { "-w", "caf\u00E9" } }) {
+			String[] args = new String[query.length + 1];
+			args[0] = ansi.getPath();
+			System.arraycopy(query, 0, args, 1, query.length);
+			assertEquals(java.util.Arrays.toString(query), "ERROR Caf\u00E9 closed\n", run(args).out);
+		}
+	}
+
+	@Test
+	public void aUtf16LogIsReadLikeTheOthers() throws Exception {
+		File wide = tmp.newFile("wide.log");
+		java.nio.file.Files.write(wide.toPath(), "\uFEFFINFO zero\r\nERROR perch\u00E9\r\n".getBytes("UTF-16LE"));
+		Run r = run(wide.getPath(), "ERROR");
+		assertEquals(r.err, 0, r.code);
+		assertEquals("ERROR perch\u00E9\n", r.out);
+	}
+
+	@Test
 	public void excludedWordAndPhraseAfterTheFile() {
 		Run r = run(log.getPath(), "timeout", "-healthcheck");
 		assertEquals("2026-11-02 08:00:00 ERROR Payment 42 failed: gateway timeout\n", r.out);

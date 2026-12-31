@@ -392,7 +392,8 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 		textField.getDocument().addDocumentListener(replaceDocumentListener);
 
 		// Create the "Replace with" text field.
-		replaceWithCombo = new SearchComboBox(null, true);
+		replaceWithCombo = I18n.userContent(new SearchComboBox(null, true));
+		I18n.userContent(findTextCombo);
 		textField = UIUtil.getTextComponent(replaceWithCombo);
 		textField.addFocusListener(replaceFocusAdapter);
 		textField.addKeyListener(replaceKeyListener);
@@ -456,6 +457,7 @@ public class ReplaceDialogFork extends AbstractFindReplaceDialog {
 		replaceButton.setIcon(null);
 		replaceButton.setToolTipText(null);
 		replaceAllButton = UIUtil.newButton(msg, "ReplaceAll");
+		replaceAllButton.setText(I18n.t("editor.replaced_title"));
 		replaceAllButton.setActionCommand(SearchEvent.Type.REPLACE_ALL.name());
 		replaceAllButton.addActionListener(this);
 		replaceAllButton.setEnabled(false);

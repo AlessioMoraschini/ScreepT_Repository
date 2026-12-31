@@ -95,4 +95,16 @@ public class SymbolOutlineTest {
 		assertFalse(SymbolOutline.supports(SyntaxConstants.SYNTAX_STYLE_NONE));
 		assertTrue(SymbolOutline.supports(SyntaxConstants.SYNTAX_STYLE_JAVA));
 	}
+
+	@Test
+	public void methodsWithTheBodyOnTheSameLine() {
+		String text = "class A {\n\tpublic String name() { return \"x\"; }\n\tvoid set(int a) throws Exception { this.a = a; }\n"
+				+ "\tvoid run() {\n\t\tif (a) { b(); }\n\t\telse if (b) { c(); }\n\t\tnew Thread(r) { }.start();\n\t\tint v = f(1) { };\n\t}\n}";
+		List<SymbolOutline.Symbol> symbols = SymbolOutline.scan(text, SyntaxConstants.SYNTAX_STYLE_JAVA);
+		StringBuilder lines = new StringBuilder();
+		for (SymbolOutline.Symbol s : symbols) {
+			lines.append(s.line).append(' ');
+		}
+		assertEquals("0 1 2 3 ", lines.toString());
+	}
 }

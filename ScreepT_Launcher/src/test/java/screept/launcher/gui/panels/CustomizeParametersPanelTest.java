@@ -162,6 +162,21 @@ public class CustomizeParametersPanelTest {
 		assertFalse(((JCheckBox) f("chckbxActiveShell")).isSelected());
 	}
 
+	/** It showed the saved values: choosing a profile seemed to do nothing */
+	@Test
+	public void theStartParametersShownAreTheChosenOnes() throws Exception {
+		final JComboBox<?> profile = f("comboProfile");
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				profile.setSelectedIndex(0);
+			}
+		});
+		set("spinnerMaxMemoryMB", 1700);
+		String shown = ((javax.swing.JEditorPane) f("jvmInfoPane")).getText();
+		assertTrue(shown, shown.contains("-Xmx1700m -Xms48m -Xss6m -XX:+UseSerialGC"));
+	}
+
 	@Test
 	public void maximumAndMinimumMemoryPushEachOther() throws Exception {
 		set("spinnerMaxMemoryMB", 1000);

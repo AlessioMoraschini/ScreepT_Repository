@@ -80,7 +80,7 @@ final class WorkspacePicker extends JPopupMenu {
 
 		DefaultMutableTreeNode root = new DefaultMutableTreeNode();
 		TreePath current = fill(root, null);
-		tree = new JTree(new DefaultTreeModel(root));
+		tree = I18n.userContent(new JTree(new DefaultTreeModel(root)));
 		tree.setRootVisible(false);
 		tree.setShowsRootHandles(true);
 		tree.setToggleClickCount(0);

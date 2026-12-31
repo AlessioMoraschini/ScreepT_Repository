@@ -540,7 +540,7 @@ public final class TemplatePalette extends JDialog {
 	}
 
 	private void flash(String message, Color color) {
-		status.setForeground(color);
+		status.setForeground(ToolStyle.asText(color));
 		status.setText(message);
 		statusTimer.restart();
 	}

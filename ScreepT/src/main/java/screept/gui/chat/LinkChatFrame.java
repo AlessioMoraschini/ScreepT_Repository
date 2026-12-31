@@ -92,6 +92,7 @@ import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
+import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.dialogutils.NativeFileChooser;
 import gui.commons.handlers.AlwaysOnTopManager;
 import gui.commons.help.GuideAnchors;
@@ -132,11 +133,11 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private static final int AWAY_MILLIS = 10000;
 	private static final int MAX_INVITE_BUTTONS = 3;
 	private static final int MAX_BANNERS = 2;
-	private static final int EXIT_STAY = 0;
-	private static final int EXIT_DELETE = 1;
+	static final int EXIT_STAY = 0;
+	static final int EXIT_DELETE = 1;
 	/** How far back a "read" is looked for */
 	private static final int MOST_READS = 300;
-	private static final int EXIT_KEEP = 2;
+	static final int EXIT_KEEP = 2;
 	private static final Color GREEN = new Color(0x3cb371);
 	private static final Color ORANGE = new Color(0xe8a33d);
 	private static final Color GREY = new Color(0x888888);
@@ -245,6 +246,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private boolean requestViaServer;
 	/** Asks what to do with the saved chats whose saving was turned off (names in, EXIT_* out); replaced by the tests. */
 	private java.util.function.Function<List<String>, Integer> exitPrompt = this::askExit;
+	private java.util.function.Function<List<LinkContact>, Integer> losePrompt = this::askLose;
 	/** Before files go through the server; replaced by the tests. */
 	private java.util.function.Predicate<JComponent> trafficPrompt = p -> JOptionPane.showConfirmDialog(this, p, I18n.t("chat.traffic_title"),
 			JOptionPane.OK_CANCEL_OPTION, JOptionPane.INFORMATION_MESSAGE) == JOptionPane.OK_OPTION;
@@ -393,7 +395,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	// ------------------------------------------------------------------------------------------ unlock
 
 	private JComponent buildUnlock() {
-		JPanel p = new JPanel(new MigLayout("insets 30, wrap 1, align center center", "[360!, fill]"));
+		JPanel p = new JPanel(new MigLayout("insets 30, wrap 1, hidemode 3, align center center", "[360!, fill]"));
 		JLabel logo = new JLabel(ChatIcon.icon(72));
 		logo.setHorizontalAlignment(JLabel.CENTER);
 		p.add(logo, "gapbottom 6");
@@ -440,6 +442,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private void showUnlockFields() {
 		File key = KeysDialog.identityFile();
 		boolean has = key.isFile();
+		unlockMessage.setText(" "); // what was said about the key before
 		if (has) {
 			keyInfo.setText("<html><body style='width:340px'>" + I18n.fmt("chat.key_file", key.getAbsolutePath(),
 					new SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date(key.lastModified()))) + "</body></html>");
@@ -480,7 +483,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			try {
 				id = KeysDialog.restoreBackup(source, pw);
 			} catch (CryptoException e) {
-				problem = I18n.fmt("chat.wrong_password", ChatParts.problem(e.getMessage()));
+				problem = ChatParts.wrongPassword(e);
 			} catch (IOException | RuntimeException e) {
 				problem = I18n.fmt("chat.backup_restore_failed", ChatParts.problem(e.getMessage()));
 			} finally {
@@ -562,7 +565,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				}
 				Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 			} catch (CryptoException e) {
-				problem = I18n.fmt("chat.wrong_password", ChatParts.problem(e.getMessage()));
+				problem = ChatParts.wrongPassword(e);
 			} catch (IOException | RuntimeException e) {
 				problem = I18n.fmt("chat.save_failed", ChatParts.problem(e.getMessage()));
 			} finally {
@@ -592,7 +595,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			try {
 				id = Identity.load(file, pw);
 			} catch (CryptoException | IOException ex) {
-				unlockMessage.setText(I18n.fmt("chat.wrong_password", ChatParts.problem(ex.getMessage())));
+				unlockMessage.setText(ChatParts.wrongPassword(ex));
 				return;
 			}
 			if (!id.isPostQuantum()) {
@@ -632,6 +635,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 					manager = new LinkSessionManager(id, stateFile(), null, 0, this);
 					status.error(I18n.fmt("chat.listen_failed", manager.savedPort(), manager.listenPort()));
 				}
+				manager.setSaveNewChats(true); // a message that was delivered here must not vanish because nobody ticked a box
 				updateTitle();
 				break;
 			} catch (CryptoException unreadable) {
@@ -742,11 +746,40 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 					unchecked.remove(c.id());
 				}
 			}
+			List<LinkContact> unsaved = new ArrayList<LinkContact>();
+			for (LinkContact c : manager.contacts()) {
+				if (!c.isPersistent() && !saveable(c).isEmpty() && (!c.isSaveChosen() || unread.containsKey(c.id()))) {
+					unsaved.add(c);
+				}
+			}
+			if (!unsaved.isEmpty()) {
+				int answer = losePrompt.apply(unsaved);
+				if (answer == EXIT_STAY) {
+					return; // cancelled by user
+				}
+				for (LinkContact c : unsaved) {
+					manager.setPersistent(c, answer == EXIT_KEEP);
+					keepUnread(c);
+				}
+			}
 			if (!flush(true)) {
 				return;
 			}
 		}
 		dispose();
+	}
+
+	/** These conversations are only in memory: what was delivered here is nowhere else any more */
+	private int askLose(List<LinkContact> contacts) {
+		StringBuilder lines = new StringBuilder();
+		for (LinkContact c : contacts) {
+			Integer fresh = unread.get(c.id());
+			lines.append("<br>&bull; ").append(fresh == null ? escape(c.name()) : I18n.fmt("chat.lose_unread", escape(c.name()), fresh));
+		}
+		Object[] options = { I18n.t("chat.cancel"), I18n.t("chat.lose_discard"), I18n.t("chat.lose_save") };
+		int answer = JOptionPane.showOptionDialog(this, "<html><body style='width:400px'>" + I18n.fmt("chat.lose_text", lines) + "</body></html>",
+				I18n.t("chat.exit_title"), JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[2]);
+		return answer == 1 ? EXIT_DELETE : answer == 2 ? EXIT_KEEP : EXIT_STAY;
 	}
 
 	private int askExit(List<String> names) {
@@ -825,6 +858,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			return;
 		}
 		if (saveable(c).size() >= Math.max(1, autosaveEvery.getAsInt())) {
+			writeNow(c);
+		}
+	}
+
+	/** What arrives in a saved chat goes to disk at once: the sender believes it is here, and nobody else has it any more */
+	private void keepReceived(LinkContact c) {
+		if (c.isPersistent() && history != null) {
 			writeNow(c);
 		}
 	}
@@ -1204,7 +1244,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		foot.setBorder(BorderFactory.createEmptyBorder(2, 8, 4, 8));
 		JLabel beta = new JLabel(I18n.t("chat.beta_short"));
 		beta.setToolTipText("<html><body style='width:380px'>" + I18n.t("chat.beta") + "</body></html>");
-		beta.setForeground(NoticeBar.colorOf(NoticeBar.Level.WARN));
+		beta.setForeground(ToolStyle.asText(NoticeBar.colorOf(NoticeBar.Level.WARN)));
 		foot.add(status, BorderLayout.CENTER);
 		foot.add(beta, BorderLayout.EAST);
 		JPanel all = new JPanel(new BorderLayout());
@@ -1785,7 +1825,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			return escape(I18n.fmt("chat.join_failed", ChatParts.problem(cause.getMessage()))) + "<br>" + I18n.t("chat.join_failed_help");
 		}
 		String text = I18n.t("chat.join_" + why.name().toLowerCase(java.util.Locale.ROOT)).replace("\n", "<br>");
-		return why == LinkTrouble.SERVER_PROBLEM && cause.getCause() != null ? text + "<br>" + escape(I18n.fmt("chat.server_check_failed", cause.getCause().getMessage())) : text;
+		return why == LinkTrouble.SERVER_PROBLEM && cause.getCause() != null ? text + "<br>" + escape(I18n.fmt("chat.server_check_failed", ChatParts.problem(cause.getCause().getMessage()))) : text;
 	}
 
 	/** What does not belong to one chat only: always in sight above the conversation until it is answered */
@@ -2557,7 +2597,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				haveRead(contact, 1);
 			}
 			notifyIncoming(contact, text);
-			maybeAutosave(contact);
+			keepReceived(contact);
 		});
 	}
 
@@ -2801,7 +2841,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				}
 				notifyIncoming(contact, "\uD83D\uDCCE " + name);
 			}
-			maybeAutosave(contact);
+			keepReceived(contact);
 		});
 	}
 
@@ -3197,20 +3237,27 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			askServer(result -> {
 				if (!"ok".equals(result)) {
 					JOptionPane.showMessageDialog(this, LinkSessionManager.SERVER_CLOSED.equals(result) ? ChatParts.wrap(serverClosedText(), 420)
-							: LinkSessionManager.SERVER_BUSY.equals(result) ? I18n.t("chat.server_busy") : I18n.fmt("chat.server_check_failed", result), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
+							: LinkSessionManager.SERVER_BUSY.equals(result) ? I18n.t("chat.server_busy") : I18n.fmt("chat.server_check_failed", ChatParts.problem(result)), I18n.t("chat.settings_title"), JOptionPane.WARNING_MESSAGE);
 				}
 			});
 		}
 	}
 
-	private String myName() {
-		String name = manager.profileName().isEmpty() ? System.getProperty("user.name", "") : manager.profileName();
-		return name.isEmpty() ? "me" : name;
+	/** The members see this name: the one of the profile or nothing, never the account of the PC, which often is the real name */
+	static JTextField groupNameField(String profileName) {
+		JTextField field = new JTextField(profileName, 22);
+		field.putClientProperty("JTextField.placeholderText", I18n.t("chat.anonymous"));
+		return field;
+	}
+
+	static String groupNameOf(JTextField field) {
+		String name = field.getText().trim();
+		return name.isEmpty() ? I18n.t("chat.anonymous") : name;
 	}
 
 	private void newGroupDialog() {
 		final JTextField name = new JTextField(22);
-		final JTextField me = new JTextField(myName(), 22);
+		final JTextField me = groupNameField(manager.profileName());
 		JPanel p = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
 		p.add(ChatParts.wrapped(I18n.t("chat.group_new_text"), 380));
 		p.add(new JLabel(I18n.t("chat.group_new_name")), "gaptop 8");
@@ -3223,7 +3270,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			return; // cancelled by user
 		}
 		try {
-			openWhenHere = "g" + manager.groups().create(name.getText().trim(), me.getText().trim().isEmpty() ? myName() : me.getText().trim());
+			openWhenHere = "g" + manager.groups().create(name.getText().trim(), groupNameOf(me));
 			refreshContacts();
 		} catch (IOException | CryptoException e) {
 			status.warn(ChatParts.problem(e.getMessage()));
@@ -3326,7 +3373,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 					codeRow[0].setVisible(ask);
 					ChatParts.refit(d);
 				}
-				state.setText(manager.isPending(inv) ? trouble != null ? ask ? ChatParts.wrap(serverClosedText(), 440) : I18n.fmt("chat.invite_server_problem", trouble) : sentTo[0] != null ? I18n.fmt("chat.invite_name_sent", sentTo[0]) : I18n.t("chat.invite_waiting")
+				state.setText(manager.isPending(inv) ? trouble != null ? ask ? ChatParts.wrap(serverClosedText(), 440) : ChatParts.wrap(escape(I18n.fmt("chat.invite_server_problem", ChatParts.problem(trouble))), 440) : sentTo[0] != null ? I18n.fmt("chat.invite_name_sent", sentTo[0]) : I18n.t("chat.invite_waiting")
 						: inv.isExpired(System.currentTimeMillis() / 1000) ? I18n.t("chat.invite_expired") : I18n.t("chat.invite_used"));
 			}
 		});
@@ -3496,7 +3543,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 						Throwable cause = ex.getCause() == null ? ex : ex.getCause();
 						String code = cause instanceof ServerException ? ((ServerException) cause).code() : "";
 						ChatParts.tell(d, I18n.t("chat.invite_title"), java.util.Arrays.asList("unknown_user", "no_name", "own_name", "old_server").contains(code)
-								? I18n.fmt("chat.invite_" + code, escape(name)) : escape(I18n.fmt("chat.server_check_failed", String.valueOf(cause.getMessage()))));
+								? I18n.fmt("chat.invite_" + code, escape(name)) : escape(I18n.fmt("chat.server_check_failed", ChatParts.problem(cause.getMessage()))));
 					}
 				}
 			}.execute();
@@ -3572,7 +3619,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		final JPanel chatPart = ChatParts.advanced(routing);
 		final JLabel serverPart = ChatParts.hint(I18n.t(manager.serverEnabled() ? "chat.join_by_server_hint" : "chat.route_no_server"), 420);
 		serverPart.setName("joinByServer");
-		final JTextField me = new JTextField(myName(), 22);
+		final JTextField me = groupNameField(manager.profileName());
 		final JCheckBox past = new JCheckBox(I18n.t("chat.group_join_history"), true);
 		final JPanel groupPart = new JPanel(new MigLayout("insets 0, wrap 1", "[grow, fill]"));
 		groupPart.add(new JLabel(I18n.t("chat.group_my_name")));
@@ -3591,7 +3638,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			result.setText(I18n.t("chat.join_connecting"));
 			final LinkSessionManager m = manager;
 			final boolean viaServer = what == Pasted.CHAT ? routing.viaServer() : manager.serverEnabled();
-			final String name = me.getText().trim().isEmpty() ? myName() : me.getText().trim();
+			final String name = groupNameOf(me);
 			final boolean wantPast = past.isSelected();
 			new SwingWorker<String, Void>() {
 				@Override
@@ -3732,7 +3779,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			boolean fresh = item.unread > 0 || item.asks;
 			Color bg = ChatStyle.panel();
 			if (selected || fresh) {
-				bg = ChatStyle.mix(ChatStyle.panel(), ChatStyle.accent(), selected ? 0.55 : 0.14);
+				bg = ChatStyle.mix(ChatStyle.panel(), ChatStyle.accent(), selected ? ChatStyle.dark() ? 0.55 : 0.28 : 0.14);
 				g2.setColor(bg);
 				g2.fill(new RoundRectangle2D.Double(6, 2, w - 12, h - 4, 14, 14));
 			}
@@ -3742,8 +3789,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			int d = 44;
 			int y = (h - d) / 2;
-			Color fg = selected ? Color.WHITE : ChatStyle.text();
-			Color sub = selected ? new Color(255, 255, 255, 190) : ChatStyle.mix(ChatStyle.text(), ChatStyle.panel(), 0.45);
+			boolean onDark = selected && ChatStyle.dark(); // the light green of the light theme wants dark text
+			Color fg = onDark ? Color.WHITE : ChatStyle.text();
+			Color sub = onDark ? new Color(255, 255, 255, 190) : selected ? ChatStyle.mix(ChatStyle.text(), ChatStyle.panel(), 0.2) : ChatStyle.mix(ChatStyle.text(), ChatStyle.panel(), 0.45);
 			if (item.isGroup()) {
 				ChatStyle.avatar(g2, 14, y, d, item.title, item.groupId);
 				g2.setColor(bg);
@@ -3773,9 +3821,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				g2.setFont(ChatStyle.small().deriveFont(Font.BOLD));
 				FontMetrics bold = g2.getFontMetrics();
 				badge = Math.max(20, bold.stringWidth(s) + 12);
-				g2.setColor(item.asks ? ORANGE : selected ? Color.WHITE : ChatStyle.accent());
+				g2.setColor(item.asks ? ORANGE : onDark ? Color.WHITE : ChatStyle.accent());
 				g2.fill(new RoundRectangle2D.Double(right - badge, y + d - 20, badge, 20, 20, 20));
-				g2.setColor(selected && !item.asks ? ChatStyle.accent() : Color.WHITE);
+				g2.setColor(onDark && !item.asks ? ChatStyle.accent() : Color.WHITE);
 				g2.drawString(s, right - badge + (badge - bold.stringWidth(s)) / 2, y + d - 6);
 			}
 			g2.setFont(ChatStyle.body().deriveFont(fresh ? Font.BOLD : Font.PLAIN));

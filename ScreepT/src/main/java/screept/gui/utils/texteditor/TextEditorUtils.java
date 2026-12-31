@@ -78,6 +78,7 @@ import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.CrypterPanel;
 import screept.gui.panels.TextEditor;
+import screept.gui.utils.tree.crypter.dragndrop.VirtualFileDropPane;
 import various.common.light.files.DriveFinder;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
@@ -252,6 +253,7 @@ public class TextEditorUtils {
 				chosenType = SupportedFileTextEditor.TXT;
 
 			} else {
+				chosenType = SupportedFileTextEditor.TXT; // an unknown type must not keep the colors of the tab before
 				// IF AUTOSYNC FIND RIGHT TYPE BY FILE EXTENSION AND SELECT
 				for (SupportedFileTextEditor current : SupportedFileTextEditor.values()) {
 					if (FilenameUtils.getExtension(source.getName()).toLowerCase().trim().equals(current.senzapunto.toLowerCase())) {
@@ -372,6 +374,11 @@ public class TextEditorUtils {
 	}
 
 	public void openFileInScreept(File toOpenInScreept) {
+		openFileInScreept(toOpenInScreept, false);
+	}
+
+	/** @param decreept true for an encrypted file or folder: it goes to the pool of the files to DeCreept */
+	private void openFileInScreept(File toOpenInScreept, boolean decreept) {
 
 		CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
 
@@ -382,12 +389,13 @@ public class TextEditorUtils {
 
 		if (cipherPanel != null) {
 
-			int openedFilesCrypter = cipherPanel.getPanelVDragNDropPane().getTreeNodes().length;
+			VirtualFileDropPane pool = decreept ? cipherPanel.panelVDragNDropPaneDecreept : cipherPanel.getPanelVDragNDropPane();
+			int openedFilesCrypter = pool.getTreeNodes().length;
 			if (openedFilesCrypter != 0) {
 				String msg = I18n.fmt("msg.remove_loaded_files_q", openedFilesCrypter);
 				Integer choice = dialogHelper.yesNoOrCanc(msg, I18n.t("msg.empty_loaded_files_title"));
 				if (choice == JOptionHelperExtended.OK) {
-					cipherPanel.getPanelVDragNDropPane().removeAll();
+					pool.removeAll();
 				} else {
 					return;
 				}
@@ -404,7 +412,11 @@ public class TextEditorUtils {
 						Thread.sleep(250);
 						cipherPanel = ctx.app().getPanelCrypter();
 					}
-					cipherPanel.addNewSourceFile(toOpenInScreept);
+					if (decreept) {
+						cipherPanel.addNewEncryptedFile(toOpenInScreept);
+					} else {
+						cipherPanel.addNewSourceFile(toOpenInScreept);
+					}
 				} catch (InterruptedException e) {
 					e.printStackTrace();
 				}
@@ -412,8 +424,8 @@ public class TextEditorUtils {
 		});
 	}
 
-	public void openFileInScreeptWithReturnAction(File toOpen, Runnable returnAction) {
-		openFileInScreept(toOpen);
+	public void openFileInScreeptWithReturnAction(File toOpen, boolean decreept, Runnable returnAction) {
+		openFileInScreept(toOpen, decreept);
 
 		SwingUtilities.invokeLater(new Runnable() {
 
@@ -500,8 +512,16 @@ public class TextEditorUtils {
 		}
 	}
 
+	/** Locked tree: what changed on the disk is shown, the folder it starts from stays */
 	public void refreshTreeFromLastValid() {
 
+		javax.swing.tree.TreeModel model = currentTextEditor.leftFileTree.getModel();
+		File root = model instanceof FileTreeNamedModel ? ((FileNamed) model.getRoot()).getFile() : null;
+		if (root != null && root.isDirectory()) {
+			changeTreeDepth(root, lastValidTreeSelRefreshed);
+			refreshInfoAfterTreeRefresh();
+			return;
+		}
 		FileNamed lastSelectedNode = (FileNamed)currentTextEditor.leftFileTree.getLastSelectedPathComponent();
 		File lastSelected = lastSelectedNode != null ? lastSelectedNode.getFile() : lastValidTreeSelRefreshed;
 
@@ -1413,19 +1433,12 @@ public class TextEditorUtils {
 		txtArea.repaint();
 	}
 
+	/** The name chosen by the user, with the extension of the current type only when it has none (".gitignore" and "app.properties" stay as typed) */
 	public File adaptFileExt(File selectedFile) {
-		String givenExtension = FilenameUtils.getExtension(selectedFile.getName());
-
-		// if not specified extension, invalid or equal to checkbox, then change
-		// extension to current in global var
-		if (("." + givenExtension).equals(currentTextEditor.CURRENT_EXT_OUT) || givenExtension.equals("")
-				|| (("." + givenExtension).length() > 5)) {
-			selectedFile = FileVarious.changeExtension(selectedFile, currentTextEditor.CURRENT_EXT_OUT);
-		} else {
-			selectedFile = FileVarious.changeExtension(selectedFile, "." + givenExtension);
-		}
-
-		return selectedFile;
+		String given = FilenameUtils.getExtension(selectedFile.getName());
+		boolean hasExtension = !given.isEmpty() && !given.contains(" ");
+		return hasExtension || SupportedFileTextEditor.fromKnownFileName(selectedFile) != null ? selectedFile
+				: FileVarious.withExtension(selectedFile, currentTextEditor.CURRENT_EXT_OUT);
 	}
 
 	public void applyFileFormatToTextArea(RSyntaxTextArea textArea, boolean repaint) {
@@ -1473,7 +1486,7 @@ public class TextEditorUtils {
 		// Update gui
 		loadedTabObj.textArea.revalidate();
 		currentTextEditor.CURRENT_EXT_OUT = selected.extension;
-		currentTextEditor.footerPanel.lblAdvice.setText("[Type: " + currentTextEditor.CURRENT_EXT_OUT + "]");
+		currentTextEditor.footerPanel.lblAdvice.setText(I18n.fmt("editor.file_type", currentTextEditor.CURRENT_EXT_OUT));
 		currentTextEditor.subHeaderPanel.btnSaveTextFileAs.setToolTipText(TextEditTooltips.tooltipSaveTextFileAs + " as " + currentTextEditor.CURRENT_EXT_OUT);
 
 		loadedTabObj.unsaved = unsaved;

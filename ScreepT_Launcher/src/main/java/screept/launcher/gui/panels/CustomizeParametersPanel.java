@@ -623,6 +623,13 @@ public class CustomizeParametersPanel extends JFrame{
 		
 	}
 	
+	/** The start options as chosen now in this window, saved or not */
+	private String chosenParameters() {
+		String gc = comboGc == null ? "" : GC_FLAGS[comboGc.getSelectedIndex()];
+		return "-Xmx" + spinnerMaxMemoryMB.getValue() + "m -Xms" + spinnerMinMemoryMB.getValue() + "m -Xss" + spinnerXssMemory.getValue() + "m"
+				+ (gc.isEmpty() ? "" : " " + gc) + I18n.t("launcher.ui_scale") + getScaleFromPerc(sliderGuiScale.getValue()) + ")";
+	}
+
 	/** Information box about the selected Java: path, version, vendor, parameters the launcher will use, documentation */
 	private void refreshJvmInfo() {
 		Object selected = comboPrefJvm.getSelectedItem();
@@ -635,8 +642,6 @@ public class CustomizeParametersPanel extends JFrame{
 		String label = position >= 0 ? jvmLabels.get(position) : info.displayName();
 		boolean supported = ScreepTLauncher.jvmHelper != null
 				&& ScreepTLauncher.jvmHelper.checkSingleJavaVersionOK(JvmHelper.versionOfHome(home), IniFileManager.MAX_JRE_VERSION_FULL_COMPATIBILITY, IniFileManager.MIN_JRE_VERSION);
-		IniFileManager ini = ScreepTLauncher.iniFileManager;
-		String params = ini == null ? "-" : (ini.JVM_MEMORY_OPTIONS + " " + ini.JVM_STACK_SIZE + I18n.t("launcher.ui_scale") + ini.GUI_SCALE_ARG_VALUE + ")");
 		Color fg = javax.swing.UIManager.getColor("Label.foreground");
 		Color muted = javax.swing.UIManager.getColor("Label.disabledForeground");
 		String fgHex = String.format("#%06x", (fg == null ? new Color(220, 220, 220) : fg).getRGB() & 0xFFFFFF);
@@ -649,7 +654,7 @@ public class CustomizeParametersPanel extends JFrame{
 				.append(" &nbsp; <span style='color:").append(mutedHex).append(I18n.t("launcher.vendor")).append(escape(info.vendor))
 				.append(" &nbsp; <span style='color:").append(mutedHex).append(I18n.t("launcher.type")).append(info.jdk ? I18n.t("launcher.jdk_with_compiler") : I18n.t("launcher.jre_run_only"))
 				.append(info.architecture.isEmpty() ? "" : " &nbsp; " + escape(info.architecture)).append("<br>");
-		html.append("<span style='color:").append(mutedHex).append(I18n.t("launcher.launch_parameters")).append(escape(params)).append("<br>");
+		html.append("<span style='color:").append(mutedHex).append(I18n.t("launcher.launch_parameters")).append(escape(chosenParameters())).append("<br>");
 		if (!info.hasJavaExecutable) {
 			html.append(I18n.t("launcher.no_java_executable_found_in_this"));
 		}
@@ -758,6 +763,12 @@ public class CustomizeParametersPanel extends JFrame{
 		});
 		spinnerMinMemoryMB.addChangeListener(e -> markCustom());
 		spinnerXssMemory.addChangeListener(e -> markCustom());
+		// the line of the start parameters follows the choices
+		for (JSpinner spinner : new JSpinner[] { spinnerMaxMemoryMB, spinnerMinMemoryMB, spinnerXssMemory }) {
+			spinner.addChangeListener(e -> refreshJvmInfo());
+		}
+		comboGc.addActionListener(e -> refreshJvmInfo());
+		sliderGuiScale.addChangeListener(e -> refreshJvmInfo());
 	}
 
 	/** Fills stack, initial heap and collector with a profile: the maximum heap is never touched */

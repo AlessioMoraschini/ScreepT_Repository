@@ -112,6 +112,7 @@ import screept.gui.utils.tree.crypter.TreeFileMouseListenerCrypter;
 import screept.gui.utils.tree.crypter.dragndrop.VirtualFileDropPane;
 import various.common.light.files.FileWorker;
 import various.common.light.files.watcher.ChangeDTO;
+import various.common.light.gui.Fonts;
 import various.common.light.om.BufferedImageType;
 import various.common.light.utility.manipulation.ConversionUtils;
 import various.common.light.utility.string.StringWorker;
@@ -382,14 +383,14 @@ public class CrypterPanel extends ModulePanel {
 		lblAesKeyStatic = new JLabel("Password:");
 		lblAesKeyStatic.setForeground(new Color(255, 239, 213));
 		settingsRow.add(lblAesKeyStatic, "cell 6 0");
-		lblAesKeyStatic.setFont(new Font("Segoe UI", Font.BOLD, 14));
+		lblAesKeyStatic.setFont(Fonts.of("Segoe UI", Font.BOLD, 14));
 
 		AESKEYtext = new JPasswordField();
 		AESKEYtext.setPreferredSize(new Dimension(12, 25));
 		AESKEYtext.setMinimumSize(new Dimension(12, 25));
 		AESKEYtext.setHorizontalAlignment(SwingConstants.CENTER);
 		AESKEYtext.setEchoChar(DEFAULT_PSW_CHAR);
-		AESKEYtext.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+		AESKEYtext.setFont(Fonts.of("Segoe UI", Font.PLAIN, 13));
 		settingsRow.add(AESKEYtext, "cell 7 0, growx");
 		AESKEYtext.setColumns(10);
 
@@ -400,7 +401,7 @@ public class CrypterPanel extends ModulePanel {
 		chckbxShowAesKey.setOpaque(false);
 		chckbxShowAesKey.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		chckbxShowAesKey.setForeground(Color.WHITE);
-		chckbxShowAesKey.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+		chckbxShowAesKey.setFont(Fonts.of("Segoe UI", Font.PLAIN, 13));
 		chckbxShowAesKey.setToolTipText(I18n.t("ui.show_or_hide_the_password"));
 		settingsRow.add(chckbxShowAesKey, "cell 8 0");
 
@@ -422,12 +423,12 @@ public class CrypterPanel extends ModulePanel {
 		lblSelectedModeStatic = new JLabel("Mode:");
 		lblSelectedModeStatic.setForeground(new Color(255, 239, 213));
 		settingsRow.add(lblSelectedModeStatic, "cell 0 0");
-		lblSelectedModeStatic.setFont(new Font("Segoe UI", Font.BOLD, 14));
+		lblSelectedModeStatic.setFont(Fonts.of("Segoe UI", Font.BOLD, 14));
 
 		comboModeCrypto = new JComboBox<CryptoMode>();
 		comboModeCrypto.setPreferredSize(new Dimension(33, 24));
 		comboModeCrypto.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		comboModeCrypto.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+		comboModeCrypto.setFont(Fonts.of("Segoe UI", Font.PLAIN, 15));
 		settingsRow.add(comboModeCrypto, "cell 1 0, growx");
 		// from the most secure mode to the least, each with its rating from 1 to 10 (see CrypterScore)
 		comboModeCrypto.setModel(new DefaultComboBoxModel<CryptoMode>(CrypterScore.sortedModes().toArray(new CryptoMode[0])));
@@ -450,7 +451,7 @@ public class CrypterPanel extends ModulePanel {
 		});
 
 		chckbxShuffle = new JCheckBox(I18n.t("crypter.shuffle_mode"));
-		chckbxShuffle.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+		chckbxShuffle.setFont(Fonts.of("Segoe UI", Font.PLAIN, 15));
 		chckbxShuffle.setIcon(IconsPathConfigurator.IMG_ICON_LIGHT_OFF);
 		chckbxShuffle.setDisabledIcon(new ImageIcon(IconsPathConfigurator.ICON_DELETE));
 		chckbxShuffle.setSelectedIcon(IconsPathConfigurator.IMG_ICON_LIGHT_ON);
@@ -463,7 +464,7 @@ public class CrypterPanel extends ModulePanel {
 		settingsRow.add(chckbxShuffle, "cell 4 0");
 
 		chckbxHashKey = new JCheckBox(I18n.t("crypter.hash_key"));
-		chckbxHashKey.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+		chckbxHashKey.setFont(Fonts.of("Segoe UI", Font.PLAIN, 15));
 		chckbxHashKey.setIcon(IconsPathConfigurator.IMG_ICON_LIGHT_OFF);
 		chckbxHashKey.setDisabledIcon(new ImageIcon(IconsPathConfigurator.ICON_DELETE));
 		chckbxHashKey.setSelectedIcon(IconsPathConfigurator.IMG_ICON_LIGHT_ON);
@@ -749,7 +750,7 @@ public class CrypterPanel extends ModulePanel {
 	 * action button and a dashed drop zone. Only colors, fonts and borders change; the logic is untouched.
 	 */
 	private void applyModernStyle() {
-		Font regular = new Font("Segoe UI", Font.PLAIN, 13);
+		Font regular = Fonts.of("Segoe UI", Font.PLAIN, 13);
 		Font bold = regular.deriveFont(Font.BOLD);
 		javax.swing.border.Border hairline = BorderFactory.createLineBorder(UI_SEPARATOR, 1);
 
@@ -769,7 +770,7 @@ public class CrypterPanel extends ModulePanel {
 		comboModeCrypto.setFont(regular);
 		chckbxShuffle.setFont(regular);
 		chckbxHashKey.setFont(regular);
-		for (javax.swing.JCheckBox box : new javax.swing.JCheckBox[] { chckbxShuffle, chckbxHashKey, chckbxHidePicture }) {
+		for (javax.swing.JCheckBox box : new javax.swing.JCheckBox[] { chckbxShuffle, chckbxHashKey, chckbxHidePicture, chckbxKeyImage }) {
 			box.setForeground(UI_TEXT);
 		}
 		lblPicture.setForeground(coverPicture != null ? UI_TEXT : UI_MUTED);
@@ -1310,7 +1311,7 @@ public class CrypterPanel extends ModulePanel {
 
 					if (currentFile != null && currentFile.exists() && destinationDir != null) {
 
-						builder.append(I18n.t("crypter.starting_conversion_of_file")).append(nProgrFile + 1).append("/").append(nFilesSource).append("[")
+						builder.append(I18n.t("crypter.starting_conversion_of_file")).append(nProgrFile + 1).append("/").append(nFilesSource).append(" [")
 								.append(currentFile.getName()).append("]");
 						int progressPerc = nProgrFile * 100 / nFilesSource;
 
@@ -1322,9 +1323,11 @@ public class CrypterPanel extends ModulePanel {
 						} else {
 							generalProgress.update(50, builder.toString(), true);
 							generalProgress.getGeneralBar().setIndeterminate(true);
+							generalProgress.getGeneralBar().setStringPainted(false); // nobody knows how much is left: no made up percentage
 						}
 
 						appendLogTextArea(builder.toString());
+						builder.setLength(0);
 						nProgrFile++;
 
 						boolean shuffle = chckbxShuffle.isSelected() && chckbxShuffle.isEnabled();
@@ -1336,9 +1339,8 @@ public class CrypterPanel extends ModulePanel {
 							result = null;
 						}
 						outcome.record(currentFile, result);
+						appendMainTextArea(screeptManagerFoF.getOutputStats());
 					}
-
-					appendMainTextArea(screeptManagerFoF.getOutputStats());
 				}
 
 				CrypterResultDTO result = outcome.result();
@@ -1381,14 +1383,15 @@ public class CrypterPanel extends ModulePanel {
 
 				}
 
-				appendMainTextArea(screeptManagerFoF.getOutputStats());
 				showOutputTab();
 
 				if (temporary) {
 					tempDecrypted.remember(destinationDir);
 				}
 
-				appendMainTextArea(I18n.t("crypter.completed"));
+				if (result.resultOK) {
+					appendMainTextArea(I18n.t("crypter.completed"));
+				}
 
 				outputsPanel.registerDecrypted(destinationDir);
 				if (result.resultOK) {
@@ -1491,7 +1494,7 @@ public class CrypterPanel extends ModulePanel {
 					if (currentFile != null && currentFile.exists() && destinationDir != null) {
 
 						builder.append(I18n.t("crypter.starting_conversion_of_file")).append(nProgrFile+1).append("/").append(nFilesSource)
-						.append("[").append(currentFile.getName()).append("]");
+						.append(" [").append(currentFile.getName()).append("]");
 						int progressPerc = nProgrFile*100/nFilesSource;
 						if(nProgrFile == 0)
 							progressPerc = 1;
@@ -1501,9 +1504,11 @@ public class CrypterPanel extends ModulePanel {
 						} else {
 							generalProgress.update(50, builder.toString(), true);
 							generalProgress.getGeneralBar().setIndeterminate(true);
+							generalProgress.getGeneralBar().setStringPainted(false); // nobody knows how much is left: no made up percentage
 						}
 
 						appendLogTextArea(builder.toString());
+						builder.setLength(0);
 						nProgrFile ++;
 
 						boolean shuffle = chckbxShuffle.isSelected() && chckbxShuffle.isEnabled();
@@ -1520,8 +1525,8 @@ public class CrypterPanel extends ModulePanel {
 							result = null;
 						}
 						outcome.record(currentFile, result);
+						appendMainTextArea(screeptManagerFoF.getOutputStats());
 					}
-					appendMainTextArea(screeptManagerFoF.getOutputStats());
 				}
 
 				CrypterResultDTO result = outcome.result();
@@ -1562,10 +1567,11 @@ public class CrypterPanel extends ModulePanel {
 					}
 				}
 
-				appendMainTextArea(screeptManagerFoF.getOutputStats());
 				showOutputTab();
 
-				appendMainTextArea(I18n.t("crypter.completed"));
+				if (result.resultOK) {
+					appendMainTextArea(I18n.t("crypter.completed"));
+				}
 
 				outputsPanel.registerEncrypted(destinationDir);
 				if (result.resultOK) {
@@ -1827,7 +1833,7 @@ public class CrypterPanel extends ModulePanel {
 		btnDispoKeyImg.setBorder(null);
 		btnDispoKeyImg.setForeground(Color.BLACK);
 		btnDispoKeyImg.setBackground(new Color(200,200,200));
-		btnDispoKeyImg.setFont(new Font("Segoe UI", Font.BOLD, 12));
+		btnDispoKeyImg.setFont(Fonts.of("Segoe UI", Font.BOLD, 12));
 		btnDispoKeyImg.setMinimumSize(minimumBtnTreeSize);
 		keyButtons.add(btnDispoKeyImg, "wmin 0");
 
@@ -1839,7 +1845,7 @@ public class CrypterPanel extends ModulePanel {
 		btnGenerateKeyImg.setBorder(null);
 		btnGenerateKeyImg.setForeground(Color.BLACK);
 		btnGenerateKeyImg.setBackground(new Color(200,200,200));
-		btnGenerateKeyImg.setFont(new Font("Segoe UI", Font.BOLD, 12));
+		btnGenerateKeyImg.setFont(Fonts.of("Segoe UI", Font.BOLD, 12));
 		btnGenerateKeyImg.setMinimumSize(minimumBtnTreeSizeBig);
 		keyButtons.add(btnGenerateKeyImg, "wmin 0");
 
@@ -1851,7 +1857,7 @@ public class CrypterPanel extends ModulePanel {
 		btnGenerateKeyPsw.setBorder(null);
 		btnGenerateKeyPsw.setForeground(Color.BLACK);
 		btnGenerateKeyPsw.setBackground(new Color(200, 200, 200));
-		btnGenerateKeyPsw.setFont(new Font("Segoe UI", Font.BOLD, 12));
+		btnGenerateKeyPsw.setFont(Fonts.of("Segoe UI", Font.BOLD, 12));
 		btnGenerateKeyPsw.setMinimumSize(minimumBtnTreeSizeBig);
 		keyButtons.add(btnGenerateKeyPsw, "wmin 0");
 
@@ -2367,6 +2373,11 @@ public class CrypterPanel extends ModulePanel {
 		addSourceTo(panelVDragNDropPane, selected);
 	}
 
+	/** Adds an encrypted file or folder to the pool of the files to DeCreept */
+	public void addNewEncryptedFile(File selected) {
+		addSourceTo(panelVDragNDropPaneDecreept, selected);
+	}
+
 	/** Adds a file or folder to the pool of the files to Creept or to the one of the files to DeCreept */
 	private void addSourceTo(VirtualFileDropPane pool, File selected) {
 		logger.debug("Adding file to selection...");
@@ -2453,7 +2464,7 @@ public class CrypterPanel extends ModulePanel {
 				chckbxShuffle.setSelected(currentConf.getSteganOpt().isUltraSecure());
 				Font logFont = textAreaLog.getFont();
 				textAreaLog.setFont(new Font(logFont.getName(), logFont.getStyle(), currentConf.getGuiOpt().getLogFontSize()-1));
-				textAreaMain.setFont(new Font("Segoe UI", Font.PLAIN, 17));
+				textAreaMain.setFont(Fonts.of("Segoe UI", Font.PLAIN, 17));
 
 				GUIStyleSettingsExtended.setStyle(currentConf.getGuiOpt().getPreferredStyle(), currentConf.getGuiOpt().nimbusSize);
 				GUIStyleSettingsExtended.applyNimbusSize(null, currentConf.getGuiOpt().nimbusSize);

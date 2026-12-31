@@ -54,7 +54,7 @@ import various.common.light.utility.string.StringWorker;
 public class FileSearchResultViewer extends ParentFrame {
 	private static final long serialVersionUID = 6124630872670342725L;
 
-	public static SimpleDateFormat DATE_FORMATTER = new SimpleDateFormat("yyyy/MM/dd - hh:mm:ss");
+	public static SimpleDateFormat DATE_FORMATTER = new SimpleDateFormat("yyyy/MM/dd - HH:mm:ss");
 
 	/** Longest line text shown in the tree (huge/minified lines would make every row heavy) */
 	private static final int MAX_LINE_CHARS = 300;

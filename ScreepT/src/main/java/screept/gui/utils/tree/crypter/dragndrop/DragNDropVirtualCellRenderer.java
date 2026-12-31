@@ -32,6 +32,7 @@ import org.apache.log4j.Logger;
 
 import resources.IconsPathConfigurator;
 import screept.gui.utils.tree.crypter.om.CrypterDragFileModel;
+import various.common.light.i18n.I18n;
 
 public class DragNDropVirtualCellRenderer implements TreeCellRenderer {
 
@@ -42,7 +43,7 @@ public class DragNDropVirtualCellRenderer implements TreeCellRenderer {
 	private Font oldFont;
 	
 	DragNDropVirtualCellRenderer() {
-		iconContainer = new JLabel();
+		iconContainer = I18n.userContent(new JLabel());
 		oldFont = iconContainer.getFont();
 		iconContainer.setFont(new Font(oldFont.getFontName(), oldFont.getStyle(), 15));
     }
@@ -55,7 +56,8 @@ public class DragNDropVirtualCellRenderer implements TreeCellRenderer {
         if (node instanceof CrypterDragFileModel) {
         	try {
 				CrypterDragFileModel nodeModeled = (CrypterDragFileModel) node;
-				if (nodeModeled.name.equalsIgnoreCase(VirtualFileDropPane.DEFAULT_ROOT)) {
+				boolean root = nodeModeled.name.equalsIgnoreCase(VirtualFileDropPane.DEFAULT_ROOT);
+				if (root) {
 					iconContainer.setIcon(new ImageIcon(IconsPathConfigurator.iconRootPath));
 				} else if (nodeModeled.realFile.isDirectory()) {
 					iconContainer.setIcon(new ImageIcon(IconsPathConfigurator.iconFolderPath));
@@ -63,7 +65,7 @@ public class DragNDropVirtualCellRenderer implements TreeCellRenderer {
 					iconContainer.setIcon(new ImageIcon(IconsPathConfigurator.iconFilePath));
 				}
 				
-				iconContainer.setText(nodeModeled.toString());
+				iconContainer.setText(root ? I18n.tr(nodeModeled.toString()) : nodeModeled.toString());
 			} catch (Exception e) {
 				logger.error("Error setting icons to dragNDrop Panel's jtree", e);
 			}

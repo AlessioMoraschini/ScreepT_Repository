@@ -293,22 +293,13 @@ public final class DiffGutter {
 			savedText = new String(Files.readAllBytes(file.toPath()), Charset.forName(encoding));
 			savedStamp = stamp;
 		}
-		String[] savedLines = LineDiff.lines(comparableSaved(savedText, text));
+		String[] savedLines = LineDiff.lines(withoutBom(savedText));
 		if (savedLines.length > MAX_LINES) {
 			return null;
 		}
 		// lines of the document are split by \n only: a \r is a character of its line there
 		LineDiff.Result diff = LineDiff.diff(savedLines, LineDiff.lines(withoutBom(text).replace("\r", "")));
 		return diff.isClean() ? null : diff;
-	}
-
-	/**
-	 * The loader ends every line with a line break, the last one too: a file without a final one gets it here when the
-	 * editor text has it. Not always: after a save the text is exactly what is on disk.
-	 */
-	private static String comparableSaved(String saved, String text) {
-		boolean addEol = text.endsWith("\n") && !saved.isEmpty() && !saved.endsWith("\n") && !saved.endsWith("\r");
-		return withoutBom(addEol ? saved + "\n" : saved);
 	}
 
 	private static String withoutBom(String s) {

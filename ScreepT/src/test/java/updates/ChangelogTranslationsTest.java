@@ -39,6 +39,19 @@ public class ChangelogTranslationsTest {
 		}
 	}
 
+	/** The window of the news shows plain text: no Markdown may be left in it, in any language */
+	@Test
+	public void noMarkdownLinkIsShownToTheReader() throws Exception {
+		for (I18n.Language language : I18n.LANGUAGES) {
+			File notes = new File("en".equals(language.code) ? "CHANGELOG.md" : "CHANGELOG_" + language.code + ".md");
+			if (notes.isFile()) {
+				for (ReleaseNotes.Release release : ReleaseNotes.parse(java.nio.file.Files.readAllLines(notes.toPath(), java.nio.charset.StandardCharsets.UTF_8))) {
+					release.getSections().values().forEach(items -> items.forEach(item -> assertTrue(notes + " " + release.version + ": " + item, !item.contains("](http"))));
+				}
+			}
+		}
+	}
+
 	@Test
 	public void latestReleaseIsAlsoInItalian() throws Exception {
 		String latest = shapes("CHANGELOG.md").keySet().iterator().next();

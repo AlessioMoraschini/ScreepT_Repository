@@ -146,6 +146,32 @@ public class MainGuiShortcutsListenerTest {
 		org.junit.Assert.assertEquals("", wrong.toString());
 	}
 
+	/** The keys written in the menu are only a text (see CustomJmenuItem): each one needs its shortcut, or it does nothing */
+	@Test
+	public void everyKeyWrittenInTheMenuDoesSomething() {
+		host.menu.addMenuShortcutsTips();
+		Set<String> known = new HashSet<String>();
+		// done by the editor (save), by SafetyScreepTShortcutsListener (restart) and by the operating system (exit)
+		int ctrl = ShortcutKeys.MENU_MASK;
+		int alt = java.awt.event.InputEvent.ALT_MASK;
+		int shift = java.awt.event.InputEvent.SHIFT_MASK;
+		int[][] others = { { KeyEvent.VK_S, ctrl }, { KeyEvent.VK_S, ctrl | shift }, { KeyEvent.VK_F5, alt }, { KeyEvent.VK_F6, alt }, { KeyEvent.VK_F4, alt } };
+		for (int[] other : others) {
+			known.add(javax.swing.KeyStroke.getKeyStroke(other[0], other[1]).toString());
+		}
+		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
+			known.add(javax.swing.KeyStroke.getKeyStroke(b.key, (b.mods.ctrl ? ctrl : 0) | (b.mods.alt ? alt : 0) | (b.mods.shift ? shift : 0)).toString());
+		}
+		StringBuilder dead = new StringBuilder();
+		for (AbstractButton button : clicks.keySet()) {
+			javax.swing.KeyStroke shown = button instanceof javax.swing.JMenuItem && !(button instanceof javax.swing.JMenu) ? ((javax.swing.JMenuItem) button).getAccelerator() : null;
+			if (shown != null && !known.contains(shown.toString())) {
+				dead.append(shown).append('\n');
+			}
+		}
+		assertEquals("", dead.toString());
+	}
+
 	@After
 	public void tearDown() throws Exception {
 		for (Map.Entry<Field, Object> saved : savedStatics.entrySet()) {
@@ -211,7 +237,7 @@ public class MainGuiShortcutsListenerTest {
 		for (Binding b : MainGuiShortcutsListener.BINDINGS) {
 			assertTrue("duplicated " + b.mods + " + " + KeyEvent.getKeyText(b.key), seen.add(b.mods + "/" + b.key));
 		}
-		assertEquals(48, MainGuiShortcutsListener.BINDINGS.size());
+		assertEquals(53, MainGuiShortcutsListener.BINDINGS.size());
 	}
 
 	@Test
@@ -268,7 +294,7 @@ public class MainGuiShortcutsListenerTest {
 			assertEquals(KeyEvent.getKeyText(b.key) + " " + b.mods + ": only one entry", before + 1, totalClicks());
 			checked++;
 		}
-		assertEquals(43, checked);
+		assertEquals(48, checked);
 	}
 
 	@Test

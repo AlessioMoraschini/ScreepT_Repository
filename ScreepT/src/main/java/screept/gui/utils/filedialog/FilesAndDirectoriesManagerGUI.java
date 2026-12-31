@@ -59,21 +59,21 @@ public class FilesAndDirectoriesManagerGUI {
             		if(dialog.yesOrNo("Are you sure to rename file: '"+selectedFile.getName()+ "'?")) {
             			defaultVisualizedDir = selectedFile.getParentFile().getAbsolutePath();
 		            	errors=FileVarious.upperCaseSubFolder(selectedFile);
-		            	dialog.info("Renaming completed! \n\nCompleted with: "+errors+" Errors.", (String)null);
+		            	renamed(dialog, errors);
             		}
             	}//END FILE
             	else if(selectedFile.isDirectory()) {
-            		if(dialog.yesOrNo("Are you sure to rename folder: '" + selectedFile.getName() + "' and all files/directory in it?")) {
+            		if(dialog.yesOrNo("Are you sure to rename folder: '" + selectedFile.getAbsolutePath() + "' and all files/directory in it?")) {
             			defaultVisualizedDir = selectedFile.getAbsolutePath();
 		            	errors=FileVarious.upperCaseSubFolder(selectedFile);
-		            	dialog.info("Renaming completed! \n\nCompleted with: "+errors+" Errors.", (String)null);
+		            	renamed(dialog, errors);
             		}	
             	}// END DIRECTORY
-            	if(!selectedFile.exists()) {
-            		dialog.warn("File does not exist! \nChoose an existing File or Directory ;)", "Error Executin' requested Action");
+            	else {
+            		dialog.warn("File does not exist! \nChoose an existing File or Directory ;)", "Cannot do it");
             	}
             }catch(Exception exc) {
-				dialog.error("Renaming cancelled! \n An error occurred.", "Error Executin' requested Action");
+				dialog.error("Renaming interrupted by an error.", "Cannot do it");
 				logger.error("Exception happened!", exc);
             }
 		}else {
@@ -92,7 +92,7 @@ public class FilesAndDirectoriesManagerGUI {
 			
 		}else if (!dirToMake.equals("")) {
 			
-			if(!askConfirmation(dirToMake + " will be created, continue?", null)) {
+			if(!MainGUI.dialogHelper.yesOrNo(dirToMake + " will be created, continue?", "Continue?")) {
 				skippedAdvice();
 				return;
 			}
@@ -100,6 +100,7 @@ public class FilesAndDirectoriesManagerGUI {
 			File givenDir = new File(dirToMake);
 			
 			if(!FileVarious.isPathRootValid(dirToMake)) {
+				dialog.warn(dirToMake, "Invalid Path");
 				return;
 			}
 			
@@ -120,7 +121,7 @@ public class FilesAndDirectoriesManagerGUI {
 		File selected = MainGuiGeneralAppStarter.fileDialogHelper.directoRead(parent, "Delete All content of directory");
 		if (selected!=null) {
 			
-			if(!askConfirmation("Are you sure to delete all content of [" + selected.getName() + "] ?", null)) {
+			if(!askConfirmation("Are you sure to delete all content of [" + selected.getAbsolutePath() + "] ?", null)) {
 				skippedAdvice();
 				return;
 			}
@@ -131,9 +132,7 @@ public class FilesAndDirectoriesManagerGUI {
 			} else {
 				dialog.error("Some error occurred, some files could be still present :(", I18n.t("common.an_error_occurred"));
 			} 
-		}else {
-			noSelectionAdvice(null);
-		}
+		} // else cancelled by user
 	}
 	
 	public static void deleteOnlyFilesInFolder(JFrame parent,INItializer currentConf) {
@@ -142,7 +141,7 @@ public class FilesAndDirectoriesManagerGUI {
 		File selected = MainGuiGeneralAppStarter.fileDialogHelper.directoRead(parent, "Delete All directory's content (Files only)");
 		if (selected != null) {
 			
-			if(!askConfirmation("Are you sure to empty all folders contained in [" + selected.getName() + "] ?", null)) {
+			if(!askConfirmation("Are you sure to empty all folders contained in [" + selected.getAbsolutePath() + "] ?", null)) {
 				skippedAdvice();
 				return;
 			}
@@ -153,9 +152,7 @@ public class FilesAndDirectoriesManagerGUI {
 			} else {
 				dialog.error("Some error occurred, some files should be still present :(", I18n.t("common.an_error_occurred"));
 			} 
-		}else {
-			noSelectionAdvice(null);
-		}
+		} // else cancelled by user
 	}
 	
 	public static void deleteContentByExtension(JFrame parent,INItializer currentConf) {
@@ -166,16 +163,16 @@ public class FilesAndDirectoriesManagerGUI {
 		String notFoundExtensions = "";
 
 		if (selected != null) {
-			String deleteExtensionMatch = dialog.askForStringNullable("Specify wich extensions you want to delete, separated by a comma (ex. 'jpg, txt, png')", "Specify extensions to delete");
+			String deleteExtensionMatch = dialog.askForStringNullable("Specify which extensions you want to delete, separated by a comma (ex. 'jpg, txt, png')", "Specify extensions to delete");
 			
 			if (deleteExtensionMatch == null) {
 				return; // cancelled by user
 			}
-			if(deleteExtensionMatch.trim().equals("") && !askConfirmation("No extension specified: are you sure to delete all files in [" + selected.getName() + "] ?", null)) {
+			if(deleteExtensionMatch.trim().equals("") && !askConfirmation("No extension specified: are you sure to delete all files in [" + selected.getAbsolutePath() + "] ?", null)) {
 				skippedAdvice();
 				return;
 			
-			} else if (!deleteExtensionMatch.trim().equals("") && !askConfirmation("Are you sure to delete all matches ["+ deleteExtensionMatch +"] in [" + selected.getName() + "] ?", null)) {
+			} else if (!deleteExtensionMatch.trim().equals("") && !askConfirmation("Are you sure to delete all matches ["+ deleteExtensionMatch +"] in [" + selected.getAbsolutePath() + "] ?", null)) {
 				skippedAdvice();
 				return;
 			}
@@ -193,9 +190,7 @@ public class FilesAndDirectoriesManagerGUI {
 				dialog.error("Some error occurred, some files could be still present :(" + notFoundExtensions, I18n.t("common.an_error_occurred"));
 			}
 			
-		}else {
-			noSelectionAdvice(null);
-		}
+		} // else cancelled by user
 	}
 	
 	public static void copyDirStructure(JFrame parent,INItializer currentConf) {
@@ -220,14 +215,18 @@ public class FilesAndDirectoriesManagerGUI {
 					MainGUI.dialogHelper.warn(I18n.t("msg.some_folders_missing"),
 							I18n.t("common.an_error_occurred"));
 				} 
-			}else {
-				noSelectionAdvice("Destination directory missing");
-			}
-		}else {
-			noSelectionAdvice("Source selection is empty");
-		}
+			} // else cancelled by user
+		} // else cancelled by user
 	}
 	
+	private static void renamed(JOptionHelperExtended dialog, int errors) {
+		if (errors == 0) {
+			dialog.info(I18n.t("files.renaming_done"));
+		} else {
+			dialog.warn(I18n.fmt("files.renaming_errors", errors), I18n.t("common.an_error_occurred"));
+		}
+	}
+
 	private static void skippedAdvice() {
 		// cancelled by user: no message needed
 	}
@@ -237,8 +236,9 @@ public class FilesAndDirectoriesManagerGUI {
 		MainGUI.dialogHelper.warn(I18n.t("app.nothing_selected_exiting"), title);
 	}
 	
+	/** Files are deleted for good, not sent to the bin: Enter alone answers no */
 	private static boolean askConfirmation(String msg, String title) {
 		title = title == null || title.isEmpty() ? "Continue?" : title;
-		return MainGUI.dialogHelper.yesOrNo(msg, title);
+		return Boolean.TRUE.equals(MainGUI.dialogHelper.showYNOrNullDialogWarn(msg, title));
 	}
 }

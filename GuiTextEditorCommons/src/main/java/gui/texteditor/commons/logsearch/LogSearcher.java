@@ -24,6 +24,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import various.common.light.files.EncodingDetector;
+
 /**
  * One search over the file, streamed from the disk: the file is cut in big pieces that several threads scan at once, and the
  * matches come back in file order. Plain-text queries are matched on the raw bytes (no decoding, no allocation per line);
@@ -42,6 +44,8 @@ final class LogSearcher {
 	final LogQuery query;
 
 	private final File file;
+	/** Null when the file can be read at once */
+	private final LogFileIndex index;
 	private volatile long length;
 	private final AtomicBoolean cancelled = new AtomicBoolean();
 	private volatile boolean finished;
@@ -49,8 +53,18 @@ final class LogSearcher {
 	private volatile int linesScanned;
 
 	LogSearcher(File file, LogQuery query) {
+		this(file, null, query);
+	}
+
+	/** Search in the log of an index, also while its data are still being prepared */
+	LogSearcher(LogFileIndex index, LogQuery query) {
+		this(index.data(), index, query);
+	}
+
+	private LogSearcher(File file, LogFileIndex index, LogQuery query) {
 		this.file = file;
-		this.length = file.length();
+		this.index = index;
+		this.length = index == null ? file.length() : index.length();
 		this.query = query;
 	}
 
@@ -116,6 +130,10 @@ final class LogSearcher {
 	private void runFrom(long startOffset) {
 		final long began = System.nanoTime();
 		boolean completed = false;
+		if (index != null) {
+			index.awaitData();
+			length = file.length();
+		}
 		try {
 			final byte[][] anchors = query.anchors();
 			ChunkScan.run(file, startOffset, () -> {
@@ -220,7 +238,7 @@ final class LogSearcher {
 			if (SwarBytes.isAscii(data, from, from + size)) { // pure ASCII: no decoding, no allocation
 				return tester.test(ascii.wrap(data, from, size));
 			}
-			return tester.test(new String(data, from, size, StandardCharsets.UTF_8));
+			return tester.test(EncodingDetector.decode(data, from, size));
 		}
 
 		/** First position {@code >= cur} where one of the literals starts, or -1 */

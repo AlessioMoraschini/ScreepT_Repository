@@ -253,7 +253,7 @@ public final class KeysDialog {
 				}
 			}
 		} catch (CryptoException e) {
-			JOptionPane.showMessageDialog(parent, I18n.fmt("A saved public key is damaged: {0}", e.getMessage()), "Public keys", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(parent, I18n.fmt("A saved public key is damaged: {0}", I18n.tr(e.getMessage())), "Public keys", JOptionPane.ERROR_MESSAGE);
 			return null;
 		}
 		return out;
@@ -496,7 +496,7 @@ public final class KeysDialog {
 		try {
 			saveStore(p);
 		} catch (IOException ex) {
-			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot save the keys:") + " " + ex.getMessage(), "Keys", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot save the keys:") + " " + I18n.tr(ex.getMessage()), "Keys", JOptionPane.ERROR_MESSAGE);
 		}
 	}
 
@@ -530,7 +530,7 @@ public final class KeysDialog {
 			}
 			return true;
 		} catch (CryptoException | IOException ex) {
-			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot create the keys:") + " " + ex.getMessage(), "Keys", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot create the keys:") + " " + I18n.tr(ex.getMessage()), "Keys", JOptionPane.ERROR_MESSAGE);
 			return false;
 		} finally {
 			form.clear();
@@ -559,7 +559,7 @@ public final class KeysDialog {
 			JOptionPane.showMessageDialog(parent, "<html><body style='width:340px'>" + I18n.t("pubkeys.pq_done") + "</body></html>");
 			return true;
 		} catch (CryptoException | IOException ex) {
-			JOptionPane.showMessageDialog(parent, I18n.fmt("pubkeys.pq_failed", ex.getMessage()), I18n.t("pubkeys.pq_upgrade"), JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(parent, I18n.fmt("pubkeys.pq_failed", I18n.tr(ex.getMessage())), I18n.t("pubkeys.pq_upgrade"), JOptionPane.ERROR_MESSAGE);
 			return false;
 		} finally {
 			field.setText("");
@@ -614,7 +614,7 @@ public final class KeysDialog {
 			JOptionPane.showMessageDialog(parent, I18n.t("pubkeys.restore_done"));
 			return true;
 		} catch (CryptoException | IOException ex) {
-			JOptionPane.showMessageDialog(parent, I18n.t("pubkeys.restore_failed") + " " + ex.getMessage(), I18n.t("pubkeys.restore"), JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(parent, I18n.t("pubkeys.restore_failed") + " " + I18n.tr(ex.getMessage()), I18n.t("pubkeys.restore"), JOptionPane.ERROR_MESSAGE);
 			return false;
 		} finally {
 			Arrays.fill(password, '\0');

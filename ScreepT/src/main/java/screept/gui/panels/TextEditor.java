@@ -39,6 +39,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -810,7 +811,7 @@ public class TextEditor extends ModulePanel {
 			} else {
 				favourites.addLast(new FileNamed(loaded));
 			}
-			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "favouriteWorkspaces", favourites.toCharSeparatedString(">"));
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "favouriteWorkspaces", favourites.toQuotedString(">"));
 		});
 		popup.add(star);
 		popup.addSeparator();
@@ -1085,7 +1086,10 @@ public class TextEditor extends ModulePanel {
 		}
 
 		try {
-			getCurrentTabEditor().mainTabList.setUI(new CustomTabbedPaneUI_v1(null, null, null, getCurrentTabEditor().mainTabList, TabUtils.TAB_BUTTON_CLOSE_ORDER));
+			// this runs at every change of tab, and a new look puts the strip back to its start: the tab just chosen went out of sight
+			if (refreshGuiStyle || !(getCurrentTabEditor().mainTabList.getUI() instanceof CustomTabbedPaneUI_v1)) {
+				getCurrentTabEditor().mainTabList.setUI(new CustomTabbedPaneUI_v1(null, null, null, getCurrentTabEditor().mainTabList, TabUtils.TAB_BUTTON_CLOSE_ORDER));
+			}
 		} catch (Exception e1) {
 			logger.warn("{}", e1);
 		}
@@ -1220,6 +1224,10 @@ public class TextEditor extends ModulePanel {
 
 		// avoid useless operations at start
 		if(isPreloading) {return;}
+
+		// one panel for two buttons: the other one goes off
+		subHeaderPanel.toggleBtnMap.setSelected(txtOptions.mapViewActive);
+		subHeaderPanel.toggleBtnClipboard.setSelected(txtOptions.clipboardViewActive);
 
 		rightPaneResizeOnly();
 
@@ -1432,34 +1440,40 @@ public class TextEditor extends ModulePanel {
 		if (currentConfiguration.getTextEditorOpt().getOpenedFileList() != null
 				&& currentConfiguration.getTextEditorOpt().getOpenedFileList().size() != 0) {
 
-			for (String pathToOpen : currentConfiguration.getTextEditorOpt().getOpenedFileList()) {
-				File toLoadFile = DriveFinder.find(new File(pathToOpen));
-				if (toLoadFile == null) {
-					if (DriveFinder.isAway(new File(pathToOpen))) {
-						awayFiles.add(pathToOpen);
-					}
-				} else {
-					if (lazyLoading && !pathToOpen.equals(frontPath)) {
-						if (currentTabbedEditor.addLazyTab(toLoadFile, currentTabbedEditor.viewerAtStart(toLoadFile)) != null) {
-							lazyTabs++;
-							loadedAlmostOne = true;
+			// a copy: while a question is open (big file) another window of ScreepT can send files here
+			// each file once: open both as text and in a viewer, it would come back in two equal tabs
+			for (String pathToOpen : new LinkedHashSet<>(currentConfiguration.getTextEditorOpt().getOpenedFileList())) {
+				try {
+					File toLoadFile = DriveFinder.find(new File(pathToOpen));
+					if (toLoadFile == null) {
+						if (DriveFinder.isAway(new File(pathToOpen))) {
+							awayFiles.add(pathToOpen);
 						}
-						continue;
-					}
-					// files with an associated viewer (image studio, LogSearch, HTML, plugins...) come back in it
-					if(currentTabbedEditor.restoreViewerTab(toLoadFile)) {
-						loadedAlmostOne = true;
-						continue;
-					}
-					if(!currentTabbedEditor.validateFileToOpen(toLoadFile, true)) {
-						toRemove.add(pathToOpen);
-						continue;
-					}
+					} else {
+						if (lazyLoading && !pathToOpen.equals(frontPath)) {
+							if (currentTabbedEditor.addLazyTab(toLoadFile, currentTabbedEditor.viewerAtStart(toLoadFile)) != null) {
+								lazyTabs++;
+								loadedAlmostOne = true;
+							}
+							continue;
+						}
+						// files with an associated viewer (image studio, LogSearch, HTML, plugins...) come back in it
+						if(currentTabbedEditor.restoreViewerTab(toLoadFile)) {
+							loadedAlmostOne = true;
+							continue;
+						}
+						if(!currentTabbedEditor.validateFileToOpen(toLoadFile, true)) {
+							toRemove.add(pathToOpen);
+							continue;
+						}
 
-					currentTabbedEditor.addTab(toLoadFile);
-					currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(toLoadFile, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");
-					if (!loadedAlmostOne)
-						loadedAlmostOne = true;
+						currentTabbedEditor.addTab(toLoadFile);
+						currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(toLoadFile, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");
+						if (!loadedAlmostOne)
+							loadedAlmostOne = true;
+					}
+				} catch (RuntimeException | OutOfMemoryError e) {
+					logger.error("Cannot open again " + pathToOpen, e); // the others, and the window, must come anyway
 				}
 			}
 
@@ -1468,18 +1482,22 @@ public class TextEditor extends ModulePanel {
 			}
 		}
 
-		for(String tempFilePath : currentConfiguration.getTextEditorOpt().getOpenedTempFileList()) {
-			File temp = FileVarious.getCanonicalFileSafe(tempFilePath);
-			if (temp.exists()) {
-				if(!currentTabbedEditor.validateFileToOpen(temp)) {
-					continue;
-				}
+		for(String tempFilePath : new ArrayList<>(currentConfiguration.getTextEditorOpt().getOpenedTempFileList())) {
+			try {
+				File temp = FileVarious.getCanonicalFileSafe(tempFilePath);
+				if (temp.exists()) {
+					if(!currentTabbedEditor.validateFileToOpen(temp)) {
+						continue;
+					}
 
-				TabTextEditorObject obj = currentTabbedEditor.addTab(null);
-				obj.tempFile = temp;
-				FileWorker.appendFileTxtArea(temp, obj.textArea, true, EOL.LF); // only \n in the document, see CustomTabbedEditor.readFileIntoTab
-				obj.unsaved = true;
-				loadedAlmostOne = true;
+					TabTextEditorObject obj = currentTabbedEditor.addTab(null);
+					obj.tempFile = temp;
+					FileWorker.appendFileTxtArea(temp, obj.textArea, true, EOL.LF); // only \n in the document, see CustomTabbedEditor.readFileIntoTab
+					obj.unsaved = true;
+					loadedAlmostOne = true;
+				}
+			} catch (RuntimeException | OutOfMemoryError e) {
+				logger.error("Cannot open again " + tempFilePath, e);
 			}
 		}
 
@@ -1551,6 +1569,8 @@ public class TextEditor extends ModulePanel {
 			public void run() {
 				// RE-Enable refreshing
 				isPreloading = false;
+				// after the layout of the tabs just added
+				SwingUtilities.invokeLater(() -> CustomTabbedEditor.scrollToSelectedTab(currentTabbedEditor.mainTabList));
 				//textEditorUtils.refreshTree(currentTabbedEditor.loadedTabObj.loadedFile, true);
 			}
 		});
@@ -1648,7 +1668,39 @@ public class TextEditor extends ModulePanel {
 		});
 	}
 
+	/** The file shown by a viewer (picture, pdf...) has no lines, encoding or caret, and its own type */
+	private void showViewerFooter(TabTextEditorObject tab, String size) {
+		for (javax.swing.JLabel value : new javax.swing.JLabel[] { footerPanel.dynLblCurrLine, footerPanel.dynLblEol, footerPanel.dynLblCurrPos, footerPanel.dynLblSelLength,
+				footerPanel.dynLblTotChars, footerPanel.dynLblTotLines, footerPanel.dynLblColumn, footerPanel.dynLabelCharset }) {
+			value.setText("-");
+		}
+		footerPanel.dynLblFileSize.setText(size);
+		String extension = tab.loadedFile == null ? "" : org.apache.commons.io.FilenameUtils.getExtension(tab.loadedFile.getName()).toLowerCase();
+		footerPanel.lblAdvice.setText(I18n.fmt("editor.file_type", "." + extension));
+	}
+
 	private void showFooter(TabTextEditorObject tab, String size, String fullPath) {
+		boolean viewer = tab.isEmbeddedViewer();
+		if (viewer) {
+			showViewerFooter(tab, size);
+		} else {
+			if (footerShowsViewer) {
+				footerPanel.lblAdvice.setText(I18n.fmt("editor.file_type", CURRENT_EXT_OUT));
+			}
+			showTextFooter(tab, size);
+		}
+		footerShowsViewer = viewer;
+		if (tab.loadedFile != null) {
+			String shown = footerPanel.rdbtnShowCompletePath.isSelected() ? fullPath : tab.loadedFile.getName();
+			if (shown != null && !shown.equals(footerPanel.lblCurrentFile.getText())) {
+				footerPanel.lblCurrentFile.setText(shown);
+			}
+		}
+	}
+
+	private boolean footerShowsViewer;
+
+	private void showTextFooter(TabTextEditorObject tab, String size) {
 		ColumnTextArea area = tab.textArea;
 		int caret = area.getCaretPosition();
 		try {
@@ -1664,12 +1716,6 @@ public class TextEditor extends ModulePanel {
 		footerPanel.dynLblFileSize.setText(size);
 		footerPanel.dynLblColumn.setText(String.valueOf(area.getCaretOffsetFromLineStart()));
 		footerPanel.dynLabelCharset.setText(tab.encoding != null ? tab.encoding : System.getProperty("file.encoding"));
-		if (tab.loadedFile != null) {
-			String shown = footerPanel.rdbtnShowCompletePath.isSelected() ? fullPath : tab.loadedFile.getName();
-			if (shown != null && !shown.equals(footerPanel.lblCurrentFile.getText())) {
-				footerPanel.lblCurrentFile.setText(shown);
-			}
-		}
 	}
 
 	private static String canonicalPath(File file) {

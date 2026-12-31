@@ -340,7 +340,7 @@ public class ScreepTLauncher {
 			int j = 0;
 			for (String s : filePaths) {
 				if (!END_ARGS_SECTION.equals(s)) {
-					argumentsFiles[j] = new File(s);
+					argumentsFiles[j] = FileVarious.fileOfArgument(s);
 				} else {
 					break;
 				}
@@ -849,6 +849,10 @@ public class ScreepTLauncher {
 					logger.error("{}", e);
 				}
 			} else {
+				// the first window of this start: nothing else has set its language and look yet
+				GeneralConfig.initLazyGeneralConfig();
+				applyInterfaceLanguage();
+				LauncherTheme.apply();
 				String advice = I18n.t("launcher.it_seems_there_is_already_a") + GeneralConfig.APPLICATION_NAME
 						+ I18n.t("launcher.if_this_message_is_not_due");
 				runNewInstance = new JOptionHelper(null).yesOrNo(advice, I18n.t("launcher.screept_already_running"));

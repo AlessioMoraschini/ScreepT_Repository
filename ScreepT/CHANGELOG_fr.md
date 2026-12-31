@@ -1,3 +1,32 @@
+## 0.9.135 - 2026-12-31
+
+> Plus rien ne se perd : textes non enregistrés, chats, noms et accents
+
+### New
+- **Éditeur de fichiers : les textes non enregistrés reviennent après un plantage.** Toutes les 30 secondes, ils sont copiés à part, dans le dossier de données ScreepT de votre utilisateur (en clair, jamais les onglets chiffrés) ; une fermeture normale efface les copies. Cela suit l'option d'enregistrement automatique des fichiers temporaires.
+- **LogSearch lit les journaux UTF-16** (PowerShell, SQL Server...), même pendant qu'ils grandissent. La recherche dans les fichiers trouve aussi les textes des fichiers UTF-16.
+- Un double clic sur un PDF l'ouvre dans sa visionneuse, si la visionneuse PDF et Tesseract sont installés.
+- CreepT : les propriétés principales du format de fichier ont désormais une preuve vérifiée par ordinateur en Lean 4 (la conception, pas le code). Voir l'article dans le guide.
+
+### Improved
+- **Chat sécurisé : les nouveaux chats sont enregistrés sur ce PC dès le début**, chiffrés, et ce que vous recevez est écrit aussitôt. Si un chat non enregistré allait perdre des messages, ScreepT le demande avant de fermer.
+- Beaucoup plus de textes traduits dans toutes les langues et des erreurs plus claires : quand internet manque, le chat et les plugins le disent.
+- Textes difficiles ou impossibles à lire avec le thème clair, caractères chinois et japonais affichés en carrés, noms coupés avec un zoom de 125 % ou plus.
+- Les questions dangereuses (fichiers supprimés pour toujours, images clés) ont Non comme réponse prête.
+
+### Fixed
+- **Enregistrer sous** changeait le nom écrit (`app.properties` devenait `app.txt`) et l'éditeur ajoutait une fin de ligne qui n'existait pas.
+- **Éditeur de fichiers :** frappe très lente avec la carte ouverte ; une fenêtre qui n'apparaissait jamais si un fichier de la dernière session était illisible ; noms avec virgule perdus des fichiers récents ; le même fichier dans deux onglets.
+- **CreepT :** l'interruption n'arrêtait pas les modes modernes ; sous Linux et Mac, rien ne se passait dès la deuxième fois ; l'importation d'un espace de travail chiffré ne fonctionnait pas.
+- **Dans une autre langue que l'anglais, des données pouvaient apparaître traduites :** cellules d'une feuille, noms de fichiers, résultats de commandes.
+- **Calculatrice :** résultats faux dans des suites comme 8-3-2, dans les équations et dans la différence entre deux dates.
+- **Image Studio :** erreurs de mémoire avec les photos d'un téléphone, un filtre toujours noir.
+- **Charger la configuration** acceptait n'importe quel fichier et réinitialisait toutes les options.
+- **Console :** accents abîmés dans les noms et les erreurs ; Arrêter laissait le programme en marche.
+- LogSearch : pendant la frappe, chaque lettre sautait au résultat suivant.
+- Chat sécurisé : le nom du compte Windows était proposé, et envoyé aux groupes, comme votre nom.
+- Markdown Viewer et Code Comparator (mettez à jour les plugins) : enregistrer un fichier dans l'ancien encodage de Windows abîmait ses accents.
+
 ## 0.9.134 - 2026-12-30
 
 > Une nouvelle maison pour le chat, des notes à plusieurs, Google Drive retrouvé

@@ -166,7 +166,7 @@ public class TreeFileMouseListenerDictionary {
 	        public void actionPerformed(ActionEvent arg0) {
 
 	            TreePath[] treeSelArr = tree.getSelectionPaths();
-            	if(treeSelArr.length!= 0 && dialogHelper.yesOrNo(I18n.t("common.are_you_sure_to_delete"))){	        		
+            	if(treeSelArr != null && dialogHelper.confirmDelete(I18n.fmt("msg.key_image_delete_question", treeSelArr.length), I18n.t("msg.delete_title"))){	        		
 		            for(TreePath tp : treeSelArr) {
 //		            	String path = tp.toString().replaceAll("\\]| |\\[|", "").replaceAll(",", File.separator);
 		            	String path = tp.getLastPathComponent().toString();

@@ -184,6 +184,20 @@ public class CustomTabbedEditor implements ITabsManager {
 
 /////////////////////////////////// CONSTRUCTOR ///////////////////////////////////
 
+	/** With many files the tab in front was out of the strip at the start: it is selected before the strip has a size */
+	public static void scrollToSelectedTab(JTabbedPane tabs) {
+		int index = tabs.getSelectedIndex();
+		java.awt.Rectangle tab = index < 0 ? null : tabs.getBoundsAt(index);
+		for (Component child : tabs.getComponents()) {
+			if (tab != null && child instanceof javax.swing.JViewport && ((javax.swing.JViewport) child).getView() instanceof JComponent) {
+				javax.swing.JViewport strip = (javax.swing.JViewport) child;
+				tab.translate(strip.getViewPosition().x - strip.getX(), strip.getViewPosition().y - strip.getY());
+				((JComponent) strip.getView()).scrollRectToVisible(tab);
+				return;
+			}
+		}
+	}
+
 	private void initMainTabList() {
 		// DRAG 'N DROP IMPLEMENTATION FOR TABS
 
@@ -195,7 +209,31 @@ public class CustomTabbedEditor implements ITabsManager {
 				super.paint(g);
 				paintDropIndicator(g);
 			}
+
+			/** A change of look and feel rebuilds every component: the style of the tabs stays, in all the panels */
+			@Override
+			public void updateUI() {
+				if (getUI() instanceof CustomTabbedPaneUI_v1) {
+					setUI(new CustomTabbedPaneUI_v1(null, null, null, this, TabUtils.TAB_BUTTON_CLOSE_ORDER));
+				} else {
+					super.updateUI();
+				}
+			}
+
+			/** A new look (at the start, or changing theme) puts the strip back to its start */
+			@Override
+			public void setUI(javax.swing.plaf.TabbedPaneUI ui) {
+				super.setUI(ui);
+				SwingUtilities.invokeLater(() -> scrollToSelectedTab(this));
+			}
 		};
+		// a narrower strip (smaller window, a side panel opened) left the tab in front outside
+		mainTabList.addComponentListener(new java.awt.event.ComponentAdapter() {
+			@Override
+			public void componentResized(java.awt.event.ComponentEvent e) {
+				SwingUtilities.invokeLater(() -> scrollToSelectedTab(mainTabList));
+			}
+		});
 		fileDrop = new FileDrop(mainTabList, (files)->{SwingUtilities.invokeLater(()->{this.loadFiles(files);});});
 		pinnedStrip = new PinnedTabStrip(this);
 		tabsHolder = new JPanel(new BorderLayout());
@@ -235,7 +273,7 @@ public class CustomTabbedEditor implements ITabsManager {
 					alreadyrefreshing = false;
 
 					try {
-						TabUtils.scrollToNextTab(mainTabList);
+						scrollToSelectedTab(mainTabList);
 					} catch (Exception e1) {
 					}
 
@@ -374,11 +412,11 @@ public class CustomTabbedEditor implements ITabsManager {
 			boolean exceedsLines = !exceedsLength && FileWorker.checkIfHasMoreThanNLines(fileToOpen, GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES);
 			if (exceedsLines || exceedsLength) {
 				String msg = exceedsLines
-						? "This file has more than " + GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES + " lines, and can slow down or crash ScreepT."
-						: "This file is bigger than max admitted size [" + ConversionUtils.coolFileSize((long) GeneralConfig.MAX_FILE_SIZE_TXT_EDITOR_KB * 1024) + "] and can slow down or crash ScreepT.";
-				msg += "\nLogSearch opens it read-only, a portion at a time, with fast text / regex search.\n(The size limit is in Graphic preferences > File editor.)";
-				String[] choices = { "Open with LogSearch", "Load in editor anyway", "Cancel" };
-				int choice = JOptionPane.showOptionDialog(parent, msg, "Big file", JOptionPane.YES_NO_CANCEL_OPTION,
+						? I18n.fmt("editor.big_file_lines", GeneralConfig.MAX_TEXT_EDITOR_SAFE_LINES)
+						: I18n.fmt("editor.big_file_size", ConversionUtils.coolFileSize((long) GeneralConfig.MAX_FILE_SIZE_TXT_EDITOR_KB * 1024));
+				msg += "\n" + I18n.t("editor.big_file_logsearch");
+				String[] choices = { I18n.t("editor.open_with_logsearch"), I18n.t("editor.load_anyway"), I18n.t("common.cancel") };
+				int choice = JOptionPane.showOptionDialog(parent, msg, I18n.t("app.big_file"), JOptionPane.YES_NO_CANCEL_OPTION,
 						JOptionPane.WARNING_MESSAGE, null, choices, choices[0]);
 				if (choice == 0) {
 					if (!openViewerById(LogSearchFrame.Implementor.ID, fileToOpen)) {
@@ -705,25 +743,28 @@ public class CustomTabbedEditor implements ITabsManager {
 		return new DocumentListener() {
 			@Override
 			public void removeUpdate(DocumentEvent e) {
+				fileChangedTabPanelUpdate(true);
 			}
 
 			@Override
 			public void insertUpdate(DocumentEvent e) {
+				fileChangedTabPanelUpdate(true);
 			}
 
+			/** Only the colors (another language): the text is the same, there is nothing to save */
 			@Override
 			public void changedUpdate(DocumentEvent e) {
-				fileChangedTabPanelUpdate();
+				fileChangedTabPanelUpdate(false);
 			}
 		};
 	}
 
-	public void fileChangedTabPanelUpdate() {
+	private void fileChangedTabPanelUpdate(boolean textChanged) {
 
 		int indexChange = mainTabList.getSelectedIndex();
 		try {
 			if (!tabJustSwitched && indexChange >= 0 && tabEditorManager.getAdditionalConditionBeforeUpdateOnDocumentEvent() && !alreadyLoading) {
-				if (loadedTabObj.unsaved == false) {
+				if (textChanged && !loadedTabObj.unsaved) {
 					loadedTabObj.unsaved = true;
 					updateSavedLabelNTab(null);
 				}
@@ -780,6 +821,13 @@ public class CustomTabbedEditor implements ITabsManager {
 
 	/** Opens the file in a new tab hosting the viewer instead of the text area */
 	public boolean openInViewerTab(File file, TabImplementor implementor) {
+		for (TabTextEditorObject tab : loadedList.getList()) {
+			// "Open with" chosen again: the tab that is already there, not a second equal one
+			if (implementor.getId().equals(tab.viewerId) && tab.loadedFile != null && FileVarious.checkIfSameFile(tab.loadedFile, file)) {
+				mainTabList.setSelectedComponent(tab.currentScrollPane);
+				return true;
+			}
+		}
 		try {
 			addViewerTab(file, implementor);
 			currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(file, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");

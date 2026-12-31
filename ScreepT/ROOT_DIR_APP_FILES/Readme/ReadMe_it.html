@@ -642,7 +642,7 @@
 						<span class="highlightBoldedGrey">Parole scorciatoia:</span> scrivi una parola come <code>html</code> e premi [Ctrl + T]: il pannello si apre già filtrato e Invio sostituisce la parola con il template.
 						<span class="highlightBoldedGrey">Salvare un template:</span> seleziona del testo e premi <strong>[Ctrl + Shift + T]</strong> (o il tasto destro &gt; <em>Save selection as template...</em>), scrivi il nome e premi Invio. Senza estensione il template viene salvato come .txt.
 						<span class="highlightBoldedGrey">Nel pannello:</span> [F2] rinomina, [Shift + Del] due volte elimina (o [Del] con la ricerca vuota), [Ctrl + E] modifica il template in una nuova tab, [Ctrl + O] importa un file, [Ctrl + S] salva la selezione, [Esc] chiude. Il pulsante della cartella apre la cartella dei template.
-						<span class="highlightBoldedGrey">Variabili:</span> <code>${cursor}</code> è dove va il cursore dopo l'inserimento, <code>${selection}</code> è il testo selezionato (il template lo racchiude, ad es. <code>&lt;b&gt;${selection}&lt;/b&gt;</code>), poi <code>${clipboard}</code>, <code>${date}</code>, <code>${time}</code>, <code>${datetime}</code>, <code>${file}</code> (nome del file) e <code>${user}</code>; <code>$${</code> scrive un semplice "${". Le righe del template prendono il rientro della riga in cui viene inserito.</li>
+						<span class="highlightBoldedGrey">Variabili:</span> <code>${cursor}</code> è dove va il cursore dopo l'inserimento, <code>${selection}</code> è il testo selezionato (il template lo racchiude, ad es. <code>&lt;b&gt;${selection}&lt;/b&gt;</code>), poi <code>${clipboard}</code>, <code>${date}</code>, <code>${time}</code>, <code>${datetime}</code>, <code>$&#123;file}</code> (nome del file) e <code>${user}</code>; <code>$${</code> scrive un semplice "${". Le righe del template prendono il rientro della riga in cui viene inserito.</li>
 
 						<li class="highLineHeigthList"><span class="highlightBolded">BASE 64 CONVERTER </span>- con questa funzione puoi codificare il testo selezionato (o tutto il testo, se non c'è nulla di selezionato) in base64. Il pulsante <b>64</b> del gruppo Testo della barra del file editor apre un menu con <i>Codifica in Base64</i> [Alt + 4] e <i>Decodifica da Base64</i> [Ctrl + 4].
 
@@ -1444,9 +1444,9 @@
 					
 					<h4> 1 - Sottomenu File:</h4>
 					<li> <span class="SHCT_TEXT">APRI CONFIGURATION MANAGER</span> - [Alt + Shift + 1]</li>
-					<li> <span class="SHCT_TEXT">ESPORTA LA CONFIGURAZIONE CORRENTE</span> - [Ctrl + Alt + Shift + E}</li>
-					<li> <span class="SHCT_TEXT">CARICA LA CONFIGURAZIONE CORRENTE</span> - [Ctrl + Alt + Shift + O}</li>
-					<li> <span class="SHCT_TEXT">RICARICA LA CONFIGURAZIONE CORRENTE</span> - [Ctrl + Alt + Shift + R}</li>
+					<li> <span class="SHCT_TEXT">ESPORTA LA CONFIGURAZIONE CORRENTE</span> - [Ctrl + Alt + Shift + E]</li>
+					<li> <span class="SHCT_TEXT">CARICA LA CONFIGURAZIONE CORRENTE</span> - [Ctrl + Alt + Shift + O]</li>
+					<li> <span class="SHCT_TEXT">RICARICA LA CONFIGURAZIONE CORRENTE</span> - [Ctrl + Alt + Shift + R]</li>
 					<li> <span class="SHCT_TEXT">SALVA LA CONFIGURAZIONE CORRENTE</span> - [Ctrl + Alt + Shift + S]</li>
 					<li> <span class="SHCT_TEXT">SALVA LA CONFIGURAZIONE CORRENTE COME PREDEFINITA</span> - [Ctrl + Alt + Shift + W]</li>
 					<li> <span class="SHCT_TEXT">CARICA I VALORI PREDEFINITI INTEGRATI DI SCREEPT</span> - [Ctrl + Alt + Shift + D]</li>
@@ -1500,8 +1500,8 @@
 					<hr>
 					<h4> 6 - Sottomenu Help:</h4>
 					<li> <span class="SHCT_TEXT">APRI PANNELLO INFO</span> - [Alt + Shift + .]</li>
-					<li> <span class="SHCT_TEXT">ESPORTA LOG</span> - [Alt + E + .]</li>
-					<li> <span class="SHCT_TEXT">CANCELLA LOG</span> - [Alt + Canc + .]</li>
+					<li> <span class="SHCT_TEXT">ESPORTA LOG</span> - [Alt + Shift + E]</li>
+					<li> <span class="SHCT_TEXT">CANCELLA LOG</span> - [Alt + Shift + Canc]</li>
 					<li> <span class="SHCT_TEXT">APRI PANNELLO TUTORIAL</span> - [Alt + Shift + Q]</li>
 					<li> <span class="SHCT_TEXT">TORNA ALLA HOMEPAGE</span> - [Alt + Shift + H]</li>
 					<hr>
@@ -1567,7 +1567,7 @@
 					<li> <span class="SHCT_TEXT">RICARICA IL FILE DAL DISCO</span> - [Ctrl + Shift + R]</li>
 					<li> <span class="SHCT_TEXT">CARICA FILE</span> - [Ctrl + O]</li>
 					<li> <span class="SHCT_TEXT">SALVA FILE</span> - [Ctrl + S]</li>
-					<li> <span class="SHCT_TEXT">SALVA FILE CON NOME</span> - [Ctrl + Shif + S]</li>
+					<li> <span class="SHCT_TEXT">SALVA FILE CON NOME</span> - [Ctrl + Shift + S]</li>
 					
 					<hr>
 					<h4> Funzioni di modifica del testo:</h4>
@@ -1579,7 +1579,7 @@
 					<li> <span class="SHCT_TEXT">ESPANDI IL BLOCCO CORRENTE </span> - [Ctrl + (Numpad +)]</li>
 					<li> <span class="SHCT_TEXT">FONT PIÙ GRANDE ++ </span> - [Ctrl + Shift + (+)]</li>
 					<li> <span class="SHCT_TEXT">FONT PIÙ PICCOLO --</span> - [Ctrl + Shift + (-)]</li>
-					<li> <span class="SHCT_TEXT">METTI IN MAIUSCOLO TUTTA LA SELEZIONE</span> - [Ctrl + ArrowUp]</li>
+					<li> <span class="SHCT_TEXT">METTI IN MAIUSCOLO TUTTA LA SELEZIONE</span> - [Ctrl + Shift + Arrow up]</li>
 					<li> <span class="SHCT_TEXT">MAIUSCOLO DOPO PUNTI/SEPARATORI</span> - [Ctrl + Shift + .]</li>
 					<li> <span class="SHCT_TEXT">ELIMINA RIGA</span> - [Ctrl + D]</li>
 					<li> <span class="SHCT_TEXT">COMMENTA LA SELEZIONE CON IL LINGUAGGIO CORRENTE</span> - [Ctrl + Shift + K]</li>

@@ -993,11 +993,11 @@ private void disableTextEntries(JPopupMenu menu) {
 						public void windowClosing(java.awt.event.WindowEvent windowEvent) {
 							// Backup replaced
 							currentConfiguration.getTextEditorOpt().lastReplaceTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.replaceList.getList());
-							currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastReplaceTerms", currentConfiguration.getTextEditorOpt().lastReplaceTerms.toCharSeparatedString(","));
+							currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastReplaceTerms", currentConfiguration.getTextEditorOpt().lastReplaceTerms.toQuotedString(","));
 
 							// Backup searched
 							currentConfiguration.getTextEditorOpt().lastSearchTerms.addUniquesToTop(textEditorUtils.textAreaDialogs.searchList.getList());
-							currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toCharSeparatedString(","));
+							currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSearchTerms", currentConfiguration.getTextEditorOpt().lastSearchTerms.toQuotedString(","));
 
 							replaceDialog.dispose();
 						}
@@ -1444,7 +1444,7 @@ private void disableTextEntries(JPopupMenu menu) {
 						skipRefresh = true; // cancelled by user
 					} else if (parent.getCurrentTabEditor().writeTabToFile(loadedTabObj, outString, selectedFile)) {
 						// same writer of a normal save: encoding of the tab, encrypted again for an encrypted one
-						String msgOk = "File " + selectedFile.getName() + " successfully saved!";
+						String msgOk = I18n.fmt("editor.copy_saved", selectedFile.getName());
 						dialogHelper.info(msgOk, "File Saved!");
 
 						// the next saves go to the new file

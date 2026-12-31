@@ -24,11 +24,13 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
-import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+
+import various.common.light.files.EncodingDetector;
 
 /**
  * Read-only view of a (possibly huge) text file that never loads it: a background pass records the offset of one line
@@ -48,6 +50,11 @@ final class LogFileIndex implements Closeable {
 	private static final int MAX_FULL_BYTES = 8 * 1024 * 1024;
 
 	private final File file;
+	private final File data;
+	/** Null when the log can be read as it is */
+	private final Utf16Copy utf16;
+	/** Open when the copy of a UTF-16 log is up to date */
+	private volatile CountDownLatch copied = new CountDownLatch(1);
 	private volatile long length;
 
 	private final Object offsetsLock = new Object();
@@ -100,11 +107,47 @@ final class LogFileIndex implements Closeable {
 		// program that writes it, so a log could not rotate while it is shown here)
 		try (RandomAccessFile probe = new RandomAccessFile(file, "r")) {
 			this.length = probe.length();
+			byte[] head = new byte[4];
+			if (EncodingDetector.isUtf16(head, probe.read(head))) {
+				utf16 = new Utf16Copy(file, head[0] == (byte) 0xFE);
+				length /= 2; // about: the real one is known when the copy is ready
+			} else {
+				utf16 = null;
+				copied.countDown();
+			}
+		}
+		this.data = utf16 == null ? file : utf16.file();
+	}
+
+	/** The log, as chosen by the user */
+	File file() {
+		return file;
+	}
+
+	/** The file with the bytes that are indexed and searched: the log, or its UTF-8 copy when it is UTF-16 (see {@link #awaitData}) */
+	File data() {
+		return data;
+	}
+
+	/** Returns when {@link #data} can be read from its start to its end */
+	void awaitData() {
+		try {
+			copied.await();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
 	}
 
-	File file() {
-		return file;
+	/** Brings the copy of a UTF-16 log up to date; for the others there is nothing to do */
+	private void updateData() throws IOException {
+		if (utf16 != null) {
+			try {
+				utf16.update(stopIndexing);
+				length = data.length();
+			} finally {
+				copied.countDown();
+			}
+		}
 	}
 
 	long length() {
@@ -166,7 +209,9 @@ final class LogFileIndex implements Closeable {
 
 	/** Starts the indexing pass on a daemon thread */
 	void startIndexing() {
-		detectDates();
+		if (utf16 == null) {
+			detectDates();
+		}
 		Thread thread = new Thread(this::buildIndex, "LogSearch-index");
 		thread.setDaemon(true);
 		thread.start();
@@ -174,7 +219,7 @@ final class LogFileIndex implements Closeable {
 
 	/** Looks at the first 128 KB to find the date format; the year of syslog lines (they have none) is the one of the file */
 	private void detectDates() {
-		try (InputStream in = new FileInputStream(file)) {
+		try (InputStream in = new FileInputStream(data)) {
 			byte[] sample = new byte[128 * 1024];
 			int read = 0;
 			int n;
@@ -325,12 +370,20 @@ final class LogFileIndex implements Closeable {
 	}
 
 	private void buildIndex() {
+		if (utf16 != null) {
+			try {
+				updateData();
+			} catch (IOException e) {
+				// what was copied so far is indexed
+			}
+			detectDates();
+		}
 		runIndex(0L);
 	}
 
 	private void runIndex(long startOffset) {
 		try {
-			ChunkScan.run(file, startOffset, () -> new ChunkScan.Task() {
+			ChunkScan.run(data, startOffset, () -> new ChunkScan.Task() {
 				private final byte[] head = new byte[HEAD];
 
 				@Override
@@ -354,6 +407,15 @@ final class LogFileIndex implements Closeable {
 			}
 			complete = true;
 			indexedBytes = length;
+			if (closed) {
+				deleteCopy(); // it was in use here when the log was closed
+			}
+		}
+	}
+
+	private void deleteCopy() {
+		if (utf16 != null) {
+			utf16.delete();
 		}
 	}
 
@@ -361,10 +423,10 @@ final class LogFileIndex implements Closeable {
 	private void captureSnapshot() {
 		long end = scannedEnd;
 		length = end;
-		snapshotLength = end;
+		snapshotLength = utf16 == null ? end : utf16.consumed();
 		snapshotModified = file.lastModified();
 		try (RandomAccessFile probe = new RandomAccessFile(file, "r")) {
-			sampleFingerprint = sample(probe, end);
+			sampleFingerprint = sample(probe, snapshotLength);
 			snapshotReady = true;
 		} catch (IOException | RuntimeException e) {
 			snapshotReady = false;
@@ -406,7 +468,8 @@ final class LogFileIndex implements Closeable {
 		}
 		long now = file.length();
 		long modified = file.lastModified();
-		if (now == snapshotLength && modified == snapshotModified) {
+		// of a UTF-16 log half a character can be there, still to be copied
+		if (modified == snapshotModified && now >= snapshotLength && now - snapshotLength < (utf16 == null ? 1 : 4)) {
 			return Change.UNCHANGED;
 		}
 		if (now < snapshotLength) {
@@ -455,10 +518,21 @@ final class LogFileIndex implements Closeable {
 		resumeLine = firstLine;
 		resumeOffset = startOffset;
 		extendFromBlock = firstLine / BLOCK;
-		length = file.length();
+		if (utf16 == null) {
+			length = file.length();
+		} else {
+			copied = new CountDownLatch(1); // a search waits for what is added now
+		}
 		snapshotReady = false;
 		complete = false;
-		Thread thread = new Thread(() -> runIndex(startOffset), "LogSearch-index");
+		Thread thread = new Thread(() -> {
+			try {
+				updateData();
+			} catch (IOException e) {
+				// tried again at the next change
+			}
+			runIndex(startOffset);
+		}, "LogSearch-index");
 		thread.setDaemon(true);
 		thread.start();
 		return true;
@@ -594,7 +668,7 @@ final class LogFileIndex implements Closeable {
 			if (to > from && data[to - 1] == '\r') {
 				to--;
 			}
-			return from >= data.length ? "" : new String(data, from, Math.min(to - from, MAX_FULL_BYTES), StandardCharsets.UTF_8);
+			return from >= data.length ? "" : EncodingDetector.decode(data, from, Math.min(to - from, MAX_FULL_BYTES));
 		} catch (IOException | RuntimeException e) {
 			return "";
 		}
@@ -603,7 +677,7 @@ final class LogFileIndex implements Closeable {
 	/** Reads a piece of the file, opening it just for this read */
 	private byte[] readAt(long start, int size) throws IOException {
 		byte[] data = new byte[size];
-		try (RandomAccessFile reader = new RandomAccessFile(file, "r")) {
+		try (RandomAccessFile reader = new RandomAccessFile(this.data, "r")) {
 			reader.seek(start);
 			reader.readFully(data);
 		}
@@ -660,7 +734,7 @@ final class LogFileIndex implements Closeable {
 				contentEnd--;
 			}
 			int shown = Math.min(contentEnd - start, MAX_DISPLAY_BYTES);
-			String text = new String(data, start, shown, StandardCharsets.UTF_8);
+			String text = EncodingDetector.decode(data, start, shown);
 			lines[count++] = shown < contentEnd - start ? text + " ..." : text;
 			start = end + 1;
 		}
@@ -671,5 +745,8 @@ final class LogFileIndex implements Closeable {
 	public void close() {
 		closed = true;
 		stopIndexing.set(true);
+		if (complete) {
+			deleteCopy();
+		}
 	}
 }

@@ -95,6 +95,24 @@ public class FileCrypterEdgeCasesTest {
 		}
 	}
 
+	/** The folder where an encrypted folder was written is what people give back to be decrypted */
+	@Test
+	public void theFolderThatHoldsAnArchiveGivesBackTheEncryptedFolder() throws Exception {
+		File root = sampleTree(), out = new File(tmp.newFolder(), "2026-12-31 @ 01-02-10");
+		File note = file(tmp.newFolder(), "note.txt", "x".getBytes(StandardCharsets.UTF_8));
+		File odd = file(tmp.newFolder(), "list.dir", "not an archive".getBytes(StandardCharsets.UTF_8));
+		out.mkdirs();
+		FileCrypter.encrypt(root, out, CryptoKey.of(PSW), FAST, OutputMode.SINGLE_ENCRYPTED_ARCHIVE);
+		FileCrypter.encrypt(note, out, CryptoKey.of(PSW), FAST, OutputMode.SINGLE_ENCRYPTED_ARCHIVE);
+		FileCrypter.encrypt(odd, out, CryptoKey.of(PSW), FAST, OutputMode.SINGLE_ENCRYPTED_ARCHIVE);
+		File back = FileCrypter.decrypt(out, tmp.newFolder(), CryptoKey.of(PSW));
+		assertEquals(out.getName(), back.getName());
+		assertSameTree(root, new File(back, "project"));
+		assertTrue(new File(back, "note.txt").isFile());
+		assertEquals("not an archive", new String(Files.readAllBytes(new File(back, "list.dir").toPath()), StandardCharsets.UTF_8));
+		assertEquals(3, back.list().length);
+	}
+
 	private static void assertFails(Runnable2 r) {
 		try {
 			r.run();

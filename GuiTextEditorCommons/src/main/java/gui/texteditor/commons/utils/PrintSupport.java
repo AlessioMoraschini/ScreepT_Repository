@@ -20,6 +20,7 @@ package gui.texteditor.commons.utils;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.print.Printable;
 import java.awt.print.PrinterException;
 import java.text.MessageFormat;
 
@@ -37,7 +38,15 @@ public final class PrintSupport {
 
 	/** Copy of the text area to print: black on white, syntax colors for a light background */
 	public static RSyntaxTextArea printCopy(RSyntaxTextArea source) {
-		RSyntaxTextArea copy = new RSyntaxTextArea();
+		// Swing prints a plain copy of a text area, without the colors of the language: the pages are drawn by CodePrintable
+		RSyntaxTextArea copy = new RSyntaxTextArea() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public Printable getPrintable(MessageFormat header, MessageFormat footer) {
+				return new CodePrintable(this, header, footer);
+			}
+		};
 		copy.setSyntaxEditingStyle(source.getSyntaxEditingStyle());
 		copy.setSyntaxScheme(new SyntaxScheme(true));
 		copy.setBackground(Color.WHITE);

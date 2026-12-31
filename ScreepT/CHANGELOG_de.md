@@ -1,3 +1,32 @@
+## 0.9.135 - 2026-12-31
+
+> Nichts geht mehr verloren: ungespeicherte Texte, Chats, Namen und Akzente
+
+### New
+- **Dateieditor: ungespeicherte Texte kommen nach einem Absturz zurück.** Alle 30 Sekunden werden sie im ScreepT-Datenordner Ihres Benutzers beiseitegelegt (als Klartext, nie die verschlüsselten Tabs); ein normales Beenden löscht die Kopien. Es folgt der Option zum automatischen Speichern temporärer Dateien.
+- **LogSearch liest UTF-16-Logs** (PowerShell, SQL Server...), auch während sie wachsen. Auch die Suche in Dateien findet Texte in UTF-16-Dateien.
+- Ein Doppelklick auf eine PDF-Datei öffnet sie im Betrachter, wenn der PDF-Betrachter und Tesseract installiert sind.
+- CreepT: Wichtige Eigenschaften des Dateiformats haben jetzt einen maschinell geprüften Beweis in Lean 4 (der Entwurf, nicht der Code). Siehe das Paper in der Anleitung.
+
+### Improved
+- **Sicherer Chat: Neue Chats werden von Anfang an auf diesem PC gespeichert**, verschlüsselt, und Empfangenes wird sofort geschrieben. Würde ein nicht gespeicherter Chat Nachrichten verlieren, fragt ScreepT vor dem Schließen.
+- Viel mehr Texte in allen Sprachen übersetzt und klarere Fehlermeldungen: Fehlt das Internet, sagen es der Chat und die Plugins.
+- Texte, die im hellen Design schwer oder gar nicht lesbar waren, chinesische und japanische Zeichen als Kästchen, abgeschnittene Namen ab 125 % Zoom.
+- Gefährliche Fragen (endgültig gelöschte Dateien, Schlüsselbilder) haben Nein als vorgewählte Antwort.
+
+### Fixed
+- **Speichern unter** änderte den eingegebenen Namen (aus `app.properties` wurde `app.txt`), und der Editor fügte ein nicht vorhandenes Zeilenende hinzu.
+- **Dateieditor:** sehr langsames Tippen bei offener Übersichtskarte; ein Fenster, das nie erschien, wenn eine Datei der letzten Sitzung nicht lesbar war; Namen mit Komma fehlten bei den zuletzt geöffneten Dateien; dieselbe Datei in zwei Tabs.
+- **CreepT:** Das Unterbrechen stoppte die modernen Modi nicht; unter Linux und Mac geschah ab dem zweiten Mal nichts; der Import eines verschlüsselten Arbeitsbereichs funktionierte nicht.
+- **In anderen Sprachen als Englisch konnten Daten übersetzt erscheinen:** Zellen einer Tabelle, Dateinamen, Ergebnisse von Befehlen.
+- **Rechner:** falsche Ergebnisse bei Ketten wie 8-3-2, bei Gleichungen und bei der Differenz zweier Daten.
+- **Image Studio:** Speicherfehler bei Handyfotos, ein immer schwarzer Filter.
+- **Konfiguration laden** nahm jede Datei an und setzte alle Optionen zurück.
+- **Konsole:** beschädigte Akzente in Namen und Fehlern; Stopp ließ das Programm weiterlaufen.
+- LogSearch: Beim Tippen sprang jeder Buchstabe zum nächsten Treffer.
+- Sicherer Chat: Der Name des Windows-Kontos wurde als Ihr Name vorgeschlagen und an die Gruppen gesendet.
+- Markdown Viewer und Code Comparator (Plugins aktualisieren): Das Speichern einer Datei in der alten Windows-Kodierung zerstörte ihre Akzente.
+
 ## 0.9.134 - 2026-12-30
 
 > Ein neues Zuhause für den Chat, gemeinsame Notizen, Google Drive wiedergefunden

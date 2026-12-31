@@ -314,6 +314,7 @@ public class MainGuiManager {
 	  	MainGuiManager.backupOpenedFilesInConfig();
 
 	  	MainGuiManager.runTempFilesErasers();
+	  	CrashRecovery.finish();
 
 		MainGUI.mainAppRunning = false;
 

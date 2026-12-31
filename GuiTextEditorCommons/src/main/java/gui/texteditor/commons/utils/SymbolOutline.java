@@ -225,7 +225,10 @@ public final class SymbolOutline {
 		if (C_TYPE.matcher(raw).matches()) {
 			return true;
 		}
-		Matcher m = C_FUNCTION.matcher(raw);
+		// "String name() { return name; }": only the declaration is looked at, not its body
+		int body = raw.indexOf('{', raw.indexOf(')') + 1);
+		String declaration = body > 0 && trimmed.endsWith("}") ? raw.substring(0, body) : raw;
+		Matcher m = C_FUNCTION.matcher(declaration);
 		if (!m.matches()) {
 			return false;
 		}
@@ -233,7 +236,7 @@ public final class SymbolOutline {
 			return false;
 		}
 		String firstToken = trimmed.split("\\s+", 2)[0];
-		return !NOT_A_TYPE.contains(firstToken) && !trimmed.contains("=");
+		return !NOT_A_TYPE.contains(firstToken) && !declaration.contains("=");
 	}
 
 	static String shorten(String label) {

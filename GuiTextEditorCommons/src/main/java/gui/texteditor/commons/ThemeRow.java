@@ -21,6 +21,7 @@ import javax.swing.UIManager;
 
 import gui.commons.frameutils.frame.arch.ToolStyle;
 import net.miginfocom.swing.MigLayout;
+import various.common.light.i18n.I18n;
 import various.common.light.gui.dialogs.color.ColorChooserGrid.UserChoice;
 import various.common.light.gui.dialogs.color.ColorDialogHelper;
 
@@ -127,8 +128,12 @@ class ThemeRow extends JPanel {
 	}
 
 	boolean matches(String filter) {
-		return filter.isEmpty() || entry.label.toLowerCase().contains(filter)
-				|| (entry.tooltip != null && entry.tooltip.toLowerCase().contains(filter)) || entry.section.toLowerCase().contains(filter);
+		return filter.isEmpty() || contains(entry.label, filter) || contains(entry.tooltip, filter) || contains(entry.section, filter);
+	}
+
+	/** The English text or the one shown */
+	private static boolean contains(String text, String filter) {
+		return text != null && (text.toLowerCase().contains(filter) || I18n.tr(text).toLowerCase().contains(filter));
 	}
 
 	@Override
@@ -263,7 +268,7 @@ class ThemeRow extends JPanel {
 		@Override
 		public String getToolTipText() {
 			String kind = background ? "Fill" : "Text";
-			return kind + ": " + hex(value()) + (editable ? "  (click to change, right click for more)" : "");
+			return I18n.tr(kind + ": " + hex(value()) + (editable ? "  (click to change, right click for more)" : ""));
 		}
 
 		@Override

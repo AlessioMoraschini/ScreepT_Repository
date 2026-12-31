@@ -46,6 +46,7 @@ public final class LinkContact {
 	private boolean viaServer;
 	private boolean verified;
 	private boolean persistent;
+	private boolean saveChosen;
 	/** True once the user chose the name by hand: the name the contact announces no longer replaces it. */
 	private boolean nameCustom;
 	/** The small picture the contact announced (JPEG/PNG bytes), or null. */
@@ -442,6 +443,15 @@ public final class LinkContact {
 	/** True when the user asked to keep this conversation on disk (sealed with the key of the identity). */
 	public synchronized boolean isPersistent() {
 		return persistent;
+	}
+
+	/** False while nobody decided whether this conversation is kept on disk (contacts made before 0.9.135 did not ask) */
+	public synchronized boolean isSaveChosen() {
+		return saveChosen;
+	}
+
+	synchronized void setSaveChosen(boolean saveChosen) {
+		this.saveChosen = saveChosen;
 	}
 
 	synchronized void setPersistent(boolean persistent) {

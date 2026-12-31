@@ -67,6 +67,7 @@ public final class PluginPanelBridge {
 		MediaEngines.setProvider(() -> refresh(false));
 		AnimationFormats.setVideoProvider(VideoAnimationFormats::list);
 		TabImplementors.register(new MediaImplementor());
+		TabImplementors.register(new PdfImplementor());
 	}
 
 	/** The configuration where the viewers already seen and the extension associations are kept */
@@ -190,6 +191,49 @@ public final class PluginPanelBridge {
 		}
 	}
 
+	static final String PDF_ID = TabImplementors.PLUGIN_ID_PREFIX + "pdfreaderplugin";
+
+	/** A PDF is never a text: with its library installed the viewer opens it without asking */
+	private static Set<String> defaultsOf(String id) {
+		return PDF_ID.equals(id) && maingUI.MainGuiGeneralAppStarter.tesseractAvailable ? Collections.singleton("pdf") : Collections.<String>emptySet();
+	}
+
+	/** In the place of the PDF viewer until the plugins are searched, that happens at the first PDF and not at every start */
+	static final class PdfImplementor implements TabImplementor {
+
+		@Override
+		public String getId() {
+			return PDF_ID;
+		}
+
+		@Override
+		public String getDisplayName() {
+			return "PDF viewer (plugin)";
+		}
+
+		@Override
+		public Set<String> getDefaultExtensions() {
+			return defaultsOf(PDF_ID);
+		}
+
+		private TabImplementor viewer() {
+			refresh(false);
+			TabImplementor found = TabImplementors.byId(PDF_ID);
+			return found instanceof PdfImplementor ? null : found;
+		}
+
+		@Override
+		public boolean canOpen(File file) {
+			TabImplementor viewer = viewer();
+			return viewer != null && viewer.canOpen(file);
+		}
+
+		@Override
+		public TabContent open(File file) throws Exception {
+			return viewer().open(file);
+		}
+	}
+
 	private static final class PluginTabImplementor implements TabImplementor {
 
 		private final IPluginPanelMode plugin;
@@ -210,10 +254,10 @@ public final class PluginPanelBridge {
 			return plugin.getPanelName() + " (plugin)";
 		}
 
-		/** A plugin is never the default of an extension: the user chooses it in the preferences */
+		/** A plugin is never the default of an extension (the user chooses it in the preferences), except the one of the PDF files */
 		@Override
 		public Set<String> getDefaultExtensions() {
-			return Collections.emptySet();
+			return defaultsOf(id);
 		}
 
 		@Override

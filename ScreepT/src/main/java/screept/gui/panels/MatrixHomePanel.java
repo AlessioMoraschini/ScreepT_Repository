@@ -44,6 +44,7 @@ import javax.swing.Timer;
 
 import screept.gui.panels.home.HomeActions;
 import screept.gui.panels.home.HomeTerminalView;
+import various.common.light.gui.Fonts;
 
 /**
  * Home page background as a terminal: a rain of code reveals the home image glyph by glyph
@@ -216,7 +217,7 @@ public class MatrixHomePanel extends JPanel {
 
 	/** Consolas when the system has it, else the monospaced font of the system: the grid needs glyphs all of the same width */
 	private static Font glyphFont() {
-		Font consolas = new Font("Consolas", Font.BOLD, 12);
+		Font consolas = Fonts.of("Consolas", Font.BOLD, 12);
 		return "Consolas".equalsIgnoreCase(consolas.getFamily()) ? consolas : new Font(Font.MONOSPACED, Font.BOLD, 12);
 	}
 

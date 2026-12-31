@@ -127,6 +127,7 @@ final class LinkStore {
 			contact.setRelay(p.getProperty(c + "relay", ""));
 			contact.setVerified("true".equals(p.getProperty(c + "verified")));
 			contact.setPersistent("true".equals(p.getProperty(c + "persist")));
+			contact.setSaveChosen(contact.isPersistent() || "true".equals(p.getProperty(c + "saveChosen")));
 			contact.setNameCustom(!"false".equals(p.getProperty(c + "nameCustom")));
 			contact.setAvatar(readAvatar(contact.id()));
 			contact.setAnnouncedName(p.getProperty(c + "announced", ""));
@@ -218,6 +219,7 @@ final class LinkStore {
 			p.setProperty(c + "relay", contact.relay());
 			p.setProperty(c + "verified", String.valueOf(contact.isVerified()));
 			p.setProperty(c + "persist", String.valueOf(contact.isPersistent()));
+			p.setProperty(c + "saveChosen", String.valueOf(contact.isSaveChosen()));
 			p.setProperty(c + "nameCustom", String.valueOf(contact.isNameCustom()));
 			p.setProperty(c + "announced", contact.announcedName());
 			p.setProperty(c + "handle", contact.serverHandle());

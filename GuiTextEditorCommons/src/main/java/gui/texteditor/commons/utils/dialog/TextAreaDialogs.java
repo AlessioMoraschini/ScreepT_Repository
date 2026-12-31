@@ -308,7 +308,7 @@ public class TextAreaDialogs {
 					case REPLACE_ALL:
 						result = SearchEngine.replaceAll(dialogManager.getTargetTextArea(), context);
 						replaceList.addUniqueToTop(context.getReplaceWith());
-						new JOptionHelperExtended(targetResultPrinter).info(result.getCount() + " occurrences replaced.", "Occurrences replaced");
+						new JOptionHelperExtended(targetResultPrinter).info(I18n.fmt("editor.replaced_count", result.getCount()), I18n.t("editor.replaced_title"));
 						break;
 				}
 
@@ -316,9 +316,9 @@ public class TextAreaDialogs {
 
 				String text = "";
 				if (result.wasFound()) {
-					text = I18n.fmt("msg.text_found_at_line", TextAreaStringEditor.getCurrentCaretLine(dialogManager.getTargetTextArea()));
+					text = I18n.fmt("msg.text_found_at_line", TextAreaStringEditor.getCurrentCaretLine(dialogManager.getTargetTextArea()) + 1); // as the line numbers
 					if(context.getMarkAll()) {
-						text += " - Occurrences: " + result.getMarkedCount();
+						text += I18n.t("fsearch.occurrences") + result.getMarkedCount();
 					}
 					
 					esit = true;

@@ -29,6 +29,7 @@ import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.CryptoKey;
 import screept.crypter.engine.CryptoProfile;
 import screept.crypter.engine.FileCrypter;
+import screept.crypter.engine.FileProgress;
 import screept.crypter.engine.Identity;
 import screept.crypter.impl.aes.AESException;
 import screept.crypter.impl.aes.AesCipher;
@@ -153,6 +154,7 @@ public class ScreeptManagerFileOrFolder {
 		CrypterResultDTO result = new CrypterResultDTO();
 		CryptoKey key = null;
 		try {
+			followBytes(src);
 			makeDirs(destinationDir);
 			key = CryptoKey.of(password, profile.needsKeyImage() ? keyImage : null);
 			if (!profile.kdf.passwordBased()) {
@@ -166,10 +168,12 @@ public class ScreeptManagerFileOrFolder {
 			engineStats = "Encrypted " + src.getName() + " -> " + out.getName() + "  [" + profile.describe() + "]\n";
 			result.resultOK = true;
 		} catch (CryptoException | IOException | RuntimeException e) {
+			result.interrupted = stopAsked();
 			result.failure = e.getMessage();
 			engineStats = "Encryption failed: " + e.getMessage() + "\n";
 			logger.error("Encryption failed: " + e.getMessage());
 		} finally {
+			FileProgress.watch(null);
 			if (key != null) {
 				key.clear();
 			}
@@ -182,6 +186,7 @@ public class ScreeptManagerFileOrFolder {
 		CrypterResultDTO result = new CrypterResultDTO();
 		CryptoKey key = null;
 		try {
+			followBytes(src);
 			makeDirs(destinationDir);
 			CryptoProfile found = FileCrypter.inspect(src);
 			key = CryptoKey.of(password, keyImage);
@@ -216,16 +221,40 @@ public class ScreeptManagerFileOrFolder {
 			engineStats = "Decrypted " + src.getName() + " -> " + out.getName() + (found != null ? "  [" + found.describe() + "]" : "") + "\n";
 			result.resultOK = true;
 		} catch (CryptoException | IOException | RuntimeException e) {
+			result.interrupted = stopAsked();
 			result.failure = e.getMessage();
 			engineStats = "Decryption failed: " + e.getMessage() + "\n";
 			logger.error("Decryption failed: " + e.getMessage());
 		} finally {
+			FileProgress.watch(null);
 			if (key != null) {
 				key.clear();
 			}
 		}
 		opInfo = engineStats;
 		return result;
+	}
+
+	private boolean stopAsked() {
+		return generalProgress != null && generalProgress.stopProcess.get();
+	}
+
+	/** The second bar shows how much of the source was read; closing the progress window stops the operation. */
+	private void followBytes(File src) {
+		final UpdateProgressPanelCrypter window = generalProgress;
+		if (window == null) {
+			return;
+		}
+		final long total = FileCrypter.size(src);
+		final int[] shown = { -1 };
+		FileProgress.watch(bytes -> {
+			int percent = total <= 0 ? 0 : (int) Math.min(99, bytes * 100 / total);
+			if (percent != shown[0]) {
+				shown[0] = percent;
+				javax.swing.SwingUtilities.invokeLater(() -> window.getPb().setValue(percent));
+			}
+			return !window.stopProcess.get();
+		});
 	}
 
 	/** Progress of the picture copies; closing the progress window stops the operation. */

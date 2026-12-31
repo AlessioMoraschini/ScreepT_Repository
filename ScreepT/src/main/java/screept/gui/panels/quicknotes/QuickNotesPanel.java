@@ -106,6 +106,7 @@ import net.miginfocom.swing.MigLayout;
 import screept.gui.style.CardPalette;
 import screept.gui.style.RoundTextField;
 import screept.gui.style.ScrollableListPanel;
+import various.common.light.gui.Fonts;
 
 /**
  * Keep-like quick notes: to-do items with checkbox, inline editing and instant search.
@@ -148,8 +149,8 @@ public class QuickNotesPanel extends JPanel {
 	private final FlatButton closeBtn = new FlatButton("\u00D7", true);
 	/** Search pop-up: hidden until Ctrl+F or the search button opens it, and Esc closes it (emptying it first) */
 	private final FlatButton searchBtn = new FlatButton("⌕", false);
-	private final RoundTextField searchField = new RoundTextField("Search notes and tags (* and ? wildcards)", true, () -> palette);
-	private final RoundTextField addField = new RoundTextField("Add a note and press Enter", false, () -> palette);
+	private final RoundTextField searchField = new RoundTextField(I18n.t("ui.search_notes_and_tags_and_wildcards"), true, () -> palette);
+	private final RoundTextField addField = new RoundTextField(I18n.t("ui.add_a_note_and_press_enter"), false, () -> palette);
 	private final ScrollableListPanel listPanel = new ScrollableListPanel("4 12 14 12", 6);
 	private final JScrollPane scroll = new JScrollPane(listPanel);
 	/** Name of the workspace: a click opens the tree of all of them */
@@ -158,13 +159,13 @@ public class QuickNotesPanel extends JPanel {
 	private final Timer sharedNews = new Timer(700, e -> showSharedNews());
 	private final TagStrip tagStrip = new TagStrip();
 	private final JPopupMenu tagMenu = new JPopupMenu();
-	private final JCheckBox todoToggle = new JCheckBox("To do", true);
-	private final JCheckBox doneToggle = new JCheckBox("Done", true);
-	private static final String SHORTCUT_HINT = "Enter add  \u00B7  Ctrl+Enter done  \u00B7  Alt+Up/Down move";
+	private final JCheckBox todoToggle = new JCheckBox(I18n.t("ui.to_do"), true);
+	private final JCheckBox doneToggle = new JCheckBox(I18n.t("ui.done"), true);
+	private final String shortcutHint = I18n.t("ui.enter_add_u00b7_ctrl_enter_done");
 	private static final int CHIP_PAD_X = 10;
 	private static final int CHIP_PAD_Y = 3;
-	private final JLabel footerLbl = new JLabel(SHORTCUT_HINT);
-	private final FlatButton undoBtn = new FlatButton("Undo", false);
+	private final JLabel footerLbl = new JLabel(shortcutHint);
+	private final FlatButton undoBtn = new FlatButton(I18n.tr("Undo"), false);
 	private final Timer undoTimer = new Timer(6000, e -> hideUndo());
 	private DeletedNote lastDeleted;
 	private final SpeechBar speech = SpeechBar.narrow();
@@ -324,7 +325,7 @@ public class QuickNotesPanel extends JPanel {
 	private void hideUndo() {
 		lastDeleted = null;
 		undoBtn.setVisible(false);
-		footerLbl.setText(SHORTCUT_HINT);
+		footerLbl.setText(shortcutHint);
 		undoTimer.stop();
 	}
 
@@ -701,7 +702,7 @@ public class QuickNotesPanel extends JPanel {
 		palette = CardPalette.current();
 		Font base = UIManager.getFont("Label.font");
 		if (base == null) {
-			base = new Font("Segoe UI", Font.PLAIN, 12);
+			base = Fonts.of("Segoe UI", Font.PLAIN, 12);
 		}
 		setBackground(palette.background);
 		titleLbl.setFont(base.deriveFont(Font.BOLD, base.getSize2D() + 5f));
@@ -937,7 +938,7 @@ public class QuickNotesPanel extends JPanel {
 	}
 
 	private JComponent completedHeader(int count, boolean collapsed) {
-		JLabel lbl = new JLabel((collapsed ? "\u25B8  " : "\u25BE  ") + "Completed \u00B7 " + count);
+		JLabel lbl = new JLabel((collapsed ? "\u25B8  " : "\u25BE  ") + I18n.fmt("app.qn_completed", count));
 		lbl.setFont(lbl.getFont().deriveFont(Font.BOLD));
 		lbl.setForeground(palette.muted);
 		lbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -964,7 +965,7 @@ public class QuickNotesPanel extends JPanel {
 				}
 			}
 		}
-		counterLbl.setText(open + " to do \u00B7 " + done + " done");
+		counterLbl.setText(I18n.fmt("ui.to_do_u00b7_done", open, done));
 	}
 
 	private void focusFirstNote() {
@@ -1011,24 +1012,24 @@ public class QuickNotesPanel extends JPanel {
 		boolean todo = todoToggle.isSelected();
 		boolean done = doneToggle.isSelected();
 		if (!todo && !done) {
-			return "Turn on To do or Done to see the notes";
+			return I18n.t("ui.turn_on_to_do_or_done");
 		}
 		if (terms.length > 0) {
-			return "No notes match \"" + searchField.getText().trim() + "\"";
+			return I18n.fmt("ui.no_notes_match", searchField.getText().trim());
 		}
 		if (activeTags.size() == 1) {
-			return "No notes tagged #" + activeTags.iterator().next();
+			return I18n.fmt("ui.no_notes_tagged", activeTags.iterator().next());
 		}
 		if (!activeTags.isEmpty()) {
-			return "No notes with any of the " + activeTags.size() + " chosen tags";
+			return I18n.fmt("ui.no_notes_with_any_of_the", activeTags.size());
 		}
 		if (!todo) {
-			return "No completed notes";
+			return I18n.t("ui.no_completed_notes");
 		}
 		if (!done) {
-			return "No notes to do";
+			return I18n.t("ui.no_notes_to_do");
 		}
-		return "<html><div style='text-align:center'>Nothing here yet.<br>Write above and press Enter.</div></html>";
+		return I18n.t("ui.nothing_here_yet_write_above_and");
 	}
 
 	/** Esc closes the small popups first (tag list, new tag field), then the panel */
@@ -1143,10 +1144,10 @@ public class QuickNotesPanel extends JPanel {
 		LocalDate today = LocalDate.now();
 		String time = TIME.format(note.getCreated());
 		if (day.equals(today)) {
-			return "today " + time;
+			return I18n.fmt("app.qn_today", time);
 		}
 		if (day.equals(today.minusDays(1))) {
-			return "yesterday " + time;
+			return I18n.fmt("app.qn_yesterday", time);
 		}
 		return (day.getYear() == today.getYear() ? DAY : DAY_YEAR).format(note.getCreated()) + " " + time;
 	}
@@ -1177,7 +1178,7 @@ public class QuickNotesPanel extends JPanel {
 		private final FlatButton tagBtn = new FlatButton("#", false);
 		private final FlatButton deleteBtn = new FlatButton("\u00D7", true);
 		private final NoteTagLine tagLine;
-		private final JComboBox<String> tagPick = new JComboBox<String>();
+		private final JComboBox<String> tagPick = I18n.userContent(new JComboBox<String>());
 		private boolean filling;
 		private boolean hover;
 		/** The pointer is over the grip strip (the card can be dragged from there) */
@@ -1679,10 +1680,10 @@ public class QuickNotesPanel extends JPanel {
 		private List<Slot> layout(int width) {
 			FontMetrics fm = getFontMetrics(getFont());
 			List<Slot> all = new ArrayList<Slot>();
-			all.add(new Slot(null, false, "All  " + total, activeTags.isEmpty(), "Show every note"));
+			all.add(new Slot(null, false, I18n.t("app.qn_all") + "  " + total, activeTags.isEmpty(), I18n.t("ui.show_every_note")));
 			for (Map.Entry<String, Integer> entry : counts.entrySet()) {
 				all.add(new Slot(entry.getKey(), false, "#" + entry.getKey() + "  " + entry.getValue(), activeTags.contains(entry.getKey()),
-						"Filter by #" + entry.getKey() + " (several chosen tags: a note with any of them is shown)"));
+						I18n.fmt("ui.filter_by_several_chosen_tags_a", entry.getKey())));
 			}
 			List<Slot> row = fit(fm, all, width - chipWidth(fm, ARROW) - GAP);
 			if (row.size() < all.size()) {
@@ -1703,7 +1704,7 @@ public class QuickNotesPanel extends JPanel {
 			}
 			String label = hidden > 0 ? "+" + hidden + " " + ARROW : ARROW;
 			int x = row.isEmpty() ? 0 : row.get(row.size() - 1).bounds.x + row.get(row.size() - 1).bounds.width + GAP;
-			Slot more = new Slot(null, true, label, hiddenSelected, "Show all the tags (" + counts.size() + ")");
+			Slot more = new Slot(null, true, label, hiddenSelected, I18n.fmt("ui.show_all_the_tags", counts.size()));
 			more.bounds.setBounds(x, 0, chipWidth(fm, label), chipHeight());
 			row.add(more);
 			return row;
@@ -1757,9 +1758,9 @@ public class QuickNotesPanel extends JPanel {
 				for (Slot chip : chips) {
 					hintX = Math.max(hintX, chip.bounds.x + chip.bounds.width + 10);
 				}
-				String hint = "Tags: add one with the # button on a note";
+				String hint = I18n.t("ui.tags_add_one_with_the_button");
 				if (hintX + fm.stringWidth(hint) > getWidth()) {
-					hint = "Add tags with # on a note";
+					hint = I18n.t("app.qn_tags_short");
 				}
 				if (hintX + fm.stringWidth(hint) <= getWidth()) {
 					g2.setColor(palette.muted);
@@ -1790,7 +1791,7 @@ public class QuickNotesPanel extends JPanel {
 		private static final int GAP = 4;
 		private static final int PAD_X = 7;
 		private static final int PAD_Y = 2;
-		private static final String REMOVE = "Remove";
+		private final String removeText = I18n.t("app.qn_remove_tag");
 		private final QuickNote note;
 		private final Color removeColor = new Color(0xC9473F);
 		private String hoveredTag;
@@ -1892,7 +1893,7 @@ public class QuickNotesPanel extends JPanel {
 		private List<Chip> layout(int width) {
 			FontMetrics fm = getFontMetrics(getFont());
 			int h = chipHeight();
-			int removeW = fm.stringWidth(REMOVE) + 2 * PAD_X;
+			int removeW = fm.stringWidth(removeText) + 2 * PAD_X;
 			List<Chip> out = new ArrayList<Chip>();
 			if (expandedTags.contains(note)) {
 				int y = 0;
@@ -1904,7 +1905,7 @@ public class QuickNotesPanel extends JPanel {
 					out.add(chip);
 					y += h + GAP;
 				}
-				Chip less = new Chip(null, "less", true);
+				Chip less = new Chip(null, I18n.t("app.qn_less"), true);
 				less.bounds.setBounds(0, y, fm.stringWidth(less.label) + 2 * PAD_X, h);
 				out.add(less);
 				return out;
@@ -1970,7 +1971,7 @@ public class QuickNotesPanel extends JPanel {
 					g2.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, r.height, r.height);
 				}
 				g2.setColor(hot ? Color.WHITE : palette.text);
-				g2.drawString(hot ? REMOVE : chip.shown, r.x + PAD_X, r.y + (r.height + fm.getAscent() - fm.getDescent()) / 2);
+				g2.drawString(hot ? removeText : chip.shown, r.x + PAD_X, r.y + (r.height + fm.getAscent() - fm.getDescent()) / 2);
 			}
 			g2.dispose();
 		}

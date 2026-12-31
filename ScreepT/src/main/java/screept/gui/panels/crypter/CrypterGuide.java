@@ -63,7 +63,8 @@ public final class CrypterGuide {
 		String lead = intro.replaceAll("(?s)<h2>.*?</h2>", "").replaceAll("</?p>", "");
 		Color band = ToolStyle.blend(p.content, p.accent, 0.35f);
 		return "<table width='100%' cellspacing='0' cellpadding='14'><tr><td bgcolor='" + CrypterScore.hex(band) + "'>"
-				+ "<font size='6' color='#ffffff'><b>" + heading + "</b></font><br><font color='#dfe6f3'>" + lead + "</font></td></tr></table>";
+				+ "<font size='6' color='" + CrypterScore.hex(p.text) + "'><b>" + heading + "</b></font><br><font color='"
+				+ CrypterScore.hex(ToolStyle.blend(p.text, band, 0.12f)) + "'>" + lead + "</font></td></tr></table>";
 	}
 
 	/** A section: a coloured edge, the title, the content */

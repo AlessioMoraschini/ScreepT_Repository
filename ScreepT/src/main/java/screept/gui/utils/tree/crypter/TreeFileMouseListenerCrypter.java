@@ -218,7 +218,7 @@ public class TreeFileMouseListenerCrypter extends gui.commons.mouseutils.TreeFil
 	            if (!cryptoPanel.isCoderUsed()) {
 					TreePath[] treeSelArr = tree.getSelectionPaths();
 
-					if (treeSelArr.length != 0 && dialogHelper.yesOrNo(I18n.t("common.are_you_sure_to_delete"))) {
+					if (treeSelArr.length != 0 && dialogHelper.confirmDelete(I18n.t("common.are_you_sure_to_delete"), I18n.t("msg.delete_title"))) {
 						for (TreePath tp : treeSelArr) {
 							//		            	String path = tp.toString().replaceAll("\\]| |\\[|", "").replaceAll(",", File.separator);
 							String path = tp.getLastPathComponent().toString();

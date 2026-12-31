@@ -107,6 +107,7 @@ import screept.gui.utils.BetaNotice;
 import screept.plugins.ScreepTApplicationApi;
 import various.common.light.files.DriveFinder;
 import various.common.light.files.om.FileNamed;
+import various.common.light.gui.Fonts;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.MenuSetter;
 import various.common.light.om.LimitedConcurrentList;
@@ -632,9 +633,9 @@ public class MainMenuBar {
 	 */
 	void updateMenuFonts() {
 
-		this.menuBarFont = new Font("Segoe UI", Font.BOLD, menuSize);
+		this.menuBarFont = Fonts.of("Segoe UI", Font.BOLD, menuSize);
 		this.subMenuFont = new Font("Gadugi", Font.BOLD, subMenuSize);
-		this.menuItemFont = new Font("Segoe UI", Font.PLAIN, subMenuSize);
+		this.menuItemFont = Fonts.of("Segoe UI", Font.PLAIN, subMenuSize);
 
 		menuBar.setFont(menuBarFont);
 
@@ -1031,7 +1032,7 @@ public class MainMenuBar {
 			mnLastOpenedFile.removeAll();
 			for (FileNamed file : valueCopy) {
 				if (file.mFile != null && (file.mFile.exists() || DriveFinder.isAway(file.mFile))) { // a disk not mounted yet comes back
-					JMenuItem newOccurrence = new JMenuItem(file.toString());
+					JMenuItem newOccurrence = I18n.userContent(new JMenuItem(file.toString()));
 					newOccurrence.setFont(GeneralConfig.MENU_LASTFILES_FONT);
 					try {
 						newOccurrence.setToolTipText(file.getCanonicalAbsPath());
@@ -1044,7 +1045,7 @@ public class MainMenuBar {
 				}
 			}
 
-			ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastOpenedFiles", lastOpenedLlist.toCharSeparatedString(","));
+			ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastOpenedFiles", lastOpenedLlist.toQuotedString(","));
 
 		} catch (Exception e) {
 			logger.error("Error refreshing last opened files", e);
@@ -1060,7 +1061,7 @@ public class MainMenuBar {
 			mnLastWorkspaces.removeAll();
 			for (FileNamed file : valueCopy) {
 				if (file.mFile != null && (file.mFile.exists() || DriveFinder.isAway(file.mFile))) { // a disk not mounted yet comes back
-					JMenuItem newOccurrence = new JMenuItem(file.toString());
+					JMenuItem newOccurrence = I18n.userContent(new JMenuItem(file.toString()));
 					newOccurrence.setFont(GeneralConfig.MENU_LASTFILES_FONT);
 					try {
 						newOccurrence.setToolTipText(file.getCanonicalAbsPath());
@@ -1073,7 +1074,7 @@ public class MainMenuBar {
 				}
 			}
 
-			ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSelectedWorkspaces", lastWorkspacesLlist.toCharSeparatedString(","));
+			ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "lastSelectedWorkspaces", lastWorkspacesLlist.toQuotedString(","));
 
 		} catch (Exception e) {
 			logger.error("Error refreshing last opened files", e);
@@ -1333,9 +1334,9 @@ public class MainMenuBar {
 	void updateMenuAndLogFontSize(int fontSize){
 
 		// use the same font as main gui but change font size
-		UIManager.put("JMenuBar.font", new Font("Segoe UI", Font.BOLD, fontSize ));
-		UIManager.put("JMenu.font", new Font("Segoe UI", Font.BOLD, fontSize ));
-		UIManager.put("JMenuItem.font", new Font("Segoe UI", Font.BOLD, fontSize-2 ));
+		UIManager.put("JMenuBar.font", Fonts.of("Segoe UI", Font.BOLD, fontSize ));
+		UIManager.put("JMenu.font", Fonts.of("Segoe UI", Font.BOLD, fontSize ));
+		UIManager.put("JMenuItem.font", Fonts.of("Segoe UI", Font.BOLD, fontSize-2 ));
 	    SwingUtilities.updateComponentTreeUI(ctx.frame());
 	}
 
@@ -1748,11 +1749,11 @@ public class MainMenuBar {
 		mntmSaveCurrentAs = item(I18n.t("app.save_current_configuration_as_default"), MenuActions.once(actions::saveCurrentAsDefault));
 		mntmloadSrcrYptDefaultConf = item(I18n.t("app.reset_original_configuration"), MenuActions.once(actions::resetOriginalConfiguration));
 
-		mntmResetAllPanels = item(I18n.t("app.reset_all_panels"), () -> actions.resetPanel(null, "all panels", "Reset all panels?"));
-		mntmResetTextEditor = item(I18n.t("app.reset_text_editor"), () -> actions.resetPanel(TextEditor.class, "File Editor", "Reset TextEditor?"));
-		mntmResetCrypterPanel = item(I18n.t("app.reset_creept"), () -> actions.resetPanel(CrypterPanel.class, "Crypter", "Reset Crypter?"));
+		mntmResetAllPanels = item(I18n.t("app.reset_all_panels"), () -> actions.resetPanel(null, "Reset all panels?"));
+		mntmResetTextEditor = item(I18n.t("app.reset_text_editor"), () -> actions.resetPanel(TextEditor.class, "Reset TextEditor?"));
+		mntmResetCrypterPanel = item(I18n.t("app.reset_creept"), () -> actions.resetPanel(CrypterPanel.class, "Reset Crypter?"));
 		mntmResetConfigManager = item(I18n.t("app.reset_configuration_manager"),
-				() -> actions.resetPanel(ConfigurationManagerPanel.class, "Configuration Manager", "Reset Conf. Manager?"));
+				() -> actions.resetPanel(ConfigurationManagerPanel.class, "Reset Conf. Manager?"));
 	}
 
 	private void createLogAndFolderEntries() {

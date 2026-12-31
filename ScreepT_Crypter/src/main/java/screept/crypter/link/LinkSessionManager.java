@@ -1124,6 +1124,13 @@ public final class LinkSessionManager implements Closeable {
 		return out;
 	}
 
+	private volatile boolean saveNewChats;
+
+	/** True: the conversations with the contacts made from now on are kept on disk until the user says otherwise */
+	public void setSaveNewChats(boolean saveNewChats) {
+		this.saveNewChats = saveNewChats;
+	}
+
 	/** The contact with that key, created (named after the key) when new. */
 	private LinkContact contactFor(byte[] peerStatic, String name) {
 		LinkContact fresh = new LinkContact(name == null || name.isEmpty() ? "?" : name, peerStatic, null);
@@ -1141,6 +1148,10 @@ public final class LinkSessionManager implements Closeable {
 				fresh.setName(codeName(fresh));
 			} else {
 				fresh.setNameCustom(true);
+			}
+			if (saveNewChats) {
+				fresh.setPersistent(true);
+				fresh.setSaveChosen(true);
 			}
 			state.contacts.add(fresh);
 			return fresh;
@@ -2085,6 +2096,7 @@ public final class LinkSessionManager implements Closeable {
 	/** Keeps (or stops keeping) the conversation with this contact on disk; the window does the saving. */
 	public void setPersistent(LinkContact contact, boolean persistent) {
 		contact.setPersistent(persistent);
+		contact.setSaveChosen(true);
 		persist();
 		events.contactsChanged();
 	}
@@ -3015,7 +3027,7 @@ public final class LinkSessionManager implements Closeable {
 	/** Without the code there is nothing to do there: asked again only now and then, or when the settings change */
 	private static final long CLOSED_MILLIS = 30 * 60000L;
 	private volatile long closedAt;
-	/** The last round had no reason to call the server, so its "ok" says nothing */
+	/** The last round had no reason to call the server, so nothing is known about it */
 	private volatile boolean serverUnused;
 
 	/** Whether the server would let us in, for who has not used it yet: only when somebody asks, never in the background */
@@ -3134,8 +3146,8 @@ public final class LinkSessionManager implements Closeable {
 			if (allow.isEmpty() && user.isEmpty()) {
 				// no chat uses the server and no public name is wanted: the server is not told anything
 				serverUnused = true;
-				if (!SERVER_CLOSED.equals(serverStatus)) { // found out by serverCheck
-					setServerStatus("ok");
+				if (!SERVER_CLOSED.equals(serverStatus) && !"ok".equals(serverStatus)) { // these two were found out by serverCheck
+					setServerStatus(""); // nobody asked it: "ok" would be a guess
 				}
 				return;
 			}
@@ -3260,7 +3272,7 @@ public final class LinkSessionManager implements Closeable {
 		if (!status.equals(before)) {
 			events.serverStatusChanged();
 		}
-		if (!status.equals("ok") && !status.equals(before) && !status.equals(SERVER_CLOSED) && !status.equals(SERVER_BUSY)) {
+		if (!status.isEmpty() && !status.equals("ok") && !status.equals(before) && !status.equals(SERVER_CLOSED) && !status.equals(SERVER_BUSY)) {
 			events.problem("Server: " + status);
 		}
 	}

@@ -356,7 +356,7 @@ public class KeyGenFrame extends ParentFrame {
 							        	File selectedFile = fileChooser.getSelectedFile();
 
 							        	//  change extension to png (crittografy in ScreepT need loseless algorithm)
-							    		selectedFile = FileVarious.changeExtension(selectedFile, ".png");
+							    		selectedFile = FileVarious.withExtension(selectedFile, ".png");
 
 							        	setBarBusy(true);
 							        	textLog.append("\n"+now.toString()+I18n.t("keygen.saving_file")+selectedFile+" ...");
@@ -416,7 +416,7 @@ public class KeyGenFrame extends ParentFrame {
 
 				updateBTNenabled(false);
 				final Date now = new Date();
-				final DateFormat df = new SimpleDateFormat("yyyy-MM-dd_hh-mm-ss");
+				final DateFormat df = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss");
 
 				Thread runnerThread =  new Thread(new Runnable() {
 					@Override

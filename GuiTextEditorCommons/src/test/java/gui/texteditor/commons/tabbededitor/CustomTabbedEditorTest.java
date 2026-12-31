@@ -360,6 +360,11 @@ public class CustomTabbedEditorTest {
 		SwingUtilities.invokeAndWait(() -> editor.mainTabList.setSelectedIndex(editor.mainTabList.getTabCount() - 1));
 		assertTrue("the image is shown by the viewer panel of the tab", lazy[0].isEmbeddedViewer());
 		assertEquals(gui.commons.imagestudio.ImageStudioTabImplementor.ID, lazy[0].viewerId);
+
+		// "Open with" the same viewer: the tab that is there, not a second one
+		int tabs = editor.mainTabList.getTabCount();
+		SwingUtilities.invokeAndWait(() -> assertTrue(editor.openViewerById(gui.commons.imagestudio.ImageStudioTabImplementor.ID, f)));
+		assertEquals(tabs, editor.mainTabList.getTabCount());
 	}
 
 	@Test
@@ -417,7 +422,7 @@ public class CustomTabbedEditorTest {
 		File f = writeBytes("legacy.txt", ACCENTED.getBytes(cp1252));
 		TabTextEditorObject tab = open(f);
 		assertEquals("windows-1252", tab.encoding);
-		assertEquals(ACCENTED + "\n", tab.textArea.getText().replace("\r\n", "\n"));
+		assertEquals(ACCENTED, tab.textArea.getText().replace("\r\n", "\n"));
 		assertTrue(editor.writeTabToFile(tab, ACCENTED + " ancora", f));
 		assertArrayEquals("saved with the encoding it was read with", (ACCENTED + " ancora").getBytes(cp1252), Files.readAllBytes(f.toPath()));
 	}
@@ -739,6 +744,20 @@ public class CustomTabbedEditorTest {
 				other instanceof javax.swing.ImageIcon && eye.equals(((javax.swing.ImageIcon) other).getDescription()));
 	}
 
+	/** A file of a language of the user was marked to be saved every time its tab was selected, because its colors are set again */
+	@Test
+	public void onlyAChangeOfTheTextMarksTheFileToBeSaved() throws Exception {
+		TabTextEditorObject tab = open(write("a.txt", "one\ntwo\n"));
+		SwingUtilities.invokeAndWait(() -> tab.textArea.setSyntaxEditingStyle("text/java"));
+		SwingUtilities.invokeAndWait(() -> { });
+		assertFalse(tab.unsaved);
+		SwingUtilities.invokeAndWait(() -> tab.textArea.insert("x", 0));
+		assertTrue(tab.unsaved);
+		tab.unsaved = false;
+		SwingUtilities.invokeAndWait(() -> tab.textArea.replaceRange("", 0, 1));
+		assertTrue(tab.unsaved);
+	}
+
 	@Test
 	public void unsavedMarkComesAndGoesOnTheTitleAndTheFileName() throws Exception {
 		JTextField target = (JTextField) editor.tabEditorManager.getNewFileStringTarget();
@@ -961,5 +980,46 @@ public class CustomTabbedEditorTest {
 		SwingUtilities.invokeAndWait(() -> gui.texteditor.commons.om.Bookmarks.restore(tab.textArea, java.util.Arrays.asList(1, 2)));
 		SwingUtilities.invokeAndWait(tab::resetData);
 		assertTrue(gui.texteditor.commons.om.Bookmarks.lines(tab.textArea).isEmpty());
+	}
+
+	// ------------------------------------------------------------------ strip of the tabs
+
+	/** With many files the tab in front was out of the strip, at the start and after a change of theme */
+	@Test
+	public void theTabInFrontStaysInTheStripWhenTheLookChanges() throws Exception {
+		javax.swing.JFrame[] frame = new javax.swing.JFrame[1];
+		SwingUtilities.invokeAndWait(() -> {
+			for (int i = 0; i < 40; i++) {
+				editor.mainTabList.addTab("a file with a name " + i + ".txt", new javax.swing.JPanel());
+			}
+			editor.mainTabList.setTabLayoutPolicy(javax.swing.JTabbedPane.SCROLL_TAB_LAYOUT);
+			frame[0] = new javax.swing.JFrame();
+			frame[0].add(editor.mainTabList);
+			frame[0].addNotify();
+			frame[0].setSize(800, 500);
+			frame[0].validate();
+			editor.mainTabList.setSelectedIndex(30);
+			editor.applyStyleToTabs();
+			frame[0].validate();
+		});
+		try {
+			SwingUtilities.invokeAndWait(() -> { });
+			SwingUtilities.invokeAndWait(() -> {
+				java.awt.Rectangle tab = editor.mainTabList.getBoundsAt(30);
+				assertTrue("" + tab, tab.x >= 0 && tab.x + tab.width <= editor.mainTabList.getWidth());
+			});
+			SwingUtilities.invokeAndWait(() -> {
+				frame[0].setSize(420, 500);
+				frame[0].validate();
+			});
+			SwingUtilities.invokeAndWait(() -> { });
+			SwingUtilities.invokeAndWait(() -> { });
+			SwingUtilities.invokeAndWait(() -> {
+				java.awt.Rectangle tab = editor.mainTabList.getBoundsAt(30);
+				assertTrue("narrower: " + tab, tab.x >= 0 && tab.x + tab.width <= editor.mainTabList.getWidth());
+			});
+		} finally {
+			SwingUtilities.invokeAndWait(frame[0]::dispose);
+		}
 	}
 }

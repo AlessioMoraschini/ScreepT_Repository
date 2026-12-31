@@ -450,6 +450,52 @@ public class LogFileIndexTest {
 		assertEquals(0, index.resumeLine() % LogFileIndex.BLOCK);
 	}
 
+	/** Output of PowerShell, SQL Server...: read, searched and followed like the others */
+	@Test
+	public void utf16LogsAreReadSearchedAndFollowed() throws IOException {
+		for (java.nio.charset.Charset charset : new java.nio.charset.Charset[] {java.nio.charset.StandardCharsets.UTF_16LE, java.nio.charset.StandardCharsets.UTF_16BE}) {
+			List<String> lines = new ArrayList<String>();
+			for (int i = 0; i < 500; i++) {
+				lines.add("2026-12-0" + (1 + i / 100) + " 10:00:00 " + (i % 10 == 0 ? "ERROR perch\u00e9 \ud83d\ude00 " : "INFO \u6f22 ") + i);
+			}
+			File file = LogFixtures.write(tmp.getRoot(), charset.name() + ".log", ("\ufeff" + String.join("\r\n", lines) + "\r\n").getBytes(charset));
+			LogFileIndex index = LogFixtures.index(file);
+			assertSameLines(lines, index);
+			assertEquals(file, index.file());
+			assertEquals(50, index.levelCount(LogLevel.ERROR));
+			assertTrue(index.hasDates());
+			assertEquals(100, index.lineRange(index.dayOf(100), index.dayOf(100))[0]);
+			assertEquals(LogFileIndex.Change.UNCHANGED, index.inspect());
+
+			LogSearcher search = new LogSearcher(index, new LogQuery("perch\u00e9", false, false, false));
+			search.start();
+			LogFixtures.waitFinished(search);
+			assertEquals(50, search.results.size());
+
+			// a piece that ends in the middle of a character, then the rest
+			byte[] more = "2026-12-05 11:00:00 ERROR perch\u00e9 \ud83d\ude00\r\n".getBytes(charset);
+			int cut = more.length - 5; // inside the pair of the emoji
+			Files.write(file.toPath(), java.util.Arrays.copyOf(more, cut), StandardOpenOption.APPEND);
+			assertEquals(LogFileIndex.Change.APPENDED, index.inspect());
+			assertTrue(index.extend());
+			search.extend(index.resumeLine(), index.resumeOffset());
+			LogFixtures.waitComplete(index);
+			LogFixtures.waitFinished(search);
+			assertEquals(51, search.results.size());
+			Files.write(file.toPath(), java.util.Arrays.copyOfRange(more, cut, more.length), StandardOpenOption.APPEND);
+			assertEquals(LogFileIndex.Change.APPENDED, index.inspect());
+			assertTrue(index.extend());
+			LogFixtures.waitComplete(index);
+			assertEquals("2026-12-05 11:00:00 ERROR perch\u00e9 \ud83d\ude00", index.line(500));
+			assertEquals(51, index.levelCount(LogLevel.ERROR));
+
+			File copy = index.data();
+			assertTrue(copy.isFile());
+			index.close();
+			assertFalse("the copy goes away with the log", copy.exists());
+		}
+	}
+
 	@Test
 	public void extendIsRefusedWhileNotComplete() throws IOException {
 		File file = LogFixtures.write(tmp.getRoot(), "x.log", LogFixtures.utf8("a\n"));

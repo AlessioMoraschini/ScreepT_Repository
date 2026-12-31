@@ -76,6 +76,7 @@ import updater.module.gui.PluginManagerGUI;
 import updater.module.plugins.PluginManager;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
+import various.common.light.gui.Fonts;
 import various.common.light.gui.GuiUtils;
 import various.common.light.gui.LightLicenseViewer;
 import various.common.light.gui.LightLicenseViewer.UserLicenseChoice;
@@ -223,7 +224,7 @@ public class MainGuiGeneralAppStarter {
 		Thread warmUp = new Thread(() -> {
 			try {
 				org.fife.ui.rtextarea.FontUtil.getDefaultMonospacedFont().getFamily();
-				new Font("Consolas", Font.BOLD, 12).getFamily();
+				Fonts.of("Consolas", Font.BOLD, 12).getFamily();
 			} catch (Throwable e) {
 				// only slower
 			}
@@ -308,7 +309,6 @@ public class MainGuiGeneralAppStarter {
 			step("Dialog helpers initialization started");
 			dialogHelper = new JOptionHelperExtended(null);
 			JOptionHelperExtended.init();
-			AWTExceptionHandler.init();
 			step("Static helpers vars initialization completed");
 
 			UIManager.put("Button.defaultButtonFollowsFocus", Boolean.TRUE);
@@ -400,6 +400,7 @@ public class MainGuiGeneralAppStarter {
 		}
 		// language of the interface (packs embedded in the application)
 		I18n.setLanguage(currentConfiguration.getGenOpt().getLanguage());
+		com.minhasKamal.ultimateCalculator.utils.CalculatorText.setTranslator(english -> I18n.trIn("calc", english));
 		// every window opens 10% bigger than its content: texts of other languages are longer
 		WindowMargin.install();
 		// every window, plugins included, opens on the monitor of the main window
@@ -507,7 +508,7 @@ public class MainGuiGeneralAppStarter {
 	/** Tooltips, easter eggs, focus and release notes, once the main window is up */
 	private static void completeStart() {
 		SwingUtilities.invokeLater(() -> {
-			Font tooltipFont = (GeneralConfig.TOOLTIP_FONT == null) ? new Font("Segoe UI", Font.PLAIN, 14) : GeneralConfig.TOOLTIP_FONT;
+			Font tooltipFont = (GeneralConfig.TOOLTIP_FONT == null) ? Fonts.of("Segoe UI", Font.PLAIN, 14) : GeneralConfig.TOOLTIP_FONT;
 			GuiUtils.setupTooltips(GeneralConfig.TOOLTIP_DELAY, GeneralConfig.TOOLTIP_TIMEOUT, GeneralConfig.TOOLTIP_RESHOW_DELAY, tooltipFont);
 		});
 		easterEggInitializer = new EasterEggsInitializer(MainGUI.mainGuiUtils);
@@ -576,12 +577,8 @@ public class MainGuiGeneralAppStarter {
 		try {
 			if (forceClose || ParametricExceptionThread.isCriticalError(t)) {
 				logger.error(AWTExceptionHandler.CRITICAL_ERROR_MSG, t);
-				if (!forceClose) {
-					Object choice = dialogHelper.errorScroll(AWTExceptionHandler.CRITICAL_ERROR_MSG + AWTExceptionHandler.DIALOG_USER_ERR_INFO
-							+ t.getClass().getCanonicalName(), "Critical Error", t, AWTExceptionHandler.options, JOptionHelperExtended.YES_OR_NO);
-					if (!AWTExceptionHandler.options[0].equals(choice)) {
-						return; // the user goes on
-					}
+				if (!forceClose && !AWTExceptionHandler.askToClose(dialogHelper, t, true)) {
+					return; // the user goes on
 				}
 				try {
 					logger.info(ScreepTLoggerUtils.getGeneralErrorExitMsg(GeneralConfig.APPLICATION_NAME, true));
@@ -592,14 +589,7 @@ public class MainGuiGeneralAppStarter {
 
 			} else {
 				logger.error("An Exception occurred: ", t);
-				Object choice = AWTExceptionHandler.options[1]; // continue
-				if (currentConfiguration.getGenOpt().isExceptionAdvicesEnabled()) {
-					choice = new JOptionHelperExtended(null).warnScroll("An Exception occurred, but I'still here ;) \n\n"
-							+ "(if you don't want to see this message you can disable it going to preferences->general options and deselecting the related checkbox)\n\n => PRESS \"Kill Application\" IF YOU WANT TO CLOSE, TRYING TO SAVE CURRENT WORK\n\n =>"
-							+ AWTExceptionHandler.DIALOG_USER_ERR_INFO + t.getClass().getCanonicalName(),
-							"An Exception Occurred", t, AWTExceptionHandler.options, JOptionHelperExtended.YES_OR_NO);
-				}
-				if (AWTExceptionHandler.options[0].equals(choice)) {
+				if (currentConfiguration.getGenOpt().isExceptionAdvicesEnabled() && AWTExceptionHandler.askToClose(new JOptionHelperExtended(null), t, false)) {
 					closeWithError();
 				}
 			}

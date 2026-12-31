@@ -40,6 +40,16 @@ public class MainGuiCollaboratorsTest {
 	@Rule
 	public TemporaryFolder tmp = new TemporaryFolder();
 
+	/** Without internet the plugin manager said only "an error occurred" */
+	@Test
+	public void withoutNetworkTheServerIsSaidToBeAway() {
+		assertTrue(MenuActions.isServerAway(new java.net.UnknownHostException("www.example.com")));
+		assertTrue(MenuActions.isServerAway(new java.net.ConnectException("refused")));
+		assertTrue(MenuActions.isServerAway(new java.net.SocketTimeoutException()));
+		assertTrue(MenuActions.isServerAway(new java.util.concurrent.TimeoutException()));
+		assertFalse("a real error", MenuActions.isServerAway(new java.io.FileNotFoundException("plugins.properties")));
+	}
+
 	// ------------------------------------------------------------------ MenuActions.once
 
 	@Test

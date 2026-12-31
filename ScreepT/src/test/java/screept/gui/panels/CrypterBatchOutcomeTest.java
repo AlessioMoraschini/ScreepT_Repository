@@ -55,6 +55,39 @@ public class CrypterBatchOutcomeTest {
 		assertTrue(outcome.failureReport().contains("a.scpt: "));
 	}
 
+	/** What went wrong with a file is told in the language of the user: every message of the engine must be in the packs */
+	@Test
+	public void theReasonsOfTheEngineAreTranslated() throws Exception {
+		java.util.List<String> internal = java.util.Arrays.asList("ChaCha20 needs", "Chunk too big", "Cipher failure", "I/O error", "Key derivation failed", "Missing key",
+				"SHA-256 missing", "Shuffle failure", "Source not found", "The file is too big for this chunk", "Too short", "Unknown key derivation", "Public key files are opened",
+				"Cannot extract the decrypted", "Choose 1 to", "Interrupted");
+		java.util.regex.Pattern thrown = java.util.regex.Pattern.compile("new CryptoException\\(\"([^\"]+)\"(?:\\s*[,)]|(\\s*\\+))");
+		String before = various.common.light.i18n.I18n.getLanguage();
+		StringBuilder missing = new StringBuilder();
+		int seen = 0;
+		try {
+			various.common.light.i18n.I18n.setLanguage("it");
+			for (File source : new File("../ScreepT_Crypter/src/main/java/screept/crypter/engine").listFiles((dir, name) -> name.endsWith(".java") && !name.matches("(Noise|SecureLink).*") /* protocol of the chat */)) {
+				java.util.regex.Matcher m = thrown.matcher(new String(java.nio.file.Files.readAllBytes(source.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+				while (m.find()) {
+					String text = m.group(1);
+					seen++;
+					if (m.group(2) == null && various.common.light.i18n.I18n.tr(text).equals(text) && internal.stream().noneMatch(text::startsWith)) {
+						missing.append("\n").append(source.getName()).append(": ").append(text);
+					}
+				}
+			}
+			assertEquals("", missing.toString());
+			assertTrue("messages found: " + seen, seen > 30);
+			String split = various.common.light.i18n.I18n.tr("The data is split over 3 pictures and 2 are missing or damaged (copy 1, 3): put all the copies in the same folder");
+			assertTrue(split, split.startsWith("I dati sono distribuiti su 3 immagini") && split.contains("(copia 1, 3)"));
+			String capacity = various.common.light.i18n.I18n.tr("The picture can hide at most 57 KB, the encrypted data is 151 KB: choose a bigger picture or less data");
+			assertTrue(capacity, capacity.contains("57 KB, i dati cifrati sono 151 KB"));
+		} finally {
+			various.common.light.i18n.I18n.setLanguage(before);
+		}
+	}
+
 	@Test
 	public void aFailureOnTheFirstFile() {
 		record("a.txt", ko());

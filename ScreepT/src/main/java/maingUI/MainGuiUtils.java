@@ -194,14 +194,20 @@ public class MainGuiUtils {
 		return mainAppReference.isOnHomePage.get() && (!withFocus || isMainFrameFocused());
 	}
 
+	/** Also called by other threads: while a module replaces another there is nothing in the main panel */
+	private boolean isShown(Class<?> module) {
+		java.awt.Component[] shown = getMainPanel().getComponents();
+		return shown.length > 0 && module.isInstance(shown[0]);
+	}
+
 	public boolean isTextEditorActive(boolean withFocus) {
-		return getMainPanel().getComponent(0) instanceof TextEditor && (!withFocus || isMainFrameFocused());
+		return isShown(TextEditor.class) && (!withFocus || isMainFrameFocused());
 	}
 	public boolean isCrypterActive(boolean withFocus) {
-		return getMainPanel().getComponent(0) instanceof CrypterPanel && (!withFocus || isMainFrameFocused());
+		return isShown(CrypterPanel.class) && (!withFocus || isMainFrameFocused());
 	}
 	public boolean isConfManagerActive(boolean withFocus) {
-		return getMainPanel().getComponent(0) instanceof ConfigurationManagerPanel && (!withFocus || isMainFrameFocused());
+		return isShown(ConfigurationManagerPanel.class) && (!withFocus || isMainFrameFocused());
 	}
 
 	/**
@@ -348,6 +354,7 @@ public class MainGuiUtils {
 					public void run() {
 						replaceMainPanel(ctx.textEditor());
 						ctx.textEditor().initGuiFromConfig(true, true);
+						CrashRecovery.startWith(ctx.textEditor());
 					}
 				});
 

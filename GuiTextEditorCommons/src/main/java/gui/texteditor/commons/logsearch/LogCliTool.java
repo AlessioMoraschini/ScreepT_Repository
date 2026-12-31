@@ -200,7 +200,7 @@ public class LogCliTool implements CliTool {
 			List<Integer> matches = null;
 			long found = 0, printed = 0;
 			if (!query.isEmpty()) {
-				LogSearcher searcher = new LogSearcher(file, query);
+				LogSearcher searcher = new LogSearcher(index, query);
 				searcher.start();
 				while (!searcher.isFinished())
 					sleep(2);

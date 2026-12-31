@@ -1022,7 +1022,8 @@ public class LinkServerModeTest {
 		assertTrue(bob.saveServerSettings(base, "", "", true));
 		alice.setViaServer(a, true); // only Alice allows the server for this chat
 		waitFor("bob to know alice's handle", () -> !b.serverHandle().isEmpty());
-		waitFor("alice to be known by the server", () -> "ok".equals(alice.serverStatus()));
+		assertEquals("a full round of alice, the server answers", "ok", alice.serverCheck());
+		assertEquals("a full round of bob, the server answers", "ok", bob.serverCheck());
 		assertEquals("Bob never told Alice his server handle", "", a.serverHandle());
 		LinkServerClient probe = new LinkServerClient(base, "", null);
 		screept.crypter.link.server.ServerIdentity stranger = screept.crypter.link.server.ServerIdentity.generate();

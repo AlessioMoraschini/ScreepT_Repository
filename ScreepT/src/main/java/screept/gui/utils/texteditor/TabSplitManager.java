@@ -188,7 +188,7 @@ public class TabSplitManager {
 				frontPath = path;
 			}
 		}
-		for (String path : paths) {
+		for (String path : new java.util.LinkedHashSet<>(paths)) { // each file once, as in the first panel
 			File file = new File(path);
 			if (!file.isFile()) {
 				continue;
@@ -214,6 +214,9 @@ public class TabSplitManager {
 		if (editor != null) {
 			editor.lazyLoadDeferred = false;
 			editor.loadLazyContent(editor.mainTabList.getSelectedIndex());
+			for (int i = 0; i < editor.mainTabList.getTabCount(); i++) {
+				editor.updateSavedLabelNTab(i); // the headers were made before the tabs had their file
+			}
 		}
 		if (editor != null && editor.loadedList.getSize() == 0) {
 			closeSecondPanel();

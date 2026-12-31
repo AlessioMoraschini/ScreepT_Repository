@@ -104,6 +104,7 @@ public final class MemorySettingsDialog {
 		slider.setMajorTickSpacing((int) Math.max(STEP, (limitMax - minMb) / 4 / STEP * STEP));
 		slider.setPaintTicks(true);
 		final JSpinner spinner = new JSpinner(new SpinnerNumberModel((int) start, (int) minMb, (int) limitMax, STEP));
+		spinner.setEditor(new JSpinner.NumberEditor(spinner, "0"));
 		final JLabel hint = ToolStyle.mutedLabel(" ");
 		final JButton save = ToolStyle.accent(ToolStyle.button(I18n.t("common.save"), null, I18n.t("memory.write_the_value_in_the_launcher")), ToolStyle.GREEN);
 

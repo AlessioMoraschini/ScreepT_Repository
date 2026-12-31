@@ -98,7 +98,7 @@ public final class VaultPicker implements PasswordPicker.Source {
 		private static final int WIDTH = 440;
 		private static final int LIST_HEIGHT = 272;
 
-		final JComboBox<String> names = new JComboBox<String>();
+		final JComboBox<String> names = I18n.userContent(new JComboBox<String>());
 		final JPasswordField master = new JPasswordField();
 		final JLabel status = new JLabel();
 		private final JProgressBar progress = new JProgressBar();
@@ -343,7 +343,7 @@ public final class VaultPicker implements PasswordPicker.Source {
 	/** What the user wrote is shown as it is, never read as HTML */
 	private static JLabel plain(JLabel label) {
 		label.putClientProperty("html.disable", Boolean.TRUE);
-		return label;
+		return I18n.userContent(label);
 	}
 
 	/** Title, and below it the user name (or the address) */

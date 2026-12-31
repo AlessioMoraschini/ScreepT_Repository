@@ -6,6 +6,35 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.135 - 2026-12-31
+
+> Nothing gets lost: unsaved texts, chats, names and accents
+
+### New
+- **File editor: texts not saved come back after a crash.** Every 30 seconds they are copied aside, in the ScreepT data folder of your user (plain text, never the encrypted tabs); a normal exit deletes the copies. It follows the option Autosave temp files.
+- **LogSearch reads UTF-16 logs** (PowerShell, SQL Server...), also while they grow. Search in files finds texts in UTF-16 files too.
+- A double click on a PDF opens it in its viewer, when the PDF viewer and Tesseract are installed.
+- CreepT: key properties of the file format now have a machine-checked proof in Lean 4 (the design, not the code). See the research paper in the guide.
+
+### Improved
+- **Secure chat: new chats are saved on this PC from the start**, encrypted, and what you receive is written at once. If a chat that is not saved would lose messages, ScreepT asks before closing.
+- Many more texts translated in all the languages, and clearer error messages: when the internet is missing, the chat and the plugins say it.
+- Texts that were hard or impossible to read on the light theme, Chinese and Japanese characters shown as squares, names cut with a zoom of 125% or more.
+- Dangerous questions (files deleted for good, key images) have No as the ready answer.
+
+### Fixed
+- **Save as** changed the name you wrote (`app.properties` became `app.txt`), and the editor added a line end that was not there.
+- **File editor:** very slow typing with the map open; a window that never appeared when a file of the last session could not be read; names with a comma lost from the recent files; the same file back in two tabs.
+- **CreepT:** "Interrupt" did not stop the modern modes; on Linux and Mac nothing happened from the second time on; the import of an encrypted workspace did not work.
+- **With a language other than English, data could be shown translated:** cells of a sheet, names of files, results of commands.
+- **Calculator:** wrong results in chains such as 8-3-2, in the equations and in the difference between two dates.
+- **Image Studio:** memory errors with the photos of a phone, a filter that was always black.
+- **Load configuration** accepted any file and reset every option.
+- **Console:** accents broken in names and errors; Stop left the program running.
+- LogSearch: while you typed, every letter jumped to the next result.
+- Secure chat: the name of the Windows account was proposed, and sent to the groups, as your name.
+- Markdown Viewer and Code Comparator (update the plugins): saving a file in the old Windows encoding ruined its accents.
+
 ## 0.9.134 - 2026-12-30
 
 > A new home for the chat, notes together, Google Drive found again

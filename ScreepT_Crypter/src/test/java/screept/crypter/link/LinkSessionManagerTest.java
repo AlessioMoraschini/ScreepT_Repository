@@ -137,6 +137,27 @@ public class LinkSessionManagerTest {
 		return new LinkContact[] { a, b };
 	}
 
+	/** Without chats that use the server nobody asks it anything: it was told as "ok" also with no internet */
+	@Test(timeout = 60000)
+	public void aServerNobodyAskedIsNotSaidToBeOk() throws Exception {
+		int free;
+		try (java.net.ServerSocket s = new java.net.ServerSocket(0)) {
+			free = s.getLocalPort();
+		}
+		LinkSessionManager dora = new LinkSessionManager(Identity.generate(), new File(dir, "dora.state"), LOCAL, 0, new Recorder());
+		try {
+			assertTrue(dora.saveServerSettings("http://127.0.0.1:" + free + "/v1", "", "", false));
+			for (int i = 0; i < 4; i++) {
+				dora.tellServer();
+				Thread.sleep(500);
+				assertEquals("", dora.serverStatus());
+			}
+			assertEquals(screept.crypter.link.server.LinkServerClient.UNREACHABLE, dora.serverCheck());
+		} finally {
+			dora.close();
+		}
+	}
+
 	@Test(timeout = 120000)
 	public void inviteBecomesContactsWithSameSafetyNumberAndKeys() throws Exception {
 		LinkContact[] c = pair();

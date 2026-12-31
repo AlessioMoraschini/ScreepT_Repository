@@ -673,9 +673,11 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 						<li class="highLineHeigthList"><span class="highlightBolded">ENCODING OF THE FILES </span>- in Customize UI and Tools &gt; File editor you choose the encoding of the text files and whether ScreepT detects the one of each file: with detection on (the default) a file with a byte order mark, or valid UTF-8, or that is not UTF-8 (then Windows-1252, the usual legacy one) is read and saved with its own encoding, so accents stay right. The encoding of the list is used for new files and for files that do not say (plain ASCII); with detection off every file uses it. Each tab keeps the encoding it was read with (shown in the footer) and saves with it; the preferences apply to the files opened from now on, so reload a file to read it again with a changed setting. To change a single file, click the encoding in the footer or use right click &gt; <b>Encoding</b>: <b>Reopen with encoding</b> reads the file again with the one you pick (unsaved changes are lost, after a confirmation), <b>Convert to encoding</b> changes how the text will be written when you save it. Both apply to that tab only, never to the preferences; you are asked before characters that do not exist in the new encoding become "?", and warned if the file would be read wrong the next time you open it. If you type characters that the encoding of the file cannot hold, saving asks whether to use UTF-8.</li>
 						<li class="highLineHeigthList"><span class="highlightBolded">FILES CHANGED BY OTHER PROGRAMS </span>- when a file open in a tab is changed by another program, ScreepT asks whether to reload it. Only a different content counts: the changes of date or attributes made by OneDrive and similar programs are ignored (over 5 MB only size and date are compared). If you answer no, the same change is not asked again. The check is on or off in the preferences.</li>
 						<li class="highLineHeigthList"><span class="highlightBolded">FAST START WITH MANY TABS </span>- at start only the tab in front is loaded; every other tab of the last session shows its name at once and reads its file (or opens its viewer: PDF, Markdown, image, LogSearch...) the first time you select it, so the start stays quick and light also with dozens of files open. It can be switched off in Customize UI and Tools &gt; File editor &gt; Editing &gt; <em>Lazy tab loading</em> (it takes effect at the next start). In a tab the PDF viewer shows only the PDF, with the full screen button in its status bar next to the page counter.</li>
+						<li class="highLineHeigthList"><span class="highlightBolded">IF THE COMPUTER OR SCREEPT STOPS </span>- every 30 seconds the texts not saved yet are copied aside, in the ScreepT data folder of your user. If ScreepT does not close normally, at the next start they come back in their tabs, still to be saved: the files on disk are never touched. The copies are plain text, so encrypted tabs are never copied. A normal exit deletes the copies. It is part of <b>Autosave temp files</b>: with that option off no copy is made.</li>
 
 						<li class="highLineHeigthList"><span class="highlightBolded">VIEWER OF EACH FILE </span>- at start, and with <em>Reload from disk</em>, a file opens with the viewer now associated to its extension in Customize UI and Tools &gt; File editor &gt; Viewers (also if before it was shown as text or by another viewer).</li>
 						<li class="highLineHeigthList"><span class="highlightBolded">LINKS AND WEB PAGES </span>- a link clicked in the text, in the page view of an HTML file or in a guide opens web pages, e-mail addresses, folders and documents. Links that would start a program, or that point to a file on another computer, are not opened and you are told. The page view shows text, styles and pictures: scripts, embedded objects and frames of the page are left out.</li>
+<li class="highLineHeigthList"><span class="highlightBolded">PDF IN A TAB </span>- with the PDF viewer and the <b>Tesseract</b> component installed, a double click on a PDF opens it in its viewer. To choose another way, or to change the default, right click on the file: <b>Open with</b>.</li>
 <li class="highLineHeigthList"><span class="highlightBolded">PDF EDITING </span>- in the PDF viewer (window or tab) the status bar has three buttons. <b>Edit</b> opens the edit mode: click a line of text or an image and drag it, double click a line to change its text (the font of the document is kept when it has the characters you typed, otherwise a similar one is used), [Del] deletes the selected element, the corner of an image resizes it, <b>Add text</b> and <b>Add image</b> put new content where you click. On the left the pages can be rotated, moved, removed and extended with the pages of another PDF; <b>Done</b> goes back to the viewer. <b>Extract...</b> writes the pages you choose (for example 1-3,7) in a new file and <b>Merge...</b> joins several PDF files in the order you give: <i>Add...</i> accepts files and folders (all the PDF found, with or without the subfolders; a PDF already in the list is skipped) and, if you tick the option, the name of each source file is written on every page, at the top or the bottom and left, centered or right. While you drag, a grid appears and the element snaps to the edges and centers of the other elements and of the page (hold [Alt] to move freely). Nothing is written until you save: Save, Save as, Reload from disk, Undo and Redo of the file editor toolbar and [Ctrl+S], [Ctrl+Z], [Ctrl+Y] work on the PDF, and closing a changed document asks first. Limits: scanned pages and vector drawings cannot be edited, text is edited one line at a time without reflowing the paragraph, deleting is not a secure redaction, and protected or signed documents may refuse changes or lose protection and signature. These functions need the current version of the PDF plugin.</li>
 						<li class="highLineHeigthList"><span class="highlightBolded">FULL SCREEN FOR PDF AND MARKDOWN </span>- PDF, Markdown and LogSearch have a full screen button in their own toolbar (window or tab) and [F11] toggles it while the viewer has the focus; [Esc], [F11] or the round X in the top right corner (it appears when the mouse gets close) leave it. The full screen uses the monitor where the application is.</li>
 
@@ -709,7 +711,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 						<span class="highlightBoldedGrey">Shortcut words:</span> type a word such as <code>html</code> and press [Ctrl + T]: the panel opens already filtered and Enter replaces the word with the template.
 						<span class="highlightBoldedGrey">Save a template:</span> select some text and press <strong>[Ctrl + Shift + T]</strong> (or right click &gt; <em>Save selection as template...</em>), type the name and press Enter. Without an extension the template is saved as .txt.
 						<span class="highlightBoldedGrey">In the panel:</span> [F2] renames, [Shift + Del] twice deletes (or [Del] with an empty search), [Ctrl + E] edits the template in a new tab, [Ctrl + O] imports a file, [Ctrl + S] saves the selection, [Esc] closes. The folder button opens the templates folder.
-						<span class="highlightBoldedGrey">Variables:</span> <code>${cursor}</code> is where the caret goes after the insertion, <code>${selection}</code> is the selected text (the template wraps it, e.g. <code>&lt;b&gt;${selection}&lt;/b&gt;</code>), then <code>${clipboard}</code>, <code>${date}</code>, <code>${time}</code>, <code>${datetime}</code>, <code>${file}</code> (name of the file) and <code>${user}</code>; <code>$${</code> writes a plain "${". The lines of the template take the indentation of the line where it is inserted.</li>
+						<span class="highlightBoldedGrey">Variables:</span> <code>${cursor}</code> is where the caret goes after the insertion, <code>${selection}</code> is the selected text (the template wraps it, e.g. <code>&lt;b&gt;${selection}&lt;/b&gt;</code>), then <code>${clipboard}</code>, <code>${date}</code>, <code>${time}</code>, <code>${datetime}</code>, <code>$&#123;file}</code> (name of the file) and <code>${user}</code>; <code>$${</code> writes a plain "${". The lines of the template take the indentation of the line where it is inserted.</li>
 
 						<li class="highLineHeigthList"><span class="highlightBolded">BASE 64 CONVERTER </span>- with this function you can encode selected text (or all text, if nothing is selected) using base64 encoding. The <b>64</b> button of the Text group of the file editor toolbar opens a menu with <i>Encode with Base64</i> [Alt + 4] and <i>Decode with Base64</i> [Ctrl + 4].
 
@@ -919,6 +921,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<hr>
 				<p><ul>
 					<li class="highLineHeigthList">LogSearch opens a big text file (a log, a dump, a CSV of many gigabytes) read-only, without loading it in memory: only the visible portion is read from the disk, so it is fast and light whatever the size. The file is never modified. Open it from Tools > LogSearch or with [Ctrl + Alt + L]: the window opens empty and the <b>Open file...</b> button at the top chooses the file (you can also drop a file on the window). Once loaded, under the file name you see its path, size, last modified and created dates, number of lines and whether it is read-only. There is one LogSearch window at a time, with one file: opening another file replaces the current one. Opening a file from the file editor loads that file directly.</li>
+					<li class="highLineHeigthList"><b>UTF-16 logs</b> (PowerShell, SQL Server and other Windows programs) are opened like the others: while they are open LogSearch works on a copy in the temporary folder, up to 1.5 times as large as the log, which is deleted when you close it.</li>
 					<li class="highLineHeigthList">The <b>Monitor</b> check box of LogSearch (on by default) watches the file: what other programs write to it, such as the new lines of a log that keeps growing, appears by itself in the lines and in the search results, and the view follows the end if it was at the end. A file that is rewritten or replaced (for example by a log rotation) is indexed again. If you turn the monitor off, a warning tells you when the file changed on disk, because the lines shown could be old, and the <b>Refresh</b> button reads the file again and repeats the search. LogSearch does not keep the file open, so the program that writes the log can rotate, rename or delete it.</li>
 					<li class="highLineHeigthList">The level buttons (TRACE, DEBUG, INFO, WARN, ERROR) appear when the file has log levels: besides the usual words (log4j, logback, Python, java.util.logging...) LogSearch recognizes [INF] [WRN] [ERR] (Serilog), fail: / warn: (.NET), E0102 12:00:00 (glog), E/Tag (Android logcat), FINE / FINER / FINEST, NOTICE / ALERT / EMERG (syslog) and JSON lines with "level". The <b>Dates</b> filter appears when the lines have a date (2026-11-16 12:00:00, 16/11/2026, 10/Oct/2026:13:55:36, Nov 16 12:00:00, Nov 16, 2026, Unix time): type the first and the last day as dd/MM/yyyy or pick them from the calendar (both included, each one is optional). A date typed or picked turns the filter on; the check box turns it off without losing the dates, and the cross removes them. The filter assumes that the lines are in chronological order, as in a normal log, and works on the lines and on the search results.</li>
 					<li class="highLineHeigthList"><b>Search speed.</b> On the right of the status bar, a gauge icon shows the speed and the time of the last search (megabytes of the file scanned per second), followed by the average speed and time of the searches of the same type (plain text, several terms, regular expression, each with or without match case and whole word); the icon is green, blue, orange or red from fast to slow, and gray before the first measurement. Click it for the details of the last 100 searches: duration, bytes scanned, speed, lines and matches of each one, grouped by type of search (click a type to see only its searches), average, median, best and worst speed and average time per type, a chart, and the computer they ran on (system, CPU, memory, Java, the disk of the log). <b>Reset</b> forgets the measurements; <b>Export report</b> saves one web page (works offline, light and dark) to share the results. Searches under 1 MB are listed but give no speed, and stopped searches are not counted. Values the system cannot give appear as n/a. The report holds only timings, sizes and system data: never the searched text, file names or paths.</li>
@@ -1279,9 +1282,6 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<tr><td>A chunk replaced by a copy of another</td><td>1</td><td>0</td></tr>
 				</table>
 				<p>This is what authenticated encryption is supposed to do. The experiment checks that the framing around it does not give the property away.</p>
-				<p><b>Throughput.</b> Intel Core i7-11800H (8 cores, 16 threads), Windows 11. In memory, 128 MiB of different random data at every run, two warm-up runs, median of seven, chunks in parallel, key derivation excluded.</p>
-				<table border="1" cellpadding="6" cellspacing="0">
-					<tr><th>Mode</th><th>Java 8u162, encrypt / decrypt</th><th>Java 17.0.12, encrypt / decrypt</th><th>Key derivation, once (Java 8)</th></tr>
 				<p><b>Machine-checked proofs (December 2026).</b> The framing described in section 3 is also modelled in the proof assistant Lean 4, and these statements are proved for files of any length:</p>
 				<ul>
 					<li>a file that is accepted gives back exactly the original text: no block cut, swapped, copied or added;</li>
@@ -1292,6 +1292,9 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li>a version 2 file accepted with two different sets of keys gives a collision of SHA-256 or of HMAC-SHA256.</li>
 				</ul>
 				<p>The proofs assume that nobody without the key can make a new block that opens, which is what AES-GCM and ChaCha20-Poly1305 are designed for. They say <b>nothing</b> about confidentiality, the strength of the primitives or of the password, the public key envelopes, the Shuffle layer, sets of files, side channels, and the Java code: the code is tied to the format by its tests, and by an independent reader, written from the specification with OpenSSL only, that opened all our sample files. The file is <i>ScreepT_Crypter/formal/Scp2.lean</i>: anybody can check it again in a few seconds.</p>
+				<p><b>Throughput.</b> Intel Core i7-11800H (8 cores, 16 threads), Windows 11. In memory, 128 MiB of different random data at every run, two warm-up runs, median of seven, chunks in parallel, key derivation excluded.</p>
+				<table border="1" cellpadding="6" cellspacing="0">
+					<tr><th>Mode</th><th>Java 8u162, encrypt / decrypt</th><th>Java 17.0.12, encrypt / decrypt</th><th>Key derivation, once (Java 8)</th></tr>
 					<tr><td>AES-128</td><td>237 / 221 MB/s</td><td>1587 / 1411 MB/s</td><td>0.13 s</td></tr>
 					<tr><td>Standard</td><td>237 / 218 MB/s</td><td>1812 / 1506 MB/s</td><td>0.13 s</td></tr>
 					<tr><td>Maximum</td><td>125 / 118 MB/s</td><td>1401 / 1224 MB/s</td><td>0.47 s</td></tr>
@@ -1317,10 +1320,10 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li>fuzz the header parser and the archive and folder extraction;</li>
 					<li>look for any path to nonce reuse, especially in multi-file operations, interrupted runs and parallel encryption;</li>
 					<li>find a modified file that decrypts, or plaintext that is released before it is authenticated;</li>
+					<li>show that our Lean model does not match the format, or that a hypothesis of it is false in practice;</li>
 					<li>break the key commitment (9.2): one version 2 file that opens with two different keys;</li>
 					<li>detect or extract hidden data from a single picture, without the original;</li>
 					<li>find a mistake in our ML-KEM-768 code, or a way to make a file fall back to X25519 alone without the sender noticing;</li>
-					<li>show that our Lean model does not match the format, or that a hypothesis of it is false in practice;</li>
 					<li>measure timing leaks in our Argon2, ChaCha20-Poly1305, X25519 or ML-KEM code;</li>
 					<li>find secrets left behind in memory, temporary files or logs.</li>
 				</ul>
@@ -1358,7 +1361,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li><b>Next to the name</b>, at the top, you read whether the person is online or when they were last seen.</li>
 					<li><b>Writing to somebody who is offline</b> is fine. If the chat may use the server the text waits there, sealed, and they find it as soon as they open ScreepT, even if your PC is off. Otherwise it waits on your PC and leaves as soon as you are both online.</li>
 					<li><b>Files and pictures</b>: press the clip, or drag them into the window. The person must be online. In groups only text, for now.</li>
-					<li><b>Save this chat</b>: without it, the messages disappear when you close the chat. With it, they are kept on your PC, encrypted. (Groups are always kept.)</li>
+					<li><b>Save this chat</b>: on from the start: the conversation is kept on your PC, encrypted. If you turn it off, the messages disappear when you close the chat (with messages not read yet, ScreepT asks first). (Groups are always kept.)</li>
 					<li><b>Verify</b>: shows a number. Read it to each other by voice: if it is the same, nobody is in between.</li>
 					<li><b>Keep a chat on top</b>: right-click it in the list &gt; <b>Add to favourites</b>. It gets a star and stays first; up to 6 people or groups.</li>
 					<li><b>Delete a chat</b>: right-click it in the list &gt; <b>Delete chat</b>. After you confirm, the contact, the messages and the files are deleted from your PC for good. For a group it is <b>Leave and delete group</b>: you also leave the group. The others keep their copy.</li>
@@ -1384,7 +1387,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 				<ul>
 					<li><b>The connection (SCPT-Link).</b> Two ScreepT programs open an encrypted link with a Noise handshake that mixes two key agreements: X25519 (today's standard) and ML-KEM-768 (NIST FIPS 203, designed to resist quantum computers). An attacker would have to break both. The first contact uses the one-time secret of the invite, later contacts use the keys they remember (and renew them at every connection). The text is encrypted and authenticated with ChaCha20-Poly1305; keys are renewed every 1000 messages and a message that fails the check closes the link at once.</li>
 					<li><b>Who you are talking to.</b> There are no accounts: a contact <i>is</i> its public key. The <b>safety number</b> is made from the keys of both sides; if it is the same on both screens, nobody is in the middle. Compare it in a different channel (voice, in person). The <i>Verified</i> mark is yours: ScreepT does not set it.</li>
-					<li><b>What is kept on your PC.</b> Contacts, groups and conversations are encrypted with a key derived from your private key (ChaCha20-Poly1305), in the folder of the keys, never in the application folder. Without the key file and its password they are unreadable. Chats with &quot;Save this chat&quot; on are written to disk every 30 seconds and when you close the chat.</li>
+					<li><b>What is kept on your PC.</b> Contacts, groups and conversations are encrypted with a key derived from your private key (ChaCha20-Poly1305), in the folder of the keys, never in the application folder. Without the key file and its password they are unreadable. Chats with &quot;Save this chat&quot; on write what arrives to disk at once, and the rest every 30 seconds and when you close the chat.</li>
 					<li><b>Contact offline.</b> Under each text you read where it is. &quot;Not sent yet&quot;: it waits on this PC, kept encrypted even if you close ScreepT, and leaves when you are both online. &quot;On the server&quot;: it waits there, sealed with a key only the two of you have, and is deleted as soon as it arrives, after 30 days at most. For this both need ScreepT 0.9.132 (0.6.2 on Android) or later, the server allowed for the chat (<b>Details &gt; Advanced options</b>), and to have been online together once since then. Files wait on this PC in any case. Many texts in a short time, or more than 200 waiting for one person: the others leave by themselves a little later.</li>
 					<li><b>What others can still see.</b> The content stays private, but not that you are talking: your IP address and the other's, the times, and roughly how big the messages are (they are padded to fixed sizes from 256 bytes to 16 KB). A relay or a proxy you use sees the same.</li>
 				</ul>
@@ -1533,9 +1536,9 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					
 					<h4> 1 - File submenu:</h4>
 					<li> <span class="SHCT_TEXT">OPEN CONFIGURATION MANAGER</span> - [Alt + Shift + 1]</li>
-					<li> <span class="SHCT_TEXT">EXPORT CURRENT CONFIGURATION</span> - [Ctrl + Alt + Shift + E}</li>
-					<li> <span class="SHCT_TEXT">LOAD CURRENT CONFIGURATION</span> - [Ctrl + Alt + Shift + O}</li>
-					<li> <span class="SHCT_TEXT">RELOAD CURRENT CONFIGURATION</span> - [Ctrl + Alt + Shift + R}</li>
+					<li> <span class="SHCT_TEXT">EXPORT CURRENT CONFIGURATION</span> - [Ctrl + Alt + Shift + E]</li>
+					<li> <span class="SHCT_TEXT">LOAD CURRENT CONFIGURATION</span> - [Ctrl + Alt + Shift + O]</li>
+					<li> <span class="SHCT_TEXT">RELOAD CURRENT CONFIGURATION</span> - [Ctrl + Alt + Shift + R]</li>
 					<li> <span class="SHCT_TEXT">SAVE CURRENT CONFIGURATION</span> - [Ctrl + Alt + Shift + S]</li>
 					<li> <span class="SHCT_TEXT">SAVE CURRENT CONFIGURATION AS DEFAULT ONE</span> - [Ctrl + Alt + Shift + W]</li>
 					<li> <span class="SHCT_TEXT">LOAD SCREEPT BUILT IN DEFAULTS</span> - [Ctrl + Alt + Shift + D]</li>
@@ -1590,8 +1593,8 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<hr>
 					<h4> 6 - Help submenu:</h4>
 					<li> <span class="SHCT_TEXT">OPEN ABOUT-INFO PANEL</span> - [Alt + Shift + .]</li>
-					<li> <span class="SHCT_TEXT">EXPORT LOGS</span> - [Alt + E + .]</li>
-					<li> <span class="SHCT_TEXT">ERASE LOGS</span> - [Alt + Canc + .]</li>
+					<li> <span class="SHCT_TEXT">EXPORT LOGS</span> - [Alt + Shift + E]</li>
+					<li> <span class="SHCT_TEXT">ERASE LOGS</span> - [Alt + Shift + Canc]</li>
 					<li> <span class="SHCT_TEXT">OPEN TUTORIAL PANEL</span> - [Alt + Shift + Q]</li>
 					<li> <span class="SHCT_TEXT">RETURN TO HOMEPAGE</span> - [Alt + Shift + H]</li>
 					<hr>
@@ -1656,7 +1659,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li> <span class="SHCT_TEXT">RELOAD FILE FROM DISK</span> - [Ctrl + Shift + R]</li>
 					<li> <span class="SHCT_TEXT">LOAD FILE</span> - [Ctrl + O]</li>
 					<li> <span class="SHCT_TEXT">SAVE FILE</span> - [Ctrl + S]</li>
-					<li> <span class="SHCT_TEXT">SAVE FILE AS</span> - [Ctrl + Shif + S]</li>
+					<li> <span class="SHCT_TEXT">SAVE FILE AS</span> - [Ctrl + Shift + S]</li>
 					
 					<hr>
 					<h4> Text editing functions:</h4>
@@ -1668,7 +1671,7 @@ By clicking on <image class="iconImg" src="Images/icons/uppercase.png"/> you can
 					<li> <span class="SHCT_TEXT">EXPAND CURRENT FOLD </span> - [Ctrl + (Numpad +)]</li>
 					<li> <span class="SHCT_TEXT">FONT SIZE ++ </span> - [Ctrl + Shift + (+)]</li>
 					<li> <span class="SHCT_TEXT">FONT SIZE --</span> - [Ctrl + Shift + (-)]</li>
-					<li> <span class="SHCT_TEXT">UPPERCASE ALL SELECTED</span> - [Ctrl + ArrowUp]</li>
+					<li> <span class="SHCT_TEXT">UPPERCASE ALL SELECTED</span> - [Ctrl + Shift + Arrow up]</li>
 					<li> <span class="SHCT_TEXT">UPPERCASE AFTER DOTS/SEPARATORS</span> - [Ctrl + Shift + .]</li>
 					<li> <span class="SHCT_TEXT">DELETE LINE</span> - [Ctrl + D]</li>
 					<li> <span class="SHCT_TEXT">COMMENT SELECTION WITH CURRENT LANGUAGE</span> - [Ctrl + Shift + K]</li>

@@ -69,6 +69,39 @@ public class FileContentSearchEngineTest {
 		return new FileContentSearchDTO(text, matchCase, wholeWord, regex, binaries, null);
 	}
 
+	/** The accents of an ANSI file, and a whole UTF-16 file (its NUL bytes looked binary), were never found */
+	@Test
+	public void filesOfOtherEncodingsAreSearchedToo() throws Exception {
+		String before = System.getProperty("file.encoding");
+		System.setProperty("file.encoding", "UTF-8"); // as ScreepT is started
+		try {
+			searchFilesOfOtherEncodings();
+		} finally {
+			System.setProperty("file.encoding", before);
+		}
+	}
+
+	private void searchFilesOfOtherEncodings() throws Exception {
+		String text = "first line\r\nla citt\u00E0 \u00E8 QUI\r\n";
+		for (String encoding : new String[] { "UTF-8", "windows-1252", "UTF-16LE", "UTF-16BE" }) {
+			File file = tmp.newFile();
+			Files.write(file.toPath(), ((encoding.startsWith("UTF-16") ? "\uFEFF" : "") + text).getBytes(encoding));
+			Object[][] searches = { // text, match case, whole word, regex, column
+					{ "citt\u00E0", true, false, false, 3 }, { "CITT\u00C0", false, false, false, 3 }, { "qui", false, false, false, 11 }, { "QUI", true, true, false, 11 },
+					{ "\u00E8 Q", true, false, false, 9 }, { "c.t+\u00E0", true, false, true, 3 }, { "Q[UV]I", true, false, true, 11 } };
+			for (Object[] one : searches) {
+				java.util.concurrent.atomic.AtomicReference<SearchResult> found = new java.util.concurrent.atomic.AtomicReference<>();
+				new FileContentSearch(dto((String) one[0], (Boolean) one[1], (Boolean) one[2], (Boolean) one[3], false), Arrays.asList(file), null)
+						.searchStreaming(found::set, 2);
+				String what = encoding + " " + one[0];
+				assertNotNull(what, found.get());
+				assertEquals(what, 1, found.get().resultLines.size());
+				assertEquals(what, "la citt\u00E0 \u00E8 QUI", found.get().getLineMatchText(2).trim());
+				assertEquals(what, one[4], found.get().resultLines.get(2).get(0).start);
+			}
+		}
+	}
+
 	private static FileContentSearch engine(FileContentSearchDTO dto) {
 		return new FileContentSearch(dto, new ArrayList<File>(), null);
 	}

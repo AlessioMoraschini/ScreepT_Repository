@@ -94,8 +94,6 @@ public class KeyDictionaryFrame extends ParentFrame {
 
 	private static final int WATCH_INTERVAL_MS = 2000;
 
-	private static final String WELCOME = "Key Dictionary\n\nSelect a key image from the list to see its details.\nRight click on a file for more actions.";
-
 	//INItializer confuguration
 	public INItializer currentConf;
 
@@ -186,7 +184,7 @@ public class KeyDictionaryFrame extends ParentFrame {
 		filesButtons.add(btnViewInSystem = ToolStyle.button("View in System explorer", ToolIcons.Kind.FOLDER, "Open the dictionary folder"));
 		filesCard.add(filesButtons, "growx");
 
-		tree = new JTree(new FileTreeModel(KEY_DICTIONARY_FILE));
+		tree = I18n.userContent(new JTree(new FileTreeModel(KEY_DICTIONARY_FILE)));
 		tree.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		tree.setVisibleRowCount(10);
 		tree.addTreeSelectionListener(new TreeSelectionListener() {
@@ -195,9 +193,9 @@ public class KeyDictionaryFrame extends ParentFrame {
 				File thisFile = (File) tree.getLastSelectedPathComponent();
 				if (thisFile != null && !thisFile.isDirectory()) {
 					if ("png".equalsIgnoreCase(FilenameUtils.getExtension(thisFile.getName()))) {
-						textArea.setText("Key image: " + thisFile.getName() + "\n\nSize: " + ConversionUtils.coolFileSize(thisFile) + "\n\nPath: " + thisFile.getAbsolutePath());
+						textArea.setText(I18n.fmt("keydict.details", thisFile.getName(), ConversionUtils.coolFileSize(thisFile), thisFile.getAbsolutePath()));
 					} else {
-						textArea.setText("Not a key image:\n\n" + thisFile.getName());
+						textArea.setText(I18n.fmt("keydict.not_key_image", thisFile.getName()));
 					}
 					textArea.setCaretPosition(0);
 				}
@@ -206,7 +204,7 @@ public class KeyDictionaryFrame extends ParentFrame {
 		filesCard.add(new JScrollPane(tree), "grow, push");
 
 		// DETAILS (right)
-		textArea = new JTextArea(WELCOME);
+		textArea = new JTextArea(I18n.t("ui.key_dictionary_select_a_key_image"));
 		textArea.setEditable(false);
 		textArea.setLineWrap(true);
 		textArea.setWrapStyleWord(true);
@@ -319,7 +317,7 @@ public class KeyDictionaryFrame extends ParentFrame {
 			@Override
 			public void actionPerformed(ActionEvent e) {
 				java.util.List<File> files = selectedFiles();
-				if (!files.isEmpty() && dialogHelper.yesOrNo(I18n.t("common.are_you_sure_to_delete"))) {
+				if (!files.isEmpty() && dialogHelper.confirmDelete(I18n.fmt("msg.key_image_delete_question", files.size()), I18n.t("msg.delete_title"))) {
 					deleteFiles(files);
 				}
 			}

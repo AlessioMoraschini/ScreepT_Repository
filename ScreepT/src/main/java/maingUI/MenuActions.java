@@ -62,8 +62,6 @@ final class MenuActions {
 
 	private static final Logger LOGGER = Logger.getLogger(MenuActions.class);
 
-	private static final String RESET_QUESTION = "Are you sure to reset %s? All unsaved work will be lost.";
-
 	private final MainGUI gui;
 	/** Open plugin manager window (one at a time) */
 	private PluginManagerGUI pluginManagerGUI;
@@ -203,8 +201,8 @@ final class MenuActions {
 	}
 
 	/** Asks before resetting a panel; null resets all of them */
-	void resetPanel(Class<?> panel, String panelName, String title) {
-		if (dialogs().yesOrNo(String.format(RESET_QUESTION, panelName), title)) {
+	void resetPanel(Class<?> panel, String title) {
+		if (dialogs().yesOrNo(I18n.t("app.reset_panel_question"), title)) {
 			ctx.navigator().resetPanel(panel, frame());
 		}
 	}
@@ -313,8 +311,7 @@ final class MenuActions {
 
 	void eraseLogs() {
 		String size = ConversionUtils.coolFileSize(new File(GeneralConfig.LOG_PATH).length());
-		String msg = "<html>Are you sure you to want to erase your logs? <br/> If you want you can click 'no' option and backup them, go under 'help submenu' [ Total size: "
-				+ size + "]</html>";
+		String msg = I18n.fmt("app.erase_logs_question", size);
 		if (!dialogs().yesOrNo(msg, "Erase Logs content?")) {
 			LOGGER.debug("Logs not deleted :: skipped by user.");
 			dialogs().info(I18n.t("app.logs_not_deleted_as_you_asked"), "Logs not deleted");
@@ -360,11 +357,17 @@ final class MenuActions {
 				pluginManagerGUI.setVisible(true);
 			} catch (Throwable e) {
 				String errorMsg = e instanceof updater.signing.UpdateSignatureException ? e.getMessage()
-						: I18n.t(e instanceof TimeoutException ? "msg.plugin_manager_unreachable" : "msg.plugin_manager_error");
+						: I18n.t(isServerAway(e) ? "msg.plugin_manager_unreachable" : "msg.plugin_manager_error");
 				dialogs().error(errorMsg, I18n.t("common.an_error_occurred"));
 				LOGGER.error(errorMsg, e);
 			}
 		}, "plugin-manager").start();
+	}
+
+	/** Without internet, server down or too slow: nothing is broken here, and the message must say so */
+	static boolean isServerAway(Throwable e) {
+		return e instanceof TimeoutException || e instanceof java.net.UnknownHostException || e instanceof java.net.SocketException
+				|| e instanceof java.net.SocketTimeoutException;
 	}
 
 	private static void askRestartForPendingPlugins() {

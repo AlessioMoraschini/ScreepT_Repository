@@ -163,6 +163,7 @@ public class VaultFrame extends JFrame {
 		panel.add(head, BorderLayout.NORTH);
 		vaultList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		vaultList.setFixedCellHeight(34);
+		I18n.userContent(vaultList);
 		vaultList.setCellRenderer(new javax.swing.DefaultListCellRenderer() {
 			private static final long serialVersionUID = 1L;
 
@@ -221,6 +222,7 @@ public class VaultFrame extends JFrame {
 		left.add(search, BorderLayout.NORTH);
 		entryList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		entryList.setFixedCellHeight(28);
+		I18n.userContent(entryList);
 		((javax.swing.JComponent) entryList.getCellRenderer()).putClientProperty("html.disable", Boolean.TRUE); // titles can come from an imported file
 		entryList.addListSelectionListener(e -> {
 			if (!e.getValueIsAdjusting() && entryList.getSelectedValue() != null) {

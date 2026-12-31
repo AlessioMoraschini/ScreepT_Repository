@@ -42,6 +42,7 @@ import screept.gui.panels.home.HomeTerminalSession.Kind;
 import screept.gui.panels.home.HomeTerminalSession.Line;
 
 import various.common.light.i18n.I18n;
+import various.common.light.gui.Fonts;
 
 /**
  * Console drawn over the animated home page. It shows the {@link HomeTerminalSession} and collects the keyboard while
@@ -108,7 +109,7 @@ public final class HomeTerminalView {
 	HomeTerminalView(JComponent panel, HomeTerminalSession session) {
 		this.panel = panel;
 		this.session = session;
-		Font consolas = new Font("Consolas", Font.PLAIN, FONT_SIZE);
+		Font consolas = Fonts.of("Consolas", Font.PLAIN, FONT_SIZE);
 		font = "Consolas".equalsIgnoreCase(consolas.getFamily()) ? consolas : new Font(Font.MONOSPACED, Font.PLAIN, FONT_SIZE);
 		boldFont = font.deriveFont(Font.BOLD);
 	}

@@ -50,6 +50,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
@@ -136,7 +138,7 @@ public final class FileCrypter {
 		// written aside and renamed only when complete: a killed process never leaves a truncated file that looks encrypted
 		File part = partFor(out);
 		try {
-			try (InputStream is = new BufferedInputStream(new FileInputStream(in));
+			try (InputStream is = new BufferedInputStream(FileProgress.open(in));
 					OutputStream os = new BufferedOutputStream(new FileOutputStream(part))) {
 				CryptoEngine.encrypt(is, os, password, profile, session);
 			}
@@ -173,6 +175,24 @@ public final class FileCrypter {
 		branch.leave();
 	}
 
+	/** Bytes of a file or of all the files of a folder; 0 when they cannot be listed (the operation itself will tell why) */
+	public static long size(File src) {
+		if (!src.isDirectory()) {
+			return src.length();
+		}
+		List<String> files = new ArrayList<String>();
+		try {
+			listTree(src, "", new FolderBranch(), new ArrayList<String>(), files);
+		} catch (IOException e) {
+			return 0;
+		}
+		long total = 0;
+		for (String path : files) {
+			total += new File(src, path).length();
+		}
+		return total;
+	}
+
 	private static byte[] newSetId() {
 		byte[] id = new byte[SetEntry.ID_BYTES];
 		new SecureRandom().nextBytes(id);
@@ -196,7 +216,7 @@ public final class FileCrypter {
 				}
 			}
 			for (String path : files) {
-				try (InputStream is = new BufferedInputStream(new FileInputStream(new File(srcDir, path)));
+				try (InputStream is = new BufferedInputStream(FileProgress.open(new File(srcDir, path)));
 						OutputStream os = new BufferedOutputStream(new FileOutputStream(new File(staging, path + EXT)))) {
 					CryptoEngine.encrypt(is, os, password, profile, session, new SetEntry(setId, files.size(), path));
 				}
@@ -247,7 +267,7 @@ public final class FileCrypter {
 	private static void zipEncryptedEntry(ZipOutputStream zip, File file, String entryName, CryptoKey password,
 			CryptoProfile profile, KdfSession session, SetEntry entry) throws CryptoException, IOException {
 		zip.putNextEntry(new ZipEntry(entryName));
-		try (InputStream is = new BufferedInputStream(new FileInputStream(file))) {
+		try (InputStream is = new BufferedInputStream(FileProgress.open(file))) {
 			CryptoEngine.encrypt(is, new NoCloseOutputStream(zip), password, profile, session, entry);
 		}
 		zip.closeEntry();
@@ -315,7 +335,7 @@ public final class FileCrypter {
 				zipTree(zip, child, prefix + child.getName() + "/", branch);
 			} else {
 				zip.putNextEntry(new ZipEntry(prefix + child.getName()));
-				try (InputStream is = new FileInputStream(child)) {
+				try (InputStream is = FileProgress.open(child)) {
 					int n;
 					while ((n = is.read(buf)) > 0) {
 						zip.write(buf, 0, n);
@@ -801,7 +821,7 @@ public final class FileCrypter {
 	private static SetEntry decryptTo(File in, File out, CryptoKey password, KdfSession session)
 			throws CryptoException, IOException {
 		SetEntry[] found = new SetEntry[1];
-		try (InputStream is = new BufferedInputStream(new FileInputStream(in));
+		try (InputStream is = new BufferedInputStream(FileProgress.open(in));
 				OutputStream os = new BufferedOutputStream(new FileOutputStream(out))) {
 			CryptoEngine.decrypt(is, os, password, session, found);
 		}
@@ -823,14 +843,30 @@ public final class FileCrypter {
 			for (String dir : dirs) {
 				receiver.folder(dir);
 			}
+			Map<String, File> archives = new LinkedHashMap<String, File>();
 			for (String path : files) {
 				if (path.endsWith(EXT)) {
 					File staged = receiver.newFile();
-					receiver.add(path.substring(0, path.length() - EXT.length()), staged,
-							decryptTo(new File(srcDir, path), staged, password, session));
+					SetEntry entry = decryptTo(new File(srcDir, path), staged, password, session);
+					if (entry == null && path.endsWith(DIR_EXT) && startsAsZip(staged)) {
+						File content = new File(tmp, "archive" + archives.size());
+						content.mkdirs();
+						try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(new FileInputStream(staged)))) {
+							extract(zip, content);
+						}
+						staged.delete();
+						archives.put(path, content);
+						continue;
+					}
+					receiver.add(path.substring(0, path.length() - EXT.length()), staged, entry);
 				}
 			}
 			File tree = receiver.assemble(report);
+			for (Map.Entry<String, File> a : archives.entrySet()) { // a folder encrypted as one file comes back as a folder
+				File place = new File(tree, a.getKey()).getParentFile();
+				place.mkdirs();
+				moveContents(a.getValue(), place);
+			}
 			File root = free(new File(destDir, srcDir.getName()));
 			Files.move(tree.toPath(), root.toPath());
 			return root;
@@ -850,7 +886,7 @@ public final class FileCrypter {
 		KdfSession session = new KdfSession();
 		try {
 			SetReceiver receiver = new SetReceiver(tmp);
-			try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile)))) {
+			try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(FileProgress.open(zipFile)))) {
 				ZipEntry e;
 				while ((e = zip.getNextEntry()) != null) {
 					if (e.isDirectory()) {
@@ -910,6 +946,26 @@ public final class FileCrypter {
 		f.delete();
 	}
 
+	private static void extract(ZipInputStream zip, File dest) throws IOException {
+		ZipEntry e;
+		while ((e = zip.getNextEntry()) != null) {
+			File target = safeTarget(dest, e.getName());
+			if (e.isDirectory()) {
+				target.mkdirs();
+				continue;
+			}
+			target.getParentFile().mkdirs();
+			target = free(target);
+			try (OutputStream os = new BufferedOutputStream(new FileOutputStream(target))) {
+				byte[] buf = new byte[1 << 16];
+				int n;
+				while ((n = zip.read(buf)) > 0) {
+					os.write(buf, 0, n);
+				}
+			}
+		}
+	}
+
 	private static void decryptArchiveInto(final File archive, File destDir, CryptoKey password)
 			throws CryptoException, IOException {
 		final PipedInputStream pipeIn = new PipedInputStream(1 << 16);
@@ -920,23 +976,7 @@ public final class FileCrypter {
 			@Override
 			public void run() {
 				try (ZipInputStream zip = new ZipInputStream(pipeIn)) {
-					ZipEntry e;
-					while ((e = zip.getNextEntry()) != null) {
-						File target = safeTarget(dest, e.getName());
-						if (e.isDirectory()) {
-							target.mkdirs();
-							continue;
-						}
-						target.getParentFile().mkdirs();
-						target = free(target);
-						try (OutputStream os = new BufferedOutputStream(new FileOutputStream(target))) {
-							byte[] buf = new byte[1 << 16];
-							int n;
-							while ((n = zip.read(buf)) > 0) {
-								os.write(buf, 0, n);
-							}
-						}
-					}
+					extract(zip, dest);
 					// drain what is left (zip trailer) so the producer never blocks
 					byte[] sink = new byte[1 << 12];
 					while (pipeIn.read(sink) >= 0) {
@@ -955,7 +995,7 @@ public final class FileCrypter {
 		unzipper.setDaemon(true);
 		unzipper.start();
 
-		try (InputStream is = new BufferedInputStream(new FileInputStream(archive))) {
+		try (InputStream is = new BufferedInputStream(FileProgress.open(archive))) {
 			CryptoEngine.decrypt(is, pipeOut, password);
 		} catch (IOException e) {
 			if (unzipError.get() == null) {
@@ -1044,6 +1084,10 @@ public final class FileCrypter {
 		if (!f.getName().toLowerCase().endsWith(".zip")) {
 			return false;
 		}
+		return startsAsZip(f);
+	}
+
+	private static boolean startsAsZip(File f) {
 		byte[] head = new byte[4];
 		try (InputStream is = new FileInputStream(f)) {
 			return is.read(head) == 4 && head[0] == 'P' && head[1] == 'K';

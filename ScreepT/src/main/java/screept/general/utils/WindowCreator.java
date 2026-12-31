@@ -179,7 +179,7 @@ public class WindowCreator {
 				.addLast(new FileNamed(toAdd.getCanonicalPath()));
 			ctx.config().writeSingleValue(
 					INItializer.TEXT_EDITOR_OPT, "lastOpenedShellFiles",
-					ctx.config().getTextEditorOpt().getLastOpenedShellFrameFiles().toCharSeparatedString(";"));
+					ctx.config().getTextEditorOpt().getLastOpenedShellFrameFiles().toQuotedString(";"));
 		} catch (IOException e) {
 			logger.error("Cannot update last shell file opened in configuration", e);
 		}
@@ -593,8 +593,15 @@ public class WindowCreator {
 				GuiUtils.centerComponent(newFrame, newFrame.getDefaultDimension());
 				newFrame.setLocationRelativeTo(mainApplication.getMainFrame());
 				newFrame.setVisible(true);
+				bringBack(newFrame);
 			}
 		});
+	}
+
+	/** A window opened before and minimized comes back: showing it again is not enough */
+	static void bringBack(java.awt.Frame frame) {
+		frame.setExtendedState(frame.getExtendedState() & ~java.awt.Frame.ICONIFIED);
+		frame.toFront();
 	}
 
 	public void commonGraphicInitAlwaysOnTop(ParentFrame newFrame, String title, boolean autoExtend) {

@@ -60,8 +60,12 @@ public final class UnsavedWorkGuard {
 
 	/** The tabs of every panel of the file editor (a second panel can be open beside the first) */
 	static List<TabTextEditorObject> allTabs() {
+		return allTabs(ctx.textEditor());
+	}
+
+	static List<TabTextEditorObject> allTabs(TextEditor editor) {
 		List<TabTextEditorObject> all = new ArrayList<>();
-		for (CustomTabbedEditor panel : ctx.textEditor().tabbedEditorsList) {
+		for (CustomTabbedEditor panel : editor.tabbedEditorsList) {
 			all.addAll(panel.loadedList.getList());
 		}
 		return all;
@@ -109,7 +113,7 @@ public final class UnsavedWorkGuard {
 		}
 
 		Boolean choiceY = ctx.dialogs().askYorNPrecond(
-				"Files unsaved in textEditor",
+				"Unsaved files",
 				"There are some unsaved files in file Editor, do you want to save them?",
 				ctx.app().getMainFrame(),
 				askCondition

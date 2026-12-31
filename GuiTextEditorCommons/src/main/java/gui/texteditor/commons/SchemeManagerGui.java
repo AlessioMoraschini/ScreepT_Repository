@@ -479,7 +479,7 @@ public class SchemeManagerGui extends JFrame {
 		btnSaveTheme.setEnabled(custom && modified);
 		String state = custom ? "Custom theme" : "Default theme (read-only: Save as... keeps your version)";
 		lblStatus.setText(state + (modified ? "   -   unsaved changes" : ""));
-		lblStatus.setForeground(modified ? ToolStyle.ORANGE : ToolStyle.muted());
+		lblStatus.setForeground(modified ? ToolStyle.asText(ToolStyle.ORANGE) : ToolStyle.muted());
 		setTitle(I18n.t("editor.theme_editor") + (modified ? " *" : ""));
 	}
 
@@ -497,7 +497,7 @@ public class SchemeManagerGui extends JFrame {
 		for (ThemeEntry entry : entries) {
 			if (!entry.section.equals(currentSection)) {
 				currentSection = entry.section;
-				JLabel header = new JLabel(currentSection.toUpperCase());
+				JLabel header = new JLabel(I18n.tr(currentSection).toUpperCase());
 				header.setFont(header.getFont().deriveFont(Font.BOLD, header.getFont().getSize2D() - 1f));
 				header.setForeground(ToolStyle.muted());
 				header.setBorder(BorderFactory.createEmptyBorder(12, 10, 4, 8));
@@ -598,7 +598,7 @@ public class SchemeManagerGui extends JFrame {
 
 		if (StringWorker.notEmpty(outName)) {
 			File outFile = new File(styleFilesFolder + File.separator + outName);
-			outFile = FileVarious.changeExtension(outFile, ".xml");
+			outFile = FileVarious.withExtension(outFile, ".xml");
 			outFile = canOverwrite ? outFile : FileVarious.uniqueJavaObjFile(outFile);
 
 			saveCurrentTheme(true, outFile, styleFilesFolder);
@@ -669,7 +669,7 @@ public class SchemeManagerGui extends JFrame {
 				if(outFile == null)
 					return;
 
-				outFile = FileVarious.changeExtension(outFile, ".xml");
+				outFile = FileVarious.withExtension(outFile, ".xml");
 
 				if(outFile.exists() && !dialogHelper.askOverwriteFile(outFile))
 					outFile = FileVarious.uniqueJavaObjFile(outFile);

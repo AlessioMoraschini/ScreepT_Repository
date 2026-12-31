@@ -50,6 +50,7 @@ import net.miginfocom.swing.MigLayout;
 
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 import javax.swing.text.BadLocationException;
 
@@ -66,6 +67,8 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	private static final Color MATCH_LINE_COLOR = new Color(255, 170, 40, 110);
 	private static final Color MATCH_COLOR = new Color(255, 150, 0);
 	private static final int MAX_MARKED_LINES = 5000;
+	/** The map is a second copy of the text: over this many characters it only says so, or the memory runs out */
+	static final int MAX_CHARS = 20 * 1000 * 1000;
 	
 	/** Width of the stripe of the changes on the left of the map */
 	private static final int CHANGES_STRIPE = 4;
@@ -88,6 +91,12 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 			@Override
 			protected void paintComponent(Graphics g) {
 				super.paintComponent(g);
+				if (tooLarge()) { // the font of the map is too small to be read
+					g.setFont(UIManager.getFont("Label.font"));
+					g.setColor(Color.GRAY);
+					g.drawString(I18n.t("map.too_large"), 10, 24);
+					return;
+				}
 				DiffGutter changes = DiffGutter.of(targetTemp);
 				if (changes != null) {
 					Rectangle clip = g.getClipBounds();
@@ -161,7 +170,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 //					txtAreaMiniMap.setForeground(targetTemp.getForeground());
 //					RsyntaxUtils.setForeground(txtAreaMiniMap, targetTemp.getCaretColor());
 //					// sync Text and caret position
-					showText(targetTemp.getText());
+					showText(textForTheMap());
 //					txtAreaMiniMap.setCurrentLineHighlightColor(txtAreaMiniMap.getBackground().brighter());
 					txtAreaMiniMap.setFont(GeneralConfig.TXT_EDITOR_MINIMAP_FONT);
 					
@@ -182,7 +191,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	public void syncLight() {
 		try {
 			// sync Text and caret position
-			showText(targetTemp.getText());
+			showText(textForTheMap());
 			safeSyncCaretFromTxtReference();
 			applySearchMarks();
 		} catch (Exception e) {
@@ -190,9 +199,34 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 		}
 	}
 	
+	private boolean tooLarge() {
+		return targetTemp != null && targetTemp.getDocument().getLength() > MAX_CHARS;
+	}
+
+	private String textForTheMap() {
+		return tooLarge() ? "" : targetTemp.getText();
+	}
+
+	/** Called at every key typed: setting the whole text again takes over a second with a file of some MB */
+	static void replaceChangedPart(RSyntaxTextArea area, String text) {
+		String shown = area.getText();
+		int common = Math.min(shown.length(), text.length());
+		int start = 0;
+		while (start < common && shown.charAt(start) == text.charAt(start)) {
+			start++;
+		}
+		int tail = 0;
+		while (tail < common - start && shown.charAt(shown.length() - 1 - tail) == text.charAt(text.length() - 1 - tail)) {
+			tail++;
+		}
+		if (start + tail < Math.max(shown.length(), text.length())) {
+			area.replaceRange(text.substring(start, text.length() - tail), start, shown.length() - tail);
+		}
+	}
+
 	/** The map is read only: without this its undo history would keep a copy of every text shown, also of the closed files */
 	private void showText(String text) {
-		txtAreaMiniMap.setText(text);
+		replaceChangedPart(txtAreaMiniMap, text);
 		txtAreaMiniMap.discardAllEdits();
 		matchStrip.repaint();
 	}
@@ -376,6 +410,9 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	 * Synchronize target text area reference
 	 */
 	public void safeSyncCaretToTxtReference() {
+		if (tooLarge()) {
+			return;
+		}
 		try {
 			RSyntaxTextArea reference = dialogManager.getTargetTextArea();
 			startTemp = txtAreaMiniMap.getSelectionStart();
@@ -390,6 +427,9 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	 * Synchronize mini-map
 	 */
 	public void safeSyncCaretFromTxtReference() {
+		if (tooLarge()) {
+			return;
+		}
 		try {
 			RSyntaxTextArea reference = dialogManager.getTargetTextArea();
 			startTemp = reference.getSelectionStart();

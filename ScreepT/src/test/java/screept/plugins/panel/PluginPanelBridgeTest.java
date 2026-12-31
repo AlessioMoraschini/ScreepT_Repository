@@ -109,6 +109,23 @@ public class PluginPanelBridgeTest {
 		return new Wini(fx.iniFile).get(INItializer.TEXT_EDITOR_OPT, key);
 	}
 
+	/** The viewer is the default of the PDF files only when its library (Tesseract.zip) is installed; the choice of the user wins */
+	@Test
+	public void aPdfOpensInItsViewerWhenTheLibraryIsInstalled() {
+		boolean before = maingUI.MainGuiGeneralAppStarter.tesseractAvailable;
+		try {
+			maingUI.MainGuiGeneralAppStarter.tesseractAvailable = false;
+			assertEquals(TabImplementors.TEXT_ID, TabImplementors.effectiveIdFor("pdf"));
+			maingUI.MainGuiGeneralAppStarter.tesseractAvailable = true;
+			assertEquals(PluginPanelBridge.PDF_ID, TabImplementors.effectiveIdFor("pdf"));
+			assertEquals(TabImplementors.TEXT_ID, TabImplementors.effectiveIdFor("txt"));
+			TabImplementors.associate("pdf", TabImplementors.TEXT_ID);
+			assertEquals(TabImplementors.TEXT_ID, TabImplementors.effectiveIdFor("pdf"));
+		} finally {
+			maingUI.MainGuiGeneralAppStarter.tesseractAvailable = before;
+		}
+	}
+
 	@Test
 	public void firstRunOnlyRecordsTheViewersAlreadyThere() throws Exception {
 		Pdfviewer pdf = new Pdfviewer();

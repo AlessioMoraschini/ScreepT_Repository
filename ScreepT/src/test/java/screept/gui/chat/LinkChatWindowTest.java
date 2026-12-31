@@ -447,6 +447,8 @@ public class LinkChatWindowTest {
 	@Test(timeout = 120000)
 	public void aChatThatIsNotSavedLeavesNothingBehind() throws Exception {
 		Friend bob = bob();
+		manager().setPersistent(item("Bob").contact, false);
+		GuiTestSupport.set(frame, "losePrompt", (Function<List<LinkContact>, Integer>) l -> LinkChatFrame.EXIT_DELETE);
 		pick(null);
 		bob.manager.send(bob.me(), "secret");
 		waitFor("unread", () -> item("Bob").unread == 1);
@@ -1220,6 +1222,47 @@ public class LinkChatWindowTest {
 			}
 		}
 		return null;
+	}
+
+	@Test(timeout = 120000)
+	public void whatArrivesFromANewContactIsOnDiskAtOnce() throws Exception {
+		Friend bob = bob();
+		assertTrue("saved without ticking anything", item("Bob").contact.isPersistent());
+		bob.manager.send(bob.me(), "do not lose me");
+		screept.crypter.link.LinkHistory disk = (screept.crypter.link.LinkHistory) GuiTestSupport.get(frame, "history");
+		String id = item("Bob").contact.id();
+		long end = System.currentTimeMillis() + 10000; // the periodic save comes after 30 seconds
+		while (!(disk.exists(id) && disk.load(id).size() == 1) && System.currentTimeMillis() < end) {
+			Thread.sleep(50);
+		}
+		assertTrue(disk.exists(id));
+		assertEquals(1, disk.load(id).size());
+	}
+
+	@Test(timeout = 120000)
+	public void unreadMessagesOfAChatThatIsNotSavedAreNeverDroppedInSilence() throws Exception {
+		Friend bob = bob();
+		manager().setPersistent(item("Bob").contact, false);
+		bob.manager.send(bob.me(), "read me");
+		waitFor("unread", () -> item("Bob").unread == 1);
+		List<Integer> asks = new ArrayList<Integer>();
+		GuiTestSupport.set(frame, "losePrompt", (Function<List<LinkContact>, Integer>) l -> {
+			asks.add(l.size());
+			return asks.size() == 1 ? LinkChatFrame.EXIT_STAY : LinkChatFrame.EXIT_KEEP;
+		});
+		GuiTestSupport.edt(() -> {
+			frame.requestClose();
+			return null;
+		});
+		assertEquals(Arrays.asList(1), asks);
+		assertTrue("still open", GuiTestSupport.get(frame, "manager") != null);
+		close();
+		assertEquals(Arrays.asList(1, 1), asks);
+		open();
+		waitFor("back", () -> item("Bob") != null);
+		assertTrue(item("Bob").contact.isPersistent());
+		assertEquals("still to read", 1, (int) GuiTestSupport.edt(() -> item("Bob").unread));
+		assertTrue(item("Bob").preview.contains("read me"));
 	}
 
 	/** Paints the pictures of the guide in a language: -Dchat.guide=it -Dchat.shots=folder. Not a check. */

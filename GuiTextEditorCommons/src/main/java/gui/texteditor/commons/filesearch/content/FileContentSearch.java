@@ -10,6 +10,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,6 +39,7 @@ import gui.texteditor.commons.filesearch.resultview.FileSearchResultViewer;
 import gui.texteditor.commons.logsearch.SearchMonitor;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import resources.GeneralConfig;
+import various.common.light.files.EncodingDetector;
 import various.common.light.files.FileVarious;
 import various.common.light.files.om.FileContentSearchDTO;
 import various.common.light.files.om.SearchResult;
@@ -720,7 +722,8 @@ public class FileContentSearch {
 		for(int i = 0; i < literal.length(); i++)
 			ascii &= literal.charAt(i) < 128;
 
-		if(searchDTO.matchCase) {
+		// accents: the same word has other bytes in an ANSI file, so the decoded text is searched (see decode)
+		if(ascii && searchDTO.matchCase) {
 			needleLo = literal.getBytes(charset);
 			needleUp = needleLo;
 		} else if(ascii) {
@@ -1198,6 +1201,13 @@ public class FileContentSearch {
 			}
 			int filled = bb.position();
 
+			if(from == 0 && totalRead == filled && isUtf16(bb, filled)) {
+				range.result = searchIntoFile(source, "UTF-16", searchDTO);
+				if(linesFoundTotal.addAndGet(range.result.resultLines.size()) > resultLimit())
+					stopSearch.set(true);
+				return range;
+			}
+
 			// content based binary check (NUL bytes at the start), like grep and ripgrep: skips .git objects, archives, images...
 			if(!sniffed) {
 				sniffed = true;
@@ -1249,6 +1259,18 @@ public class FileContentSearch {
 		}
 		range.newlines = lineBase;
 		return range;
+	}
+
+	/** The NUL bytes of a UTF-16 text are not binary content */
+	private static boolean isUtf16(ByteBuffer bb, int filled) {
+		byte[] head = new byte[Math.max(0, Math.min(4, filled))];
+		for(int i = 0; i < head.length; i++)
+			head[i] = bb.get(i);
+		return EncodingDetector.isUtf16(head, head.length);
+	}
+
+	private String decode(byte[] bytes, int length) {
+		return StandardCharsets.UTF_8.equals(charset) ? EncodingDetector.decode(bytes, 0, length) : new String(bytes, 0, length, charset);
 	}
 
 	private static int lastNewline(ByteBuffer bb, int len) {
@@ -1309,7 +1331,7 @@ public class FileContentSearch {
 			view.limit(len);
 			view.position(0);
 			view.get(copy, 0, len);
-			searchText(new String(copy, 0, len, charset), result, (int) lineBase);
+			searchText(decode(copy, len), result, (int) lineBase);
 		}
 
 		// counted while the block is still in the CPU cache: cheaper than reading the file again later
@@ -1350,7 +1372,7 @@ public class FileContentSearch {
 			view.limit(textEnd);
 			view.position(lineStart);
 			view.get(copy, 0, textLength);
-			String text = new String(copy, 0, textLength, charset);
+			String text = decode(copy, textLength);
 			boolean oneBytePerChar = text.length() == textLength;
 
 			// every match of this line (they may overlap)
@@ -1401,7 +1423,7 @@ public class FileContentSearch {
 			view.limit(textEnd);
 			view.position(lineStart);
 			view.get(copy, 0, textLength);
-			String text = new String(copy, 0, textLength, charset);
+			String text = decode(copy, textLength);
 
 			matcher = matcher == null ? patternRegex.matcher(text) : matcher.reset(text);
 			while(matcher.find())
@@ -1466,6 +1488,13 @@ public class FileContentSearch {
 
 		try {
 			SplitJob job = new SplitJob(source, size, partBytes(size, threads), piece, done);
+			if(job.utf16) { // read in one piece
+				SearchResult result = scanSource(source);
+				if(result != null && !result.resultLines.isEmpty())
+					piece.accept(result);
+				done.accept(null);
+				return;
+			}
 			if(job.binary) {
 				done.accept(null);
 				return;
@@ -1491,6 +1520,7 @@ public class FileContentSearch {
 		final java.util.function.Consumer<SearchResult> piece;
 		final java.util.function.Consumer<Throwable> done;
 		boolean binary;
+		boolean utf16;
 		private int next;
 		private long lineBase;
 		private Throwable failure;
@@ -1504,6 +1534,8 @@ public class FileContentSearch {
 			bounds = new long[n + 1];
 			try (FileInputStream in = new FileInputStream(source)) {
 				FileChannel channel = in.getChannel();
+				ByteBuffer head = ByteBuffer.allocate(4);
+				utf16 = isUtf16(head, channel.read(head, 0));
 				binary = !searchDTO.binariesIncluded && startsWithBinary(channel);
 				for(int k = 1; k < n; k++)
 					bounds[k] = Math.max(bounds[k - 1], lineStartAfter(channel, k * partBytes, size));
@@ -1693,6 +1725,10 @@ public class FileContentSearch {
 	 * @throws ProgressBarInterruptedException
 	 */
 	public SearchResult searchIntoFile(File source, FileContentSearchDTO searchDTO, UpdateProgressPanel progressPanel) throws IOException, ProgressBarInterruptedException {
+		return searchIntoFile(source, fileEncoding, searchDTO);
+	}
+
+	private SearchResult searchIntoFile(File source, String encoding, FileContentSearchDTO searchDTO) throws IOException {
 		SearchResult result = new SearchResult(source);
 		result.searchString = searchDTO.searchString;
 
@@ -1703,7 +1739,7 @@ public class FileContentSearch {
 		}
 
 		FileInputStream readerStream = new FileInputStream(source);
-		BufferedReader reader = new BufferedReader(new InputStreamReader(readerStream, fileEncoding), 1 << 16);
+		BufferedReader reader = new BufferedReader(new InputStreamReader(readerStream, encoding), 1 << 16);
 
 		try {
 			int i = 1;

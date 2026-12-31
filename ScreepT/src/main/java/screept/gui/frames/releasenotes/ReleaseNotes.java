@@ -48,6 +48,8 @@ public final class ReleaseNotes {
 
 	private static final Pattern VERSION_LINE = Pattern.compile("^##\\s+v?(\\S+)(?:\\s+[-\u2013\u2014]\\s+(.+))?\\s*$");
 
+	private static final Pattern LINK = Pattern.compile("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)");
+
 	private ReleaseNotes() {
 	}
 
@@ -129,8 +131,8 @@ public final class ReleaseNotes {
 		return releases;
 	}
 
-	/** Markdown emphasis and code marks removed */
+	/** Markdown emphasis and code marks removed, a link as "text (address)" */
 	private static String plain(String text) {
-		return text.replace("**", "").replace("`", "");
+		return LINK.matcher(text.replace("**", "").replace("`", "")).replaceAll("$1 ($2)");
 	}
 }

@@ -414,6 +414,22 @@ public class LogSearchFrameTest {
 		assertEquals(first, currentLine());
 	}
 
+	/** While typing every letter is a new search: each one moved to the next match, and the first line was never found */
+	@Test
+	public void searchingAgainStaysOnAMatchThatIsStillGood() throws Exception {
+		call("showLine", 0, true);
+		assertTrue(searchText("alice") > 1);
+		assertEquals("the first line matches", 0, currentLine());
+		for (String typed : new String[] { "b", "bo", "boo", "boom" }) {
+			searchText(typed);
+		}
+		assertEquals(errorLines.get(0).intValue(), currentLine());
+		call("jumpToMatch", true);
+		assertEquals("Enter and F3 go on", errorLines.get(1).intValue(), currentLine());
+		searchText("ERROR");
+		assertEquals(errorLines.get(1).intValue(), currentLine());
+	}
+
 	@Test
 	public void nextAndPreviousMatchWalkTheResults() throws Exception {
 		assertEquals(errorLines.size(), searchText("boom"));

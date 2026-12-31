@@ -398,11 +398,11 @@ public final class DiskUsageFrame extends JFrame {
 		switch (DiskScan.ultraLevel()) {
 		case DiskScan.ULTRA_FULL:
 			ultraInfo.setText(I18n.t("diskusage.ultra_ready"));
-			ultraInfo.setForeground(ToolStyle.GREEN);
+			ultraInfo.setForeground(ToolStyle.asText(ToolStyle.GREEN));
 			break;
 		case DiskScan.ULTRA_NEEDS_ADMIN:
 			ultraInfo.setText(I18n.t("diskusage.ultra_needs_admin"));
-			ultraInfo.setForeground(ToolStyle.ORANGE);
+			ultraInfo.setForeground(ToolStyle.asText(ToolStyle.ORANGE));
 			break;
 		default:
 			ultraInfo.setText(I18n.t("diskusage.ultra_not_available"));
@@ -421,6 +421,7 @@ public final class DiskUsageFrame extends JFrame {
 		for (int i = 0; i < widths.length; i++) {
 			table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
 		}
+		I18n.userContent(table);
 		DefaultTableCellRenderer right = new DefaultTableCellRenderer();
 		right.setHorizontalAlignment(SwingConstants.RIGHT);
 		table.getColumnModel().getColumn(1).setCellRenderer(right);
@@ -561,6 +562,7 @@ public final class DiskUsageFrame extends JFrame {
 	// ---------------------------------------------------------------- folders
 
 	private void setupTree() {
+		I18n.userContent(tree);
 		ToolTipManager.sharedInstance().registerComponent(tree);
 		tree.setCellRenderer(new DefaultTreeCellRenderer() {
 			private static final long serialVersionUID = 1L;

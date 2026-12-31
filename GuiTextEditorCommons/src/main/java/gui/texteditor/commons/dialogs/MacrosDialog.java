@@ -93,7 +93,7 @@ public final class MacrosDialog {
 				return s == null ? "" : s.display();
 			}
 		};
-		final JTable table = new JTable(model);
+		final JTable table = I18n.userContent(new JTable(model));
 		table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		table.setFillsViewportHeight(true);
 

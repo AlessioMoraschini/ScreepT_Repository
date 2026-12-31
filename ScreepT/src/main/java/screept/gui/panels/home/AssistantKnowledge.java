@@ -319,7 +319,7 @@ public final class AssistantKnowledge {
 
 	private static String decodeEntities(String text) {
 		return text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-				.replace("&quot;", "\"").replace("&#39;", "'").replace("&middot;", "-").replace("&rarr;", "->")
+				.replace("&quot;", "\"").replace("&#39;", "'").replace("&#123;", "{").replace("&middot;", "-").replace("&rarr;", "->")
 				.replace("&ndash;", "-").replace("&mdash;", "-").replace("&copy;", "(c)");
 	}
 

@@ -162,6 +162,7 @@ public final class CrypterOutputsPanel extends JPanel {
 			}
 		});
 		ToolTipManager.sharedInstance().registerComponent(tree);
+		I18n.userContent(tree);
 		tree.setCellRenderer(new DefaultTreeCellRenderer() {
 			private static final long serialVersionUID = 1L;
 

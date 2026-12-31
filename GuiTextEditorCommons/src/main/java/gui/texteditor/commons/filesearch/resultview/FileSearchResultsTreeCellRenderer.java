@@ -35,6 +35,7 @@ import javax.swing.tree.TreeCellRenderer;
 
 import gui.texteditor.commons.filesearch.resultview.FileSearchResultViewer.ResultViewDTO;
 import resources.IconsPathConfigurator;
+import various.common.light.gui.Fonts;
 
 /**
  * One reused label for every row; icons loaded once, text already computed by the node.
@@ -43,8 +44,8 @@ import resources.IconsPathConfigurator;
 public class FileSearchResultsTreeCellRenderer extends JLabel implements TreeCellRenderer {
 	private static final long serialVersionUID = 1L;
 
-	public static Font normalFont = new Font("Segoe UI", Font.PLAIN, 14);
-	public static Font boldFont = new Font("Segoe UI", Font.BOLD, 13);
+	public static Font normalFont = Fonts.of("Segoe UI", Font.PLAIN, 14);
+	public static Font boldFont = Fonts.of("Segoe UI", Font.BOLD, 13);
 
 	/** Slightly different background of the text searched, inside the lines */
 	private static final Color MATCH_BACKGROUND = new Color(255, 205, 80, 60);
@@ -56,6 +57,7 @@ public class FileSearchResultsTreeCellRenderer extends JLabel implements TreeCel
 	private final Icon lineIcon;
 
 	public FileSearchResultsTreeCellRenderer(JTree treeRef) {
+		various.common.light.i18n.I18n.userContent(this); // lines of the files
 		rootIcon = new ImageIcon(IconsPathConfigurator.ICON_SEARCH);
 		fileIcon = new ImageIcon(IconsPathConfigurator.iconFilePath);
 		lineIcon = new ImageIcon(IconsPathConfigurator.ICON_NEXT);

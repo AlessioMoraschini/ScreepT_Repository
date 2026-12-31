@@ -57,10 +57,10 @@ import various.common.light.i18n.I18n;
 /** Pieces the chats with one person and with a group have in common. */
 final class ChatParts {
 
-	/** For texts that others can write (names, notices with names): never read as HTML, which could download an image */
+	/** For texts that others can write (names, notices with names): never read as HTML, which could download an image, nor translated */
 	static <T extends javax.swing.JComponent> T plain(T component) {
 		component.putClientProperty("html.disable", Boolean.TRUE);
-		return component;
+		return I18n.userContent(component);
 	}
 
 	private ChatParts() {
@@ -269,6 +269,12 @@ final class ChatParts {
 		java.util.Locale system = java.util.Locale.getDefault();
 		String code = I18n.getLanguage();
 		return java.text.DateFormat.getDateInstance(style, system.getLanguage().equals(code) ? system : new java.util.Locale(code)).format(new Date(time));
+	}
+
+	/** Why a key file did not open: a wrong password is said once, in plain words */
+	static String wrongPassword(Exception e) {
+		boolean wrong = String.valueOf(e.getMessage()).startsWith("Wrong password");
+		return wrong ? I18n.t("enc.wrong_password") : I18n.fmt("chat.wrong_password", problem(e.getMessage()));
 	}
 
 	/**

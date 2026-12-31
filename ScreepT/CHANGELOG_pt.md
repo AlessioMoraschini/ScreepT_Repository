@@ -1,3 +1,32 @@
+## 0.9.135 - 2026-12-31
+
+> Nada mais se perde: textos não salvos, chats, nomes e acentos
+
+### New
+- **Editor de arquivos: os textos não salvos voltam depois de uma falha.** A cada 30 segundos são copiados à parte, na pasta de dados do ScreepT do seu usuário (em texto simples, nunca as abas cifradas); um fechamento normal apaga as cópias. Segue a opção de salvamento automático dos arquivos temporários.
+- **O LogSearch lê logs UTF-16** (PowerShell, SQL Server...), também enquanto crescem. A busca em arquivos também encontra textos em arquivos UTF-16.
+- Um duplo clique em um PDF o abre no seu visualizador, se o visualizador de PDF e o Tesseract estiverem instalados.
+- CreepT: as propriedades principais do formato de arquivo têm agora uma prova verificada por computador em Lean 4 (o projeto, não o código). Veja o paper no guia.
+
+### Improved
+- **Chat seguro: os chats novos são salvos neste PC desde o início**, cifrados, e o que você recebe é gravado na hora. Se um chat não salvo fosse perder mensagens, o ScreepT pergunta antes de fechar.
+- Muito mais textos traduzidos em todos os idiomas e erros mais claros: quando falta internet, o chat e os plugins avisam.
+- Textos difíceis ou impossíveis de ler no tema claro, caracteres chineses e japoneses mostrados como quadrados, nomes cortados com zoom de 125% ou mais.
+- As perguntas perigosas (arquivos apagados para sempre, imagens-chave) têm Não como resposta pronta.
+
+### Fixed
+- **Salvar como** mudava o nome escrito (`app.properties` virava `app.txt`) e o editor acrescentava uma quebra de linha final que não existia.
+- **Editor de arquivos:** digitação lentíssima com o mapa aberto; uma janela que nunca aparecia se um arquivo da última sessão não pudesse ser lido; nomes com vírgula perdidos dos arquivos recentes; o mesmo arquivo em duas abas.
+- **CreepT:** interromper não parava os modos modernos; no Linux e no Mac nada acontecia a partir da segunda vez; a importação de um workspace cifrado não funcionava.
+- **Em um idioma diferente do inglês, os dados podiam aparecer traduzidos:** células de uma planilha, nomes de arquivos, resultados de comandos.
+- **Calculadora:** resultados errados em cadeias como 8-3-2, nas equações e na diferença entre duas datas.
+- **Image Studio:** erros de memória com as fotos do celular, um filtro sempre preto.
+- **Carregar configuração** aceitava qualquer arquivo e redefinia todas as opções.
+- **Console:** acentos estragados em nomes e erros; Parar deixava o programa em execução.
+- LogSearch: ao digitar, cada letra saltava para o resultado seguinte.
+- Chat seguro: o nome da conta do Windows era proposto, e enviado aos grupos, como o seu nome.
+- Markdown Viewer e Code Comparator (atualize os plugins): salvar um arquivo na codificação antiga do Windows estragava seus acentos.
+
 ## 0.9.134 - 2026-12-30
 
 > Uma casa nova para o chat, notas em conjunto, Google Drive reencontrado
