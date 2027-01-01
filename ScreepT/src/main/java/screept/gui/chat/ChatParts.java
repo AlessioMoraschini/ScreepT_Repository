@@ -193,6 +193,11 @@ final class ChatParts {
 		return both;
 	}
 
+	/** A text that is not ours (a name, a file) inside one with markup */
+	static String plainHtml(String s) {
+		return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+	}
+
 	static JButton button(String id, Runnable action) {
 		JButton b = new JButton(I18n.t(id));
 		b.setName(id);

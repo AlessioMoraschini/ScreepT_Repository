@@ -100,7 +100,14 @@ final class ChatMarkdown {
 			if (run.code) {
 				StyleConstants.setFontFamily(attrs, Font.MONOSPACED);
 			}
-			doc.insertString(doc.getLength(), run.text, attrs);
+			int from = doc.getLength();
+			doc.insertString(from, run.text, attrs);
+			// the text stays as it is (copying gives it back), only its drawing changes
+			for (int[] e : run.code ? java.util.Collections.<int[]>emptyList() : EmojiFont.find(run.text)) {
+				SimpleAttributeSet drawn = new SimpleAttributeSet(attrs);
+				StyleConstants.setIcon(drawn, EmojiFont.icon(run.text.substring(e[0], e[1]), Math.round(StyleConstants.getFontSize(base) * 1.3f)));
+				doc.setCharacterAttributes(from + e[0], e[1] - e[0], drawn, false);
+			}
 		}
 	}
 }

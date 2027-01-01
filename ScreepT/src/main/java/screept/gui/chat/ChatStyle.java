@@ -42,7 +42,7 @@ import gui.commons.frameutils.frame.arch.ToolStyle;
 final class ChatStyle {
 
 	enum Glyph {
-		CLIP, MIC, SMILE, SEND, LOCK, SHIELD, INFO, FILE, SAVE, CLOSE, CHECK, CLOCK, GROUP, STAR
+		CLIP, MIC, SMILE, SEND, LOCK, SHIELD, INFO, FILE, SAVE, CLOSE, CHECK, CLOCK, GROUP, STAR, REPLY
 	}
 
 	/** The palette of the home page (mint, amber and its quiet greens) plus two warm ones for variety */
@@ -359,6 +359,17 @@ final class ChatStyle {
 			g2.draw(new java.awt.geom.Line2D.Double(.22, .22, .78, .78));
 			g2.draw(new java.awt.geom.Line2D.Double(.78, .22, .22, .78));
 			break;
+		case REPLY: {
+			Path2D t = new Path2D.Double();
+			t.moveTo(.40, .18);
+			t.lineTo(.12, .46);
+			t.lineTo(.40, .74);
+			t.moveTo(.12, .46);
+			t.lineTo(.55, .46);
+			t.curveTo(.78, .46, .88, .62, .88, .84);
+			g2.draw(t);
+			break;
+		}
 		case CHECK: {
 			Path2D t = new Path2D.Double();
 			t.moveTo(.15, .55);

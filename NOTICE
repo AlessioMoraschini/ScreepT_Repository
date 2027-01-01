@@ -31,6 +31,10 @@ Parts of the source code come from other projects and keep their own license:
 Most icons come from Tabler Icons (https://github.com/tabler/tabler-icons), recolored,
 Copyright (c) 2020-2026 Pawel Kuna, MIT License.
 
+The list of the emoji of the secure chat and their names (screept/chat-emoji.txt) come from the
+Unicode Emoji data and Unicode CLDR, Copyright (c) 1991-2026 Unicode, Inc., Unicode License V3
+(Libraries_licenses/Unicode_Emoji_License.html).
+
 The Italian spell checker dictionary (Resources_ScreepT/SpellChecker/italiano.txt) is a
 modified version of Morph-it! 0.4.8 (https://docs.sslmit.unibo.it/doku.php?id=resources:morph-it),
 Copyright (C) 2004-2009 Marco Baroni and Eros Zanchetta: word forms only, reduced, converted

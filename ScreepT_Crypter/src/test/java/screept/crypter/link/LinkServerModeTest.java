@@ -65,6 +65,13 @@ public class LinkServerModeTest {
 		final BlockingQueue<byte[]> files = new LinkedBlockingQueue<byte[]>();
 		final BlockingQueue<byte[]> deleted = new LinkedBlockingQueue<byte[]>();
 		final BlockingQueue<String> notices = new LinkedBlockingQueue<String>();
+		/** "chat", "group", or the reason of the end */
+		final BlockingQueue<String> joins = new LinkedBlockingQueue<String>();
+
+		@Override
+		public void joinEnded(LinkWaitingJoin join, LinkContact contact, Exception problem) {
+			joins.add(problem != null ? problem.getMessage() : contact == null ? "group" : "chat");
+		}
 
 		@Override
 		public void fileFinished(LinkContact contact, int id, boolean incoming, String name, byte[] data, String error, long timeMillis) {
@@ -143,6 +150,9 @@ public class LinkServerModeTest {
 		LinkDemand.syncRest = 30000;
 		LinkDemand.on = true;
 		LinkDemand.wantLasts = 90000;
+		LinkJoins.firstPause = 20000;
+		LinkJoins.leastPause = 15000;
+		LinkJoins.awayPause = 300000;
 		if (alice != null) {
 			alice.close();
 		}
@@ -644,6 +654,137 @@ public class LinkServerModeTest {
 		assertEquals("who invited sees the name they wrote to", "Bob", aliceEvents.names.poll(30, TimeUnit.SECONDS));
 		waitFor("both online", () -> alice.contacts().size() == 1 && alice.contacts().get(0).state() == LinkContact.State.ONLINE && b.state() == LinkContact.State.ONLINE);
 		assertTrue(alice.contacts().get(0).viaServer() && b.viaServer());
+	}
+
+	/** Who invites has closed the app; who joins waits, closes too, and the two meet as soon as both are there */
+	@Test(timeout = 240000)
+	public void anInviteWaitsUntilWhoMadeItOpensTheChatAgain() throws Exception {
+		LinkJoins.firstPause = 1000;
+		LinkJoins.leastPause = 300;
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		LinkInvite made = alice.createInvite(false, Collections.<String>emptyList(), 10, true);
+		LinkInvite withdrawn = alice.createInvite(false, Collections.<String>emptyList(), 10, true);
+		alice.cancelInvite(withdrawn);
+		String text = farAway(made).toText();
+		alice.close();
+		try {
+			bob.acceptInvite(text, true);
+			fail("nobody is there");
+		} catch (LinkTrouble.JoinException e) {
+			assertTrue("worth waiting", LinkSessionManager.canWait(e));
+		}
+		LinkWaitingJoin waiting = bob.waitForInviter(text, null, false, true, "mine");
+		assertEquals("pasted twice, waits once", waiting, bob.waitForInviter(text, null, false, true, "mine"));
+		assertEquals(alice.myFingerprintHex(), waiting.contactId());
+		Thread.sleep(2500);
+		bob.close();
+		openBob();
+		assertEquals(1, bob.waitingJoins().size());
+		assertEquals("mine", bob.waitingJoins().get(0).note());
+		assertEquals(null, bobEvents.joins.poll(3, TimeUnit.SECONDS));
+
+		openAlice();
+		assertTrue("still good after a restart", alice.isPending(made));
+		assertFalse("withdrawn for good", alice.isPending(withdrawn));
+		assertEquals("chat", bobEvents.joins.poll(60, TimeUnit.SECONDS));
+		waitFor("both online", () -> alice.contacts().size() == 1 && alice.contacts().get(0).state() == LinkContact.State.ONLINE
+				&& bob.contacts().get(0).state() == LinkContact.State.ONLINE);
+		assertEquals(0, bob.waitingJoins().size());
+		assertFalse("used once", alice.isPending(made));
+		alice.close();
+		openAlice();
+		assertFalse("used once, also after a restart", alice.isPending(made));
+		bob.close();
+		openBob();
+		assertEquals(0, bob.waitingJoins().size());
+	}
+
+	/** Every home has a 192.168.1.x: another ScreepT may answer there and hang up. It says nothing about the invite */
+	@Test(timeout = 240000)
+	public void anotherChatAtTheSameAddressDoesNotEndTheWait() throws Exception {
+		LinkJoins.firstPause = 1000;
+		LinkJoins.leastPause = 300;
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		LinkInvite made = alice.createInvite(false, Collections.<String>emptyList(), 10, true);
+		String text = new LinkInvite(false, made.expiresAtSeconds(), made.fingerprint(), made.secret(),
+				Arrays.asList(LOCAL + ":" + bob.listenPort(), LinkInvite.serverHint(base))).toText(); // the one who answers is bob himself
+		alice.close();
+		try {
+			bob.acceptInvite(text, true);
+			fail("nobody is there");
+		} catch (LinkTrouble.JoinException e) {
+			assertTrue("worth waiting", LinkSessionManager.canWait(e));
+		}
+		bob.waitForInviter(text, null, false, true, null);
+		assertEquals("still waiting after some tries", null, bobEvents.joins.poll(25, TimeUnit.SECONDS));
+		assertEquals(1, bob.waitingJoins().size());
+		openAlice();
+		assertEquals("chat", bobEvents.joins.poll(60, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 240000)
+	public void anInviteToAGroupWaitsToo() throws Exception {
+		LinkJoins.firstPause = 1000;
+		alice.close();
+		aliceState = new File(new File(dir, "alice"), "alice.state"); // two people never share the file of the groups
+		openAlice();
+		assertTrue(alice.saveServerSettings(base, "", "", false));
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		final String id = alice.groups().create("Trip", "Alice");
+		screept.crypter.group.GroupInvite g = alice.groups().invite(id, false, Collections.<String>emptyList(), 10, true);
+		String text = new screept.crypter.group.GroupInvite(g.groupId(), g.name(), g.relay(), farAway(LinkInvite.parse(g.linkInvite())).toText()).toText();
+		alice.close();
+		try {
+			bob.groups().join(text, "Bob", true, true);
+			fail("nobody is there");
+		} catch (LinkTrouble.JoinException e) {
+			assertTrue(LinkSessionManager.canWait(e));
+		}
+		assertEquals("Trip", bob.waitForInviter(text, "Bob", true, true, null).groupName());
+		openAlice();
+		assertEquals("group", bobEvents.joins.poll(60, TimeUnit.SECONDS));
+		waitFor("the request", () -> !alice.groups().pendingOffers(id).isEmpty());
+		alice.groups().acceptJoin(alice.groups().pendingOffers(id).get(0));
+		waitFor("bob in the group", () -> bob.groups().with(id, n -> n.isMember() && n.canWrite()));
+	}
+
+	/** Pipe questions of the two sides, as the server counted them */
+	private int pipeCalls(LinkInvite invite) throws Exception {
+		String log = new String(Files.readAllBytes(serverFile("php.log")), StandardCharsets.ISO_8859_1);
+		return log.split(LinkContact.hex(invite.relayToken()) + "/0\\?", -1).length - 1;
+	}
+
+	@Test(timeout = 240000)
+	public void waitingForWhoInvitedAsksSeldomAndStops() throws Exception {
+		LinkJoins.firstPause = 2000;
+		LinkJoins.awayPause = 60000;
+		assertTrue(bob.saveServerSettings(base, "", "", false));
+		byte[] secret = new byte[LinkInvite.SECRET_BYTES];
+		secret[0] = 7;
+		long now = System.currentTimeMillis() / 1000;
+		byte[] someone = new byte[LinkInvite.FINGERPRINT_BYTES];
+		LinkInvite nobody = new LinkInvite(false, now + 600, someone, secret, Arrays.asList(LinkInvite.serverHint(base)));
+		LinkWaitingJoin w = bob.waitForInviter(nobody.toText(), null, false, true, null);
+		Thread.sleep(16000);
+		int calls = pipeCalls(nobody);
+		assertTrue("one question each time: " + calls, calls >= 2 && calls <= 9);
+		bob.setAttentive(false);
+		Thread.sleep(3000);
+		calls = pipeCalls(nobody);
+		Thread.sleep(9000);
+		assertEquals("in the background hardly ever", calls, pipeCalls(nobody));
+		bob.stopWaiting(w);
+		bob.setAttentive(true);
+		Thread.sleep(6000);
+		assertEquals("given up", calls, pipeCalls(nobody));
+
+		secret[0] = 8;
+		LinkInvite brief = new LinkInvite(false, System.currentTimeMillis() / 1000 + 5, someone, secret, Arrays.asList(LinkInvite.serverHint(base)));
+		bob.waitForInviter(brief.toText(), null, false, true, null);
+		assertEquals("The invite has expired", bobEvents.joins.poll(20, TimeUnit.SECONDS));
+		assertEquals(0, bob.waitingJoins().size());
 	}
 
 	private Path serverFile(String name) {

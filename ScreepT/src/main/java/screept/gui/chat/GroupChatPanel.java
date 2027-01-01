@@ -48,6 +48,7 @@ import screept.crypter.group.GroupNode;
 import screept.crypter.group.relay.GroupRelayLauncher;
 import screept.crypter.group.relay.GroupRelayMain;
 import screept.crypter.link.LinkGroups;
+import screept.crypter.link.LinkQuote;
 import screept.gui.speech.SpeechBar;
 import various.common.light.i18n.I18n;
 
@@ -65,6 +66,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	private final ChatBanner.Stack banners = new ChatBanner.Stack();
 	private final JTextArea input = new JTextArea(1, 20);
 	private final SpeechBar speech = SpeechBar.narrow();
+	private final ReplyBar replyBar = new ReplyBar(input);
 	private final JLabel avatar = new JLabel();
 	private final JLabel header = ChatParts.plain(new JLabel(" "));
 	private final JLabel subtitle = new JLabel(" ");
@@ -105,8 +107,16 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 		top.add(banners, BorderLayout.CENTER);
 		add(top, BorderLayout.NORTH);
 		add(chatView.scroller(), BorderLayout.CENTER);
+		final JButton emoji = new JButton();
+		ChatParts.flat(emoji, ChatStyle.Glyph.SMILE, 22, ChatStyle.muted(), I18n.t("chat.emoji"));
+		emoji.addActionListener(e -> EmojiPicker.open(emoji, new java.awt.Point(0, 0), emoji(), text -> {
+			if (input.isEnabled()) {
+				input.replaceSelection(text);
+				input.requestFocusInWindow();
+			}
+		}));
 		add(ChatParts.under(speech,
-				ChatParts.composer(input, new JScrollPane(input), send, null, ChatParts.withMicrophone(speech, input, null), this::sendInput)), BorderLayout.SOUTH);
+				replyBar.over(ChatParts.composer(input, new JScrollPane(input), send, null, ChatParts.withMicrophone(speech, input, emoji), this::sendInput))), BorderLayout.SOUTH);
 	}
 
 	void close() {
@@ -133,6 +143,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 		}
 		this.groups = groups;
 		this.id = groupId;
+		replyBar.shown(groupId);
 		refresh();
 	}
 
@@ -184,6 +195,44 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 		showBanners(joining, left, writes, locked);
 	}
 
+	private static ChatMessage message(GroupNode.Line l) {
+		ChatMessage m = new ChatMessage(l.mine, l.time, l.text, null);
+		m.groupLine = l.id;
+		m.author = l.author;
+		return m;
+	}
+
+	/** The last line for the list of the chats; a reaction taken back says nothing, then the one before */
+	static String preview(LinkGroups groups, String id, GroupNode.Line last) {
+		GroupNode.Line shown = last;
+		if (LinkQuote.preview(last.text).isEmpty()) {
+			for (GroupNode.Line l : groups.with(id, n -> n.messages())) {
+				shown = l.text == null || LinkQuote.preview(l.text).isEmpty() ? shown : l;
+			}
+		}
+		return (shown.mine ? I18n.t("chat.me") : shown.author) + ": " + LinkQuote.preview(shown.text);
+	}
+
+	/** What can be answered to now, in order, and the one on the screen among them */
+	private List<ChatMessage> lines() {
+		List<ChatMessage> all = new ArrayList<ChatMessage>();
+		for (GroupNode.Line l : groups.with(id, n -> n.messages())) {
+			if (l.text != null) {
+				all.add(message(l));
+			}
+		}
+		return all;
+	}
+
+	private static ChatMessage same(List<ChatMessage> lines, ChatMessage m) {
+		for (ChatMessage l : lines) {
+			if (m != null && l.groupLine.equals(m.groupLine)) {
+				return l;
+			}
+		}
+		return null;
+	}
+
 	/** @return how many messages cannot be read: they are not drawn one by one, a banner says it once */
 	private int showConversation(boolean joining) {
 		List<GroupNode.Line> lines = joining ? Collections.<GroupNode.Line>emptyList() : groups.with(id, n -> n.messages());
@@ -195,9 +244,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 				locked++;
 			} else {
 				ids.add(l.id);
-				ChatMessage m = new ChatMessage(l.mine, l.time, l.mine ? l.text : "**" + l.author + "**\n" + l.text, null);
-				m.groupLine = l.id;
-				shown.add(m);
+				shown.add(message(l));
 			}
 		}
 		boolean same = id.equals(shownGroup);
@@ -308,16 +355,48 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 
 	void sendInput() {
 		final String to = id;
-		final String text = input.getText().trim();
-		if (to == null || text.isEmpty() || !input.isEnabled()) {
+		if (to == null || input.getText().trim().isEmpty() || !input.isEnabled()) {
 			return;
 		}
+		List<ChatMessage> lines = lines();
+		final String text = ChatMessage.compose(lines, same(lines, replyBar.target(to)), input.getText().trim());
 		if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 8000) {
 			owner.warn(I18n.fmt("chat.too_long", 8000));
 			return; // the text stays where it is
 		}
 		input.setText("");
+		replyBar.clear();
 		run(() -> groups.send(to, text));
+	}
+
+	@Override
+	public boolean canReply(ChatMessage message) {
+		return id != null && input.isEnabled() && message.groupLine != null;
+	}
+
+	@Override
+	public void reply(ChatMessage message) {
+		if (id != null) {
+			replyBar.answer(id, message, null);
+			input.requestFocusInWindow();
+		}
+	}
+
+	@Override
+	public void react(ChatMessage message, String emoji) {
+		final String to = id;
+		List<ChatMessage> lines = lines();
+		ChatMessage target = same(lines, message);
+		final String text = target == null ? null : ChatMessage.react(lines, target, emoji);
+		if (text != null) {
+			EmojiPicker.used(emoji(), emoji);
+			run(() -> groups.send(to, text));
+		}
+	}
+
+	@Override
+	public EmojiPicker.Memory emoji() {
+		return owner.emoji();
 	}
 
 	/** The request to join as text, for when the PC of who invited us cannot be reached */
@@ -443,16 +522,25 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	@Override
 	public void delete(ChatMessage message, boolean everyone) {
 		final String group = id;
-		run(() -> groups.deleteMessage(group, message.groupLine, everyone));
+		List<ChatMessage> lines = lines();
+		ChatMessage target = same(lines, message);
+		// for everybody the others drop it by themselves, and the reactions without their message are not shown
+		final List<ChatMessage> behind = everyone || target == null ? Collections.<ChatMessage>emptyList() : LinkQuote.fold(lines, ChatMessage.VIEW).behind(target);
+		run(() -> {
+			for (ChatMessage r : behind) {
+				groups.deleteMessage(group, r.groupLine, false); // they hold its first words
+			}
+			groups.deleteMessage(group, message.groupLine, everyone);
+		});
 	}
 
 	@Override
 	public void read(ChatMessage message) {
-		speech.read(message.text);
+		speech.read(LinkQuote.body(message.text));
 	}
 
 	@Override
 	public void copy(ChatMessage message) {
-		copyText(message.text);
+		copyText(LinkQuote.body(message.text));
 	}
 }

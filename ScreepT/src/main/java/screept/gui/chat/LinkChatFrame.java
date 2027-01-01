@@ -107,7 +107,9 @@ import screept.crypter.link.LinkBackup;
 import screept.crypter.link.LinkContact;
 import screept.crypter.link.LinkFiles;
 import screept.crypter.link.LinkHistory;
+import screept.crypter.link.LinkWaitingJoin;
 import screept.crypter.link.LinkInvite;
+import screept.crypter.link.LinkQuote;
 import screept.crypter.link.LinkSessionManager;
 import screept.crypter.link.LinkTrouble;
 import screept.crypter.link.server.LinkServerClient;
@@ -192,6 +194,22 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private final JButton attach = new JButton();
 	private final JButton emoji = new JButton();
 	private final SpeechBar speech = SpeechBar.narrow();
+	private final ReplyBar replyBar = new ReplyBar(input);
+	/** Kept with the settings of the chat, encrypted */
+	private final EmojiPicker.Memory memory = new EmojiPicker.Memory() {
+		@Override
+		public String get(String name) {
+			return manager == null ? "" : manager.choice(name);
+		}
+
+		@Override
+		public void set(String name, String value) {
+			final LinkSessionManager m = manager;
+			if (m != null && !sender.isShutdown()) {
+				sender.execute(() -> m.setChoice(name, value)); // it writes a file
+			}
+		}
+	};
 	private final JCheckBox persistBox = new JCheckBox(I18n.t("chat.persist"));
 	private final Map<String, List<ChatMessage>> chats = new HashMap<String, List<ChatMessage>>();
 	private final Map<String, Integer> unread = new HashMap<String, Integer>();
@@ -220,6 +238,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		expireTyping();
 		checkAway();
 		checkLanguage();
+		sendWaitingFiles();
 	});
 	/** Writes what waits in the saved chats every half minute: a crash loses little even below the line threshold */
 	private final Timer autosaveTimer = new Timer(30000, e -> autosaveAll());
@@ -227,6 +246,16 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private Identity identity;
 	private LinkSessionManager manager;
 	private LinkHistory history;
+	private FileOutbox outbox;
+	/** Contacts a file is leaving for: one at a time, in order */
+	private final java.util.Set<String> sendingFiles = new java.util.HashSet<String>();
+	/** After a try that failed: when the next one is, by contact */
+	private final Map<String, Long> filesRestUntil = new java.util.HashMap<String, Long>();
+	private static final int FILE_TRIES = 3;
+	private static final int FILE_REST_MILLIS = 15000;
+	private static final int FILE_AWAY_MILLIS = 120000;
+	/** Invites that waited and are of no use any more, until the user has read it */
+	private final List<String> endedJoins = new ArrayList<String>();
 	private String lastAddress = "";
 	/** The last duration chosen for an invite: proposed again */
 	private int lastMinutes = 30;
@@ -660,6 +689,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		identity = id;
 		history = new LinkHistory(KeysDialog.folder(), id);
+		outbox = new FileOutbox(KeysDialog.folder(), id);
 		password.setText("");
 		loadSavedChats();
 		refreshContacts();
@@ -698,6 +728,20 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				}
 			}
 		}
+		for (FileOutbox.Waiting w : outbox.load()) {
+			for (LinkContact c : manager.contacts()) {
+				if (c.id().equals(w.contactId) && c.isPersistent()) {
+					List<ChatMessage> lines = chats.computeIfAbsent(c.id(), x -> new ArrayList<ChatMessage>());
+					int at = lines.size();
+					while (at > 0 && lines.get(at - 1).time > w.message.time) {
+						at--;
+					}
+					lines.add(at, w.message);
+					prepareThumb(w.message, true);
+				}
+			}
+		}
+		keepWaiting();
 	}
 
 	/** The password is forgotten: keep the old key and contacts aside, make a new key, begin with an empty chat. */
@@ -748,7 +792,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			List<LinkContact> unsaved = new ArrayList<LinkContact>();
 			for (LinkContact c : manager.contacts()) {
-				if (!c.isPersistent() && !saveable(c).isEmpty() && (!c.isSaveChosen() || unread.containsKey(c.id()))) {
+				if (!c.isPersistent() && (firstWaitingFile(c) != null || !saveable(c).isEmpty() && (!c.isSaveChosen() || unread.containsKey(c.id())))) {
 					unsaved.add(c);
 				}
 			}
@@ -801,6 +845,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		typingTimer.stop();
 		autosaveTimer.stop();
 		groupPanel.close();
+		keepWaiting();
 		saver.shutdown();
 		try {
 			saver.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
@@ -1074,6 +1119,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			final LinkHistory h = history;
 			saver.execute(() -> h.delete(id)); // after what is being written, or it would come back
 		}
+		keepWaiting();
 		updateBadge();
 	}
 
@@ -1089,6 +1135,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}
 		boolean on = persistBox.isSelected();
 		manager.setPersistent(c, on);
+		keepWaiting();
 		if (on) {
 			unchecked.remove(c.id());
 			status.setText(I18n.t("chat.persist_on"));
@@ -1176,7 +1223,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		ChatParts.flat(attach, ChatStyle.Glyph.CLIP, 22, ChatStyle.muted(), I18n.t("chat.attach"));
 		attach.addActionListener(e -> attachDialog());
 		ChatParts.flat(emoji, ChatStyle.Glyph.SMILE, 22, ChatStyle.muted(), I18n.t("chat.emoji"));
-		emoji.addActionListener(e -> new EmojiPicker(this::insertEmoji).show(emoji, 0, -250));
+		emoji.addActionListener(e -> EmojiPicker.open(emoji, new java.awt.Point(0, 0), memory, this::insertEmoji));
 		safety.setToolTipText(I18n.t("chat.safety_tip"));
 		safety.addActionListener(e -> safetyDialog(selected()));
 		details.addActionListener(e -> detailsDialog(selected()));
@@ -1214,7 +1261,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		top.add(subtitle, "growx, wmin 60, aligny top");
 
 		JPanel bottom = ChatParts.under(speech,
-				ChatParts.composer(input, inputScroll, send, attach, ChatParts.withMicrophone(speech, input, emoji), this::sendInput));
+				replyBar.over(ChatParts.composer(input, inputScroll, send, attach, ChatParts.withMicrophone(speech, input, emoji), this::sendInput)));
 		JPanel above = new JPanel(new BorderLayout());
 		above.setBackground(ChatStyle.chatBg());
 		above.add(top, BorderLayout.NORTH);
@@ -1351,13 +1398,16 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			item.unread = groups.unread(item.groupId);
 			screept.crypter.group.GroupNode.Line last = groups.with(item.groupId, n -> n.lastMessage());
 			item.preview = last == null || groups.isJoining(item.groupId) ? GroupChatPanel.stateOf(groups, item.groupId)
-					: (last.mine ? I18n.t("chat.me") : last.author) + ": " + last.text.replace('\n', ' ');
+					: GroupChatPanel.preview(groups, item.groupId, last);
 			item.time = last == null ? 0 : last.time;
 			item.asks = !groups.pendingOffers(item.groupId).isEmpty() || !openVotes(item.groupId).isEmpty();
 		} else {
 			LinkContact c = item.contact;
 			List<ChatMessage> lines = chats.get(c.id());
-			ChatMessage last = lines == null || lines.isEmpty() ? null : lines.get(lines.size() - 1);
+			ChatMessage last = null;
+			for (int i = lines == null ? -1 : lines.size() - 1; i >= 0 && last == null; i--) {
+				last = lines.get(i).preview().isEmpty() ? null : lines.get(i); // not a reaction taken back
+			}
 			item.title = c.name();
 			item.unread = unread.containsKey(c.id()) ? unread.get(c.id()) : 0;
 			item.preview = last == null ? stateText(c) : (last.mine ? I18n.t("chat.me") + ": " : "") + last.preview();
@@ -1408,6 +1458,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			input.setText(drafts.containsKey(now) ? drafts.remove(now) : "");
 		}
 		shownContact = now;
+		replyBar.shown(now);
 		if (item == null) {
 			sides.show(side, "welcome");
 		} else if (item.isGroup()) {
@@ -1758,13 +1809,27 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		new SwingWorker<String, Void>() {
 			@Override
 			protected String doInBackground() throws Exception {
-				return "c" + m.acceptNamed(invite).id();
+				try {
+					return "c" + m.acceptNamed(invite).id();
+				} catch (IOException | CryptoException e) {
+					if (!LinkSessionManager.canWait(e)) {
+						throw e;
+					}
+					m.waitForInviter(invite, null);
+					return "";
+				}
 			}
 
 			@Override
 			protected void done() {
 				try {
-					openWhenHere = get();
+					String key = get();
+					if (key.isEmpty()) {
+						status.clear();
+						refreshGlobal(); // it says that we wait
+						return;
+					}
+					openWhenHere = key;
 					refreshContacts();
 					status.setText(I18n.fmt("chat.join_wait", invite.username()));
 				} catch (Exception ex) {
@@ -1776,6 +1841,37 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				}
 			}
 		}.execute();
+	}
+
+	@Override
+	public void joinEnded(final LinkWaitingJoin join, final LinkContact contact, final Exception problem) {
+		SwingUtilities.invokeLater(() -> {
+			if (manager == null) {
+				return;
+			}
+			if (problem != null) {
+				endedJoins.add(join.isGroup() ? join.groupName() + ": " + I18n.t("chat.join_over") : I18n.t("chat.join_over"));
+			} else {
+				status.ok(I18n.fmt("chat.join_wait", contact == null ? join.groupName() : contact.name()));
+				refreshContacts();
+			}
+			refreshGlobal();
+		});
+	}
+
+	/** What we wait for, with the way to give up */
+	private ChatBanner waitingBanner(final LinkWaitingJoin join) {
+		java.util.Date until = new java.util.Date(join.expiresAtMillis());
+		boolean today = until.getTime() - System.currentTimeMillis() < 12 * 3600000L;
+		String when = (today ? java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT) : java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)).format(until);
+		String text = I18n.fmt("chat.join_waiting", when);
+		return new ChatBanner(NoticeBar.Level.INFO, join.isGroup() ? join.groupName() + ": " + text : text).action(I18n.t("chat.cancel"), () -> {
+			final LinkSessionManager m = manager;
+			sender.execute(() -> {
+				m.stopWaiting(join);
+				SwingUtilities.invokeLater(this::refreshGlobal);
+			});
+		});
 	}
 
 	/** Asks the server how it is, off the screen thread */
@@ -1871,6 +1967,15 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				stranger = null;
 				refreshGlobal();
 			}));
+		}
+		for (final String over : endedJoins) {
+			banners.add(new ChatBanner(NoticeBar.Level.WARN, over).action(I18n.t("chat.understood"), () -> {
+				endedJoins.remove(over);
+				refreshGlobal();
+			}));
+		}
+		for (LinkWaitingJoin join : manager.waitingJoins()) {
+			banners.add(waitingBanner(join));
 		}
 		List<LinkContact> notBack = notBack();
 		notBackShown = names(notBack);
@@ -2073,12 +2178,23 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		if (c == null || text.isEmpty() || manager == null) {
 			return;
 		}
+		text = ChatMessage.compose(linesOf(c), replyBar.target(c.id()), text);
 		if (text.length() > MAX_TEXT_CHARS) {
 			status.warn(I18n.fmt("chat.too_long", MAX_TEXT_CHARS));
 			return;
 		}
 		typingSentAt = 0;
 		input.setText("");
+		replyBar.clear();
+		sendText(c, text);
+	}
+
+	private List<ChatMessage> linesOf(LinkContact c) {
+		List<ChatMessage> lines = chats.get(c.id());
+		return lines == null ? Collections.<ChatMessage>emptyList() : lines;
+	}
+
+	private void sendText(final LinkContact c, String text) {
 		final ChatMessage m = remember(c, new ChatMessage(true, System.currentTimeMillis(), text, null));
 		final LinkSessionManager mgr = manager;
 		sender.execute(() -> {
@@ -2090,7 +2206,42 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		maybeAutosave(c);
 	}
 
-	/** The paper clip: pick files and send them at once (picking them is the confirmation). */
+	@Override
+	public boolean canReply(ChatMessage m) {
+		return manager != null && selected() != null && !m.transferring && m.error == null;
+	}
+
+	@Override
+	public void reply(ChatMessage m) {
+		LinkContact c = selected();
+		if (c != null) {
+			replyBar.answer(c.id(), m, c.name());
+			input.requestFocusInWindow();
+		}
+	}
+
+	@Override
+	public void react(ChatMessage m, String emojiText) {
+		LinkContact c = selected();
+		String text = c == null || manager == null ? null : ChatMessage.react(linesOf(c), m, emojiText);
+		if (text != null) {
+			EmojiPicker.used(memory, emojiText);
+			sendText(c, text);
+		}
+	}
+
+	@Override
+	public EmojiPicker.Memory emoji() {
+		return memory;
+	}
+
+	@Override
+	public String contactName() {
+		LinkContact c = selected();
+		return c == null ? null : c.name();
+	}
+
+	/** The paper clip: pictures and videos can be prepared before they leave, the other files go at once (picking them is the confirmation). */
 	private void attachDialog() {
 		LinkContact c = selected();
 		if (c == null) {
@@ -2103,7 +2254,18 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		chooser.setMultiSelectionEnabled(true);
 		chooser.setDialogTitle(I18n.t("chat.attach"));
 		if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-			sendFiles(c, java.util.Arrays.asList(chooser.getSelectedFiles()));
+			List<File> files = java.util.Arrays.asList(chooser.getSelectedFiles());
+			boolean plain = true;
+			for (File f : files) {
+				plain &= new OutgoingFile(f).kind == OutgoingFile.Kind.OTHER;
+			}
+			if (plain) {
+				List<OutgoingFile> all = new ArrayList<OutgoingFile>();
+				files.forEach(f -> all.add(new OutgoingFile(f)));
+				sendFiles(c, all);
+			} else {
+				confirmAndSend(files);
+			}
 		} // else cancelled by user
 	}
 
@@ -2113,41 +2275,29 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		if (c == null || files.isEmpty() || !canSendFiles(c)) {
 			return;
 		}
-		StringBuilder names = new StringBuilder("<ul>");
-		int n = 0;
+		boolean any = false;
 		for (File f : files) {
-			if (f.isFile()) {
-				names.append("<li>").append(escape(f.getName())).append(" (").append(ChatStyle.size(f.length())).append(")</li>");
-				n++;
-			}
+			any |= f.isFile();
 		}
-		names.append("</ul>");
-		if (n == 0) {
-			return;
-		}
-		JLabel text = new JLabel("<html><body style='width:380px'>" + I18n.fmt("chat.send_files_text", escape(c.name())) + names + "</body></html>");
-		if (JOptionPane.showConfirmDialog(this, text, I18n.t("chat.send_files_title"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.OK_OPTION) {
-			sendFiles(c, files);
+		List<OutgoingFile> ready = any ? SendFilesDialog.ask(this, c.name(), files, memory) : Collections.<OutgoingFile>emptyList();
+		if (!ready.isEmpty()) {
+			sendFiles(c, ready);
 		} // else cancelled by user
 	}
 
-	/** Files go only to a contact who is online and new enough: said before the file is chosen, not after. */
+	/** Files go only to a version that knows them: said before the file is chosen, not after. Who is not there gets them later. */
 	private boolean canSendFiles(LinkContact c) {
 		if (manager == null) {
 			return false;
 		}
-		if (!c.isHere()) {
-			status.warn(I18n.fmt("chat.file_offline", c.name()));
-			return false;
-		}
-		if (!c.takesFiles()) {
+		if (c.state() == LinkContact.State.ONLINE && !c.takesFiles()) {
 			status.warn(I18n.fmt("chat.file_old_peer", c.name()));
 			return false;
 		}
 		return true;
 	}
 
-	private void sendFiles(final LinkContact c, final List<File> files) {
+	private void sendFiles(final LinkContact c, final List<OutgoingFile> files) {
 		if (!canSendFiles(c)) {
 			return;
 		}
@@ -2162,7 +2312,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	private static final int TRAFFIC_MILLIS = 2500;
 
 	/** The files pass through the server, which has a limit for a day: says how much of it is left, then sends */
-	private void askTraffic(final LinkContact c, final List<File> files) {
+	private void askTraffic(final LinkContact c, final List<OutgoingFile> files) {
 		final LinkSessionManager m = manager;
 		final java.util.concurrent.FutureTask<LinkServerClient.Traffic> question = new java.util.concurrent.FutureTask<>(() -> m.serverTraffic(c));
 		Thread asking = new Thread(question, "chat-traffic");
@@ -2186,8 +2336,8 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 					return; // closed in the meantime
 				}
 				long size = 0;
-				for (File f : files) {
-					size += f.isFile() && f.length() <= LinkFiles.MAX_FILE_BYTES ? f.length() : 0;
+				for (OutgoingFile f : files) {
+					size += f.file.isFile() && f.size() <= LinkFiles.MAX_FILE_BYTES ? f.size() : 0;
 				}
 				if (traffic == null || size == 0 || trafficPrompt.test(trafficPanel(traffic, size))) {
 					sendNow(c, files);
@@ -2238,42 +2388,155 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 		}.execute();
 	}
 
-	private void sendNow(final LinkContact c, List<File> files) {
-		for (final File file : files) {
-			if (!file.isFile()) {
+	private void sendNow(final LinkContact c, List<OutgoingFile> files) {
+		for (final OutgoingFile f : files) {
+			if (!f.file.isFile()) {
 				continue;
 			}
-			if (file.length() > LinkFiles.MAX_FILE_BYTES) {
-				status.warn(I18n.fmt("chat.file_too_big", file.getName()));
+			// a picture can become small enough
+			if (f.file.length() > (f.kind == OutgoingFile.Kind.PICTURE ? 4 : 1) * LinkFiles.MAX_FILE_BYTES) {
+				status.warn(I18n.fmt("chat.file_too_big", f.file.getName()));
 				continue;
 			}
-			final ChatMessage m = new ChatMessage(true, System.currentTimeMillis(), "", file.getName());
-			m.transferring = true;
-			m.total = file.length();
-			remember(c, m);
-			final LinkSessionManager mgr = manager;
 			transfers.execute(() -> {
+				String problem;
 				try {
-					byte[] data = Files.readAllBytes(file.toPath());
-					m.data = data;
-					m.total = data.length;
-					prepareThumb(m, false);
-					SwingUtilities.invokeLater(() -> chatView.changed(m));
-					mgr.sendFile(c, file.getName(), data, done -> {
-						m.done = done;
-						repaintLater(m);
-					});
-					m.done = m.total;
-				} catch (IOException e) {
-					m.error = e.getMessage() == null ? "error" : e.getMessage();
+					final OutgoingFile.Ready ready = f.ready();
+					if (ready.data.length <= LinkFiles.MAX_FILE_BYTES) {
+						SwingUtilities.invokeLater(() -> sendReady(c, ready));
+						return;
+					}
+					problem = I18n.fmt("chat.file_too_big", f.file.getName());
+				} catch (OutgoingFile.NotCleaned e) {
+					problem = I18n.fmt("chat.send_not_cleaned", f.file.getName());
+				} catch (IOException | OutOfMemoryError e) {
+					problem = f.file.getName() + ": " + e.getMessage();
 				}
-				m.transferring = false;
-				SwingUtilities.invokeLater(() -> {
-					chatView.changed(m);
-					maybeAutosave(c);
-				});
+				final String why = problem;
+				SwingUtilities.invokeLater(() -> status.warn(why));
 			});
 		}
+	}
+
+	private void sendReady(final LinkContact c, final OutgoingFile.Ready ready) {
+		if (manager != null && !transfers.isShutdown()) {
+			final ChatMessage m = new ChatMessage(true, System.currentTimeMillis(), "", ready.name);
+			m.data = ready.data;
+			m.total = ready.data.length;
+			m.queued = true;
+			remember(c, m);
+			prepareThumb(m, true);
+			sendWaitingFile(c);
+			if (m.queued) {
+				keepWaiting();
+				if (!c.isHere()) {
+					status.setText(I18n.fmt("chat.file_offline", c.name()));
+					manager.callIn(c, true);
+				}
+			}
+		}
+	}
+
+	private ChatMessage firstWaitingFile(LinkContact c) {
+		List<ChatMessage> lines = chats.get(c.id());
+		if (lines != null) {
+			for (ChatMessage m : lines) {
+				if (m.mine && m.queued && m.isFile()) {
+					return m;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** Every second: a contact may have come back without a word, and a try that failed has its pause */
+	private void sendWaitingFiles() {
+		if (manager != null) {
+			for (LinkContact c : manager.contacts()) {
+				if (firstWaitingFile(c) != null) {
+					manager.callIn(c, false);
+					sendWaitingFile(c);
+				}
+			}
+		}
+	}
+
+	/** The first file that waits for this contact leaves, if it is there; the others follow one by one */
+	private void sendWaitingFile(final LinkContact c) {
+		final ChatMessage m = manager == null || transfers.isShutdown() || !c.isHere() || sendingFiles.contains(c.id()) ? null : firstWaitingFile(c);
+		Long rest = filesRestUntil.get(c.id());
+		if (m == null || rest != null && Math.abs(rest - System.currentTimeMillis()) <= FILE_AWAY_MILLIS && System.currentTimeMillis() < rest) {
+			return;
+		}
+		filesRestUntil.remove(c.id());
+		sendingFiles.add(c.id());
+		m.queued = false;
+		m.transferring = true;
+		chatView.changed(m);
+		final LinkSessionManager mgr = manager;
+		transfers.execute(() -> {
+			String problem = null;
+			try {
+				mgr.sendFile(c, m.fileName, m.data, done -> {
+					m.done = done;
+					repaintLater(m);
+				});
+				m.done = m.total;
+			} catch (IOException | RuntimeException e) {
+				problem = e.getMessage() == null ? "error" : e.getMessage();
+			}
+			final String failure = problem;
+			SwingUtilities.invokeLater(() -> fileLeft(c, m, failure));
+		});
+	}
+
+	private void fileLeft(LinkContact c, ChatMessage m, String failure) {
+		sendingFiles.remove(c.id());
+		m.transferring = false;
+		if (failure != null) {
+			boolean away = LinkFiles.ERR_OFFLINE.equals(failure);
+			m.done = 0;
+			m.tries += away ? 0 : 1;
+			if (!LinkFiles.ERR_TOO_BIG.equals(failure) && m.tries < FILE_TRIES) {
+				m.queued = true; // the line dropped half way: it begins again
+				filesRestUntil.put(c.id(), System.currentTimeMillis() + (away ? FILE_AWAY_MILLIS : FILE_REST_MILLIS));
+			} else {
+				m.error = failure;
+			}
+		}
+		chatView.changed(m);
+		if (manager != null) {
+			maybeAutosave(c);
+			keepWaiting();
+			sendWaitingFile(c);
+		}
+	}
+
+	/** The files that wait in the saved chats are on the disk too, and only those */
+	private void keepWaiting() {
+		if (manager == null || outbox == null || saver.isShutdown()) {
+			return;
+		}
+		final Map<String, FileOutbox.Waiting> wanted = new LinkedHashMap<String, FileOutbox.Waiting>();
+		for (LinkContact c : manager.contacts()) {
+			List<ChatMessage> lines = c.isPersistent() ? chats.get(c.id()) : null;
+			for (ChatMessage m : lines == null ? Collections.<ChatMessage>emptyList() : lines) {
+				if (m.mine && m.isFile() && m.data != null && (m.queued || m.transferring && m.waitingId != null)) {
+					if (m.waitingId == null) {
+						m.waitingId = java.util.UUID.randomUUID().toString();
+					}
+					wanted.put(m.waitingId, new FileOutbox.Waiting(c.id(), m));
+				}
+			}
+		}
+		final FileOutbox box = outbox;
+		saver.execute(() -> {
+			try {
+				box.keep(wanted);
+			} catch (IOException | CryptoException e) {
+				SwingUtilities.invokeLater(() -> status.error(I18n.fmt("chat.save_failed", ChatParts.problem(e.getMessage()))));
+			}
+		});
 	}
 
 	private void repaintLater(final ChatMessage m) {
@@ -2435,13 +2698,13 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 
 	@Override
 	public void read(ChatMessage message) {
-		speech.read(message.text);
+		speech.read(LinkQuote.body(message.text));
 	}
 
 	@Override
 	public void copy(ChatMessage m) {
 		if (!m.isFile()) {
-			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(m.text), null);
+			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(LinkQuote.body(m.text)), null);
 			return;
 		}
 		final byte[] data = m.data;
@@ -2481,6 +2744,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			refreshContacts();
 			markWaiting(contact);
+			sendWaitingFile(contact);
 			tellReads(contact);
 			if (contact == selected()) {
 				updateHeader();
@@ -2587,16 +2851,21 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			typingUntil.remove(contact.id());
 			remember(contact, new ChatMessage(false, timeMillis, text, null));
+			String preview = LinkQuote.preview(text);
 			if (contact == selected()) {
 				chatView.setTyping(false);
 				updateHeader();
+			}
+			if (preview.isEmpty()) { // a reaction taken back: nothing to tell
+				keepReceived(contact);
+				return;
 			}
 			if (contact != selected() || !isActive()) {
 				countUnread(contact); // the open chat counts too while the window is behind: cleared when it comes to the front
 			} else {
 				haveRead(contact, 1);
 			}
-			notifyIncoming(contact, text);
+			notifyIncoming(contact, preview);
 			keepReceived(contact);
 		});
 	}
@@ -2692,13 +2961,15 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	/** Takes a line out of a conversation; a saved conversation is written again without it. */
 	private void removeLine(LinkContact c, ChatMessage m) {
 		List<ChatMessage> lines = chats.get(c.id());
-		if (lines == null || !lines.remove(m)) {
+		if (lines == null || !lines.contains(m)) {
 			return;
 		}
+		lines.removeAll(LinkQuote.fold(lines, ChatMessage.VIEW).behind(m)); // they hold its first words
+		lines.remove(m);
 		if (c.isPersistent() && history != null && history.exists(c.id())) {
 			final List<ChatMessage> keep = new ArrayList<ChatMessage>();
 			for (ChatMessage x : lines) {
-				if (!x.transferring && x.error == null && (!x.isFile() || x.data != null)) {
+				if (!x.transferring && x.error == null && (!x.isFile() || x.data != null && !x.queued)) {
 					x.saving = true;
 					keep.add(x);
 				}
@@ -2726,6 +2997,7 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 				});
 			});
 		}
+		keepWaiting();
 		if (c == selected()) {
 			renderConversation();
 		}
@@ -2779,6 +3051,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 	@Override
 	public void typing(final LinkContact contact, final boolean isTyping) {
 		SwingUtilities.invokeLater(() -> {
+			if (manager == null) {
+				return; // closed meanwhile
+			}
 			if (isTyping) {
 				typingUntil.put(contact.id(), System.currentTimeMillis() + 6000);
 			} else {
@@ -2914,7 +3189,9 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			}
 			if (now > before) {
 				screept.crypter.group.GroupNode.Line last = manager.groups().with(id, n -> n.lastMessage());
-				notifyIncoming(title, last == null ? "" : last.author + ": " + last.text, "g" + id);
+				if (last == null || !LinkQuote.preview(last.text).isEmpty()) {
+					notifyIncoming(title, last == null ? "" : last.author + ": " + LinkQuote.preview(last.text), "g" + id);
+				}
 			}
 		});
 	}
@@ -3643,14 +3920,27 @@ public final class LinkChatFrame extends JFrame implements LinkSessionManager.Ev
 			new SwingWorker<String, Void>() {
 				@Override
 				protected String doInBackground() throws Exception {
-					return what == Pasted.GROUP ? "g" + m.groups().join(pasted, name, wantPast, viaServer).groupIdHex : "c" + m.acceptInvite(pasted, viaServer).id();
+					try {
+						return what == Pasted.GROUP ? "g" + m.groups().join(pasted, name, wantPast, viaServer).groupIdHex : "c" + m.acceptInvite(pasted, viaServer).id();
+					} catch (IOException | CryptoException e) {
+						if (!LinkSessionManager.canWait(e)) {
+							throw e;
+						}
+						m.waitForInviter(pasted, name, wantPast, viaServer, null);
+						return "";
+					}
 				}
 
 				@Override
 				protected void done() {
 					try {
-						openWhenHere = get();
+						String key = get();
 						d.dispose();
+						if (key.isEmpty()) {
+							refreshGlobal(); // it says that we wait
+							return;
+						}
+						openWhenHere = key;
 						refreshContacts();
 						LinkContact c = selected();
 						if (what == Pasted.CHAT && c != null) {

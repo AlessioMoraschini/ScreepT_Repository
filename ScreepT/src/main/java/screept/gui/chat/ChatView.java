@@ -29,6 +29,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.LayoutManager;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.event.MouseAdapter;
@@ -62,6 +63,7 @@ import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 
 import screept.crypter.link.LinkFiles;
+import screept.crypter.link.LinkQuote;
 import various.common.light.i18n.I18n;
 
 /**
@@ -73,6 +75,8 @@ final class ChatView extends JPanel implements Scrollable {
 
 	private static final long serialVersionUID = 1L;
 	private static final int SIDE = 14;
+	/** How high is a quote: who and the first words */
+	static final int QUOTE = 40;
 
 	/** What the bubbles ask the window to do. */
 	interface Actions {
@@ -102,11 +106,36 @@ final class ChatView extends JPanel implements Scrollable {
 
 		default void delete(ChatMessage message, boolean everyone) {
 		}
+
+		/** True when the user can write here: then a message can be answered to, and an emoji put under it */
+		default boolean canReply(ChatMessage message) {
+			return false;
+		}
+
+		default void reply(ChatMessage message) {
+		}
+
+		/** The same emoji again takes it back */
+		default void react(ChatMessage message, String emoji) {
+		}
+
+		/** The last emoji used and the colour of the skin */
+		default EmojiPicker.Memory emoji() {
+			return null;
+		}
+
+		/** The other one in a chat between two, null in a group */
+		default String contactName() {
+			return null;
+		}
 	}
 
 	private final Actions actions;
 	private final JScrollPane scroller;
 	private final Map<ChatMessage, Bubble> bubbles = new IdentityHashMap<ChatMessage, Bubble>();
+	/** Every line, and how they are shown: the reactions are not lines but go under their message */
+	private final List<ChatMessage> all = new ArrayList<ChatMessage>();
+	private LinkQuote.Folded<ChatMessage> folded = LinkQuote.fold(all, ChatMessage.VIEW);
 	private TypingRow typingRow;
 	private long lastDay = -1;
 	private Row notice;
@@ -149,13 +178,16 @@ final class ChatView extends JPanel implements Scrollable {
 		bubbles.clear();
 		typingRow = null;
 		lastDay = -1;
+		all.clear();
+		if (messages != null) {
+			all.addAll(messages);
+		}
+		folded = LinkQuote.fold(all, ChatMessage.VIEW);
 		// the whole explanation only while there is nothing to read: after that the messages come first
 		notice = messages == null || messages.isEmpty() ? new NoticeRow() : new DayRow(I18n.t("chat.notice_title"));
 		add(notice);
-		if (messages != null) {
-			for (ChatMessage m : messages) {
-				addMessage(m);
-			}
+		for (ChatMessage m : folded.lines) {
+			addMessage(m);
 		}
 		relayout();
 		if (reading) {
@@ -171,11 +203,19 @@ final class ChatView extends JPanel implements Scrollable {
 	void clear() {
 		removeAll();
 		bubbles.clear();
+		all.clear();
+		folded = LinkQuote.fold(all, ChatMessage.VIEW);
 		typingRow = null;
 		relayout();
 	}
 
 	void append(ChatMessage m) {
+		all.add(m);
+		folded = LinkQuote.fold(all, ChatMessage.VIEW);
+		if (folded.lines.isEmpty() || folded.lines.get(folded.lines.size() - 1) != m) {
+			reacted();
+			return;
+		}
 		JScrollBar bar = scroller.getVerticalScrollBar();
 		boolean follow = m.mine || bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 60;
 		boolean hadTyping = typingRow != null;
@@ -215,6 +255,77 @@ final class ChatView extends JPanel implements Scrollable {
 			b.refresh();
 			relayout();
 		}
+	}
+
+	/** An emoji came or went under a message: who was at the end stays there, also if the last message became higher */
+	private void reacted() {
+		JScrollBar bar = scroller.getVerticalScrollBar();
+		boolean follow = bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 60;
+		relayout();
+		if (follow) {
+			scrollToBottom();
+		}
+	}
+
+	/** Shows a message and lights it for a moment */
+	private void goTo(ChatMessage m) {
+		final Bubble b = bubbles.get(m);
+		if (b != null) {
+			Rectangle r = b.getBounds();
+			int more = Math.max(0, (scroller.getViewport().getHeight() - r.height) / 2);
+			scrollRectToVisible(new Rectangle(0, Math.max(0, r.y - more), 1, r.height + 2 * more));
+			b.lit = true;
+			b.repaint();
+			Timer off = new Timer(1200, e -> {
+				b.lit = false;
+				b.repaint();
+			});
+			off.setRepeats(false);
+			off.start();
+		}
+	}
+
+	/** Who and the first words of a message, in a box with a stripe */
+	static void paintQuote(Graphics2D g2, JComponent on, String who, String words, int x, int y, int w, Color back) {
+		Shape card = new RoundRectangle2D.Double(x, y, w, QUOTE - 4, 8, 8);
+		g2.setColor(ChatStyle.mix(back, ChatStyle.accent(), 0.16));
+		g2.fill(card);
+		Shape old = g2.getClip();
+		g2.clip(card);
+		g2.setColor(ChatStyle.accent());
+		g2.fillRect(x, y, 3, QUOTE);
+		g2.setClip(old);
+		Font bold = ChatStyle.small().deriveFont(Font.BOLD);
+		g2.setFont(bold);
+		g2.drawString(ellipsize(who, on.getFontMetrics(bold), w - 18), x + 10, y + 15);
+		g2.setColor(ChatStyle.mix(ChatStyle.text(), back, 0.35));
+		paintLine(g2, on, ellipsize(words, on.getFontMetrics(ChatStyle.small()), w - 18), x + 10, y + 30);
+	}
+
+	/** One line of small text, with its emoji in colour */
+	private static void paintLine(Graphics2D g2, JComponent on, String text, int x, int baseline) {
+		g2.setFont(ChatStyle.small());
+		FontMetrics fm = on.getFontMetrics(ChatStyle.small());
+		int from = 0;
+		for (int[] e : EmojiFont.find(text)) {
+			g2.drawString(text.substring(from, e[0]), x, baseline);
+			x += fm.stringWidth(text.substring(from, e[0]));
+			EmojiPicker.paint(g2, text.substring(e[0], e[1]), x, baseline - fm.getAscent(), fm.getHeight(), g2.getColor());
+			x += fm.getHeight() + 1;
+			from = e[1];
+		}
+		g2.drawString(text.substring(from), x, baseline);
+	}
+
+	private static String ellipsize(String s, FontMetrics fm, int width) {
+		if (fm.stringWidth(s) <= width) {
+			return s;
+		}
+		String cut = s;
+		while (cut.length() > 1 && fm.stringWidth(cut + "...") > width) {
+			cut = cut.substring(0, cut.length() - (Character.isLowSurrogate(cut.charAt(cut.length() - 1)) ? 2 : 1));
+		}
+		return cut + "...";
 	}
 
 	void setTyping(boolean on) {
@@ -573,20 +684,37 @@ final class ChatView extends JPanel implements Scrollable {
 		private static final int CARD_H = 46;
 		private final Color WAITING = new Color(0xd9, 0x8a, 0x00);
 		private final ChatMessage m;
+		/** Beside the bubble, the two little buttons that answer and react */
+		private static final int BESIDE = 56;
+		private static final int CHIP_W = 38;
+		private static final int CHIP_H = 24;
+		/** How far to the right it has to be dragged to answer */
+		private static final int DRAG = 45;
 		private TextBox box;
+		private final LinkQuote quote;
+		private boolean lit;
+		private boolean hover;
+		private int pressedAt = -1;
+		private int dragged;
 		private final SimpleDateFormat clock = new SimpleDateFormat("HH:mm");
 
 		Bubble(ChatMessage m) {
 			this.m = m;
+			quote = m.isFile() ? null : LinkQuote.of(m.text);
 			if (!m.isFile()) {
 				box = new TextBox();
-				box.setMarkdown(m.text);
+				box.setMarkdown(quote == null ? m.text : quote.isReaction() ? m.text : quote.body);
 				add(box);
 			}
 			MouseAdapter mouse = new MouseAdapter() {
 				@Override
 				public void mouseClicked(MouseEvent e) {
-					if (SwingUtilities.isLeftMouseButton(e) && !m.transferring && m.data != null) {
+					if (!SwingUtilities.isLeftMouseButton(e) || dragged > 5 || pressed(e)) {
+						return;
+					}
+					if (e.getClickCount() == 2 && !m.isFile() && actions.canReply(m)) {
+						actions.reply(m);
+					} else if (!m.transferring && m.data != null) {
 						if (m.thumb != null) {
 							actions.openImage(m);
 						} else if (m.isFile()) {
@@ -597,17 +725,48 @@ final class ChatView extends JPanel implements Scrollable {
 
 				@Override
 				public void mousePressed(MouseEvent e) {
+					dragged = 0;
+					pressedAt = SwingUtilities.isLeftMouseButton(e) && actions.canReply(m) && card().contains(e.getPoint()) ? e.getXOnScreen() : -1;
 					popup(e);
 				}
 
 				@Override
 				public void mouseReleased(MouseEvent e) {
 					popup(e);
+					boolean answers = dragged >= DRAG;
+					if (dragged > 0) {
+						setLocation(getX() - dragged, getY());
+					}
+					pressedAt = -1;
+					if (answers) {
+						actions.reply(m);
+					}
+				}
+
+				/** Dragged to the right, as on the phone */
+				@Override
+				public void mouseDragged(MouseEvent e) {
+					if (pressedAt >= 0) {
+						int now = Math.max(0, Math.min(DRAG + 10, e.getXOnScreen() - pressedAt));
+						setLocation(getX() + now - dragged, getY());
+						dragged = now;
+					}
+				}
+
+				@Override
+				public void mouseEntered(MouseEvent e) {
+					hovered();
+				}
+
+				@Override
+				public void mouseExited(MouseEvent e) {
+					hovered();
 				}
 
 				@Override
 				public void mouseMoved(MouseEvent e) {
-					boolean active = m.isFile() && !m.transferring && m.data != null;
+					boolean active = m.isFile() && !m.transferring && m.data != null && card().contains(e.getPoint()) || quotedAt(e.getPoint()) || besideAt(e.getPoint()) >= 0
+							|| chipAt(e.getPoint()) != null;
 					setCursor(Cursor.getPredefinedCursor(active ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
 				}
 			};
@@ -624,7 +783,173 @@ final class ChatView extends JPanel implements Scrollable {
 					public void mouseReleased(MouseEvent e) {
 						popup(e);
 					}
+
+					@Override
+					public void mouseEntered(MouseEvent e) {
+						hovered();
+					}
+
+					@Override
+					public void mouseExited(MouseEvent e) {
+						hovered();
+					}
 				});
+			}
+			javax.swing.ToolTipManager.sharedInstance().registerComponent(this);
+		}
+
+		private void hovered() {
+			boolean now = actions.canReply(m) && isShowing() && getMousePosition(true) != null;
+			if (now != hover) {
+				hover = now;
+				repaint();
+			}
+		}
+
+		// ---------------------------------------------------------------- what is around the text
+
+		/** The bubble itself; beside it, on the side of the middle, there is room for the two buttons */
+		private Rectangle card() {
+			return new Rectangle(m.mine ? BESIDE : 0, 0, getWidth() - BESIDE, getHeight());
+		}
+
+		private int authorHeight() {
+			return m.author == null || m.mine ? 0 : getFontMetrics(ChatStyle.body()).getHeight();
+		}
+
+		/** What is over the text: who wrote it, in a group, and the message it answers to */
+		private int head() {
+			return authorHeight() + (quote == null || quote.isReaction() ? 0 : QUOTE);
+		}
+
+		/** In a group the words begin with the name, which is already above them */
+		private String quotedWords() {
+			ChatMessage target = folded.quoted.get(m);
+			String name = target == null || target.author == null ? null : target.author + ": ";
+			return name != null && quote.snippet.startsWith(name) ? quote.snippet.substring(name.length()) : quote.snippet;
+		}
+
+		private String quotedName() {
+			ChatMessage to = folded.quoted.get(m);
+			return to == null ? I18n.t("chat.quote") : ReplyBar.nameOf(to, actions.contactName());
+		}
+
+		/** The reactions, the same emoji once: the emoji, then who */
+		private java.util.Map<String, List<String>> chips() {
+			java.util.Map<String, List<String>> all = new java.util.LinkedHashMap<String, List<String>>();
+			for (LinkQuote.Reaction<ChatMessage> r : folded.reactions(m)) {
+				all.computeIfAbsent(r.emoji, k -> new ArrayList<String>())
+						.add(r.mine ? I18n.t("chat.me") : r.author != null ? r.author : actions.contactName() == null ? "" : actions.contactName());
+			}
+			return all;
+		}
+
+		private boolean reactedByMe(String emoji) {
+			for (LinkQuote.Reaction<ChatMessage> r : folded.reactions(m)) {
+				if (r.mine && r.emoji.equals(emoji)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private int perRow(int cardWidth) {
+			return Math.max(1, (cardWidth - 16) / (CHIP_W + 4));
+		}
+
+		private int chipsHeight(int cardWidth) {
+			int n = chips().size();
+			return n == 0 ? 0 : (n + perRow(cardWidth) - 1) / perRow(cardWidth) * (CHIP_H + 3) + 4;
+		}
+
+		private Rectangle chip(int i) {
+			Rectangle c = card();
+			int per = perRow(c.width);
+			return new Rectangle(c.x + 9 + i % per * (CHIP_W + 4), c.height - chipsHeight(c.width) + i / per * (CHIP_H + 3), CHIP_W, CHIP_H);
+		}
+
+		private String chipAt(Point p) {
+			int i = 0;
+			for (String emoji : chips().keySet()) {
+				if (chip(i++).contains(p)) {
+					return emoji;
+				}
+			}
+			return null;
+		}
+
+		private boolean quotedAt(Point p) {
+			return folded.quoted.containsKey(m) && card().contains(p) && p.y >= PAD_TOP + authorHeight() && p.y < PAD_TOP + head();
+		}
+
+		/** 0 the emoji, 1 the answer, -1 none */
+		private int besideAt(Point p) {
+			if (!actions.canReply(m) || card().contains(p) || p.x < 0 || p.x >= getWidth()) {
+				return -1;
+			}
+			int x = p.x - (m.mine ? 0 : card().width);
+			return x < BESIDE / 2 ? 0 : 1;
+		}
+
+		/** @return true when something around the text was pressed */
+		private boolean pressed(MouseEvent e) {
+			String emoji = chipAt(e.getPoint());
+			int beside = besideAt(e.getPoint());
+			if (emoji != null) {
+				if (actions.canReply(m)) {
+					actions.react(m, emoji);
+				}
+			} else if (quotedAt(e.getPoint())) {
+				goTo(folded.quoted.get(m));
+			} else if (beside == 1) {
+				actions.reply(m);
+			} else if (beside == 0) {
+				pick(e.getPoint());
+			} else {
+				return !card().contains(e.getPoint());
+			}
+			return true;
+		}
+
+		private void pick(Point at) {
+			EmojiPicker.open(this, at, actions.emoji(), emoji -> actions.react(m, emoji));
+		}
+
+		@Override
+		public String getToolTipText(MouseEvent e) {
+			String emoji = chipAt(e.getPoint());
+			int beside = besideAt(e.getPoint());
+			return emoji != null ? String.join(", ", chips().get(emoji)) : beside == 0 ? I18n.t("chat.react") : beside == 1 ? I18n.t("chat.reply") : null;
+		}
+
+		private void paintAround(Graphics2D g2, int w, int h) {
+			int y = PAD_TOP;
+			if (authorHeight() > 0) {
+				Font bold = ChatStyle.body().deriveFont(Font.BOLD);
+				g2.setFont(bold);
+				g2.setColor(ChatStyle.accent());
+				g2.drawString(ellipsize(m.author, getFontMetrics(bold), w - 2 * PAD_X), PAD_X, y + getFontMetrics(bold).getAscent());
+				y += authorHeight();
+			}
+			if (head() > authorHeight()) {
+				paintQuote(g2, this, quotedName(), quotedWords(), PAD_X - 2, y + 1, w - 2 * PAD_X + 4, m.mine ? ChatStyle.bubbleOut() : ChatStyle.bubbleIn());
+			}
+		}
+
+		private void paintChips(Graphics2D g2) {
+			Color back = m.mine ? ChatStyle.bubbleOut() : ChatStyle.bubbleIn();
+			int i = 0;
+			for (java.util.Map.Entry<String, List<String>> e : chips().entrySet()) {
+				Rectangle r = chip(i++);
+				g2.setColor(reactedByMe(e.getKey()) ? ChatStyle.mix(back, ChatStyle.accent(), 0.45) : ChatStyle.mix(back, ChatStyle.text(), 0.14));
+				g2.fill(new RoundRectangle2D.Double(r.x, r.y, r.width, r.height, r.height, r.height));
+				int n = e.getValue().size();
+				EmojiPicker.paint(g2, e.getKey(), r.x + (n > 1 ? 5 : 11), r.y + 4, 16, ChatStyle.text());
+				if (n > 1) {
+					g2.setFont(ChatStyle.small());
+					g2.setColor(ChatStyle.text());
+					g2.drawString(String.valueOf(n), r.x + 25, r.y + 16);
+				}
 			}
 		}
 
@@ -632,7 +957,29 @@ final class ChatView extends JPanel implements Scrollable {
 			if (!e.isPopupTrigger()) {
 				return;
 			}
-			JPopupMenu menu = new JPopupMenu();
+			final JPopupMenu menu = new JPopupMenu();
+			if (actions.canReply(m)) {
+				JPanel quick = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 2, 2));
+				quick.setOpaque(false);
+				for (final String emoji : EmojiPicker.last(actions.emoji()).subList(0, 6)) {
+					javax.swing.JButton b = EmojiPicker.button(emoji, 22, null);
+					b.addActionListener(x -> {
+						menu.setVisible(false);
+						actions.react(m, emoji);
+					});
+					quick.add(b);
+				}
+				javax.swing.JButton more = new javax.swing.JButton();
+				ChatParts.flat(more, ChatStyle.Glyph.SMILE, 18, ChatStyle.muted(), I18n.t("chat.emoji_more"));
+				final Point at = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), this);
+				more.addActionListener(x -> {
+					menu.setVisible(false);
+					pick(at);
+				});
+				quick.add(more);
+				menu.add(quick);
+				menu.add(item(I18n.t("chat.reply"), () -> actions.reply(m)));
+			}
 			if (!m.isFile()) {
 				menu.add(item(I18n.t("chat.menu_copy"), () -> actions.copy(m)));
 				if (screept.gui.speech.SpeechBar.isAvailable()) {
@@ -673,7 +1020,9 @@ final class ChatView extends JPanel implements Scrollable {
 		}
 
 		String describe() {
-			return (m.mine ? "> " : "< ") + clock.format(new Date(m.time)) + " " + (m.isFile() ? "[" + m.fileName + "]" : box.getText());
+			return (m.mine ? "> " : "< ") + clock.format(new Date(m.time)) + " " + (m.author == null || m.mine ? "" : m.author + " ")
+					+ (m.isFile() ? "[" + m.fileName + "]" : (head() > authorHeight() ? "(" + quotedName() + ": " + quotedWords() + ") " : "") + box.getText())
+					+ (chips().isEmpty() ? "" : " " + chips());
 		}
 
 		void refresh() {
@@ -693,10 +1042,23 @@ final class ChatView extends JPanel implements Scrollable {
 
 		@Override
 		Dimension sizeFor(int viewWidth) {
+			Dimension d = cardSize(viewWidth);
+			return new Dimension(d.width + BESIDE, d.height + chipsHeight(d.width));
+		}
+
+		private Dimension cardSize(int viewWidth) {
 			int maxW = Math.max(220, Math.min(560, (int) (viewWidth * 0.74)));
 			if (box != null) {
 				Dimension t = box.measure(maxW - 2 * PAD_X);
-				return new Dimension(Math.max(t.width, metaWidth()) + 2 * PAD_X, t.height + PAD_TOP + FOOTER);
+				int w = Math.max(t.width, metaWidth());
+				if (authorHeight() > 0) {
+					w = Math.max(w, getFontMetrics(ChatStyle.body().deriveFont(Font.BOLD)).stringWidth(m.author) + 4);
+				}
+				if (head() > authorHeight()) {
+					FontMetrics fm = getFontMetrics(ChatStyle.small().deriveFont(Font.BOLD));
+					w = Math.max(w, Math.max(fm.stringWidth(quotedName()), fm.stringWidth(quote.snippet)) + 24);
+				}
+				return new Dimension(Math.min(w, maxW - 2 * PAD_X) + 2 * PAD_X, head() + t.height + PAD_TOP + FOOTER);
 			}
 			if (m.thumb != null) {
 				return new Dimension(m.thumb.getWidth() + 8, m.thumb.getHeight() + 8 + FOOTER - 3);
@@ -707,7 +1069,8 @@ final class ChatView extends JPanel implements Scrollable {
 		@Override
 		public void doLayout() {
 			if (box != null) {
-				box.setBounds(PAD_X, PAD_TOP, getWidth() - 2 * PAD_X, getHeight() - PAD_TOP - FOOTER);
+				Rectangle c = card();
+				box.setBounds(c.x + PAD_X, PAD_TOP + head(), c.width - 2 * PAD_X, c.height - PAD_TOP - head() - FOOTER - chipsHeight(c.width));
 			}
 		}
 
@@ -715,7 +1078,14 @@ final class ChatView extends JPanel implements Scrollable {
 		protected void paintComponent(Graphics g) {
 			Graphics2D g2 = (Graphics2D) g.create();
 			ChatStyle.quality(g2);
-			int w = getWidth();
+			if (hover) {
+				int x = m.mine ? 4 : card().width + 6;
+				int y = Math.min(getHeight() - 22, Math.max(4, getHeight() / 2 - 9));
+				ChatStyle.glyph(g2, ChatStyle.Glyph.SMILE, x, y, 18, ChatStyle.muted());
+				ChatStyle.glyph(g2, ChatStyle.Glyph.REPLY, x + BESIDE / 2 - 2, y, 18, ChatStyle.muted());
+			}
+			g2.translate(card().x, 0);
+			int w = card().width;
 			int h = getHeight();
 			Shape card = new RoundRectangle2D.Double(0, 0, w, h, 9, 9);
 			// a message that has not left yet (the contact is offline) looks different: faded, with an orange stripe and a label
@@ -733,6 +1103,11 @@ final class ChatView extends JPanel implements Scrollable {
 			g2.setClip(oldClip);
 			g2.setColor(ChatStyle.mix(m.mine ? ChatStyle.bubbleOut() : ChatStyle.bubbleIn(), ChatStyle.text(), 0.10));
 			g2.draw(new RoundRectangle2D.Double(0.5, 0.5, w - 1, h - 1, 9, 9));
+			if (lit) {
+				g2.setColor(new Color(ChatStyle.accent().getRed(), ChatStyle.accent().getGreen(), ChatStyle.accent().getBlue(), 70));
+				g2.fill(card);
+			}
+			paintAround(g2, w, h);
 			if (m.isFile()) {
 				if (m.thumb != null) {
 					paintImage(g2, w, h);
@@ -741,7 +1116,9 @@ final class ChatView extends JPanel implements Scrollable {
 				}
 			}
 			g2.setComposite(AlphaComposite.SrcOver);
-			paintMeta(g2, w, h, m.thumb != null);
+			paintMeta(g2, w, h - chipsHeight(w), m.thumb != null);
+			g2.translate(-card().x, 0);
+			paintChips(g2);
 			g2.dispose();
 		}
 
@@ -803,17 +1180,6 @@ final class ChatView extends JPanel implements Scrollable {
 				return I18n.fmt(m.mine ? "chat.file_sending" : "chat.file_receiving", pct) + "  " + ChatStyle.size(m.total);
 			}
 			return ChatStyle.size(m.data == null ? m.total : m.data.length) + (m.data == null ? "  " + I18n.t("chat.file_missing") : "");
-		}
-
-		private String ellipsize(String s, FontMetrics fm, int width) {
-			if (fm.stringWidth(s) <= width) {
-				return s;
-			}
-			String cut = s;
-			while (cut.length() > 1 && fm.stringWidth(cut + "...") > width) {
-				cut = cut.substring(0, cut.length() - 1);
-			}
-			return cut + "...";
 		}
 
 		private void paintMeta(Graphics2D g2, int w, int h, boolean onImage) {

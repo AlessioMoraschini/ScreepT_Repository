@@ -84,9 +84,21 @@ public class LinkChatWindowTest {
 		final List<String> texts = Collections.synchronizedList(new ArrayList<String>());
 		final List<LinkGroups.JoinOffer> offers = Collections.synchronizedList(new ArrayList<LinkGroups.JoinOffer>());
 		final List<byte[]> deleted = Collections.synchronizedList(new ArrayList<byte[]>());
+		final List<String> files = Collections.synchronizedList(new ArrayList<String>());
 
 		Friend(Identity id, File state) throws Exception {
-			manager = new LinkSessionManager(id, state, "127.0.0.1", 0, this);
+			this(id, state, 0);
+		}
+
+		Friend(Identity id, File state, int port) throws Exception {
+			manager = new LinkSessionManager(id, state, "127.0.0.1", port, this);
+		}
+
+		@Override
+		public void fileFinished(LinkContact contact, int id, boolean incoming, String name, byte[] data, String error, long time) {
+			if (incoming) {
+				files.add(name + (error == null ? " " + data.length : " " + error));
+			}
 		}
 
 		@Override
@@ -675,6 +687,252 @@ public class LinkChatWindowTest {
 			});
 			waitFor("gone", () -> !groupPanel().view().plainText().contains("wrong"));
 		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private ChatMessage line(String text) throws Exception {
+		return GuiTestSupport.edt(() -> {
+			for (ChatMessage m : ((Map<String, List<ChatMessage>>) GuiTestSupport.get(frame, "chats")).get(item("Bob").contact.id())) {
+				if (text.equals(m.text)) {
+					return m;
+				}
+			}
+			throw new AssertionError("no line " + text);
+		});
+	}
+
+	@Test(timeout = 120000)
+	public void repliesAndReactionsGoUnderTheirMessage() throws Exception {
+		press(frame, "chat.understood");
+		Friend bob = bob();
+		pick("Bob");
+		bob.manager.send(bob.me(), "Are we still on for Friday?");
+		bob.manager.send(bob.me(), "ok");
+		bob.manager.send(bob.me(), "ok");
+		waitFor("arrived", () -> chatText().contains("ok\n< "));
+		GuiTestSupport.edt(() -> {
+			frame.reply(line("Are we still on for Friday?"));
+			return null;
+		});
+		shot(frame, "q1-answering");
+		GuiTestSupport.edt(() -> {
+			((ReplyBar) GuiTestSupport.get(frame, "replyBar")).clear();
+			frame.validate();
+			Component bubble = null;
+			for (Component x : ((ChatView) GuiTestSupport.get(frame, "chatView")).getComponents()) {
+				bubble = bubble == null && x.getClass().getSimpleName().equals("Bubble") ? x : bubble;
+			}
+			// dragged a little it is nothing, dragged to the right it is an answer
+			for (int to : new int[] { 25, 90 }) {
+				int[][] steps = { { java.awt.event.MouseEvent.MOUSE_PRESSED, 20 }, { java.awt.event.MouseEvent.MOUSE_DRAGGED, to / 2 + 20 },
+						{ java.awt.event.MouseEvent.MOUSE_DRAGGED, to }, { java.awt.event.MouseEvent.MOUSE_RELEASED, to } };
+				for (int[] e : steps) {
+					bubble.dispatchEvent(new java.awt.event.MouseEvent(bubble, e[0], 1, java.awt.event.InputEvent.BUTTON1_MASK, e[1], bubble.getHeight() - 6, 500 + e[1], 300, 1, false, 1));
+				}
+				assertEquals("dragged to " + to, to > 60, ((ReplyBar) GuiTestSupport.get(frame, "replyBar")).isVisible());
+			}
+			return null;
+		});
+		write(frame, "Yes, at nine \uD83D\uDE0A");
+		waitFor("the answer", () -> bob.texts.contains("> Are we still on for Friday?\nYes, at nine \uD83D\uDE0A"));
+		assertTrue(chatText(), chatText().contains("(Bob: Are we still on for Friday?) Yes, at nine"));
+		write(frame, "See you");
+		waitFor("no quote any more", () -> bob.texts.contains("See you"));
+		// the first of two equal ones, then the same again: taken back
+		ChatMessage ok = line("ok");
+		GuiTestSupport.edt(() -> {
+			frame.react(ok, "\uD83D\uDC4D");
+			return null;
+		});
+		waitFor("the reaction", () -> bob.texts.contains("\uD83D\uDC4D\n> #2 ok"));
+		assertTrue(chatText(), chatText().contains("ok {\uD83D\uDC4D=[" + I18n.t("chat.me") + "]}"));
+		assertTrue(item("Bob").preview, item("Bob").preview.contains("\uD83D\uDC4D"));
+		GuiTestSupport.edt(() -> {
+			frame.react(ok, "\uD83D\uDC4D");
+			return null;
+		});
+		waitFor("taken back", () -> bob.texts.contains("\u2715\n> #2 ok") && !chatText().contains("\uD83D\uDC4D"));
+		assertEquals("\uD83D\uDC4D", GuiTestSupport.edt(() -> EmojiPicker.last(frame.emoji()).get(0)));
+		// from the other side
+		bob.manager.send(bob.me(), "\uD83C\uDFB8\n> See you");
+		bob.manager.send(bob.me(), "> See you\nBring the amp");
+		waitFor("theirs", () -> chatText().contains("See you {\uD83C\uDFB8=[Bob]}") && chatText().contains("(" + I18n.t("chat.me") + ": See you) Bring the amp"));
+		shot(frame, "q2-reactions");
+		// a deleted message takes its reactions with it, also from the disk
+		GuiTestSupport.edt(() -> {
+			frame.delete(line("See you"), false);
+			return null;
+		});
+		assertFalse(chatText(), chatText().contains("\uD83C\uDFB8"));
+		assertTrue(chatText(), chatText().contains("(" + I18n.t("chat.quote") + ": See you) Bring the amp"));
+		JDialog d = GuiTestSupport.edt(() -> {
+			JDialog x = new JDialog(frame);
+			x.setContentPane(new EmojiPicker(frame.emoji(), e -> { }));
+			x.pack();
+			return x;
+		});
+		shot(d, "q3-picker");
+		dispose(d);
+	}
+
+	@Test(timeout = 120000)
+	public void repliesAndReactionsInAGroup() throws Exception {
+		press(frame, "chat.understood");
+		String id = manager().groups().create("Trip", "Me");
+		waitFor("the group in the list", () -> item("Trip") != null);
+		pick("Trip");
+		Friend carl = friend("carl.state");
+		join(carl, id);
+		waitFor("the request is asked in the window", () -> banners().contains("Carl"));
+		press(frame, "chat.accept");
+		waitFor("Carl is in", () -> carl.manager.groups().with(id, n -> n.isMember() && n.canWrite()));
+		carl.manager.groups().send(id, "Rehearsal at seven");
+		pick("Trip"); // a new contact takes the place on the screen
+		waitFor("arrived", () -> groupPanel().view().plainText().contains("Rehearsal at seven"));
+		ChatMessage m = new ChatMessage(false, 1, "", null);
+		m.author = "Carl";
+		m.groupLine = manager().groups().with(id, n -> n.lastMessage().id);
+		GuiTestSupport.edt(() -> {
+			groupPanel().reply(m);
+			return null;
+		});
+		write(groupPanel(), "I will be there");
+		waitFor("the answer", () -> groupPanel().view().plainText().contains("(Carl: Rehearsal at seven) I will be there"));
+		GuiTestSupport.edt(() -> {
+			groupPanel().react(m, "\uD83D\uDD25");
+			return null;
+		});
+		waitFor("the reaction", () -> groupPanel().view().plainText().contains("Rehearsal at seven {\uD83D\uDD25=[" + I18n.t("chat.me") + "]}"));
+		waitFor("Carl has both", () -> {
+			List<GroupNode.Line> l = carl.manager.groups().with(id, n -> n.messages());
+			return l.get(l.size() - 1).text.equals("\uD83D\uDD25\n> Carl: Rehearsal at seven");
+		});
+		shot(frame, "q4-group");
+	}
+
+	@Test(timeout = 120000)
+	public void theFilesArePreparedBeforeTheyLeave() throws Exception {
+		File picture = new File(dir, "IMG_0001.png");
+		BufferedImage image = new BufferedImage(1800, 1200, BufferedImage.TYPE_INT_RGB);
+		for (int y = 0; y < 1200; y++) {
+			for (int x = 0; x < 1800; x++) {
+				image.setRGB(x, y, x * 255 / 1800 << 16 | y * 255 / 1200 << 8 | (x * y >> 6 & 31));
+			}
+		}
+		ImageIO.write(image, "png", picture);
+		File note = new File(dir, "notes.txt");
+		Files.write(note.toPath(), "hello".getBytes("UTF-8"));
+		SendFilesDialog s = GuiTestSupport.edt(() -> new SendFilesDialog(frame, "Bob", Arrays.asList(picture, note), frame.emoji()));
+		GuiTestSupport.edt(() -> {
+			((javax.swing.JComboBox<?>) GuiTestSupport.get(s, "size")).setSelectedIndex(3);
+			s.dialog().pack();
+			return null;
+		});
+		waitFor("measured", () -> ((javax.swing.JLabel) GuiTestSupport.get(s, "total")).getText().contains("\u2192"));
+		Thread.sleep(300); // the small picture
+		shot(s.dialog(), "q5-send");
+		assertEquals(1024, ImageIO.read(new java.io.ByteArrayInputStream(s.files().get(0).ready().data)).getWidth());
+		JDialog e = GuiTestSupport.edt(() -> {
+			JDialog x = s.editor(s.files().get(0));
+			x.addNotify();
+			x.validate();
+			return x;
+		});
+		Thread.sleep(1500);
+		shot(e, "q6-editor");
+		dispose(e);
+		dispose(s.dialog());
+	}
+
+	private void sendFile(String name, int size) throws Exception {
+		GuiTestSupport.call(frame, "sendReady", item("Bob").contact, new OutgoingFile.Ready(name, new byte[size]));
+	}
+
+	private int waitingFiles() {
+		return dir.listFiles((d, n) -> n.startsWith("link_chat_waiting_")).length;
+	}
+
+	/** Who is away gets the files when they come back, once and in order, also if this chat was closed in the meantime */
+	@Test(timeout = 180000)
+	public void filesWaitForWhoIsAway() throws Exception {
+		Identity id = Identity.generate();
+		File state = new File(dir, "bob.state");
+		Friend bob = new Friend(id, state);
+		friends.add(bob);
+		meet(bob);
+		pick("Bob");
+		sendFile("now.bin", 100);
+		waitFor("the first at once", () -> bob.files.contains("now.bin 100"));
+		bob.manager.close();
+		waitFor("Bob away", () -> !item("Bob").contact.isHere());
+		sendFile("one.bin", 3000);
+		sendFile("two.bin", 4000);
+		sendFile("changed my mind.bin", 5000);
+		waitFor("kept on the disk", () -> waitingFiles() == 3);
+		shot(frame, "w1-files-wait");
+		List<ChatMessage> lines = lines("Bob");
+		assertTrue(lines.get(1).queued && lines.get(1).error == null);
+		GuiTestSupport.edt(() -> {
+			frame.delete(lines("Bob").get(3), false);
+			return null;
+		});
+		waitFor("one given up", () -> waitingFiles() == 2);
+		close();
+		open();
+		pick("Bob");
+		assertEquals("they come back, and still wait", 3, lines("Bob").size());
+		assertTrue(!lines("Bob").get(0).queued && lines("Bob").get(1).queued && lines("Bob").get(2).queued);
+
+		Friend back = new Friend(id, state);
+		friends.add(back);
+		back.manager.setAddresses(back.me(), Arrays.asList("127.0.0.1:" + manager().listenPort()), "");
+		back.manager.connectNow(back.me());
+		waitFor("both arrived", () -> back.files.size() == 2);
+		assertEquals(Arrays.asList("one.bin 3000", "two.bin 4000"), new ArrayList<String>(back.files));
+		waitFor("nothing waits any more", () -> waitingFiles() == 0);
+		close();
+		open();
+		assertEquals(3, lines("Bob").size());
+		for (ChatMessage m : lines("Bob")) {
+			assertTrue(m.fileName, !m.queued && m.error == null && m.data != null);
+		}
+		Thread.sleep(1500);
+		assertEquals("nothing twice", 2, back.files.size());
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<ChatMessage> lines(String title) throws Exception {
+		return ((java.util.Map<String, List<ChatMessage>>) GuiTestSupport.get(frame, "chats")).get(item(title).contact.id());
+	}
+
+	/** The one who invites has closed the chat: it is said, it can be given up, and it works as soon as they are back */
+	@Test(timeout = 180000)
+	public void anInviteWaitsForWhoMadeIt() throws Exception {
+		Identity id = Identity.generate();
+		File state = new File(dir, "ann.state");
+		Friend ann = new Friend(id, state);
+		friends.add(ann);
+		int port = ann.manager.listenPort();
+		String invite = ann.manager.createInvite(false, Arrays.asList("127.0.0.1:" + port), 60).toText();
+		ann.manager.close();
+		JDialog d = GuiTestSupport.edt(() -> frame.buildJoinDialog(invite));
+		press(d.getRootPane(), "chat.join_connect");
+		String waiting = I18n.fmt("chat.join_waiting", "@").split("@")[0];
+		waitFor("it waits", () -> banners().contains(waiting));
+		assertFalse("the window of the invite is closed", GuiTestSupport.edt(d::isDisplayable));
+		shot(frame, "w2-invite-waits");
+		press((Container) GuiTestSupport.get(frame, "globalBanners"), "chat.cancel");
+		waitFor("given up", () -> !banners().contains(waiting) && manager().waitingJoins().isEmpty());
+		manager().waitForInviter(invite, null, false, false, null);
+
+		Friend back = new Friend(id, state, port);
+		friends.add(back);
+		long end = System.currentTimeMillis() + 60000;
+		while (model().isEmpty() && System.currentTimeMillis() < end) {
+			Thread.sleep(200);
+		}
+		waitFor("Ann online", () -> model().size() == 1 && model().get(0).contact.state() == LinkContact.State.ONLINE);
+		waitFor("nothing waits", () -> !banners().contains(waiting));
 	}
 
 	/** Files that carry this id in their name */

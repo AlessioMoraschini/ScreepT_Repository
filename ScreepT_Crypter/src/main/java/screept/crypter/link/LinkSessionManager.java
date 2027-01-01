@@ -87,6 +87,8 @@ public final class LinkSessionManager implements Closeable {
 	private static final int MAX_ADDRESSES = 6;
 	/** Who made the invite looks at the server every 12 seconds at most */
 	private static final int JOIN_SERVER_MILLIS = 40000;
+	/** The same when the server has not seen them lately: who waits there asks at least this often */
+	private static final int JOIN_NOBODY_MILLIS = 15000;
 	/** What a user name of the SCPT Link Server looks like */
 	public static final String USERNAME = "[A-Za-z0-9][A-Za-z0-9._-]{2,23}";
 
@@ -133,6 +135,13 @@ public final class LinkSessionManager implements Closeable {
 
 		/** Somebody found us by our user name and invites us: {@link LinkSessionManager#acceptNamed} or {@link LinkSessionManager#declineNamed} */
 		default void namedInvite(NamedInvite invite) {
+		}
+
+		/**
+		 * An invite that was waiting (see {@link LinkSessionManager#waitForInviter}) is not any more: it was used ({@code problem} null; the
+		 * contact is null for a group), or it is of no use.
+		 */
+		default void joinEnded(LinkWaitingJoin join, LinkContact contact, Exception problem) {
 		}
 
 		/** The router was asked to open the port: {@code publicAddress} may be null (opened, address unknown); {@code ok} false = failed. */
@@ -471,6 +480,10 @@ public final class LinkSessionManager implements Closeable {
 	private volatile LinkUpnp upnp;
 	private final LinkMail mail = new LinkMail(this);
 	private final LinkDemand demand = new LinkDemand(this);
+	private final LinkJoins joins;
+	/** Who waits at the server for somebody to use an invite sleeps on it: a phone awake for a moment looks at once */
+	private final Object inviteBell = new Object();
+	private volatile boolean attentive = true;
 
 	/**
 	 * Loads the contacts, starts listening and connecting.
@@ -485,6 +498,8 @@ public final class LinkSessionManager implements Closeable {
 		this.events = events;
 		this.store = new LinkStore(storeFile, me);
 		this.state = store.load();
+		this.joins = new LinkJoins(this, state.joins);
+		loadInvites();
 		this.listener = new LinkListener(me, new LinkListener.Candidates() {
 			@Override
 			public List<SecureLink.Candidate> current() {
@@ -518,6 +533,65 @@ public final class LinkSessionManager implements Closeable {
 		if (state.upnp) {
 			startUpnp();
 		}
+		List<PendingInvite> open;
+		synchronized (lock) {
+			open = new ArrayList<PendingInvite>(invites.values());
+		}
+		for (PendingInvite p : open) {
+			waitForGuest(p);
+		}
+		scheduler.scheduleWithFixedDelay(() -> run(joins::round), 1, 3, TimeUnit.SECONDS);
+	}
+
+	/** The invites made before the app was closed: who got one can still use it */
+	private void loadInvites() {
+		long now = System.currentTimeMillis() / 1000;
+		for (Map.Entry<String, String> e : state.invites.entrySet()) {
+			try {
+				PendingInvite p = new PendingInvite(LinkInvite.parse(e.getKey()));
+				p.invitedName = e.getValue();
+				if (!p.invite.isExpired(now) && Arrays.equals(p.invite.fingerprint(), myFingerprint)) {
+					invites.put(LinkContact.hex(p.invite.secret()), p);
+				}
+			} catch (CryptoException damaged) {
+				// it cannot be used
+			}
+		}
+	}
+
+	/** The caller holds the lock */
+	private void noteInvites() {
+		long now = System.currentTimeMillis() / 1000;
+		state.invites.clear();
+		for (PendingInvite p : invites.values()) {
+			if (!p.invite.isExpired(now)) {
+				state.invites.put(p.invite.toText(), p.invitedName);
+			}
+		}
+	}
+
+	private void waitForGuest(final PendingInvite pending) {
+		if (pending.invite.isBehindNat()) {
+			executor.execute(() -> waitAtRelay(pending));
+		} else if (pending.invite.server() != null && pending.invite.server().equals(serverUrl())) {
+			executor.execute(() -> waitAtServer(pending));
+		}
+	}
+
+	boolean isClosed() {
+		return closed;
+	}
+
+	/** How many invites of ours can still be used */
+	public int openInvites() {
+		long now = System.currentTimeMillis() / 1000;
+		int n = 0;
+		synchronized (lock) {
+			for (PendingInvite p : invites.values()) {
+				n += p.invite.isExpired(now) ? 0 : 1;
+			}
+		}
+		return n;
 	}
 
 	private static final int OWN_ADDRESS_SECONDS = 60;
@@ -764,11 +838,8 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			invites.put(LinkContact.hex(secret), pending);
 		}
-		if (behindNat) {
-			executor.execute(() -> waitAtRelay(pending));
-		} else if (atServer) {
-			executor.execute(() -> waitAtServer(pending));
-		}
+		persist();
+		waitForGuest(pending);
 		return pending.invite;
 	}
 
@@ -841,6 +912,7 @@ public final class LinkSessionManager implements Closeable {
 				p.invitedName = found.username;
 			}
 		}
+		persist();
 		try {
 			long left = invite.expiresAtSeconds() - System.currentTimeMillis() / 1000;
 			server.invite(id, found.handle, ServerInvite.seal(id.handle(), found.handle, found.key, invite.toText()), Math.max(60, Math.min(86400, left)));
@@ -911,6 +983,7 @@ public final class LinkSessionManager implements Closeable {
 		synchronized (lock) {
 			invites.remove(LinkContact.hex(invite.secret()));
 		}
+		persist();
 	}
 
 	/** True while nobody has used the invite and it has not expired. */
@@ -922,10 +995,12 @@ public final class LinkSessionManager implements Closeable {
 	}
 
 	private boolean consume(PendingInvite pending) {
+		boolean good;
 		synchronized (lock) {
-			return invites.remove(LinkContact.hex(pending.invite.secret())) != null
-					&& !pending.invite.isExpired(System.currentTimeMillis() / 1000);
+			good = invites.remove(LinkContact.hex(pending.invite.secret())) != null && !pending.invite.isExpired(System.currentTimeMillis() / 1000);
 		}
+		persist(); // used once, also if the app is closed right now
+		return good;
 	}
 
 	private List<SecureLink.Candidate> candidates() {
@@ -990,7 +1065,14 @@ public final class LinkSessionManager implements Closeable {
 				pending.codeNeeded = false;
 				if (here) {
 					SecureLink link = SecureLink.responder(me, candidates());
-					onAccepted(LinkDialer.meetViaServer(server, token, 1, link), link.matched());
+					LinkConnection guest;
+					meetings.incrementAndGet();
+					try {
+						guest = LinkDialer.meetViaServer(server, token, 1, link);
+					} finally {
+						meetings.decrementAndGet();
+					}
+					onAccepted(guest, link.matched());
 				}
 			} catch (IOException e) {
 				if (isCodeNeeded(e)) {
@@ -1002,7 +1084,13 @@ public final class LinkSessionManager implements Closeable {
 			} catch (CryptoException e) {
 				// who came does not know the secret of the invite
 			}
-			sleep(System.currentTimeMillis() - started < 15 * 60000L ? 3000 : 12000);
+			synchronized (inviteBell) { // the server believes that we are there for 40 seconds after each look
+				try {
+					inviteBell.wait(System.currentTimeMillis() - started < 15 * 60000L ? 3000 : attentive ? 12000 : 30000);
+				} catch (InterruptedException e) {
+					return; // closing
+				}
+			}
 		}
 	}
 
@@ -1063,19 +1151,66 @@ public final class LinkSessionManager implements Closeable {
 			// never to an address that comes from the invite: which server to trust is the choice of who uses it
 			throw new LinkTrouble.JoinException(LinkTrouble.OTHER_SERVER, null);
 		}
+		int patience;
 		try {
-			server.pipePoll(invite.relayToken(), 0, 0, 0); // a wrong access code shows here, before the wait
+			patience = server.pipePoll(invite.relayToken(), 0, 0, 0).peerPresent ? JOIN_SERVER_MILLIS : JOIN_NOBODY_MILLIS; // a wrong access code shows here, before the wait
 		} catch (IOException e) {
 			throw new LinkTrouble.JoinException(LinkTrouble.SERVER_PROBLEM, e);
 		}
 		try {
-			return joined(LinkDialer.meetViaServer(server, invite.relayToken(), 0, SecureLink.firstContact(me, invite.secret(), invite.fingerprint()), JOIN_SERVER_MILLIS),
+			return joined(LinkDialer.meetViaServer(server, invite.relayToken(), 0, SecureLink.firstContact(me, invite.secret(), invite.fingerprint()), patience),
 					invite, null, true);
 		} catch (IOException e) {
 			throw new LinkTrouble.JoinException(LinkTrouble.NOBODY_AT_SERVER, e);
 		} catch (CryptoException e) {
 			throw new LinkTrouble.JoinException(LinkTrouble.NOT_RECOGNIZED, e);
 		}
+	}
+
+	/** An invite that could not be used for a reason that may pass: {@link #waitForInviter} keeps trying */
+	public static boolean canWait(Throwable failure) {
+		return LinkJoins.canWait(failure);
+	}
+
+	/**
+	 * Keeps trying to use this invite, seldom, until it expires: who made it has not opened the chat yet. {@link Events#joinEnded} tells
+	 * how it went. Writes on the disk.
+	 *
+	 * @param text        an invite to chat, or to a group
+	 * @param myName      for a group: see {@link LinkGroups#join(String, String, boolean, boolean)}
+	 * @param note        anything the app wants to find again with it, or null
+	 */
+	public LinkWaitingJoin waitForInviter(String text, String myName, boolean wantHistory, boolean useServer, String note) throws IOException, CryptoException {
+		return joins.add(LinkJoins.parse(text, myName, wantHistory, useServer, note, System.currentTimeMillis()));
+	}
+
+	/** The same for an invite by name: from now on the server does not have to keep it */
+	public LinkWaitingJoin waitForInviter(NamedInvite invite, String note) throws IOException, CryptoException {
+		LinkWaitingJoin join = waitForInviter(invite.text, "", false, true, note);
+		declineNamed(invite);
+		return join;
+	}
+
+	public List<LinkWaitingJoin> waitingJoins() {
+		return joins.list();
+	}
+
+	public void stopWaiting(LinkWaitingJoin join) {
+		joins.remove(join);
+	}
+
+	void joinEnded(LinkWaitingJoin join, LinkContact contact, Exception problem) {
+		if (!closed) {
+			events.joinEnded(join, contact, problem);
+		}
+	}
+
+	/** Invites, ours and of others: a look now, if it is time. Never waits. */
+	private void lookAtInvites() {
+		synchronized (inviteBell) {
+			inviteBell.notifyAll();
+		}
+		joins.round();
 	}
 
 	/** @param hint the address or relay that worked, or null when the two met at the server */
@@ -1933,6 +2068,23 @@ public final class LinkSessionManager implements Closeable {
 		persist();
 	}
 
+	/** Something the window remembers by itself; empty when it was never chosen */
+	public String choice(String name) {
+		synchronized (lock) {
+			String value = state.choices.get(name);
+			return value == null ? "" : value;
+		}
+	}
+
+	public void setChoice(String name, String value) {
+		synchronized (lock) {
+			if (value.equals(state.choices.put(name, value))) {
+				return;
+			}
+		}
+		persist();
+	}
+
 	/** Would a file for this contact pass through the server now? Not when the two are connected directly. */
 	public boolean passesServer(LinkContact contact) {
 		Session session;
@@ -2288,6 +2440,47 @@ public final class LinkSessionManager implements Closeable {
 		demand.want(contact, false);
 	}
 
+	/** A phone that sleeps looks at the server every few minutes, and a call is good for two: some are lost. Then it is enough to wait */
+	private static final int[] CALL_MINUTES = { 0, 4, 10, 20, 40, 60 };
+
+	/**
+	 * This contact should come, because something waits for it (a file): also a phone that sleeps learns it. To be said again and again, as
+	 * often as one likes: only a few times it really calls. Never waits.
+	 *
+	 * @param again something new waits: it begins from the first call
+	 */
+	public void callIn(LinkContact contact, boolean again) {
+		long now = System.currentTimeMillis();
+		synchronized (contact) {
+			if (again || contact.isHere()) {
+				contact.calls = 0;
+			}
+			if (contact.isHere() || contact.calls >= CALL_MINUTES.length || (contact.calls > 0 && Math.abs(now - contact.callsSince) < CALL_MINUTES[contact.calls] * 60000L)) {
+				return;
+			}
+			if (contact.calls++ == 0) {
+				contact.callsSince = now;
+			}
+		}
+		demand.want(contact, false);
+	}
+
+	/** Meetings for an invite going on now, ours and of others */
+	final java.util.concurrent.atomic.AtomicInteger meetings = new java.util.concurrent.atomic.AtomicInteger();
+
+	/** Somebody asked us for a line and it is not there yet, or an invite is being used: worth staying awake for a moment */
+	public boolean somebodyCalls() {
+		if (meetings.get() > 0) {
+			return true;
+		}
+		for (LinkContact c : contacts()) {
+			if (c.wantedByThem && LinkDemand.wanted(c) && !isConnected(c)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Somebody did something that passed on this line without being a text (a group) */
 	void used(LinkContact contact) {
 		Session session;
@@ -2400,6 +2593,7 @@ public final class LinkSessionManager implements Closeable {
 		if (serverUsable()) {
 			mail.tick();
 		}
+		lookAtInvites();
 	}
 
 	void checking(boolean now, boolean worked) {
@@ -2434,7 +2628,9 @@ public final class LinkSessionManager implements Closeable {
 
 	/** False while the app is not in front (a phone, a hidden window): the server is asked seldom, and at once when it is true again */
 	public void setAttentive(boolean attentive) {
+		this.attentive = attentive;
 		mail.setAttentive(attentive);
+		joins.setAttentive(attentive);
 	}
 
 	private void flushQueue(Session session) {
@@ -2558,6 +2754,8 @@ public final class LinkSessionManager implements Closeable {
 		}
 		mail.hurry();
 		mail.lookNow();
+		joins.hurry();
+		lookAtInvites();
 		callAway();
 	}
 
@@ -2576,6 +2774,7 @@ public final class LinkSessionManager implements Closeable {
 	public void tellServer() {
 		run(this::serverTick);
 		mail.tick();
+		lookAtInvites();
 	}
 
 	/** Somebody who is not connected was at the server a moment ago: worth staying awake until we meet */
@@ -3713,6 +3912,9 @@ public final class LinkSessionManager implements Closeable {
 		try {
 			synchronized (lock) {
 				if (!sealed) {
+					if (!closed) {
+						noteInvites();
+					}
 					store.save(state);
 				}
 			}
@@ -3764,6 +3966,7 @@ public final class LinkSessionManager implements Closeable {
 		List<Session> all;
 		synchronized (lock) {
 			all = new ArrayList<Session>(sessions.values());
+			noteInvites();
 			invites.clear();
 		}
 		for (Session s : all) {

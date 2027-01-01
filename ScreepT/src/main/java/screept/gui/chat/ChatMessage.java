@@ -19,8 +19,10 @@
 package screept.gui.chat;
 
 import java.awt.image.BufferedImage;
+import java.util.List;
 
 import screept.crypter.link.LinkHistory;
+import screept.crypter.link.LinkQuote;
 
 /** One line of a conversation on screen: a text, or a file (maybe an image) that may still be on its way. */
 final class ChatMessage {
@@ -32,13 +34,19 @@ final class ChatMessage {
 	final String fileName;
 	/** Its id in the group it belongs to; null in a chat between two */
 	String groupLine;
+	/** Who wrote it in the group, me too; null in a chat between two */
+	String author;
 	volatile byte[] data;
 	/** Already written to the saved conversation. */
 	boolean persisted;
 	/** Being written right now. */
 	boolean saving;
-	/** Typed while the contact was offline: it leaves when they are back. */
+	/** Typed (or, a file, chosen) while the contact was offline: it leaves when they are back. */
 	boolean queued;
+	/** A file of a saved chat that waits: its name in the {@link FileOutbox} */
+	String waitingId;
+	/** How many times this file left and did not arrive */
+	int tries;
 	/** Left at the server: the contact finds it as soon as it opens the chat */
 	boolean atServer;
 	/** Mine, and the contact had it on the screen */
@@ -58,6 +66,48 @@ final class ChatMessage {
 		this.time = time;
 		this.text = text == null ? "" : text;
 		this.fileName = fileName;
+	}
+
+	/** How the quotes and the reactions read a line */
+	static final LinkQuote.Lines<ChatMessage> VIEW = new LinkQuote.Lines<ChatMessage>() {
+		@Override
+		public boolean mine(ChatMessage m) {
+			return m.mine;
+		}
+
+		@Override
+		public String author(ChatMessage m) {
+			return m.author;
+		}
+
+		@Override
+		public String text(ChatMessage m) {
+			return m.text;
+		}
+
+		@Override
+		public String file(ChatMessage m) {
+			return m.fileName;
+		}
+	};
+
+	/** What leaves when the user writes {@code text}, answering to {@code to} or to nobody (null) */
+	static String compose(List<ChatMessage> lines, ChatMessage to, String text) {
+		return to == null || !lines.contains(to) ? LinkQuote.typed(text) : LinkQuote.reply(lines, VIEW, to, text);
+	}
+
+	/** What leaves when an emoji is put under a message: the same one again takes it back. Null when the message is not there any more */
+	static String react(List<ChatMessage> lines, ChatMessage to, String emoji) {
+		if (!lines.contains(to)) {
+			return null;
+		}
+		String now = emoji;
+		for (LinkQuote.Reaction<ChatMessage> r : LinkQuote.fold(lines, VIEW).reactions(to)) {
+			if (r.mine && r.emoji.equals(emoji)) {
+				now = LinkQuote.NONE;
+			}
+		}
+		return LinkQuote.reaction(lines, VIEW, to, now);
 	}
 
 	static ChatMessage of(LinkHistory.Entry e) {
@@ -85,20 +135,20 @@ final class ChatMessage {
 
 	/** Part of the saved conversation only when whole and not failed. */
 	boolean saveable() {
-		return !persisted && !saving && !transferring && error == null && (!isFile() || data != null);
+		return !persisted && !saving && !transferring && error == null && (!isFile() || data != null && !queued);
 	}
 
 	LinkHistory.Entry toEntry() {
 		return new LinkHistory.Entry(mine, time, text, fileName, data);
 	}
 
-	/** What to show in the list of contacts under the name. */
+	/** What to show in the list of contacts under the name; empty for a reaction taken back. */
 	String preview() {
 		if (isFile()) {
 			return "\uD83D\uDCCE " + fileName;
 		}
 		StringBuilder plain = new StringBuilder();
-		for (ChatMarkdown.Run r : ChatMarkdown.parse(text)) {
+		for (ChatMarkdown.Run r : ChatMarkdown.parse(LinkQuote.preview(text))) {
 			plain.append(r.text);
 		}
 		return plain.toString().replace('\n', ' ');

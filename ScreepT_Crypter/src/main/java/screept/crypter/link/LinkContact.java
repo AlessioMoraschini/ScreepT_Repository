@@ -64,6 +64,9 @@ public final class LinkContact {
 	volatile long wantedUntil;
 	volatile long wantedSince;
 	volatile boolean wantedByThem;
+	/** How many times it was called because something waits for it, and since when: see {@link LinkSessionManager#callIn} */
+	int calls;
+	long callsSince;
 	volatile long addressesTriedAt;
 	/** The last line: when it was made (saved), when it ended; and when they said that they close the app */
 	volatile long lineAt;
