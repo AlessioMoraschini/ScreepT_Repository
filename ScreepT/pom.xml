@@ -325,6 +325,8 @@
 									<Built-By>${developer.name}</Built-By>
 									<Build-number>${buildNumber}</Build-number>
 									<Build-git-hash>${git.commit.id}</Build-git-hash>
+									<!-- Java 9+: JIDE (Code Comparator) needs it; Java 8 ignores it -->
+									<Add-Exports>java.desktop/com.sun.java.swing.plaf.windows java.base/sun.net.dns</Add-Exports>
 								</manifestEntries>
 							</archive>
 							<appendAssemblyId>false</appendAssemblyId>
