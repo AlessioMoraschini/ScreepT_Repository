@@ -75,6 +75,8 @@ final class ChatView extends JPanel implements Scrollable {
 
 	private static final long serialVersionUID = 1L;
 	private static final int SIDE = 14;
+	/** The last lines of a conversation: each one is a component */
+	static final int MAX_SHOWN = 500;
 	/** How high is a quote: who and the first words */
 	static final int QUOTE = 40;
 
@@ -139,6 +141,8 @@ final class ChatView extends JPanel implements Scrollable {
 	private TypingRow typingRow;
 	private long lastDay = -1;
 	private Row notice;
+	/** Just arrived, shown together: a burst must not stop the window */
+	private final List<ChatMessage> fresh = new ArrayList<ChatMessage>();
 
 	ChatView(Actions actions) {
 		super(null);
@@ -178,6 +182,7 @@ final class ChatView extends JPanel implements Scrollable {
 		bubbles.clear();
 		typingRow = null;
 		lastDay = -1;
+		fresh.clear();
 		all.clear();
 		if (messages != null) {
 			all.addAll(messages);
@@ -203,6 +208,7 @@ final class ChatView extends JPanel implements Scrollable {
 	void clear() {
 		removeAll();
 		bubbles.clear();
+		fresh.clear();
 		all.clear();
 		folded = LinkQuote.fold(all, ChatMessage.VIEW);
 		typingRow = null;
@@ -210,19 +216,43 @@ final class ChatView extends JPanel implements Scrollable {
 	}
 
 	void append(ChatMessage m) {
-		all.add(m);
+		fresh.add(m);
+		if (fresh.size() == 1) {
+			SwingUtilities.invokeLater(this::showFresh);
+		}
+	}
+
+	private void showFresh() {
+		if (fresh.isEmpty()) {
+			return;
+		}
+		all.addAll(fresh);
+		if (fresh.size() > MAX_SHOWN) { // somebody was away for long: as when the chat is opened
+			show(new ArrayList<ChatMessage>(all.subList(all.size() - MAX_SHOWN, all.size())), true);
+			return;
+		}
 		folded = LinkQuote.fold(all, ChatMessage.VIEW);
-		if (folded.lines.isEmpty() || folded.lines.get(folded.lines.size() - 1) != m) {
+		List<ChatMessage> lines = folded.lines.subList(Math.max(0, folded.lines.size() - fresh.size()), folded.lines.size());
+		List<ChatMessage> added = new ArrayList<ChatMessage>();
+		boolean mine = false;
+		for (ChatMessage m : lines) {
+			if (!bubbles.containsKey(m)) {
+				added.add(m);
+				mine |= m.mine;
+			}
+		}
+		fresh.clear();
+		if (added.isEmpty()) {
 			reacted();
 			return;
 		}
 		JScrollBar bar = scroller.getVerticalScrollBar();
-		boolean follow = m.mine || bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 60;
+		boolean follow = mine || bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 60;
 		boolean hadTyping = typingRow != null;
 		if (hadTyping) {
 			remove(typingRow);
 		}
-		addMessage(m);
+		added.forEach(this::addMessage);
 		if (hadTyping) {
 			add(typingRow);
 		}
@@ -253,7 +283,7 @@ final class ChatView extends JPanel implements Scrollable {
 		Bubble b = bubbles.get(m);
 		if (b != null) {
 			b.refresh();
-			relayout();
+			reacted(); // a picture that is ready makes it higher
 		}
 	}
 
@@ -305,16 +335,34 @@ final class ChatView extends JPanel implements Scrollable {
 	/** One line of small text, with its emoji in colour */
 	private static void paintLine(Graphics2D g2, JComponent on, String text, int x, int baseline) {
 		g2.setFont(ChatStyle.small());
-		FontMetrics fm = on.getFontMetrics(ChatStyle.small());
+		paintLine(g2, text, x, baseline);
+	}
+
+	/** One line with the font and the colour of now, and its emoji in colour */
+	static void paintLine(Graphics2D g2, String text, int x, int baseline) {
+		final Font font = g2.getFont();
+		final Color ink = g2.getColor();
+		FontMetrics fm = g2.getFontMetrics();
 		int from = 0;
 		for (int[] e : EmojiFont.find(text)) {
 			g2.drawString(text.substring(from, e[0]), x, baseline);
 			x += fm.stringWidth(text.substring(from, e[0]));
-			EmojiPicker.paint(g2, text.substring(e[0], e[1]), x, baseline - fm.getAscent(), fm.getHeight(), g2.getColor());
+			EmojiPicker.paint(g2, text.substring(e[0], e[1]), x, baseline - fm.getAscent(), fm.getHeight(), ink);
+			g2.setFont(font); // where there is no picture it is drawn with another one
+			g2.setColor(ink);
 			x += fm.getHeight() + 1;
 			from = e[1];
 		}
 		g2.drawString(text.substring(from), x, baseline);
+	}
+
+	/** How long is what {@link #paintLine} draws */
+	static int lineWidth(String text, FontMetrics fm) {
+		int w = fm.stringWidth(text);
+		for (int[] e : EmojiFont.find(text)) {
+			w += fm.getHeight() + 1 - fm.stringWidth(text.substring(e[0], e[1]));
+		}
+		return w;
 	}
 
 	private static String ellipsize(String s, FontMetrics fm, int width) {
@@ -344,6 +392,7 @@ final class ChatView extends JPanel implements Scrollable {
 
 	/** The text of the conversation, for tests and for copying. */
 	String plainText() {
+		showFresh();
 		StringBuilder sb = new StringBuilder();
 		for (Component c : getComponents()) {
 			if (c instanceof Bubble) {
@@ -486,6 +535,7 @@ final class ChatView extends JPanel implements Scrollable {
 		private static final long serialVersionUID = 1L;
 
 		TextBox() {
+			setEditorKit(new AnywhereKit()); // before the rest: it makes a new document
 			setEditable(false);
 			setOpaque(false);
 			setBorder(BorderFactory.createEmptyBorder());
@@ -544,6 +594,22 @@ final class ChatView extends JPanel implements Scrollable {
 			int w = Math.max(1, Math.min(natural, maxWidth));
 			setSize(w, Short.MAX_VALUE);
 			return new Dimension(w, getPreferredSize().height);
+		}
+	}
+
+	/** A word longer than the line (a link) goes on in the next one: otherwise it would make all the text wider than its bubble */
+	private static final class AnywhereKit extends javax.swing.text.StyledEditorKit {
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		public javax.swing.text.ViewFactory getViewFactory() {
+			final javax.swing.text.ViewFactory usual = super.getViewFactory();
+			return e -> javax.swing.text.AbstractDocument.ContentElementName.equals(e.getName()) ? new javax.swing.text.LabelView(e) {
+				@Override
+				public float getMinimumSpan(int axis) {
+					return axis == X_AXIS ? 0 : super.getMinimumSpan(axis);
+				}
+			} : usual.create(e);
 		}
 	}
 
@@ -714,7 +780,7 @@ final class ChatView extends JPanel implements Scrollable {
 					}
 					if (e.getClickCount() == 2 && !m.isFile() && actions.canReply(m)) {
 						actions.reply(m);
-					} else if (!m.transferring && m.data != null) {
+					} else if (!m.transferring && m.hasData()) {
 						if (m.thumb != null) {
 							actions.openImage(m);
 						} else if (m.isFile()) {
@@ -765,7 +831,7 @@ final class ChatView extends JPanel implements Scrollable {
 
 				@Override
 				public void mouseMoved(MouseEvent e) {
-					boolean active = m.isFile() && !m.transferring && m.data != null && card().contains(e.getPoint()) || quotedAt(e.getPoint()) || besideAt(e.getPoint()) >= 0
+					boolean active = m.isFile() && !m.transferring && m.hasData() && card().contains(e.getPoint()) || quotedAt(e.getPoint()) || besideAt(e.getPoint()) >= 0
 							|| chipAt(e.getPoint()) != null;
 					setCursor(Cursor.getPredefinedCursor(active ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
 				}
@@ -919,7 +985,8 @@ final class ChatView extends JPanel implements Scrollable {
 		public String getToolTipText(MouseEvent e) {
 			String emoji = chipAt(e.getPoint());
 			int beside = besideAt(e.getPoint());
-			return emoji != null ? String.join(", ", chips().get(emoji)) : beside == 0 ? I18n.t("chat.react") : beside == 1 ? I18n.t("chat.reply") : null;
+			return emoji != null ? String.join(", ", chips().get(emoji)) : beside == 0 ? I18n.t("chat.react") : beside == 1 ? I18n.t("chat.reply")
+					: m.error != null ? ChatParts.wrap(ChatParts.plainHtml(errorText(m.error)), 400) : null;
 		}
 
 		private void paintAround(Graphics2D g2, int w, int h) {
@@ -985,7 +1052,7 @@ final class ChatView extends JPanel implements Scrollable {
 				if (screept.gui.speech.SpeechBar.isAvailable()) {
 					menu.add(item(I18n.t("toolbar.speak"), () -> actions.read(m)));
 				}
-			} else if (m.data != null && !m.transferring) {
+			} else if (m.hasData() && !m.transferring) {
 				if (m.thumb != null) {
 					menu.add(item(I18n.t("chat.menu_view"), () -> actions.openImage(m)));
 					menu.add(item(I18n.t("chat.menu_save_image"), () -> actions.save(m)));
@@ -1046,8 +1113,15 @@ final class ChatView extends JPanel implements Scrollable {
 			return new Dimension(d.width + BESIDE, d.height + chipsHeight(d.width));
 		}
 
+		/** Room for some reactions side by side, also under a short word */
 		private Dimension cardSize(int viewWidth) {
 			int maxW = Math.max(220, Math.min(560, (int) (viewWidth * 0.74)));
+			Dimension d = contentSize(maxW);
+			int chips = Math.min(5, chips().size());
+			return chips == 0 ? d : new Dimension(Math.max(d.width, Math.min(maxW, 16 + chips * (CHIP_W + 4))), d.height);
+		}
+
+		private Dimension contentSize(int maxW) {
 			if (box != null) {
 				Dimension t = box.measure(maxW - 2 * PAD_X);
 				int w = Math.max(t.width, metaWidth());
@@ -1179,7 +1253,7 @@ final class ChatView extends JPanel implements Scrollable {
 				long pct = m.total <= 0 ? 0 : 100L * m.done / m.total;
 				return I18n.fmt(m.mine ? "chat.file_sending" : "chat.file_receiving", pct) + "  " + ChatStyle.size(m.total);
 			}
-			return ChatStyle.size(m.data == null ? m.total : m.data.length) + (m.data == null ? "  " + I18n.t("chat.file_missing") : "");
+			return ChatStyle.size(m.size()) + (!m.hasData() ? "  " + I18n.t("chat.file_missing") : "");
 		}
 
 		private void paintMeta(Graphics2D g2, int w, int h, boolean onImage) {

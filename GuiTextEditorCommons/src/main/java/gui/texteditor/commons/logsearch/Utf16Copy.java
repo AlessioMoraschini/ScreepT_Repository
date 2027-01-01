@@ -18,7 +18,6 @@
  */
 package gui.texteditor.commons.logsearch;
 
-import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -42,13 +41,59 @@ final class Utf16Copy {
 	private final File copy;
 	/** Bytes of the log already copied, its mark included */
 	private volatile long consumed = 2;
+	private static final String PREFIX = "screept-log";
+	private static final String SUFFIX = ".tmp";
+	private static final long LEFT_MILLIS = 86400000L;
+	/** Says that the copy is in use; the system takes it away whatever way the program ends */
+	private final RandomAccessFile inUse;
 
 	Utf16Copy(File source, boolean bigEndian) throws IOException {
 		this.source = source;
 		this.bigEndian = bigEndian;
 		this.charset = bigEndian ? StandardCharsets.UTF_16BE : StandardCharsets.UTF_16LE;
-		this.copy = File.createTempFile("screept-log", ".tmp");
+		deleteLeft();
+		this.copy = File.createTempFile(PREFIX, SUFFIX);
 		copy.deleteOnExit();
+		this.inUse = lock(copy);
+	}
+
+	/** The copies of a ScreepT that did not end normally: a log in clear must not stay there */
+	private static void deleteLeft() {
+		File[] all = new File(System.getProperty("java.io.tmpdir")).listFiles((dir, name) -> name.startsWith(PREFIX) && name.endsWith(SUFFIX));
+		for (File f : all == null ? new File[0] : all) {
+			if (Math.abs(System.currentTimeMillis() - f.lastModified()) > LEFT_MILLIS) {
+				RandomAccessFile free = lock(f);
+				if (free != null) {
+					close(free);
+					f.delete();
+				}
+			}
+		}
+	}
+
+	/** Far beyond the end, where nobody reads or writes. Null when somebody else has it */
+	private static RandomAccessFile lock(File f) {
+		RandomAccessFile open = null;
+		try {
+			open = new RandomAccessFile(f, "rw");
+			if (open.getChannel().tryLock(Long.MAX_VALUE - 1, 1, false) != null) {
+				return open;
+			}
+		} catch (IOException | java.nio.channels.OverlappingFileLockException e) {
+			// in use
+		}
+		close(open);
+		return null;
+	}
+
+	private static void close(RandomAccessFile f) {
+		try {
+			if (f != null) {
+				f.close();
+			}
+		} catch (IOException e) {
+			// nothing was written through it
+		}
 	}
 
 	File file() {
@@ -61,7 +106,7 @@ final class Utf16Copy {
 
 	/** Adds to the copy what the log has more than the last time; half a character at the end waits for the rest */
 	void update(AtomicBoolean stop) throws IOException {
-		try (RandomAccessFile in = new RandomAccessFile(source, "r"); OutputStream out = new BufferedOutputStream(new FileOutputStream(copy, true))) {
+		try (RandomAccessFile in = new RandomAccessFile(source, "r"); OutputStream out = new FileOutputStream(copy, true)) {
 			byte[] data = new byte[PIECE];
 			in.seek(consumed);
 			while (!stop.get()) {
@@ -77,7 +122,15 @@ final class Utf16Copy {
 				if (whole == 0) {
 					return;
 				}
-				out.write(new String(data, 0, whole, charset).getBytes(StandardCharsets.UTF_8));
+				long good = copy.length();
+				try {
+					out.write(new String(data, 0, whole, charset).getBytes(StandardCharsets.UTF_8));
+				} catch (IOException e) { // the disk is full: what was written of this piece is taken out, or the next try would repeat it
+					try (RandomAccessFile f = new RandomAccessFile(copy, "rw")) {
+						f.setLength(good);
+					}
+					throw e;
+				}
 				consumed += whole;
 				in.seek(consumed);
 			}
@@ -91,6 +144,7 @@ final class Utf16Copy {
 	}
 
 	void delete() {
+		close(inUse);
 		if (!copy.delete()) {
 			copy.deleteOnExit(); // still read by a search that is stopping
 		}

@@ -1,3 +1,29 @@
+## 0.9.136 - 2027-01-01
+
+> Chat sécurisé : réponses, réactions, photos préparées, et plus besoin d'être en ligne ensemble
+
+### New
+- **Chat sécurisé : répondez à un message et réagissez avec un emoji.** Clic droit sur un message. Cela marche aussi avec l'application Android ; les anciennes versions les voient comme du texte.
+- **Chat sécurisé : les photos et les vidéos sont préparées avant de partir** : plus petites si vous voulez, et sans le lieu, la date ni l'appareil photo.
+- **Chat sécurisé : les fichiers et les invitations attendent celui qui n'est pas en ligne** et partent tout seuls, même après la fermeture de ScreepT. Un fichier ou un message en attente peut être arrêté.
+- **En administrateur (Windows), les fichiers glissés depuis l'Explorateur sont acceptés**, et les recherches par nom et par contenu et le filtre de l'arborescence sont plus rapides sur les grands disques NTFS.
+- Le titre et un bouclier en haut à droite montrent avec quels droits tourne ScreepT.
+
+### Improved
+- Code Comparator fonctionne avec Java 17 et suivants.
+- Chat sécurisé : beaucoup de messages à la fois ne bloquent plus la fenêtre, et les fichiers d'un chat enregistré ne sont lus qu'au besoin : moins de mémoire.
+- Chat sécurisé : les anciennes adresses d'un contact qui change souvent de réseau ne s'accumulent plus, la connexion est donc plus rapide.
+
+### Fixed
+- **Chat sécurisé, vie privée :** les photos HEIC, WebP, AVIF, TIFF et RAW pouvaient partir avec le lieu de la prise de vue. Elles sont maintenant nettoyées, ou ScreepT dit qu'il ne peut pas. Le nettoyage est toujours réactivé pour les fichiers suivants.
+- **Chat sécurisé :** un fichier était perdu si vous fermiez le chat pendant son envoi ; les fichiers arrivaient dans un autre ordre ; un long lien rendait tout le message illisible ; un message en attente partait même après sa suppression.
+- **Chat sécurisé :** « Supprimer pour tous » pouvait enlever un autre message avec les mêmes mots ; une réaction pouvait passer à un autre message ; une réponse perdait sa citation quand vous regardiez un autre chat.
+- **Chat sécurisé :** un chat enregistré endommagé est réparé, sans perdre ce qui arrive ensuite.
+- **Redémarrer puis Annuler** avec des fichiers non enregistrés redémarrait quand même. Si vous refusez les droits d'administrateur, ScreepT revient comme avant.
+- **Les textes récupérés après un plantage** ne recouvrent plus un fichier modifié entre-temps : ils s'ouvrent dans leur propre onglet.
+- Image Studio : un JPEG endommagé pouvait être dit propre alors qu'il gardait ses métadonnées.
+- LogSearch : il prévient quand un log UTF-16 n'est affiché qu'en partie parce que le disque est plein, et supprime les copies temporaires laissées par un plantage.
+
 ## 0.9.135 - 2026-12-31
 
 > Plus rien ne se perd : textes non enregistrés, chats, noms et accents

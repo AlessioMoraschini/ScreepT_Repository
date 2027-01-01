@@ -85,6 +85,8 @@ public final class LinkSessionManager implements Closeable {
 	/** An address of a home network answers at once or is not here; used when there is also the server to try */
 	private static final int REDIAL_LAN_MILLIS = 1500;
 	private static final int MAX_ADDRESSES = 6;
+	/** Places where a contact was once and never answered us: a phone that moves would fill the list with them */
+	private static final int MAX_UNTRIED = 2;
 	/** Who made the invite looks at the server every 12 seconds at most */
 	private static final int JOIN_SERVER_MILLIS = 40000;
 	/** The same when the server has not seen them lately: who waits there asks at least this often */
@@ -1196,7 +1198,36 @@ public final class LinkSessionManager implements Closeable {
 	}
 
 	public void stopWaiting(LinkWaitingJoin join) {
+		join.cancelled = true;
 		joins.remove(join);
+	}
+
+	void inviteUsed(LinkInvite invite, boolean group) {
+		joins.used(invite, group);
+	}
+
+	boolean answers(String host, int port) {
+		return LinkDialer.answers(host, port, proxy(), REDIAL_CONNECT_MILLIS);
+	}
+
+	boolean hasContact(String id) {
+		return byId(id) != null;
+	}
+
+	void remove(String contactId) {
+		LinkContact c = byId(contactId);
+		if (c != null) {
+			remove(c);
+		}
+	}
+
+	private LinkContact byId(String id) {
+		for (LinkContact c : contacts()) {
+			if (c.id().equals(id)) {
+				return c;
+			}
+		}
+		return null;
 	}
 
 	void joinEnded(LinkWaitingJoin join, LinkContact contact, Exception problem) {
@@ -1217,10 +1248,12 @@ public final class LinkSessionManager implements Closeable {
 	private LinkContact joined(final LinkConnection connection, LinkInvite invite, String hint, boolean useServer) throws CryptoException {
 		boolean known = known(connection.session().peerStatic()) != null;
 		final LinkContact contact = contactFor(connection.session().peerStatic(), null);
+		inviteUsed(invite, false);
 		if (hint != null && invite.isBehindNat()) {
 			contact.setRelay(hint);
 		} else if (hint != null) {
-			contact.setAddresses(merge(Arrays.asList(hint), contact.addresses()));
+			contact.setAddresses(merge(Arrays.asList(hint), contact));
+			contact.addressWorked(hint, System.currentTimeMillis());
 		}
 		if (known) {
 			contact.forgetPosted(); // see onInviteUsed
@@ -1257,6 +1290,31 @@ public final class LinkSessionManager implements Closeable {
 			}
 		}
 		return out;
+	}
+
+	/** The same, and of the old addresses where this contact never answered us only the last ones stay */
+	static List<String> merge(List<String> fresh, LinkContact contact) {
+		List<String> known = new ArrayList<String>();
+		int untried = 0;
+		for (String address : contact.addresses()) {
+			Object[] hp = LinkNet.splitAddress(address);
+			boolean counts = !fresh.contains(address) && !contact.hasWorked(address) && (hp == null || LinkNet.isLiteral((String) hp[0]));
+			if (!counts || untried++ < MAX_UNTRIED) {
+				known.add(address);
+			}
+		}
+		// still too many: the ones where it answered are the last to go
+		java.util.Set<String> all = new java.util.LinkedHashSet<String>(fresh);
+		all.addAll(known);
+		for (int i = known.size() - 1; i >= 0 && all.size() > MAX_ADDRESSES; i--) {
+			String address = known.get(i);
+			Object[] hp = LinkNet.splitAddress(address);
+			if (!fresh.contains(address) && !contact.hasWorked(address) && (hp == null || LinkNet.isLiteral((String) hp[0]))) {
+				known.remove(i);
+				all.remove(address);
+			}
+		}
+		return merge(fresh, known);
 	}
 
 	private volatile boolean saveNewChats;
@@ -1325,7 +1383,7 @@ public final class LinkSessionManager implements Closeable {
 				return;
 			}
 			// their listening port stays the one of the invite; newer versions say it themselves (TYPE_ADDRESS)
-			setAddresses(contact, merge(Arrays.asList(LinkNet.join(host, (Integer) first[1])), known), contact.relay());
+			setAddresses(contact, merge(Arrays.asList(LinkNet.join(host, (Integer) first[1])), contact), contact.relay());
 		} catch (RuntimeException e) {
 			// a convenience only: never a reason to refuse the connection
 		}
@@ -1706,7 +1764,7 @@ public final class LinkSessionManager implements Closeable {
 			}
 		}
 		LinkContact contact = session.contact;
-		List<String> merged = merge(fresh, contact.addresses());
+		List<String> merged = merge(fresh, contact);
 		if (!merged.equals(contact.addresses())) {
 			setAddresses(contact, merged, contact.relay());
 		}
@@ -1959,6 +2017,14 @@ public final class LinkSessionManager implements Closeable {
 		return Arrays.copyOf(sha256(clean(text).getBytes(StandardCharsets.UTF_8)), 8);
 	}
 
+	/**
+	 * The name of a text in a "delete" request when the same words were written more than once: 1 = the last time. An older version does not
+	 * find the others, and deletes nothing instead of the wrong one.
+	 */
+	public static String deleteName(String text, int back) {
+		return back <= 1 ? text : text + "\n#" + back + " " + text;
+	}
+
 	/** Asks a contact to delete a text we sent (or a file: {@link LinkFiles#deleteMark}), on the line or with a letter. @return false when there is no way to tell it now */
 	public boolean sendDelete(LinkContact contact, String text) {
 		Session session;
@@ -2024,6 +2090,33 @@ public final class LinkSessionManager implements Closeable {
 		}
 		events.stateChanged(contact);
 		return contact.nothingWaits();
+	}
+
+	/**
+	 * Takes back a text that waits for the contact. Can wait for the network: not on the window thread.
+	 *
+	 * @param back 1 = the last of the same texts that wait
+	 * @return false when it has left in the meantime
+	 */
+	public boolean takeBack(final LinkContact contact, final String text, final int back) {
+		final boolean[] done = new boolean[1];
+		mail.alone(contact, () -> {
+			synchronized (contact.flushLock) {
+				done[0] = contact.takeBack(text, back);
+			}
+		});
+		if (done[0]) {
+			persist();
+			events.stateChanged(contact);
+		}
+		return done[0];
+	}
+
+	/** The line of a text that is at the server and not taken yet was deleted here: the next start does not show it again */
+	public void hidePosted(LinkContact contact, String text, int back) {
+		if (contact.hide(text, back)) {
+			persist();
+		}
 	}
 
 	/** Remembers how many messages of this chat the user has not seen, for the next start. */
@@ -2205,9 +2298,15 @@ public final class LinkSessionManager implements Closeable {
 		}
 	}
 
+	/** Who answers says what it knows at once, but at the server each word can take seconds */
+	private static final int LEVEL_MILLIS = 15000;
+
 	private void sendFile(Session session, LinkContact contact, String name, byte[] data, java.util.function.LongConsumer progress) throws IOException {
+		for (long end = System.currentTimeMillis() + LEVEL_MILLIS; !session.levelKnown && !session.closing && System.currentTimeMillis() < end;) {
+			sleep(50); // the line has just come up: it has not said yet what it knows
+		}
 		if (contact.peerLevel() < LinkFiles.LEVEL_FILES) {
-			throw new IOException(LinkFiles.ERR_OLD_PEER);
+			throw new IOException(session.levelKnown ? LinkFiles.ERR_OLD_PEER : LinkFiles.ERR_OFFLINE);
 		}
 		int id = RANDOM.nextInt();
 		synchronized (session.incoming) {
@@ -2867,8 +2966,23 @@ public final class LinkSessionManager implements Closeable {
 		if (demand.shouldKnock(contact)) {
 			mail.knock(contact);
 		}
-		for (String address : demand.tryAddresses(contact) ? contact.addresses() : Collections.<String>emptyList()) {
+		boolean good = false;
+		boolean other = false;
+		Boolean there = null;
+		for (String address : demand.tryAddresses(contact) ? contact.addressesToTry() : Collections.<String>emptyList()) {
 			Object[] hp = LinkNet.splitAddress(address);
+			if (hp != null && LinkNet.isPublicV4((String) hp[0])) {
+				// one where it answered and the last one it had; before spending time on older ones, the server if it is there
+				boolean worked = contact.hasWorked(address);
+				if (worked ? good : other) {
+					there = there == null ? Boolean.valueOf(isOnlineAtServer(contact)) : there;
+					if (there) {
+						continue;
+					}
+				}
+				good |= worked;
+				other |= !worked;
+			}
 			// the last key, then the one before: the other side may not have received the confirmation of the last one
 			for (byte[] key : new byte[][] { contact.latestKeyCopy(), contact.previousKeyCopy() }) {
 				if (hp == null || key == null || closed || isConnected(contact)) {
@@ -2885,6 +2999,7 @@ public final class LinkSessionManager implements Closeable {
 					trouble = LinkTrouble.worse(trouble, LinkTrouble.NOT_RECOGNIZED);
 					continue;
 				}
+				contact.addressWorked(address, System.currentTimeMillis());
 				runSession(contact, connection, true, null);
 				return;
 			}
@@ -3482,7 +3597,7 @@ public final class LinkSessionManager implements Closeable {
 		if (!known.isEmpty() && address.equals(known.get(0))) {
 			return;
 		}
-		setAddresses(contact, merge(Arrays.asList(address), known), contact.relay());
+		setAddresses(contact, merge(Arrays.asList(address), contact), contact.relay());
 	}
 
 	/**

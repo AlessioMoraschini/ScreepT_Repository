@@ -185,6 +185,8 @@ public class LogCliTool implements CliTool {
 			index.startIndexing();
 			while (!index.isComplete())
 				sleep(2);
+			if (index.isPartial())
+				return fail(err, file + ": not enough room in the temporary folder to read this UTF-16 file");
 			if ((from != null || to != null) && !index.hasDates())
 				return fail(err, "no dates found in the lines of this file: --from/--to cannot be used");
 

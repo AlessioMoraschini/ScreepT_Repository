@@ -71,6 +71,8 @@ final class LogFileIndex implements Closeable {
 	private volatile boolean anyLevel;
 	private volatile long indexedBytes;
 	private volatile boolean complete;
+	/** The UTF-8 copy could not be made to the end (no room in the temporary folder): only a part of the log is here */
+	private volatile boolean partial;
 	private volatile boolean closed;
 
 	/** Bytes used to recognize that the file is still the one that was indexed (start and end of the indexed part) */
@@ -142,9 +144,11 @@ final class LogFileIndex implements Closeable {
 	private void updateData() throws IOException {
 		if (utf16 != null) {
 			try {
+				partial = true;
 				utf16.update(stopIndexing);
-				length = data.length();
+				partial = false;
 			} finally {
+				length = data.length();
 				copied.countDown();
 			}
 		}
@@ -160,6 +164,11 @@ final class LogFileIndex implements Closeable {
 
 	boolean isComplete() {
 		return complete;
+	}
+
+	/** Once {@link #isComplete}: a part of the log is missing */
+	boolean isPartial() {
+		return partial;
 	}
 
 	/** Stored level of the line (see {@link LogLevel}), {@link LogLevel#NONE} when unknown */

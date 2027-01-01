@@ -51,13 +51,30 @@ final class RecoveryStore {
 		final File temp;
 		/** Null when the text did not change since the last write */
 		final String text;
+		/** How the file was when its text began to be kept, see {@link #stamp}; empty = not known */
+		final String stamp;
 
 		Entry(String id, File file, File temp, String text) {
+			this(id, file, temp, text, "");
+		}
+
+		Entry(String id, File file, File temp, String text, String stamp) {
 			this.id = id;
 			this.file = file;
 			this.temp = temp;
 			this.text = text;
+			this.stamp = stamp;
 		}
+
+		/** Another program wrote the file after this text was written from it */
+		boolean isFileChanged() {
+			return file != null && file.isFile() && !stamp.isEmpty() && !stamp.equals(stamp(file));
+		}
+	}
+
+	/** Changes when the file is written again; empty without a file */
+	static String stamp(File file) {
+		return file == null || !file.isFile() ? "" : file.lastModified() + "/" + file.length();
 	}
 
 	private static final String LOCK = "lock";
@@ -86,6 +103,7 @@ final class RecoveryStore {
 			}
 			kept.add(e.id + ".txt");
 			index.setProperty(e.id + ".file", e.file == null ? "" : e.file.getAbsolutePath());
+			index.setProperty(e.id + ".stamp", e.stamp);
 			index.setProperty(e.id + ".temp", e.temp == null ? "" : e.temp.getAbsolutePath());
 		}
 		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
@@ -171,8 +189,12 @@ final class RecoveryStore {
 			String id = key.substring(0, key.length() - ".file".length());
 			File text = new File(folder, id + ".txt");
 			if (text.isFile()) {
-				out.add(new Entry(id, path(index.getProperty(key)), path(index.getProperty(id + ".temp")),
-						new String(Files.readAllBytes(text.toPath()), StandardCharsets.UTF_8)));
+				File file = path(index.getProperty(key));
+				String stamp = index.getProperty(id + ".stamp", "");
+				if (stamp.isEmpty() && file != null && file.isFile() && file.lastModified() > text.lastModified()) {
+					stamp = "older"; // kept by a version that did not write it: the file is newer than the copy
+				}
+				out.add(new Entry(id, file, path(index.getProperty(id + ".temp")), new String(Files.readAllBytes(text.toPath()), StandardCharsets.UTF_8), stamp));
 			}
 		}
 		return out;

@@ -1,3 +1,29 @@
+## 0.9.136 - 2027-01-01
+
+> Sicherer Chat: Antworten, Reaktionen, vorbereitete Fotos, und niemand muss gleichzeitig online sein
+
+### New
+- **Sicherer Chat: auf eine Nachricht antworten und mit einem Emoji reagieren.** Rechtsklick auf eine Nachricht. Geht auch mit der Android-App; ältere Versionen sehen es als Text.
+- **Sicherer Chat: Fotos und Videos werden vor dem Senden vorbereitet**: auf Wunsch kleiner, und ohne Ort, Datum und Kamera.
+- **Sicherer Chat: Dateien und Einladungen warten auf den, der nicht online ist**, und gehen von selbst raus, auch nachdem ScreepT geschlossen war. Eine wartende Datei oder Nachricht lässt sich stoppen.
+- **Als Administrator (Windows) lassen sich Dateien aus dem Explorer hineinziehen**, und die Suche nach Name und Inhalt sowie der Baumfilter sind auf großen NTFS-Laufwerken schneller.
+- Der Titel und ein Schild oben rechts zeigen, mit welchen Rechten ScreepT läuft.
+
+### Improved
+- Code Comparator funktioniert mit Java 17 und neuer.
+- Sicherer Chat: viele Nachrichten auf einmal blockieren das Fenster nicht mehr, und die Dateien eines gespeicherten Chats werden nur bei Bedarf gelesen: weniger Speicher.
+- Sicherer Chat: alte Adressen eines Kontakts, der oft das Netz wechselt, sammeln sich nicht mehr an, die Verbindung klappt also schneller.
+
+### Fixed
+- **Sicherer Chat, Privatsphäre:** HEIC-, WebP-, AVIF-, TIFF- und RAW-Fotos konnten mit dem Aufnahmeort rausgehen. Jetzt werden sie bereinigt, oder ScreepT sagt, dass es nicht geht. Für die nächsten Dateien ist das Bereinigen immer wieder an.
+- **Sicherer Chat:** eine Datei ging verloren, wenn der Chat beim Senden geschlossen wurde; Dateien kamen in anderer Reihenfolge an; ein langer Link machte die ganze Nachricht unlesbar; eine wartende Nachricht ging trotz Löschen raus.
+- **Sicherer Chat:** "Für alle löschen" konnte eine andere Nachricht mit denselben Worten entfernen; eine Reaktion konnte zu einer anderen Nachricht springen; eine Antwort verlor ihr Zitat, wenn man einen anderen Chat ansah.
+- **Sicherer Chat:** ein beschädigter gespeicherter Chat wird repariert, ohne das Folgende zu verlieren.
+- **Neustart und dann Abbrechen** bei ungespeicherten Dateien startete trotzdem neu. Wer die Administratorrechte ablehnt, bekommt ScreepT zurück, wie es war.
+- **Nach einem Absturz wiederhergestellte Texte** überdecken keine inzwischen geänderte Datei mehr: sie öffnen sich in einem eigenen Tab.
+- Image Studio: ein beschädigtes JPEG konnte als sauber gelten, obwohl es noch Metadaten hatte.
+- LogSearch: meldet, wenn ein UTF-16-Log wegen voller Festplatte nur zum Teil gezeigt wird, und löscht temporäre Kopien eines Absturzes.
+
 ## 0.9.135 - 2026-12-31
 
 > Nichts geht mehr verloren: ungespeicherte Texte, Chats, Namen und Akzente

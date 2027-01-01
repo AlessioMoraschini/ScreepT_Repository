@@ -107,6 +107,15 @@ final class LinkJoins {
 		return was;
 	}
 
+	/** The same invite was used by hand: there is nothing to wait for any more */
+	void used(LinkInvite invite, boolean group) {
+		for (LinkWaitingJoin j : list()) {
+			if (j.isGroup() == group && j.id().equals(LinkContact.hex(invite.secret()))) {
+				remove(j);
+			}
+		}
+	}
+
 	List<LinkWaitingJoin> list() {
 		synchronized (all) {
 			return new ArrayList<LinkWaitingJoin>(all);
@@ -161,12 +170,23 @@ final class LinkJoins {
 			meeting = true;
 			manager.meetings.incrementAndGet();
 			LinkContact contact = null;
+			boolean knew = manager.hasContact(j.contactId());
+			String group = null;
 			if (j.isGroup()) {
-				manager.groups().join(j.text, j.myName, j.wantHistory, j.useServer);
+				group = manager.groups().join(j.text, j.myName, j.wantHistory, j.useServer).groupIdHex;
 			} else {
 				contact = manager.acceptInvite(j.text, j.useServer);
 			}
 			remove(j);
+			if (j.cancelled) { // given up while the two were meeting
+				if (group != null) {
+					manager.groups().remove(group);
+				}
+				if (!knew) {
+					manager.remove(j.contactId());
+				}
+				return;
+			}
 			manager.joinEnded(j, contact, null);
 		} catch (IOException | CryptoException | RuntimeException e) {
 			// more patient than the first time: the settings may change back, and the phone may come home
@@ -199,13 +219,27 @@ final class LinkJoins {
 		}
 		LinkServerClient server = manager.serverClient();
 		if (server == null || !manager.serverUsable() || !manager.serverUrl().equals(j.invite.server())) {
-			return false;
+			return answers(j.invite);
 		}
 		try {
-			return server.pipePoll(j.invite.relayToken(), 0, 0, 0).peerPresent;
+			if (server.pipePoll(j.invite.relayToken(), 0, 0, 0).peerPresent) {
+				return true;
+			}
 		} catch (IOException e) {
-			return false;
+			// the server does not answer, they may
 		}
+		return answers(j.invite);
+	}
+
+	/** Somebody listens at one of the addresses of the invite: they can meet without the server */
+	private boolean answers(LinkInvite invite) {
+		for (String hint : invite.hints()) {
+			Object[] hp = LinkInvite.isServerHint(hint) ? null : LinkNet.splitAddress(hint);
+			if (hp != null && !LinkTrouble.isElsewhere((String) hp[0]) && manager.answers((String) hp[0], (Integer) hp[1])) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private long pause(LinkWaitingJoin j) {

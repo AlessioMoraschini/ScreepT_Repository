@@ -1414,6 +1414,8 @@ public class LogSearchFrame extends JFrame {
 			} else if (indexing) {
 				state = I18n.t("log.indexing") + percent(idx.progress());
 				active = idx.progress();
+			} else if (idx != null && idx.isPartial()) {
+				state = I18n.t("log.partial");
 			} else if (current != null) {
 				state = current.isCancelled() ? I18n.t("log.search_stopped") : I18n.fmt("app.log_searched_lines", String.format("%,d", current.linesScanned()));
 			} else {

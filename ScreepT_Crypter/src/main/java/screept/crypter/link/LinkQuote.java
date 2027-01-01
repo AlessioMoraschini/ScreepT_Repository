@@ -155,7 +155,7 @@ public final class LinkQuote {
 
 	/** The first words of a message, on one line */
 	static String snippet(String text, String fileName) {
-		String s = LinkSessionManager.clean(fileName == null ? body(text) : FILE + fileName).replaceAll("\\s+", " ").trim();
+		String s = LinkSessionManager.clean(fileName == null ? body(text) : FILE + LinkFiles.safeName(fileName)).replaceAll("\\s+", " ").trim();
 		if (s.length() <= SNIPPET) {
 			return s;
 		}
@@ -175,6 +175,11 @@ public final class LinkQuote {
 
 		/** Null for a text */
 		String file(T line);
+
+		/** Tells two people with the same name apart */
+		default String who(T line) {
+			return author(line);
+		}
 	}
 
 	public static final class Reaction<T> {
@@ -230,7 +235,7 @@ public final class LinkQuote {
 			if (q != null && q.isReaction()) {
 				if (target != null) {
 					Map<String, Reaction<T>> all = out.reactions.computeIfAbsent(target, t -> new LinkedHashMap<String, Reaction<T>>());
-					String who = mine + "/" + author;
+					String who = mine + "/" + view.who(line);
 					all.remove(who);
 					if (!q.emoji.equals(NONE)) {
 						all.put(who, new Reaction<T>(q.emoji, mine, author, line));
@@ -244,6 +249,62 @@ public final class LinkQuote {
 				out.quoted.put(line, target);
 			}
 			begins.computeIfAbsent(name(line, view), k -> new ArrayList<T>()).add(line);
+		}
+		return out;
+	}
+
+	/** A reaction to a message that is not here (any more): nothing of it is shown. Looks from the end, where it nearly always is */
+	public static <T> boolean saysNothing(List<T> lines, Lines<T> view, T reaction) {
+		LinkQuote q = view.file(reaction) == null ? of(view.text(reaction)) : null;
+		if (q == null || !q.isReaction()) {
+			return false;
+		}
+		String meant = view.author(reaction) == null ? (q.own == view.mine(reaction)) + q.snippet : q.snippet;
+		int found = 0;
+		boolean before = false;
+		for (int i = lines.size() - 1; i >= 0; i--) {
+			T line = lines.get(i);
+			if (!before) {
+				before = line == reaction;
+				continue;
+			}
+			LinkQuote own = view.file(line) == null ? of(view.text(line)) : null;
+			if ((own == null || !own.isReaction()) && name(line, view).equals(meant) && ++found == q.back) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The reactions count from the end which one of the same words they mean: when one of those is deleted they have to be written again,
+	 * or they would move to another message.
+	 *
+	 * @return the new text of each reaction that changes
+	 */
+	public static <T> Map<T, String> without(List<T> lines, Lines<T> view, T deleted) {
+		Map<T, String> out = new IdentityHashMap<T, String>();
+		int from = -1;
+		for (int i = 0; i < lines.size(); i++) {
+			from = lines.get(i) == deleted ? i : from;
+		}
+		LinkQuote own = view.file(deleted) == null ? of(view.text(deleted)) : null;
+		if (from < 0 || own != null && own.isReaction()) {
+			return out;
+		}
+		String name = name(deleted, view);
+		int after = 0; // the same words, written after the one that goes away
+		for (T line : lines.subList(from + 1, lines.size())) {
+			LinkQuote q = view.file(line) == null ? of(view.text(line)) : null;
+			if (q == null || !q.isReaction()) {
+				after += name(line, view).equals(name) ? 1 : 0;
+				continue;
+			}
+			String meant = view.author(line) == null ? (q.own == view.mine(line)) + q.snippet : q.snippet;
+			if (meant.equals(name) && q.back > after + 1) {
+				int back = q.back - 1;
+				out.put(line, q.emoji + "\n" + (q.own ? ">> " : "> ") + (back > 1 || ordinal(q.snippet) > 0 ? "#" + back + " " : "") + q.snippet);
+			}
 		}
 		return out;
 	}

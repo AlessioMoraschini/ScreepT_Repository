@@ -40,6 +40,8 @@ final class ReplyBar extends JPanel {
 	private final Quote quote = new Quote();
 	private ChatMessage target;
 	private String chat;
+	/** The answers left half way in the other conversations, as their drafts: {target, who, words} */
+	private final java.util.Map<String, Object[]> others = new java.util.HashMap<String, Object[]>();
 
 	ReplyBar(JTextArea input) {
 		super(new BorderLayout(6, 0));
@@ -64,10 +66,14 @@ final class ReplyBar extends JPanel {
 
 	/** @param chat the conversation it belongs to: elsewhere it is not an answer */
 	void answer(String chat, ChatMessage target, String contact) {
+		show(chat, target, nameOf(target, contact), target.isFile() ? target.preview() : LinkQuote.body(target.text).replace('\n', ' '));
+	}
+
+	private void show(String chat, ChatMessage target, String who, String words) {
 		this.chat = chat;
 		this.target = target;
-		quote.who = nameOf(target, contact);
-		quote.words = target.isFile() ? target.preview() : LinkQuote.body(target.text).replace('\n', ' ');
+		quote.who = who;
+		quote.words = words;
 		setVisible(true);
 		revalidate();
 		repaint();
@@ -81,6 +87,19 @@ final class ReplyBar extends JPanel {
 	/** Another conversation is on the screen */
 	void shown(String now) {
 		if (target != null && !chat.equals(now)) {
+			others.put(chat, new Object[] { target, quote.who, quote.words });
+			clear();
+		}
+		Object[] before = now == null ? null : others.remove(now);
+		if (before != null) {
+			show(now, (ChatMessage) before[0], (String) before[1], (String) before[2]);
+		}
+	}
+
+	/** The conversation is gone */
+	void forget(String gone) {
+		others.remove(gone);
+		if (gone.equals(chat)) {
 			clear();
 		}
 	}

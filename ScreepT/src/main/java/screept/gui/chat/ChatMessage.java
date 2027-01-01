@@ -29,20 +29,30 @@ final class ChatMessage {
 
 	final boolean mine;
 	final long time;
-	final String text;
+	/** Changes only for a reaction, see {@link LinkQuote#without} */
+	String text;
 	/** Null for a text. */
-	final String fileName;
+	String fileName;
 	/** Its id in the group it belongs to; null in a chat between two */
 	String groupLine;
 	/** Who wrote it in the group, me too; null in a chat between two */
 	String author;
+	/** The key of who wrote it in the group */
+	String authorId;
+	/** The bytes of a file, when they are in memory: see {@link #bytes} */
 	volatile byte[] data;
+	/** How the line is on the disk, once it is there: a file is read again only when it is needed */
+	private volatile LinkHistory.Entry stored;
+	/** A file that waits since before this start: its copy in the {@link FileOutbox} */
+	volatile java.util.function.Supplier<byte[]> waitingCopy;
 	/** Already written to the saved conversation. */
 	boolean persisted;
 	/** Being written right now. */
 	boolean saving;
 	/** Typed (or, a file, chosen) while the contact was offline: it leaves when they are back. */
 	boolean queued;
+	/** Just written: it is not known yet whether it has left or waits */
+	boolean leaving;
 	/** A file of a saved chat that waits: its name in the {@link FileOutbox} */
 	String waitingId;
 	/** How many times this file left and did not arrive */
@@ -89,6 +99,11 @@ final class ChatMessage {
 		public String file(ChatMessage m) {
 			return m.fileName;
 		}
+
+		@Override
+		public String who(ChatMessage m) {
+			return m.authorId == null ? m.author : m.authorId;
+		}
 	};
 
 	/** What leaves when the user writes {@code text}, answering to {@code to} or to nobody (null) */
@@ -110,10 +125,20 @@ final class ChatMessage {
 		return LinkQuote.reaction(lines, VIEW, to, now);
 	}
 
+	/** What is copied: the answer without the quote, unless it is not the quote of anything (commands, a mail) */
+	static String words(List<ChatMessage> lines, ChatMessage here, ChatMessage m) {
+		return here != null && LinkQuote.fold(lines, VIEW).quoted.get(here) != null ? LinkQuote.body(m.text) : m.text;
+	}
+
+	/** A reaction to a message that is not here (any more): nothing of it is shown */
+	static boolean saysNothing(List<ChatMessage> lines, ChatMessage m) {
+		return LinkQuote.saysNothing(lines, VIEW, m);
+	}
+
 	static ChatMessage of(LinkHistory.Entry e) {
 		ChatMessage m = new ChatMessage(e.mine, e.time, e.text, e.fileName);
-		m.data = e.data;
-		m.total = e.data == null ? 0 : e.data.length;
+		m.stored = e;
+		m.total = e.size;
 		m.done = m.total;
 		m.persisted = true;
 		return m;
@@ -123,23 +148,66 @@ final class ChatMessage {
 		return fileName != null;
 	}
 
+	/** The file is here, in memory or on the disk */
+	boolean hasData() {
+		LinkHistory.Entry e = stored;
+		return data != null || waitingCopy != null || e != null && e.hasBytes();
+	}
+
+	/** The file, maybe read from the disk now: not on the window thread. Null when it is gone */
+	byte[] bytes() {
+		byte[] here = data;
+		java.util.function.Supplier<byte[]> copy = waitingCopy;
+		LinkHistory.Entry e = stored;
+		return here != null ? here : copy != null ? copy.get() : e == null ? null : e.bytes();
+	}
+
+	long size() {
+		byte[] here = data;
+		return here == null ? total : here.length;
+	}
+
+	/** It is in the saved conversation: the bytes do not have to stay in memory */
+	void stored(LinkHistory.Entry e) {
+		stored = e;
+		persisted = true;
+		if (e.hasBytes()) {
+			total = e.size;
+			data = null;
+			waitingCopy = null;
+		}
+	}
+
+	void change(String newText) {
+		text = newText;
+		stored = null;
+		persisted = false;
+	}
+
 	/** What tells who wrote this line that it was read: the same on both sides, also on Android */
 	String readMark() {
-		return screept.crypter.link.LinkSessionManager.readMark(isFile() ? "file:" + (data == null ? total : data.length) : text);
+		return screept.crypter.link.LinkSessionManager.readMark(isFile() ? "file:" + size() : text);
 	}
 
 	/** What names this line when the contact is asked to delete it: the same on both sides */
 	String deleteName() {
-		return isFile() ? screept.crypter.link.LinkFiles.deleteMark(fileName, data == null ? total : data.length) : text;
+		return isFile() ? screept.crypter.link.LinkFiles.deleteMark(fileName, size()) : text;
 	}
 
 	/** Part of the saved conversation only when whole and not failed. */
 	boolean saveable() {
-		return !persisted && !saving && !transferring && error == null && (!isFile() || data != null && !queued);
+		return !persisted && !saving && belongs();
 	}
 
+	/** It has its place in the saved conversation, already written or not */
+	boolean belongs() {
+		return !transferring && error == null && (!isFile() || !queued && (stored != null || hasData()));
+	}
+
+	/** Can read the file from the disk */
 	LinkHistory.Entry toEntry() {
-		return new LinkHistory.Entry(mine, time, text, fileName, data);
+		LinkHistory.Entry e = stored;
+		return e != null ? e : new LinkHistory.Entry(mine, time, text, fileName, isFile() ? bytes() : null);
 	}
 
 	/** What to show in the list of contacts under the name; empty for a reaction taken back. */

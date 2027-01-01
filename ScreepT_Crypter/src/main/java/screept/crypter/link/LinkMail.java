@@ -399,6 +399,11 @@ final class LinkMail {
 
 	/** @param unconfirmed how long a text must have been on a line without an answer to be left too */
 	private void post(LinkContact c, long unconfirmed) {
+		alone(c, () -> postNow(c, unconfirmed));
+	}
+
+	/** Does something while nothing of this contact is being left at the server. Can wait for the network. */
+	void alone(LinkContact c, Runnable work) {
 		synchronized (c.owed) { // one at a time for each contact
 			while (c.posting) {
 				try {
@@ -411,7 +416,7 @@ final class LinkMail {
 			c.posting = true;
 		}
 		try {
-			postNow(c, unconfirmed);
+			work.run();
 		} finally {
 			synchronized (c.owed) {
 				c.posting = false;

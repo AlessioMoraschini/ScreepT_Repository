@@ -38,7 +38,10 @@ import screept.crypter.link.LinkVideo;
 final class OutgoingFile {
 
 	enum Kind {
-		PICTURE, VIDEO, OTHER
+		PICTURE, VIDEO,
+		/** A picture of a kind that cannot be opened here: it can only leave as it is, or without what is written in it */
+		PHOTO,
+		OTHER
 	}
 
 	/** The longest side; 0 = as it is. The same as on Android */
@@ -92,7 +95,9 @@ final class OutgoingFile {
 
 	private static Kind kindOf(File file) {
 		String name = file.getName().toLowerCase(Locale.ROOT);
-		return ImageEdit.isImageFile(file) ? Kind.PICTURE : name.matches(".*\\.(mp4|m4v|mov|3gp|3g2|mkv|webm|avi|wmv|mpg|mpeg|mts)") ? Kind.VIDEO : Kind.OTHER;
+		return ImageEdit.isImageFile(file) ? Kind.PICTURE
+				: name.matches(".*\\.(heic|heif|hif|avif|webp|jxl|jp2|tiff?|dng|cr2|cr3|crw|nef|nrw|arw|srf|sr2|orf|rw2|raf|pef|srw|x3f|rwl|3fr|iiq|erf|mef|mos|kdc|dcr|insp)") ? Kind.PHOTO
+				: name.matches(".*\\.(mp4|m4v|mov|3gp|3g2|mkv|webm|avi|wmv|mpg|mpeg|mts)") ? Kind.VIDEO : Kind.OTHER;
 	}
 
 	void choose(int side, int quality, boolean clean) {
@@ -138,6 +143,13 @@ final class OutgoingFile {
 				throw new NotCleaned();
 			}
 			return new Ready(fresh("video") + extension(), safe);
+		}
+		if (kind == Kind.PHOTO && c.clean) {
+			MetadataStripper.Result r = MetadataStripper.process(data, new MetadataStripper.Options());
+			if (!r.supported) {
+				throw new NotCleaned();
+			}
+			return new Ready(fresh("photo") + extension(), r.changed() ? r.output : data);
 		}
 		if (kind != Kind.PICTURE) {
 			return new Ready(file.getName(), data);

@@ -136,6 +136,12 @@ final class LinkStore {
 			LinkContact contact = new LinkContact(p.getProperty(c + "name", "?"), b64(peer), b64(p.getProperty(c + "latest")));
 			contact.previousKey = b64(p.getProperty(c + "previous"));
 			contact.setAddresses(split(p.getProperty(c + "addresses", "")));
+			for (String w : split(p.getProperty(c + "worked", ""))) {
+				int at = w.lastIndexOf('=');
+				if (at > 0) {
+					contact.addressWorked(w.substring(0, at), longOf(w.substring(at + 1)));
+				}
+			}
 			contact.setRelay(p.getProperty(c + "relay", ""));
 			contact.setVerified("true".equals(p.getProperty(c + "verified")));
 			contact.setPersistent("true".equals(p.getProperty(c + "persist")));
@@ -267,6 +273,7 @@ final class LinkStore {
 			p.setProperty(c + "name", contact.name());
 			p.setProperty(c + "static", b64(contact.peerStatic()));
 			p.setProperty(c + "addresses", join(contact.addresses()));
+			p.setProperty(c + "worked", join(contact.workedToSave()));
 			p.setProperty(c + "relay", contact.relay());
 			p.setProperty(c + "verified", String.valueOf(contact.isVerified()));
 			p.setProperty(c + "persist", String.valueOf(contact.isPersistent()));
@@ -407,6 +414,9 @@ final class LinkStore {
 		p.setProperty(key + ".id", sent.id);
 		p.setProperty(key + ".time", String.valueOf(sent.time));
 		p.setProperty(key + ".at", (sent.plain ? "plain" : String.valueOf(sent.postedAt)));
+		if (sent.hidden) {
+			p.setProperty(key + ".hidden", "true");
+		}
 	}
 
 	private static LinkContact.Sent sent(Properties p, String key, String text) {
@@ -415,6 +425,7 @@ final class LinkStore {
 		String at = p.getProperty(key + ".at", "plain"); // from a version without ids: nobody knows if it had left
 		sent.plain = at.equals("plain") && key.contains("doubt");
 		sent.postedAt = sent.plain ? 0 : longOf(at);
+		sent.hidden = "true".equals(p.getProperty(key + ".hidden"));
 		return sent;
 	}
 

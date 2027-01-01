@@ -150,6 +150,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	/** The group is not shown any more (deleted) */
 	void forget(String groupId) {
 		drafts.remove(groupId);
+		replyBar.forget(groupId);
 		if (groupId.equals(id)) {
 			id = null;
 			shownGroup = null;
@@ -199,6 +200,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 		ChatMessage m = new ChatMessage(l.mine, l.time, l.text, null);
 		m.groupLine = l.id;
 		m.author = l.author;
+		m.authorId = l.authorId;
 		return m;
 	}
 
@@ -541,6 +543,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 
 	@Override
 	public void copy(ChatMessage message) {
-		copyText(LinkQuote.body(message.text));
+		List<ChatMessage> lines = lines();
+		copyText(ChatMessage.words(lines, same(lines, message), message));
 	}
 }

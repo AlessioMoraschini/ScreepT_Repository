@@ -65,14 +65,19 @@ public final class AdminStarter {
 		String folder = starter.getCanonicalFile().getParentFile().getPath();
 		String verb = asAdministrator ? " -Verb RunAs" : "";
 
+		String start;
 		if (path.toLowerCase().endsWith(".bat")) {
 			// cmd /c ""C:\path with spaces\ScreepT.bat""
-			return "$ErrorActionPreference='Stop'\r\n"
-					+ "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c \"\"" + quote(path) + "\"\"' -WorkingDirectory '" + quote(folder) + "'"
-					+ verb + " -WindowStyle Minimized\r\n";
+			start = "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c \"\"" + quote(path) + "\"\"' -WorkingDirectory '" + quote(folder) + "'"
+					+ "%s -WindowStyle Minimized";
+		} else {
+			start = "Start-Process -FilePath '" + quote(path) + "' -WorkingDirectory '" + quote(folder) + "'%s";
 		}
-		return "$ErrorActionPreference='Stop'\r\n"
-				+ "Start-Process -FilePath '" + quote(path) + "' -WorkingDirectory '" + quote(folder) + "'" + verb + "\r\n";
+		int at = start.lastIndexOf("%s");
+		String normally = start.substring(0, at) + start.substring(at + 2);
+		String wanted = start.substring(0, at) + verb + start.substring(at + 2);
+		// "No" to the question of Windows: ScreepT has already closed, it comes back as it was
+		return "$ErrorActionPreference='Stop'\r\n" + (asAdministrator ? "try { " + wanted + " } catch { " + normally + " }\r\n" : wanted + "\r\n");
 	}
 
 	/** Inside a PowerShell single quoted string a quote is doubled */

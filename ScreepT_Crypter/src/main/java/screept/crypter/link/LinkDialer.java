@@ -126,6 +126,15 @@ public final class LinkDialer {
 		}
 	}
 
+	/** Somebody listens there; who it is, only the handshake can tell */
+	static boolean answers(String host, int port, Proxy proxy, int connectMillis) {
+		try (Socket s = open(host, port, proxy, connectMillis)) {
+			return true;
+		} catch (IOException | RuntimeException e) {
+			return false;
+		}
+	}
+
 	private static Socket open(String host, int port, Proxy proxy, int connectMillis) throws IOException {
 		Socket socket = proxy == null ? new Socket() : new Socket(proxy);
 		socket.setTcpNoDelay(true);

@@ -311,6 +311,9 @@ public final class LinkGroups {
 			}
 			sendJoins(e.via); // the session may have started before we knew this contact is the one who invites us
 		}
+		if (!invite.linkInvite().isEmpty()) {
+			manager.inviteUsed(LinkInvite.parse(invite.linkInvite()), true);
+		}
 		events.groupsChanged();
 		relayKick();
 		synchronized (this) {

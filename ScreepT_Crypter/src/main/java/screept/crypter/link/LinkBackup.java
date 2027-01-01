@@ -120,9 +120,10 @@ public final class LinkBackup {
 				out.writeLong(e.time);
 				writeBytes(out, (e.isFile() ? e.fileName : e.text).getBytes(StandardCharsets.UTF_8));
 				if (e.isFile()) {
-					out.writeBoolean(e.data != null);
-					if (e.data != null) {
-						writeBytes(out, e.data);
+					byte[] data = e.bytes();
+					out.writeBoolean(data != null);
+					if (data != null) {
+						writeBytes(out, data);
 					}
 				}
 			});

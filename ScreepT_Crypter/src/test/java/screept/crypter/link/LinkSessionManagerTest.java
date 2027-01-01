@@ -341,6 +341,72 @@ public class LinkSessionManagerTest {
 	}
 
 	@Test(timeout = 120000)
+	public void aTextThatWaitsCanBeTakenBack() throws Exception {
+		LinkContact[] c = pair();
+		final LinkContact a = c[0], b = c[1];
+		alice.disconnect(a);
+		waitFor("offline", () -> a.state() == LinkContact.State.OFFLINE && b.state() == LinkContact.State.OFFLINE);
+		for (String s : new String[] { "same", "secret", "same" }) {
+			assertFalse(alice.send(a, s));
+		}
+		assertTrue(alice.takeBack(a, "secret", 1));
+		assertTrue(alice.takeBack(a, "same", 2));
+		assertFalse("not there any more", alice.takeBack(a, "secret", 1));
+		assertEquals(Arrays.asList("same"), a.queuedTexts());
+		bob.connectNow(b);
+		assertEquals("same", bobEvents.texts.poll(20, TimeUnit.SECONDS));
+		waitFor("delivery", () -> a.queued() == 0);
+		assertFalse("it has left", alice.takeBack(a, "same", 1));
+		assertNull(bobEvents.texts.poll(1, TimeUnit.SECONDS));
+	}
+
+	@Test(timeout = 120000)
+	public void anInviteUsedByHandWaitsNoMore() throws Exception {
+		LinkInvite invite = inviteFromAlice();
+		bob.waitForInviter(invite.toText(), null, false, false, null);
+		assertEquals(1, bob.waitingJoins().size());
+		bob.acceptInvite(invite.toText());
+		assertEquals(0, bob.waitingJoins().size());
+	}
+
+	/** The server of the invite is down, who made it is at its address */
+	@Test(timeout = 120000)
+	public void aWaitingInviteAlsoTriesTheAddress() throws Exception {
+		int before = LinkJoins.firstPause;
+		LinkJoins.firstPause = 1000;
+		try {
+			int free;
+			try (java.net.ServerSocket s = new java.net.ServerSocket(0)) {
+				free = s.getLocalPort();
+			}
+			String dead = "http://127.0.0.1:" + free + "/v1";
+			bob.saveServerSettings(dead, "", "", false);
+			LinkInvite plain = inviteFromAlice();
+			LinkInvite invite = new LinkInvite(false, plain.expiresAtSeconds(), plain.fingerprint(), plain.secret(), Arrays.asList(LOCAL + ":" + alice.listenPort(), LinkInvite.serverHint(dead)));
+			bob.waitForInviter(invite.toText(), null, false, true, null);
+			waitFor("the contact", () -> bob.contacts().size() == 1 && bob.waitingJoins().isEmpty());
+		} finally {
+			LinkJoins.firstPause = before;
+		}
+	}
+
+	/** A phone that changes network all the time does not push out the address where it answers, and that one is called first */
+	@Test
+	public void placesWhereAContactNeverAnsweredDoNotPileUp() throws Exception {
+		LinkContact[] c = pair();
+		LinkContact b = c[1];
+		String home = LOCAL + ":" + alice.listenPort();
+		assertEquals(home, b.addressesToTry().get(0));
+		for (int i = 1; i < 30; i++) {
+			alice.close();
+			bob.setAddresses(b, LinkSessionManager.merge(Arrays.asList("93.0.0." + i + ":1"), b), "");
+		}
+		assertEquals(Arrays.asList("93.0.0.29:1", "93.0.0.28:1", "93.0.0.27:1", home), b.addresses());
+		assertEquals(Arrays.asList(home, "93.0.0.29:1", "93.0.0.28:1", "93.0.0.27:1"), b.addressesToTry());
+		assertEquals(Arrays.asList(home + "=x"), Arrays.asList(b.workedToSave().get(0).replaceAll("=\\d+$", "=x")));
+	}
+
+	@Test(timeout = 120000)
 	public void stateSurvivesRestartOnlyWithTheSameIdentity() throws Exception {
 		LinkContact[] c = pair();
 		byte[] key = c[0].latestKeyCopy();

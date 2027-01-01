@@ -234,6 +234,90 @@ public class LinkFilesAndHistoryTest {
 		assertEquals(0, dir.listFiles(f -> f.getName().startsWith("link_chat_")).length);
 	}
 
+	private static LinkHistory.Entry text(long time, String text) {
+		return new LinkHistory.Entry(true, time, text, null, null);
+	}
+
+	private static String texts(List<LinkHistory.Entry> lines) {
+		StringBuilder sb = new StringBuilder();
+		for (LinkHistory.Entry e : lines) {
+			sb.append(e.isFile() ? e.fileName : e.text).append(' ');
+		}
+		return sb.toString().trim();
+	}
+
+	private File logOf(String id) {
+		return dir.listFiles(f -> f.getName().endsWith(".hist"))[0];
+	}
+
+	private int blobs() {
+		return dir.listFiles(f -> f.getName().startsWith("link_chat_") && f.getName().endsWith(".blob")).length;
+	}
+
+	/** Power cut while a message was being written: what comes after it is not lost, whichever record was hit */
+	@Test
+	public void whatIsSavedAfterAnInterruptedWriteIsRead() throws Exception {
+		Identity me = Identity.generate();
+		String id = "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12";
+		new LinkHistory(dir, me).append(id, Arrays.asList(text(1, "one"), text(2, "two")), null);
+		byte[] good = Files.readAllBytes(logOf(id).toPath());
+		for (int lost : new int[] { 1, 10, 50, good.length / 2 + 5, good.length - 3, good.length - 45 }) {
+			Files.write(logOf(id).toPath(), Arrays.copyOf(good, good.length - lost));
+			String before = texts(new LinkHistory(dir, me).lines(id));
+			new LinkHistory(dir, me).append(id, Arrays.asList(text(3, "three")), null);
+			new LinkHistory(dir, me).append(id, Arrays.asList(text(4, "four")), null);
+			assertEquals(lost + " lost", (before + " three four").trim(), texts(new LinkHistory(dir, me).lines(id)));
+		}
+		// written by a version that added after the broken piece: it comes back
+		byte[] broken = Arrays.copyOf(good, good.length / 2 - 20);
+		byte[] both = Arrays.copyOf(broken, broken.length + good.length);
+		System.arraycopy(good, 0, both, broken.length, good.length);
+		Files.write(logOf(id).toPath(), both);
+		assertEquals("one two", texts(new LinkHistory(dir, me).lines(id)));
+		// a damaged byte in the first message
+		byte[] spot = good.clone();
+		spot[30] ^= 1;
+		Files.write(logOf(id).toPath(), spot);
+		assertEquals("two", texts(new LinkHistory(dir, me).lines(id)));
+	}
+
+	@Test
+	public void aLongChatIsReadWithoutItsFilesAndRewrittenWhole() throws Exception {
+		Identity me = Identity.generate();
+		String id = "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12";
+		byte[] pic = new byte[5000];
+		new Random(3).nextBytes(pic);
+		LinkHistory history = new LinkHistory(dir, me);
+		List<LinkHistory.Entry> stored = history.append(id, Arrays.asList(text(1, "one"), new LinkHistory.Entry(false, 2, "", "a.png", pic),
+				new LinkHistory.Entry(false, 3, "", "b.png", new byte[7])), null);
+		assertEquals(null, stored.get(1).data);
+		assertArrayEquals(pic, stored.get(1).bytes());
+		List<LinkHistory.Entry> lines = new LinkHistory(dir, me).lines(id);
+		assertEquals(null, lines.get(1).data);
+		assertEquals(5000, lines.get(1).size);
+		assertTrue(lines.get(1).hasBytes());
+		assertEquals(2, blobs());
+
+		// one message less: the files that stay are not written again, the one that goes away is deleted
+		lines = new LinkHistory(dir, me).rewrite(id, Arrays.asList(lines.get(1), text(4, "new")));
+		assertEquals(1, blobs());
+		assertArrayEquals(pic, lines.get(0).bytes());
+		lines = new LinkHistory(dir, me).load(id);
+		assertEquals("a.png new", texts(lines));
+		assertArrayEquals(pic, lines.get(0).data);
+
+		// the file is gone: the line stays, also after another rewrite
+		dir.listFiles(f -> f.getName().startsWith("link_chat_") && f.getName().endsWith(".blob"))[0].delete();
+		lines = new LinkHistory(dir, me).lines(id);
+		assertFalse(lines.get(0).hasBytes());
+		history.rewrite(id, lines);
+		lines = new LinkHistory(dir, me).lines(id);
+		assertEquals("a.png new", texts(lines));
+		assertEquals(5000, lines.get(0).size);
+		history.rewrite(id, new ArrayList<LinkHistory.Entry>());
+		assertFalse(history.exists(id));
+	}
+
 	@Test
 	public void persistentFlagIsSavedInTheState() throws Exception {
 		LinkContact[] c = pair();

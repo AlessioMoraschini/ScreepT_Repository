@@ -103,6 +103,8 @@ public final class LinkContact {
 		long postedAt;
 		/** It left on a line without its id: a letter could show it twice */
 		boolean plain;
+		/** Deleted from the screen after it was left at the server: it is not shown again */
+		boolean hidden;
 
 		Sent(String text) {
 			this(text, newId(), System.currentTimeMillis());
@@ -319,12 +321,48 @@ public final class LinkContact {
 		}
 	}
 
+	/**
+	 * Takes back a text that is still only here.
+	 *
+	 * @param back 1 = the last of the same texts
+	 * @return false when it is not there any more, or may have left already
+	 */
+	boolean takeBack(String text, int back) {
+		synchronized (queue) {
+			int found = 0;
+			for (int i = queue.size() - 1; i >= 0; i--) {
+				Sent s = queue.get(i);
+				if (s.postedAt == 0 && s.text.equals(text) && ++found == back) {
+					queue.remove(i);
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	/** The line of a text that is at the server was deleted here: it arrives all the same, but it does not come back on the screen */
+	boolean hide(String text, int back) {
+		synchronized (queue) {
+			List<Sent> all = pending();
+			int found = 0;
+			for (int i = all.size() - 1; i >= 0; i--) {
+				Sent s = all.get(i);
+				if (s.postedAt != 0 && !s.hidden && s.text.equals(text) && ++found == back) {
+					s.hidden = true;
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
 	/** Our texts that are at the server and that the contact has not confirmed yet, oldest first */
 	public List<String> postedTexts() {
 		synchronized (queue) {
 			List<String> out = new ArrayList<String>();
 			for (Sent s : pending()) {
-				if (s.postedAt != 0) {
+				if (s.postedAt != 0 && !s.hidden) {
 					out.add(s.text);
 				}
 			}
@@ -405,6 +443,43 @@ public final class LinkContact {
 
 	synchronized void setAddresses(List<String> list) {
 		this.addresses = new ArrayList<String>(list);
+		worked.keySet().retainAll(addresses);
+	}
+
+	/** An address where it did not answer for so long is a place like any other */
+	private static final long WORKED_MILLIS = 60L * 86400000;
+	/** Where it answered us, and the last time */
+	private final java.util.Map<String, Long> worked = new java.util.HashMap<String, Long>();
+
+	synchronized void addressWorked(String address, long when) {
+		if (addresses.contains(address)) {
+			worked.put(address, when);
+		}
+	}
+
+	synchronized boolean hasWorked(String address) {
+		Long when = worked.get(address);
+		return when != null && System.currentTimeMillis() - when < WORKED_MILLIS;
+	}
+
+	/** In the order to call them: first where it answered, the last place before the others */
+	synchronized List<String> addressesToTry() {
+		List<String> all = new ArrayList<String>(addresses);
+		final java.util.Map<String, Long> when = new java.util.HashMap<String, Long>();
+		for (String a : all) {
+			when.put(a, hasWorked(a) ? worked.get(a) : 0L);
+		}
+		Collections.sort(all, (a, b) -> Long.compare(when.get(b), when.get(a))); // stable: the others stay as they are
+		return all;
+	}
+
+	/** To be saved: address=time */
+	synchronized List<String> workedToSave() {
+		List<String> out = new ArrayList<String>();
+		for (java.util.Map.Entry<String, Long> e : worked.entrySet()) {
+			out.add(e.getKey() + "=" + e.getValue());
+		}
+		return out;
 	}
 
 	/** The contact's handle at the SCPT Link Server (32 hex digits), or empty while unknown. */

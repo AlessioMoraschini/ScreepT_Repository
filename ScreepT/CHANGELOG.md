@@ -6,6 +6,32 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.136 - 2027-01-01
+
+> Secure chat: replies, reactions, photos made ready, and nobody has to be online together
+
+### New
+- **Secure chat: reply to a message and react with an emoji.** Right-click a message. They work with the Android app too; older versions see them as plain text.
+- **Secure chat: photos and videos are made ready before they leave**: smaller if you want, and without the place, the date and the camera written in them.
+- **Secure chat: files and invites wait for who is not online** and leave by themselves, also after ScreepT was closed. You can stop a file or a message that waits.
+- **As administrator (Windows), files dropped from Explorer are accepted**, and the searches by name and by content and the filter of the tree are quicker on big NTFS disks.
+- The title and a shield at the top right show the rights ScreepT runs with.
+
+### Improved
+- Code Comparator works on Java 17 and later.
+- Secure chat: many messages together no longer stop the window, and the files of a saved chat are read only when they are needed: less memory.
+- Secure chat: the old addresses of a contact that changes network often no longer pile up, so connecting is quicker.
+
+### Fixed
+- **Secure chat, privacy:** HEIC, WebP, AVIF, TIFF and RAW photos could leave with the place where they were taken. Now they are cleaned, or ScreepT says that it cannot. Cleaning is always on again for the next files.
+- **Secure chat:** a file was lost if you closed the chat while it was leaving; files arrived in another order; a long link made the whole message unreadable; a waiting message left even after you had deleted it.
+- **Secure chat:** "Delete for everyone" could take away another message with the same words; a reaction could move to another message; a reply lost its quote when you looked at another chat.
+- **Secure chat:** a damaged saved chat is repaired instead of losing what comes after.
+- **Restart, then Cancel** on the unsaved files restarted ScreepT anyway. If you say No to the administrator rights, ScreepT comes back as it was.
+- **Texts recovered after a crash** no longer cover a file that was changed in the meantime: they open in a tab of their own.
+- Image Studio: a damaged JPEG could be said to be clean while it still had its metadata.
+- LogSearch: it says when a UTF-16 log is shown only in part because the disk is full, and deletes the temporary copies left by a crash.
+
 ## 0.9.135 - 2026-12-31
 
 > Nothing gets lost: unsaved texts, chats, names and accents

@@ -1,3 +1,29 @@
+## 0.9.136 - 2027-01-01
+
+> Chat sicura: risposte, reazioni, foto preparate, e non serve essere online insieme
+
+### New
+- **Chat sicura: rispondi a un messaggio e reagisci con un'emoji.** Clic destro su un messaggio. Funzionano anche con l'app Android; le versioni vecchie le vedono come testo.
+- **Chat sicura: foto e video si preparano prima di partire**: più piccoli se vuoi, e senza luogo, data e fotocamera scritti dentro.
+- **Chat sicura: file e inviti aspettano chi non è online** e partono da soli, anche dopo aver chiuso ScreepT. Un file o un messaggio in attesa si può fermare.
+- **Da amministratore (Windows) si possono trascinare i file da Esplora risorse**, e le ricerche per nome e nel contenuto e il filtro dell'albero sono più veloci sui dischi NTFS grandi.
+- Il titolo e uno scudo in alto a destra mostrano con quali permessi gira ScreepT.
+
+### Improved
+- Code Comparator funziona con Java 17 e successivi.
+- Chat sicura: molti messaggi insieme non bloccano più la finestra, e i file di una chat salvata si leggono solo quando servono: meno memoria.
+- Chat sicura: i vecchi indirizzi di chi cambia spesso rete non si accumulano più, quindi ci si collega prima.
+
+### Fixed
+- **Chat sicura, privacy:** le foto HEIC, WebP, AVIF, TIFF e RAW potevano partire con il luogo dello scatto. Ora vengono pulite, oppure ScreepT dice che non può farlo. La pulizia torna sempre attiva per i file successivi.
+- **Chat sicura:** un file andava perso se chiudevi la chat mentre partiva; i file arrivavano in un altro ordine; un link lungo rendeva illeggibile tutto il messaggio; un messaggio in attesa partiva anche dopo averlo eliminato.
+- **Chat sicura:** "Elimina per tutti" poteva togliere un altro messaggio con le stesse parole; una reazione poteva spostarsi su un altro messaggio; una risposta perdeva la citazione se guardavi un'altra chat.
+- **Chat sicura:** una chat salvata che si è rovinata viene riparata, senza perdere ciò che arriva dopo.
+- **Riavvia e poi Annulla** sui file non salvati riavviava lo stesso. Se rispondi No ai permessi di amministratore, ScreepT torna com'era.
+- **I testi recuperati dopo un blocco** non coprono più un file cambiato nel frattempo: si aprono in una scheda a parte.
+- Image Studio: un JPEG rovinato poteva risultare pulito pur avendo ancora i metadati.
+- LogSearch: avvisa quando un log UTF-16 si vede solo in parte perché il disco è pieno, e cancella le copie temporanee rimaste dopo un blocco.
+
 ## 0.9.135 - 2026-12-31
 
 > Non si perde più nulla: testi non salvati, chat, nomi e accenti

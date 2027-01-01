@@ -1,3 +1,29 @@
+## 0.9.136 - 2027-01-01
+
+> Chat seguro: respostas, reações, fotos preparadas, e ninguém precisa estar online ao mesmo tempo
+
+### New
+- **Chat seguro: responda a uma mensagem e reaja com um emoji.** Clique direito numa mensagem. Funciona também com o app Android; as versões antigas veem como texto.
+- **Chat seguro: fotos e vídeos são preparados antes de sair**: menores se quiser, e sem o local, a data e a câmera.
+- **Chat seguro: arquivos e convites esperam quem não está online** e saem sozinhos, também depois de fechar o ScreepT. Um arquivo ou uma mensagem em espera pode ser parado.
+- **Como administrador (Windows) é possível arrastar arquivos do Explorador**, e as buscas por nome e por conteúdo e o filtro da árvore são mais rápidos em discos NTFS grandes.
+- O título e um escudo no alto à direita mostram com quais permissões o ScreepT funciona.
+
+### Improved
+- Code Comparator funciona com Java 17 e posteriores.
+- Chat seguro: muitas mensagens juntas já não bloqueiam a janela, e os arquivos de um chat salvo são lidos só quando necessário: menos memória.
+- Chat seguro: os endereços antigos de quem muda muito de rede já não se acumulam, então a conexão é mais rápida.
+
+### Fixed
+- **Chat seguro, privacidade:** fotos HEIC, WebP, AVIF, TIFF e RAW podiam sair com o local onde foram tiradas. Agora são limpas, ou o ScreepT diz que não consegue. A limpeza volta sempre ativa para os próximos arquivos.
+- **Chat seguro:** um arquivo se perdia se você fechasse o chat enquanto ele saía; os arquivos chegavam em outra ordem; um link longo deixava toda a mensagem ilegível; uma mensagem em espera saía mesmo depois de eliminada.
+- **Chat seguro:** "Eliminar para todos" podia tirar outra mensagem com as mesmas palavras; uma reação podia passar para outra mensagem; uma resposta perdia a citação ao olhar outro chat.
+- **Chat seguro:** um chat salvo que se danificou é reparado, sem perder o que chega depois.
+- **Reiniciar e depois Cancelar** com arquivos não salvos reiniciava mesmo assim. Se você responder Não às permissões de administrador, o ScreepT volta como estava.
+- **Os textos recuperados após uma falha** já não cobrem um arquivo alterado nesse meio tempo: abrem em uma aba própria.
+- Image Studio: um JPEG danificado podia ser dado como limpo ainda com metadados.
+- LogSearch: avisa quando um log UTF-16 é mostrado só em parte porque o disco está cheio, e apaga as cópias temporárias deixadas por uma falha.
+
 ## 0.9.135 - 2026-12-31
 
 > Nada mais se perde: textos não salvos, chats, nomes e acentos

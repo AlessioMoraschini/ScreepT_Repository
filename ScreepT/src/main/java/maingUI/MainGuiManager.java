@@ -73,6 +73,8 @@ public class MainGuiManager {
 		boolean pendingChanges = hasPendingUpdatesOrPlugins();
 		Boolean launcherHidden = pendingChanges ? null : LauncherIniOptions.isLauncherHidden();
 		boolean viaLauncher = false;
+		boolean launcherByDefault = false;
+		boolean launcherOnce = false;
 
 		if (launcherHidden != null && launcherHidden.booleanValue()) {
 			// "Hide launcher at start" is on: ask if the launcher must be shown on this restart
@@ -84,11 +86,8 @@ public class MainGuiManager {
 			if (viaLauncher) {
 				// "Keep as default" writes "hide launcher" = false in the launcher ini (as Generic Options does),
 				// otherwise the launcher is asked to show itself just for the next start
-				if (answer.keepAsDefault) {
-					LauncherIniOptions.setLauncherHidden(false);
-				} else {
-					LauncherIniOptions.setShowLauncherOnce(true);
-				}
+				launcherByDefault = answer.keepAsDefault;
+				launcherOnce = !answer.keepAsDefault;
 			}
 		} else {
 			if(!MainGUI.dialogHelper.yesOrNo(I18n.t("launcher.restart") + GeneralConfig.APPLICATION_SHORT_NAME + adminFlag + " ?")) {
@@ -113,7 +112,15 @@ public class MainGuiManager {
 
 				logger.info("Restart requested: restarting application...");
 
-				closeApplication(999);
+				if (!closeApplication(999)) {
+					logger.info("Restart cancelled: the user wants to stay");
+					return;
+				}
+				if (launcherByDefault) {
+					LauncherIniOptions.setLauncherHidden(false);
+				} else if (launcherOnce) {
+					LauncherIniOptions.setShowLauncherOnce(true);
+				}
 
 				// If there are updates to install then restart has already been triggered
 				if(MainGuiGeneralAppStarter.updatesManager.updatesReadyToInstall.get() && MainGUI.updatesDownloaded != null)
@@ -241,8 +248,9 @@ public class MainGuiManager {
 	 * Close application doing a check and backup of all unsaved data.
 	 * If exit code is 999 then all will be done without effectively exit the program, delegating the exit call to the invoker
 	 * @param exitCode
+	 * @return false when the user preferred to stay: nothing was closed
 	 */
-	public static void closeApplication(int exitCode) {
+	public static boolean closeApplication(int exitCode) {
 
 		logger.info("\n\n => Starting exit procedure...\n\n");
 
@@ -266,13 +274,13 @@ public class MainGuiManager {
 		if(!UnsavedWorkGuard.askUnsavedTextFiles()) {
 			mainFrameScreept.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 			mainFrameScreept.setAlwaysOnTop(false);
-			return;
+			return false;
 		}
 
 		if (staysForChangedTempFiles() || !gui.commons.frameutils.frame.ImageViewerFrame.confirmUnsavedImages()) {
 			mainFrameScreept.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 			mainFrameScreept.setAlwaysOnTop(false);
-			return;
+			return false;
 		}
 
 		// if controls are passed then start real application closing routine
@@ -339,6 +347,7 @@ public class MainGuiManager {
 			EmergencyKillHook.uninstall();
 			System.exit(exitCode);
 		}
+		return true;
 	}
 
 	public static void killApplication(int exitCode) {

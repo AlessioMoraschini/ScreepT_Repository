@@ -22,16 +22,20 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.EOFException;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.Identity;
@@ -41,7 +45,7 @@ import screept.crypter.engine.SecureLink;
  * The saved conversations, one per contact, next to the chat state (never in the application folder). Every record, and
  * every attached file, is sealed on its own with a key derived from the private key of the identity ({@link
  * SecureLink#historyKey}); the log only grows, so saving costs what is new, not the whole conversation. All text is UTF-8.
- * A cut or damaged tail (power loss while writing) is skipped: what came before it is kept.
+ * A cut or damaged record (power loss while writing) is skipped: what came before and after it is kept, and the next save takes it out.
  */
 public final class LinkHistory {
 
@@ -53,19 +57,52 @@ public final class LinkHistory {
 		public final String text;
 		/** Null for a text. */
 		public final String fileName;
-		/** The bytes of the file; null for a text, or when the sealed copy of the file is missing. */
+		/** The bytes of the file; null for a text, when the sealed copy of the file is missing, or when it was not read (see {@link #bytes}). */
 		public final byte[] data;
+		/** How big the file is, also when its bytes were not read */
+		public final long size;
+		/** The sealed copy on the disk; null = there is none */
+		private final File blob;
+		private final byte[] key;
 
 		public Entry(boolean mine, long time, String text, String fileName, byte[] data) {
+			this(mine, time, text, fileName, data, data == null ? 0 : data.length, null, null);
+		}
+
+		private Entry(boolean mine, long time, String text, String fileName, byte[] data, long size, File blob, byte[] key) {
 			this.mine = mine;
 			this.time = time;
 			this.text = text == null ? "" : text;
 			this.fileName = fileName;
 			this.data = data;
+			this.size = size;
+			this.blob = blob;
+			this.key = key;
 		}
 
 		public boolean isFile() {
 			return fileName != null;
+		}
+
+		/** The bytes of the file are here or on the disk */
+		public boolean hasBytes() {
+			return data != null || blob != null;
+		}
+
+		/** The bytes of the file, read now when they are only on the disk; null when they are gone or damaged */
+		public byte[] bytes() {
+			if (data != null || blob == null) {
+				return data;
+			}
+			try {
+				return SecureLink.openLocal(key, Files.readAllBytes(blob.toPath()));
+			} catch (IOException | CryptoException gone) {
+				return null;
+			}
+		}
+
+		private Entry withBytes() {
+			return blob == null ? this : new Entry(mine, time, text, fileName, bytes(), size, blob, key);
 		}
 	}
 
@@ -77,10 +114,17 @@ public final class LinkHistory {
 	private static final int KIND_TEXT = 1;
 	private static final int KIND_FILE = 2;
 	private static final int MAX_RECORD = 64 * 1024 * 1024;
+	/** Nonce, tag and the least a record can hold */
+	private static final int MIN_RECORD = 28 + 14;
+	/** After a damaged record the next good one is looked for: how big it can be, and how much work it is worth */
+	private static final int MAX_LOOKED_FOR = 256 * 1024;
+	private static final long MAX_LOOKING = 64L << 20;
 	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final File dir;
 	private final byte[] key;
+	/** The conversations whose file is known to end with a whole record */
+	private final Set<String> whole = new HashSet<String>();
 
 	public LinkHistory(File dir, Identity me) {
 		this.dir = dir;
@@ -100,93 +144,266 @@ public final class LinkHistory {
 		return log(contactId).isFile();
 	}
 
-	/** Adds the entries to the saved conversation. */
-	public synchronized void append(String contactId, List<Entry> entries, Progress progress) throws IOException, CryptoException {
-		if (!dir.isDirectory() && !dir.mkdirs()) {
-			throw new IOException("Cannot create " + dir);
+	/**
+	 * Adds the entries to the saved conversation: all of them or, when it fails, none.
+	 *
+	 * @return the same entries as they are on the disk, without the bytes of the files
+	 */
+	public synchronized List<Entry> append(String contactId, List<Entry> entries, Progress progress) throws IOException, CryptoException {
+		makeDir();
+		File file = log(contactId);
+		if (!whole.contains(contactId)) {
+			repair(file);
+			whole.add(contactId);
 		}
-		FileOutputStream out = new FileOutputStream(log(contactId), true);
+		long before = file.length();
+		List<Entry> stored = new ArrayList<Entry>();
+		boolean done = false;
 		try {
-			int done = 0;
-			for (Entry e : entries) {
-				ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-				DataOutputStream d = new DataOutputStream(bytes);
-				d.writeByte(e.isFile() ? KIND_FILE : KIND_TEXT);
-				d.writeBoolean(e.mine);
-				d.writeLong(e.time);
-				writeString(d, e.text);
-				if (e.isFile()) {
-					byte[] blobId = new byte[8];
-					RANDOM.nextBytes(blobId);
-					writeString(d, e.fileName);
-					d.writeLong(e.data == null ? 0 : e.data.length);
-					d.write(blobId);
-					if (e.data != null) {
-						File tmp = new File(dir, prefix(contactId) + "_" + hex(blobId) + ".tmp");
-						Files.write(tmp.toPath(), SecureLink.sealLocal(key, e.data));
-						Files.move(tmp.toPath(), blob(contactId, blobId).toPath(), StandardCopyOption.REPLACE_EXISTING);
-					}
-				}
-				byte[] sealed = SecureLink.sealLocal(key, bytes.toByteArray());
-				byte[] framed = new byte[4 + sealed.length];
-				framed[0] = (byte) (sealed.length >>> 24);
-				framed[1] = (byte) (sealed.length >>> 16);
-				framed[2] = (byte) (sealed.length >>> 8);
-				framed[3] = (byte) sealed.length;
-				System.arraycopy(sealed, 0, framed, 4, sealed.length);
-				out.write(framed);
-				out.flush();
-				if (progress != null) {
-					progress.step(++done, entries.size());
+			try (FileOutputStream out = new FileOutputStream(file, true)) {
+				write(out, contactId, entries, stored, progress);
+			}
+			done = true;
+			return stored;
+		} finally {
+			if (!done) {
+				whole.remove(contactId); // looked at again before the next save, if it cannot be cut now
+				dropNew(entries, stored);
+				try (RandomAccessFile f = new RandomAccessFile(file, "rw")) {
+					f.setLength(before);
 				}
 			}
-		} finally {
-			out.close();
 		}
 	}
 
 	/**
-	 * The saved conversation, oldest first.
+	 * Puts these entries in the place of the saved conversation. It is written apart and then takes the place of the old one: whatever
+	 * happens meanwhile, one of the two is there, whole.
+	 *
+	 * @return the same entries as they are on the disk, without the bytes of the files
+	 */
+	public synchronized List<Entry> rewrite(String contactId, List<Entry> entries) throws IOException, CryptoException {
+		if (entries.isEmpty()) {
+			delete(contactId);
+			return new ArrayList<Entry>();
+		}
+		makeDir();
+		File fresh = new File(dir, prefix(contactId) + ".hist.tmp");
+		List<Entry> stored = new ArrayList<Entry>();
+		boolean done = false;
+		try {
+			try (FileOutputStream out = new FileOutputStream(fresh)) {
+				write(out, contactId, entries, stored, null);
+				out.getFD().sync();
+			}
+			Files.move(fresh.toPath(), log(contactId).toPath(), StandardCopyOption.REPLACE_EXISTING);
+			done = true;
+		} finally {
+			if (!done) {
+				dropNew(entries, stored);
+				fresh.delete();
+			}
+		}
+		whole.add(contactId);
+		Set<String> used = new HashSet<String>();
+		for (Entry e : stored) {
+			if (e.blob != null) {
+				used.add(e.blob.getName());
+			}
+		}
+		File[] all = dir.listFiles((d, n) -> n.startsWith(prefix(contactId) + "_") && n.endsWith(".blob") && !used.contains(n));
+		for (File f : all == null ? new File[0] : all) {
+			f.delete();
+		}
+		return stored;
+	}
+
+	private void makeDir() throws IOException {
+		if (!dir.isDirectory() && !dir.mkdirs()) {
+			throw new IOException("Cannot create " + dir);
+		}
+	}
+
+	/** The files written for entries that were not saved after all */
+	private static void dropNew(List<Entry> entries, List<Entry> stored) {
+		for (int i = 0; i < stored.size(); i++) {
+			if (entries.get(i).blob == null && stored.get(i).blob != null) {
+				stored.get(i).blob.delete();
+			}
+		}
+	}
+
+	private void write(OutputStream out, String contactId, List<Entry> entries, List<Entry> stored, Progress progress) throws IOException, CryptoException {
+		for (Entry e : entries) {
+			ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+			DataOutputStream d = new DataOutputStream(bytes);
+			d.writeByte(e.isFile() ? KIND_FILE : KIND_TEXT);
+			d.writeBoolean(e.mine);
+			d.writeLong(e.time);
+			writeString(d, e.text);
+			File blob = null;
+			if (e.isFile()) {
+				blob = e.blob != null ? e.blob : newBlob(contactId);
+				writeString(d, e.fileName);
+				d.writeLong(e.size);
+				d.write(blobId(blob));
+				if (e.blob == null && e.data != null) {
+					File tmp = new File(blob.getPath().replaceFirst("\\.blob$", ".tmp"));
+					try {
+						Files.write(tmp.toPath(), SecureLink.sealLocal(key, e.data));
+						Files.move(tmp.toPath(), blob.toPath(), StandardCopyOption.REPLACE_EXISTING);
+					} finally {
+						tmp.delete();
+					}
+				}
+			}
+			stored.add(new Entry(e.mine, e.time, e.text, e.fileName, null, e.size, e.hasBytes() ? blob : null, key));
+			byte[] sealed = SecureLink.sealLocal(key, bytes.toByteArray());
+			byte[] framed = new byte[4 + sealed.length];
+			framed[0] = (byte) (sealed.length >>> 24);
+			framed[1] = (byte) (sealed.length >>> 16);
+			framed[2] = (byte) (sealed.length >>> 8);
+			framed[3] = (byte) sealed.length;
+			System.arraycopy(sealed, 0, framed, 4, sealed.length);
+			out.write(framed);
+			out.flush();
+			if (progress != null) {
+				progress.step(stored.size(), entries.size());
+			}
+		}
+	}
+
+	private File newBlob(String contactId) {
+		byte[] id = new byte[8];
+		RANDOM.nextBytes(id);
+		return blob(contactId, id);
+	}
+
+	private static byte[] blobId(File blob) {
+		String name = blob.getName();
+		String hex = name.substring(name.lastIndexOf('_') + 1, name.length() - ".blob".length());
+		byte[] id = new byte[8];
+		for (int i = 0; i < id.length; i++) {
+			id[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+		}
+		return id;
+	}
+
+	/**
+	 * The saved conversation, oldest first, with the bytes of every file: for a long one see {@link #lines}.
 	 *
 	 * @throws CryptoException when the file was sealed with another key
 	 */
 	public synchronized List<Entry> load(String contactId) throws IOException, CryptoException {
 		List<Entry> list = new ArrayList<Entry>();
+		for (Entry e : lines(contactId)) {
+			list.add(e.withBytes());
+		}
+		return list;
+	}
+
+	/**
+	 * The saved conversation, oldest first. The files stay on the disk until somebody asks for them ({@link Entry#bytes}).
+	 *
+	 * @throws CryptoException when the file was sealed with another key
+	 */
+	public synchronized List<Entry> lines(String contactId) throws IOException, CryptoException {
+		List<Entry> list = new ArrayList<Entry>();
 		File file = log(contactId);
 		if (!file.isFile()) {
 			return list;
 		}
-		DataInputStream in = new DataInputStream(new ByteArrayInputStream(Files.readAllBytes(file.toPath())));
-		boolean first = true;
-		while (true) {
-			byte[] sealed;
-			try {
-				int length = in.readInt();
-				if (length <= 0 || length > MAX_RECORD) {
-					break;
-				}
-				sealed = new byte[length];
-				in.readFully(sealed);
-			} catch (EOFException cut) {
-				break;
-			}
-			byte[] plain;
-			try {
-				plain = SecureLink.openLocal(key, sealed);
-			} catch (CryptoException bad) {
-				if (first) {
-					throw bad; // not our key
-				}
-				break; // damaged tail
-			}
-			first = false;
+		byte[] all = Files.readAllBytes(file.toPath());
+		Scan scan = new Scan(all);
+		if (scan.isForeign()) {
+			throw new CryptoException("The saved chat belongs to another key");
+		}
+		for (byte[] plain : scan.records) {
 			Entry entry = parse(contactId, plain);
-			if (entry == null) {
-				break;
+			if (entry != null) {
+				list.add(entry);
 			}
-			list.add(entry);
 		}
 		return list;
+	}
+
+	/** What a log holds: the records that open, wherever they are */
+	private final class Scan {
+		final List<byte[]> records = new ArrayList<byte[]>();
+		/** From and to, in the file */
+		final List<int[]> places = new ArrayList<int[]>();
+		boolean damaged;
+		private boolean firstIsWhole;
+		private long work;
+
+		Scan(byte[] all) {
+			int at = 0;
+			while (at < all.length) {
+				byte[] plain = open(all, at, MAX_RECORD);
+				if (plain == null) {
+					firstIsWhole |= at == 0 && length(all, at) >= MIN_RECORD && length(all, at) <= all.length - 4;
+					damaged = true;
+					work = 0;
+					do {
+						at++;
+						plain = open(all, at, MAX_LOOKED_FOR);
+					} while (plain == null && at < all.length && work < MAX_LOOKING);
+					if (plain == null) {
+						return;
+					}
+				}
+				int end = at + 4 + length(all, at);
+				records.add(plain);
+				places.add(new int[] { at, end });
+				at = end;
+			}
+		}
+
+		/** Nothing opens, and not because it was cut */
+		boolean isForeign() {
+			return records.isEmpty() && firstIsWhole;
+		}
+
+		private int length(byte[] all, int at) {
+			return at + 4 > all.length ? -1 : (all[at] & 0xff) << 24 | (all[at + 1] & 0xff) << 16 | (all[at + 2] & 0xff) << 8 | all[at + 3] & 0xff;
+		}
+
+		private byte[] open(byte[] all, int at, int most) {
+			int length = length(all, at);
+			if (length < MIN_RECORD || length > most || length > all.length - at - 4) {
+				return null;
+			}
+			work += length;
+			try {
+				return SecureLink.openLocal(key, Arrays.copyOfRange(all, at + 4, at + 4 + length));
+			} catch (CryptoException notOne) {
+				return null;
+			}
+		}
+	}
+
+	/** A save that was interrupted leaves half a record: what is added after it would not be found any more */
+	private void repair(File file) throws IOException {
+		if (!file.isFile() || file.length() == 0) {
+			return;
+		}
+		byte[] all = Files.readAllBytes(file.toPath());
+		Scan scan = new Scan(all);
+		if (!scan.damaged) {
+			return;
+		}
+		if (scan.isForeign()) { // of another key: never touched, and nothing of ours goes in it
+			Files.move(file.toPath(), new File(file.getPath() + "_" + System.currentTimeMillis() + ".old").toPath());
+			return;
+		}
+		File fresh = new File(file.getPath() + ".tmp");
+		try (FileOutputStream out = new FileOutputStream(fresh)) {
+			for (int[] place : scan.places) {
+				out.write(all, place[0], place[1] - place[0]);
+			}
+			out.getFD().sync();
+		}
+		Files.move(fresh.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
 	}
 
 	private Entry parse(String contactId, byte[] plain) throws IOException {
@@ -202,23 +419,16 @@ public final class LinkHistory {
 			return null;
 		}
 		String name = readString(d);
-		d.readLong();
+		long size = d.readLong();
 		byte[] blobId = new byte[8];
 		d.readFully(blobId);
-		byte[] data = null;
 		File blob = blob(contactId, blobId);
-		if (blob.isFile()) {
-			try {
-				data = SecureLink.openLocal(key, Files.readAllBytes(blob.toPath()));
-			} catch (CryptoException damaged) {
-				data = null;
-			}
-		}
-		return new Entry(mine, time, text, name, data);
+		return new Entry(mine, time, text, name, null, size, blob.isFile() ? blob : null, key);
 	}
 
 	/** Removes the saved conversation and its files. */
 	public synchronized void delete(String contactId) {
+		whole.remove(contactId);
 		final String prefix = prefix(contactId);
 		File[] all = dir.listFiles();
 		if (all != null) {

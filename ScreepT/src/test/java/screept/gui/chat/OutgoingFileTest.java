@@ -208,6 +208,38 @@ public class OutgoingFileTest {
 		assertEquals("hello", text(plain.ready().data));
 	}
 
+	/** Kinds that cannot be opened here: cleaned when it is known how, never sent as if they were clean */
+	@Test
+	public void photosOfOtherKindsAreCleanedOrStay() throws Exception {
+		for (String name : new String[] { "a.heic", "a.HEIF", "a.webp", "a.dng", "a.avif" }) {
+			File f = dir.newFile(name);
+			Files.write(f.toPath(), "not something we can read".getBytes("UTF-8"));
+			OutgoingFile out = new OutgoingFile(f);
+			assertEquals(name, OutgoingFile.Kind.PHOTO, out.kind);
+			out.choose(0, 0, true);
+			try {
+				out.ready();
+				fail(name + " left");
+			} catch (OutgoingFile.NotCleaned expected) {
+				// right
+			}
+			out.choose(0, 0, false);
+			assertEquals(name, out.ready().name);
+		}
+		byte[] exif = "MM\0*\0\0\0\bSECRETO!".getBytes("ISO-8859-1");
+		java.nio.ByteBuffer webp = java.nio.ByteBuffer.allocate(12 + 18 + 8 + exif.length + 18).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+		webp.put("RIFF".getBytes("ISO-8859-1")).putInt(webp.capacity() - 8).put("WEBP".getBytes("ISO-8859-1"));
+		webp.put("VP8X".getBytes("ISO-8859-1")).putInt(10).put(new byte[] { 8, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+		webp.put("VP8L".getBytes("ISO-8859-1")).putInt(10).put(new byte[] { 0x2F, 1, 2, 3, 4, 5, 6, 7, 8, 9 });
+		webp.put("EXIF".getBytes("ISO-8859-1")).putInt(exif.length).put(exif);
+		File f = dir.newFile("IMG_Dalmine.webp");
+		Files.write(f.toPath(), webp.array());
+		OutgoingFile out = new OutgoingFile(f);
+		out.choose(0, 0, true);
+		assertTrue(out.ready().name, out.ready().name.matches("photo-[0-9a-f]{6}\\.webp"));
+		assertFalse(text(out.ready().data).contains("SECRETO"));
+	}
+
 	@Test
 	public void emojiAreFoundInTheTextAndDrawnInColour() {
 		Assume.assumeTrue("only with the font of Windows", EmojiFont.inColour());

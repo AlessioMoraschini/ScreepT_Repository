@@ -59,6 +59,8 @@ public final class CrashRecovery {
 		final String id = java.util.UUID.randomUUID().toString();
 		javax.swing.text.Document document;
 		boolean dirty = true;
+		/** Of the file, when its text began to differ from it; null = to be taken */
+		String stamp;
 
 		@Override
 		public void insertUpdate(DocumentEvent e) {
@@ -87,6 +89,8 @@ public final class CrashRecovery {
 		return t;
 	});
 	private boolean somethingKept;
+	/** Files that somebody else wrote after the copy: their recovered text is in a tab of its own */
+	final List<File> changedFiles = new ArrayList<>();
 	/** Of the writer thread: the last copy did not reach the disk */
 	private boolean writeFailed;
 
@@ -121,7 +125,11 @@ public final class CrashRecovery {
 			new Timer(PERIOD_MS, e -> instance.tick()).start();
 			int found = instance.restore(editor);
 			if (found > 0) {
-				SwingUtilities.invokeLater(() -> MainGUI.dialogHelper.info(I18n.fmt("recovery.text", found), I18n.t("recovery.title")));
+				StringBuilder text = new StringBuilder(I18n.fmt("recovery.text", found));
+				for (File f : instance.changedFiles) {
+					text.append("\n\n").append(I18n.fmt("recovery.file_changed", f.getName()));
+				}
+				SwingUtilities.invokeLater(() -> MainGUI.dialogHelper.info(text.toString(), I18n.t("recovery.title")));
 			}
 		}
 	}
@@ -158,6 +166,10 @@ public final class CrashRecovery {
 		List<Watched> written = new ArrayList<>();
 		for (TabTextEditorObject tab : tabs) {
 			if (!isToKeep(tab)) {
+				Watched saved = watched.get(tab);
+				if (saved != null) {
+					saved.stamp = null; // the next changes start from the file as it is then
+				}
 				continue;
 			}
 			Watched w = watched.computeIfAbsent(tab, t -> new Watched());
@@ -169,7 +181,10 @@ public final class CrashRecovery {
 				w.document.addDocumentListener(w);
 				w.dirty = true;
 			}
-			entries.add(new RecoveryStore.Entry(w.id, tab.loadedFile, tab.tempFile, w.dirty ? tab.textArea.getText() : null));
+			if (w.stamp == null) {
+				w.stamp = RecoveryStore.stamp(tab.loadedFile);
+			}
+			entries.add(new RecoveryStore.Entry(w.id, tab.loadedFile, tab.tempFile, w.dirty ? tab.textArea.getText() : null, w.stamp));
 			if (w.dirty) {
 				w.dirty = false;
 				written.add(w);
@@ -224,7 +239,7 @@ public final class CrashRecovery {
 		return a != null && b != null && FileVarious.getCanonicalFileSafe(a.getPath()).equals(FileVarious.getCanonicalFileSafe(b.getPath()));
 	}
 
-	private static boolean restore(CustomTabbedEditor editor, RecoveryStore.Entry e) {
+	private boolean restore(CustomTabbedEditor editor, RecoveryStore.Entry e) {
 		TabTextEditorObject tab = null;
 		for (TabTextEditorObject open : editor.loadedList.getList()) {
 			if (e.file != null ? same(e.file, open.loadedFile) : same(e.temp, open.tempFile)) {
@@ -250,6 +265,13 @@ public final class CrashRecovery {
 			}
 			if (e.text.equals(tab.textArea.getText())) {
 				return false;
+			}
+			if (e.isFileChanged() && tab.loadedFile != null) { // saving the old text over it would lose what somebody else wrote
+				tab = editor.addTab(null);
+				if (tab == null) {
+					throw new IllegalStateException("no tab for the text of " + e.file);
+				}
+				changedFiles.add(e.file);
 			}
 			tab.textArea.setText(e.text); // as an edit: undo shows the text of the file
 			tab.textArea.setCaretPosition(0);

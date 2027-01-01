@@ -90,7 +90,7 @@ final class SendFilesDialog {
 		}
 		size.setSelectedIndex(remembered("photoSize"));
 		quality.setSelectedIndex(remembered("photoQuality"));
-		clean.setSelected(!"false".equals(memory.get("cleanPhotos")));
+		clean.setSelected(true); // every time: taken off for one file, it must not stay off for the next ones
 		clean.setToolTipText(I18n.t("chat.send_clean_note"));
 		size.addActionListener(e -> changed());
 		quality.addActionListener(e -> changed());
@@ -111,7 +111,6 @@ final class SendFilesDialog {
 			accepted = true;
 			memory.set("photoSize", String.valueOf(size.getSelectedIndex()));
 			memory.set("photoQuality", String.valueOf(quality.getSelectedIndex()));
-			memory.set("cleanPhotos", String.valueOf(clean.isSelected()));
 			d.dispose();
 		});
 		JPanel buttons = new JPanel(new MigLayout("insets 0, gap 8", "push[][]"));
@@ -146,10 +145,10 @@ final class SendFilesDialog {
 	private void showRows() {
 		rows.removeAll();
 		boolean pictures = false;
-		boolean videos = false;
+		boolean others = false;
 		for (final OutgoingFile f : files) {
 			pictures |= f.kind == OutgoingFile.Kind.PICTURE;
-			videos |= f.kind == OutgoingFile.Kind.VIDEO;
+			others |= f.kind == OutgoingFile.Kind.VIDEO || f.kind == OutgoingFile.Kind.PHOTO;
 			JPanel row = new JPanel(new MigLayout("insets 0, gap 8", "[64!, center][grow, fill][][]", "[48!]"));
 			final JLabel small = new JLabel(ChatStyle.icon(ChatStyle.Glyph.FILE, 24, ChatStyle.muted()));
 			row.add(small);
@@ -174,7 +173,7 @@ final class SendFilesDialog {
 			row.add(remove);
 			rows.add(row);
 		}
-		options.setVisible(pictures || videos);
+		options.setVisible(pictures || others);
 		size.setEnabled(pictures);
 		quality.setEnabled(pictures);
 		rows.revalidate();

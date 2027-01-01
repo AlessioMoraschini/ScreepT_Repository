@@ -450,6 +450,29 @@ public class LogFileIndexTest {
 		assertEquals(0, index.resumeLine() % LogFileIndex.BLOCK);
 	}
 
+	/** A log in clear left in the temporary folder by a ScreepT that crashed: only that one goes away */
+	@Test
+	public void oldCopiesOfUtf16LogsAreDeleted() throws IOException {
+		File left = File.createTempFile("screept-log", ".tmp");
+		File recent = File.createTempFile("screept-log", ".tmp");
+		File used = File.createTempFile("screept-log", ".tmp");
+		try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(used, "rw"); java.nio.channels.FileLock lock = in.getChannel().lock(Long.MAX_VALUE - 1, 1, false)) {
+			assertTrue(left.setLastModified(System.currentTimeMillis() - 3 * 86400000L));
+			assertTrue(used.setLastModified(System.currentTimeMillis() - 3 * 86400000L));
+			File file = LogFixtures.write(tmp.getRoot(), "one.log", "\ufeffone\r\ntwo\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_16LE));
+			LogFileIndex index = LogFixtures.index(file);
+			assertFalse(index.isPartial());
+			assertFalse(left.exists());
+			assertTrue("still being written", recent.exists());
+			assertTrue("of another ScreepT", used.exists());
+			index.close();
+		} finally {
+			left.delete();
+			recent.delete();
+			used.delete();
+		}
+	}
+
 	/** Output of PowerShell, SQL Server...: read, searched and followed like the others */
 	@Test
 	public void utf16LogsAreReadSearchedAndFollowed() throws IOException {

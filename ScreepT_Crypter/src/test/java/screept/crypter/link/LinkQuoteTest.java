@@ -178,6 +178,36 @@ public class LinkQuoteTest {
 		assertEquals("me" + HEART, shown(f, group.get(2)));
 	}
 
+	/** The ones after the deleted message count one less, the ones before stay: on reading again nothing moves to other words */
+	@Test
+	public void reactionsStayWhereTheyAreWhenTheSameWordsAreDeleted() {
+		say(false, "ok");
+		say(false, "ok");
+		say(false, "ok");
+		react(true, 0, UP);
+		react(true, 2, HEART);
+		Line last = here.get(2);
+		java.util.Map<Line, String> changed = LinkQuote.without(here, VIEW, last);
+		here.removeAll(LinkQuote.fold(here, VIEW).behind(last));
+		here.remove(last);
+		for (java.util.Map.Entry<Line, String> e : changed.entrySet()) {
+			here.set(here.indexOf(e.getKey()), new Line(e.getKey().mine, null, e.getValue(), null));
+		}
+		LinkQuote.Folded<Line> f = LinkQuote.fold(here, VIEW);
+		assertEquals(2, f.lines.size());
+		assertEquals("me" + UP, shown(f, here.get(0)));
+		assertEquals("", shown(f, here.get(1)));
+		assertTrue("nothing changes for the ones after it", LinkQuote.without(here, VIEW, here.get(0)).isEmpty());
+	}
+
+	@Test
+	public void aFileIsFoundAlsoUnderTheNameItArrivesWith() {
+		here.add(new Line(true, null, "", "x:y?.txt"));
+		there.add(new Line(false, null, "", LinkFiles.safeName("x:y?.txt")));
+		say(true, LinkQuote.reply(here, VIEW, here.get(0), "look at this"));
+		assertSame(there.get(0), LinkQuote.fold(there, VIEW).quoted.get(there.get(1)));
+	}
+
 	@Test
 	public void nobodyIsQuotedForWhatTheyNeverWrote() {
 		say(false, "I will think about it");

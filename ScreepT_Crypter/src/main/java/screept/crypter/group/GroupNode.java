@@ -72,9 +72,12 @@ public final class GroupNode implements GroupTarget {
 		public final boolean mine;
 		public final long time;
 		public final String text;
+		/** The key of who wrote it: two people can have the same name */
+		public final String authorId;
 
-		Line(String id, String author, boolean mine, long time, String text) {
+		Line(String id, String author, boolean mine, long time, String text, String authorId) {
 			this.id = id;
+			this.authorId = authorId;
 			this.author = author;
 			this.mine = mine;
 			this.time = time;
@@ -608,7 +611,7 @@ public final class GroupNode implements GroupTarget {
 				text = null;
 			}
 		}
-		return new Line(event.idHex(), member == null ? "?" : member.name, isMine(event), event.time, text);
+		return new Line(event.idHex(), member == null ? "?" : member.name, isMine(event), event.time, text, Hex.of(event.author));
 	}
 
 	private GroupState state() {

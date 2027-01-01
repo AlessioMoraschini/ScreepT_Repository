@@ -38,6 +38,8 @@ public final class LinkWaitingJoin {
 	long nextTry;
 	long lastTry;
 	boolean trying;
+	/** Given up by the user, maybe while a try was under way */
+	volatile boolean cancelled;
 
 	LinkWaitingJoin(String text, LinkInvite invite, String group, String myName, boolean wantHistory, boolean useServer, String note, long since) {
 		this.text = text;

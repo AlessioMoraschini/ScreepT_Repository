@@ -143,6 +143,47 @@ public class CrashRecoveryTest {
 		assertEquals("nothing comes back twice", 0, root.listFiles().length);
 	}
 
+	/** The text kept is older than what another program wrote: saving it over that would lose the work of somebody */
+	@Test
+	public void aFileWrittenAfterTheCopyIsNotCovered() throws Exception {
+		Assume.assumeFalse("needs a display server (windows are never shown)", GraphicsEnvironment.isHeadless());
+		Assume.assumeTrue(AbstractPluginApplicationApi.getAvailableProviders().isEmpty());
+		fx = GuiTestSupport.open(tmp.newFolder("editor"));
+		File file = tmp.newFile("work.txt");
+		Files.write(file.toPath(), "on disk".getBytes("UTF-8"));
+		fx.conf.getTextEditorOpt().getOpenedFileList().clear();
+		fx.conf.getTextEditorOpt().getOpenedTempFileList().clear();
+		fx.conf.getTextEditorOpt().getOpenedFileList().add(file.getAbsolutePath());
+		String stamp = RecoveryStore.stamp(file);
+		File folder = new File(root, "crashed");
+		Files.createDirectories(folder.toPath());
+		java.util.Properties index = new java.util.Properties();
+		index.setProperty("a.file", file.getAbsolutePath());
+		index.setProperty("a.stamp", stamp);
+		try (java.io.OutputStream out = Files.newOutputStream(new File(folder, "index.properties").toPath())) {
+			index.store(out, null);
+		}
+		Files.write(new File(folder, "a.txt").toPath(), "my old text".getBytes("UTF-8"));
+		assertFalse(RecoveryStore.read(folder).get(0).isFileChanged());
+		Files.write(file.toPath(), "written later by somebody else".getBytes("UTF-8"));
+		assertTrue(RecoveryStore.read(folder).get(0).isFileChanged());
+
+		TextEditor after = GuiTestSupport.edt(() -> new TextEditor(fx.app, fx.conf));
+		CrashRecovery next = new CrashRecovery(root);
+		assertEquals(1, (int) GuiTestSupport.edt(() -> next.restore(after)));
+		assertEquals(Arrays.asList(file), next.changedFiles);
+		GuiTestSupport.edt(() -> {
+			assertEquals("written later by somebody else", tab(after, file).textArea.getText());
+			int mine = 0;
+			for (TabTextEditorObject tab : UnsavedWorkGuard.allTabs(after)) {
+				mine += tab.loadedFile == null && tab.textArea.getText().equals("my old text") && tab.unsaved ? 1 : 0;
+			}
+			assertEquals(1, mine);
+			return null;
+		});
+		next.end();
+	}
+
 	private File waitForIndex() throws Exception {
 		long end = System.currentTimeMillis() + 10000;
 		while (System.currentTimeMillis() < end) {

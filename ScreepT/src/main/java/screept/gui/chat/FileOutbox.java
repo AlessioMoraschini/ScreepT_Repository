@@ -71,6 +71,9 @@ final class FileOutbox {
 		File[] all = dir.listFiles();
 		for (File f : all == null ? new File[0] : all) {
 			String n = f.getName();
+			if (n.startsWith(PREFIX) && n.endsWith(".tmp")) {
+				f.delete(); // half written when ScreepT was stopped
+			}
 			if (!n.startsWith(PREFIX) || !n.endsWith(SUFFIX)) {
 				continue;
 			}
@@ -79,19 +82,33 @@ final class FileOutbox {
 				DataInputStream in = new DataInputStream(new ByteArrayInputStream(plain));
 				String contact = in.readUTF();
 				ChatMessage m = new ChatMessage(true, in.readLong(), "", in.readUTF());
-				m.data = new byte[in.available()];
-				in.readFully(m.data);
-				m.total = m.data.length;
+				m.total = in.available();
 				m.queued = true;
 				m.waitingId = n.substring(PREFIX.length(), n.length() - SUFFIX.length());
+				m.waitingCopy = () -> read(f);
 				kept.add(m.waitingId);
 				out.add(new Waiting(contact, m));
-			} catch (IOException | CryptoException e) {
+			} catch (IOException | CryptoException | OutOfMemoryError e) {
 				// of another key, or damaged
 			}
 		}
 		out.sort((a, b) -> Long.compare(a.message.time, b.message.time));
 		return out;
+	}
+
+	/** The bytes of a file that waits; null when it is not there any more */
+	private byte[] read(File f) {
+		try {
+			DataInputStream in = new DataInputStream(new ByteArrayInputStream(SecureLink.openLocal(key, Files.readAllBytes(f.toPath()))));
+			in.readUTF();
+			in.readLong();
+			in.readUTF();
+			byte[] data = new byte[in.available()];
+			in.readFully(data);
+			return data;
+		} catch (IOException | CryptoException e) {
+			return null;
+		}
 	}
 
 	/** Makes the disk as it has to be: these files and no other. By the id of each one */
@@ -102,8 +119,8 @@ final class FileOutbox {
 			}
 		}
 		for (Map.Entry<String, Waiting> e : wanted.entrySet()) {
-			byte[] data = e.getValue().message.data;
-			if (kept.contains(e.getKey()) || data == null) {
+			byte[] data = kept.contains(e.getKey()) ? null : e.getValue().message.bytes();
+			if (data == null) {
 				continue;
 			}
 			ByteArrayOutputStream plain = new ByteArrayOutputStream(data.length + 300);

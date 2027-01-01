@@ -137,7 +137,7 @@ public class LinkBackupTest {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		LinkBackup.export(alice.manager.savedFiles(), new File(mine, KEY), PASSWORD, out, to -> {
 			for (LinkContact c : alice.manager.contacts()) {
-				for (LinkHistory.Entry e : history.load(c.id())) {
+				for (LinkHistory.Entry e : history.lines(c.id())) { // as the window does: each file is read when its turn comes
 					to.line(c.id(), e);
 				}
 			}

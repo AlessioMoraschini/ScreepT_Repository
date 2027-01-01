@@ -845,7 +845,142 @@ public class LinkChatWindowTest {
 	}
 
 	private void sendFile(String name, int size) throws Exception {
-		GuiTestSupport.call(frame, "sendReady", item("Bob").contact, new OutgoingFile.Ready(name, new byte[size]));
+		File f = new File(dir, name);
+		java.nio.file.Files.write(f.toPath(), new byte[size]);
+		GuiTestSupport.call(frame, "sendNow", item("Bob").contact, java.util.Collections.singletonList(new OutgoingFile(f)));
+	}
+
+	/** The window is closed while a file leaves: it is kept, and leaves the next time */
+	@Test(timeout = 90000)
+	public void aFileThatIsLeavingIsNotLostWhenTheChatCloses() throws Exception {
+		Friend bob = bob();
+		pick("Bob");
+		manager().setPersistent(item("Bob").contact, true);
+		sendFile("big.bin", 45 << 20);
+		waitFor("it is there at once", () -> lines("Bob").size() == 1);
+		close();
+		assertTrue("it had no time to arrive", bob.files.isEmpty());
+		assertEquals(1, waitingFiles());
+		open();
+		assertEquals("big.bin", lines("Bob").get(0).fileName);
+	}
+
+	@Test(timeout = 90000)
+	public void filesLeaveInTheOrderChosen() throws Exception {
+		Friend bob = bob();
+		pick("Bob");
+		List<OutgoingFile> files = new ArrayList<OutgoingFile>();
+		List<String> names = new ArrayList<String>();
+		for (int kb : new int[] { 20000, 5000, 300, 1 }) {
+			File f = new File(dir, "doc" + names.size() + ".zip");
+			Files.write(f.toPath(), new byte[kb * 1024]);
+			files.add(new OutgoingFile(f));
+			names.add(f.getName() + " " + kb * 1024);
+		}
+		GuiTestSupport.call(frame, "sendNow", item("Bob").contact, files);
+		waitFor("all", () -> bob.files.size() == 4);
+		assertEquals(names, new ArrayList<String>(bob.files));
+	}
+
+	/** What waits for who is away can still be taken back */
+	@Test(timeout = 90000)
+	public void aTextThatWaitsAndIsDeletedNeverLeaves() throws Exception {
+		Identity id = Identity.generate();
+		File state = new File(dir, "bob.state");
+		Friend bob = new Friend(id, state);
+		friends.add(bob);
+		meet(bob);
+		pick("Bob");
+		bob.manager.close();
+		waitFor("Bob away", () -> !item("Bob").contact.isHere());
+		write(frame, "by mistake");
+		write(frame, "this one yes");
+		GuiTestSupport.edt(() -> {
+			frame.delete(line("by mistake"), false);
+			return null;
+		});
+		Friend back = new Friend(id, state);
+		friends.add(back);
+		back.manager.setAddresses(back.me(), Arrays.asList("127.0.0.1:" + manager().listenPort()), "");
+		back.manager.connectNow(back.me());
+		waitFor("the other one", () -> back.texts.contains("this one yes"));
+		Thread.sleep(500);
+		assertEquals(Arrays.asList("this one yes"), new ArrayList<String>(back.texts));
+	}
+
+	@Test(timeout = 90000)
+	public void theQuotedMessageIsKeptWithTheDraft() throws Exception {
+		Friend bob = bob();
+		manager().groups().create("Trip", "Me");
+		waitFor("group", () -> item("Trip") != null);
+		pick("Bob");
+		bob.manager.send(bob.me(), "Shall we meet?");
+		waitFor("question", () -> lines("Bob").size() == 1);
+		GuiTestSupport.edt(() -> {
+			frame.reply(line("Shall we meet?"));
+			((javax.swing.JTextArea) GuiTestSupport.get(frame, "input")).setText("at nine");
+			return null;
+		});
+		pick("Trip");
+		assertFalse("not in another chat", GuiTestSupport.edt(() -> ((ReplyBar) GuiTestSupport.get(frame, "replyBar")).isVisible()));
+		pick("Bob");
+		GuiTestSupport.call(frame, "sendInput");
+		waitFor("answer", () -> bob.texts.contains("> Shall we meet?\nat nine"));
+	}
+
+	/** Words without a space wrap too: nothing ends outside the bubble */
+	@Test(timeout = 90000)
+	public void aLongLinkStaysInItsBubble() throws Exception {
+		Friend bob = bob();
+		bob.manager.send(bob.me(), "hello");
+		waitFor("the chat", () -> lines("Bob") != null && lines("Bob").size() == 1);
+		lines("Bob").add(new ChatMessage(false, 1, "Look: https://www.example.com/dp/B0CHX1W1XY/ref=sr_1_3?crid=2M096C61O4MLT&keywords=cable+jack+guitar&qid=1703975321&sprefix=cable+jack%2Caps%2C112&sr=8-3 and tell me", null));
+		lines("Bob").add(new ChatMessage(true, 2, "sha256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 of the release", null));
+		pick(null);
+		pick("Bob");
+		GuiTestSupport.edt(() -> {
+			frame.validate();
+			assertTrue(textsInside((Container) GuiTestSupport.get(frame, "chatView")) >= 2);
+			return null;
+		});
+	}
+
+	private static int textsInside(Container c) throws Exception {
+		int found = 0;
+		for (Component x : c.getComponents()) {
+			if (x instanceof ChatView.TextBox && x.getWidth() > 0) {
+				found++;
+				ChatView.TextBox box = (ChatView.TextBox) x;
+				for (int i = 0; i <= box.getDocument().getLength(); i++) {
+					java.awt.Rectangle r = box.modelToView(i);
+					assertTrue("character " + i, r == null || r.x <= box.getWidth());
+				}
+			} else if (x instanceof Container) {
+				found += textsInside((Container) x);
+			}
+		}
+		return found;
+	}
+
+	/** Somebody writes a lot while nobody looks: the window does not stop */
+	@Test(timeout = 90000)
+	public void manyMessagesTogetherDoNotStopTheWindow() throws Exception {
+		Friend bob = bob();
+		pick("Bob");
+		final int n = 1500;
+		for (int i = 0; i < n; i++) {
+			bob.manager.send(bob.me(), i % 3 == 2 ? "\uD83D\uDC4D\n>> message " + (i - 1) : "message " + i);
+		}
+		long worst = 0;
+		long end = System.currentTimeMillis() + 60000;
+		while (lines("Bob").size() < n && System.currentTimeMillis() < end) {
+			long t = System.nanoTime();
+			GuiTestSupport.edt(() -> null);
+			worst = Math.max(worst, (System.nanoTime() - t) / 1000000);
+			Thread.sleep(10);
+		}
+		assertEquals(n, lines("Bob").size());
+		assertTrue("stopped for ms " + worst, worst < 5000);
 	}
 
 	private int waitingFiles() {
@@ -894,7 +1029,7 @@ public class LinkChatWindowTest {
 		open();
 		assertEquals(3, lines("Bob").size());
 		for (ChatMessage m : lines("Bob")) {
-			assertTrue(m.fileName, !m.queued && m.error == null && m.data != null);
+			assertTrue(m.fileName, !m.queued && m.error == null && m.hasData());
 		}
 		Thread.sleep(1500);
 		assertEquals("nothing twice", 2, back.files.size());
