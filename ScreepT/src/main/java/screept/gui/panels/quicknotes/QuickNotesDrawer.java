@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.quicknotes;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import maingUI.AppContext;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -267,7 +268,7 @@ public final class QuickNotesDrawer extends JPanel {
 	}
 
 	private static float scale() {
-		java.awt.Font font = UIManager.getFont("Label.font");
+		java.awt.Font font = UiScaleManager.derived(UIManager.getFont("Label.font"));
 		return font == null ? 1f : font.getSize2D() / 12f;
 	}
 

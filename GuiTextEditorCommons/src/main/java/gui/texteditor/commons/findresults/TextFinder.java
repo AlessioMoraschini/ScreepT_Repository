@@ -26,6 +26,8 @@ import java.util.regex.PatternSyntaxException;
 
 import org.fife.ui.rtextarea.SearchContext;
 
+import gui.texteditor.commons.utils.StoppableText;
+
 /**
  * Finds every match of a search of the editor in a text, away from the screen. It gives the same matches that the editor
  * highlights: '^' and '$' work line by line, "whole word" means no letter or digit on the two sides (word boundaries with a regular expression), empty matches are skipped.
@@ -61,7 +63,7 @@ public final class TextFinder {
 	public static int[] find(CharSequence text, Pattern pattern, boolean wholeWord, int max, BooleanSupplier stop) {
 		int[] found = new int[64];
 		int size = 0;
-		Matcher m = pattern.matcher(new Stoppable(text, stop));
+		Matcher m = pattern.matcher(new StoppableText(text, stop));
 		try {
 			boolean more = m.find();
 			while (more && size / 2 < max) {
@@ -80,53 +82,14 @@ public final class TextFinder {
 					more = m.find();
 				}
 			}
-		} catch (Stopped e) {
+		} catch (StoppableText.Stopped e) {
 			// stopped by the user: what was found so far is good
 		}
 		return Arrays.copyOf(found, size);
 	}
 
-	private static boolean isWholeWord(CharSequence text, int start, int end) {
+	public static boolean isWholeWord(CharSequence text, int start, int end) {
 		return (start == 0 || !Character.isLetterOrDigit(text.charAt(start - 1)))
 				&& (end >= text.length() || !Character.isLetterOrDigit(text.charAt(end)));
-	}
-
-	private static final class Stopped extends RuntimeException {
-		private static final long serialVersionUID = 1L;
-	}
-
-	/** The regular expression engine reads the text through this: it is the only way to interrupt it */
-	private static final class Stoppable implements CharSequence {
-		private final CharSequence text;
-		private final BooleanSupplier stop;
-		private int reads;
-
-		Stoppable(CharSequence text, BooleanSupplier stop) {
-			this.text = text;
-			this.stop = stop;
-		}
-
-		@Override
-		public char charAt(int index) {
-			if ((++reads & 0x3FFF) == 0 && stop.getAsBoolean()) {
-				throw new Stopped();
-			}
-			return text.charAt(index);
-		}
-
-		@Override
-		public int length() {
-			return text.length();
-		}
-
-		@Override
-		public CharSequence subSequence(int start, int end) {
-			return text.subSequence(start, end);
-		}
-
-		@Override
-		public String toString() {
-			return text.toString();
-		}
 	}
 }

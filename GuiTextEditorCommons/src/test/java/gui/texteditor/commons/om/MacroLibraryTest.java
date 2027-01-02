@@ -68,6 +68,32 @@ public class MacroLibraryTest {
 		return RTextArea.getCurrentMacro();
 	}
 
+	/** A hard link shows if a file was written in place (it changes too, and a crash would have left it cut) or replaced when complete */
+	@Test
+	public void filesAreReplacedNotWrittenInPlace() throws Exception {
+		final File folder = new File(tmp.getRoot(), "macros");
+		final MacroLibrary library = new MacroLibrary(folder);
+		onEdt(() -> {
+			ColumnTextArea area = new ColumnTextArea(false);
+			library.save("m", record(area, "X"));
+			library.setKey("m", new EditorKeymap.Stroke(java.awt.event.KeyEvent.VK_F8, false, false, false));
+			int files = folder.list().length;
+			for (File file : folder.listFiles()) {
+				java.nio.file.Files.createLink(new File(tmp.getRoot(), file.getName()).toPath(), file.toPath());
+			}
+			library.save("m", record(area, "Y"));
+			library.setKey("m", new EditorKeymap.Stroke(java.awt.event.KeyEvent.VK_F9, false, false, false));
+			for (File file : folder.listFiles()) {
+				assertFalse(file.getName(), Arrays.equals(java.nio.file.Files.readAllBytes(file.toPath()),
+						java.nio.file.Files.readAllBytes(new File(tmp.getRoot(), file.getName()).toPath())));
+			}
+			assertEquals("nothing left behind", files, folder.list().length);
+			area.setText("");
+			assertTrue(library.play(area, "m", 1));
+			assertEquals("Y", area.getText());
+		});
+	}
+
 	@Test
 	public void aSavedMacroPlaysManyTimesAndUndoesInOneStep() throws Exception {
 		final MacroLibrary library = new MacroLibrary(new File(tmp.getRoot(), "macros"));
@@ -137,5 +163,40 @@ public class MacroLibraryTest {
 		assertNull(MacroLibrary.cleanName("a/b"));
 		assertNull(MacroLibrary.cleanName("..."));
 		assertNull(MacroLibrary.cleanName("x:y"));
+	}
+
+	/** The file of the keys filled with zeros by a crash: the next key cancelled the ones of all the other macros */
+	@Test
+	public void aDamagedFileOfTheKeysIsSetAside() throws Exception {
+		onEdt(() -> {
+			MacroLibrary library = new MacroLibrary(tmp.getRoot());
+			library.save("a", record(new ColumnTextArea(false), "A"));
+			java.io.File keys = new java.io.File(tmp.getRoot(), "shortcuts.properties");
+			java.nio.file.Files.write(keys.toPath(), new byte[50]);
+			library.setKey("a", new Stroke(KeyEvent.VK_F8, false, false, false));
+			assertEquals(1, library.keys().size());
+			assertEquals(1, tmp.getRoot().listFiles((d, n) -> n.startsWith("shortcuts.properties.unreadable-")).length);
+
+			assertTrue(keys.delete() && keys.mkdir()); // cannot be read: nothing is written in its place, and it is told
+			try {
+				library.setKey("a", new Stroke(KeyEvent.VK_F6, false, false, false));
+				org.junit.Assert.fail("the other keys would be lost");
+			} catch (java.io.IOException expected) {
+				assertTrue(keys.isDirectory());
+			}
+		});
+	}
+
+	/** Playing a saved macro took the place of the one just recorded and not saved yet */
+	@Test
+	public void theMacroJustRecordedStaysAfterASavedOneIsPlayed() throws Exception {
+		onEdt(() -> {
+			ColumnTextArea area = new ColumnTextArea(false);
+			MacroLibrary library = new MacroLibrary(tmp.getRoot());
+			library.save("a", record(area, "A"));
+			Macro recorded = record(area, "B");
+			assertTrue(library.play(area, "a", 2));
+			org.junit.Assert.assertSame(recorded, RTextArea.getCurrentMacro());
+		});
 	}
 }

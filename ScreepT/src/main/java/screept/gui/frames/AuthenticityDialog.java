@@ -56,12 +56,18 @@ public final class AuthenticityDialog extends JDialog {
 
 	private static final long serialVersionUID = 1L;
 
+	private static AuthenticityDialog opened;
+
 	private final JLabel headline = new JLabel(I18n.t("auth.checking"));
 	private final JTextArea details = new JTextArea(9, 46);
 	private final Shield shield = new Shield();
 
 	public static void open(Component parent) {
-		AuthenticityDialog dialog = new AuthenticityDialog(parent == null ? null : parent instanceof Window ? (Window) parent : SwingUtilities.getWindowAncestor(parent));
+		if (opened != null && opened.isDisplayable()) {
+			opened.toFront();
+			return;
+		}
+		AuthenticityDialog dialog = opened = new AuthenticityDialog(parent == null ? null : parent instanceof Window ? (Window) parent : SwingUtilities.getWindowAncestor(parent));
 		// the program runs from its Application folder: the class path is relative to it
 		dialog.check(new File("").getAbsoluteFile());
 		dialog.setVisible(true);

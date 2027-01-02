@@ -382,7 +382,7 @@ public final class AssistantKnowledge {
 		return english != null ? english.split(" ")[0] : normalize(word);
 	}
 
-	private static final Pattern LEGACY_EDITOR_NAME = Pattern.compile("(?i)\btext[ -]?editor\b|\beditor di testo\b");
+	private static final Pattern LEGACY_EDITOR_NAME = Pattern.compile("(?i)\\btext[ -]?editor\\b|\\beditor di testo\\b");
 
 	/** The old names of the File Editor ("text editor", "editor di testo") become its current name, so old habits still find it */
 	static String currentNames(String query) {

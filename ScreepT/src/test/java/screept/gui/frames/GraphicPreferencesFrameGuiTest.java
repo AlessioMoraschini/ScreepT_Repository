@@ -213,6 +213,8 @@ public class GraphicPreferencesFrameGuiTest {
 		click(button("btnDiscard"));
 		assertEquals(original, dump());
 		assertFalse("the window knows it is closed", frame.isActive.get());
+		assertEquals("a shortcut left would keep the closed window in memory", javax.swing.JComponent.UNDEFINED_CONDITION,
+				frame.getRootPane().getConditionForKeyStroke(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F, various.common.light.gui.ShortcutKeys.MENU_DOWN_MASK)));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -266,11 +268,13 @@ public class GraphicPreferencesFrameGuiTest {
 	public void saveWritesOnlyAfterTheQuestionIsConfirmed() throws Exception {
 		JCheckBox indent = (JCheckBox) get(frame, "chckbxAutoindentation");
 		final boolean before = indent.isSelected();
+		final boolean monitorBefore = fx.conf.getGenOpt().isTxtEditorFileMonitorActive();
 		edt(new Runnable() {
 			@Override
 			public void run() {
 				try {
 					((JCheckBox) get(frame, "chckbxAutoindentation")).doClick();
+					((JCheckBox) get(frame, "chckbxAutoCheckFiles")).doClick();
 				} catch (Exception e) {
 					throw new AssertionError(e);
 				}
@@ -288,6 +292,9 @@ public class GraphicPreferencesFrameGuiTest {
 		fx.dialogs.answers.add(Boolean.TRUE);
 		click(button("btnSaveConf"));
 		assertEquals(String.valueOf(!before), new Wini(fx.iniFile).get(INItializer.TEXT_EDITOR_OPT, "autoIndentEnabled"));
+		assertEquals("also the options kept in the general section", String.valueOf(!monitorBefore),
+				new Wini(fx.iniFile).get(INItializer.GEN_OPT, "txtEditorFileMonitorActive"));
+		fx.conf.getGenOpt().setTxtEditorFileMonitorActive(monitorBefore);
 		assertEquals("the saved value is the new reference: closing does not revert it", !before, fx.conf.getTextEditorOpt().autoIndentEnabled);
 		flushEdt();
 		assertNull("the window closed after saving", GraphicPreferencesFrame.singletonInstance);

@@ -37,6 +37,10 @@ final class KeywordIndenter {
 	private final boolean visualBasic;
 	private final String lineComment;
 	private final boolean brackets;
+	/** Strings on several lines and here-documents, where the language has them */
+	private final MultilineText texts;
+	private final boolean shell;
+	private final boolean batch;
 	private int depth;
 
 	KeywordIndenter(String ext, String indent) {
@@ -83,6 +87,9 @@ final class KeywordIndenter {
 			ignoreCase = true;
 		}
 		this.visualBasic = ext.equals("vb");
+		this.shell = ext.equals("sh");
+		this.batch = ext.equals("bat") || ext.equals("cmd");
+		this.texts = shell || visualBasic || ext.equals("lua") ? new MultilineText(ext) : null;
 	}
 
 	private static Set<String> set(String... words) {
@@ -93,11 +100,21 @@ final class KeywordIndenter {
 		List<String> out = new ArrayList<String>();
 		for (String raw : lines) {
 			String t = raw.trim();
+			String code = t;
+			if (texts != null) {
+				boolean data = texts.holds(raw);
+				code = texts.scan(raw).trim();
+				if (data) {
+					CodeFormatter.append(out, raw); // written by the user inside a string: it stays as it is
+					depth = Math.max(0, depth + change(words(code)));
+					continue;
+				}
+			}
 			if (t.isEmpty()) {
 				out.add("");
 				continue;
 			}
-			List<String> words = words(t);
+			List<String> words = words(code);
 			int change = visualBasic ? vbChange(t) : change(words);
 			String first = words.isEmpty() ? "" : words.get(0);
 			int level = depth;
@@ -105,7 +122,7 @@ final class KeywordIndenter {
 					|| brackets && t.startsWith("}")) {
 				level--;
 			}
-			out.add(repeat(indent, Math.max(0, level)) + t);
+			out.add(repeat(indent, Math.max(0, level)) + (batch || texts != null && texts.holds(" ") ? raw.substring(raw.indexOf(t)) : t));
 			depth = Math.max(0, depth + change);
 		}
 		return out;
@@ -126,9 +143,33 @@ final class KeywordIndenter {
 		if (comment >= 0 && !lineComment.endsWith(" ")) {
 			code = code.substring(0, comment);
 		}
+		if (shell) {
+			return shellWords(code);
+		}
 		for (String w : code.split("[^A-Za-z0-9_{}()]+|(?=[{}()])|(?<=[{}()])")) {
 			if (!w.isEmpty()) {
 				words.add(ignoreCase ? w.toLowerCase(Locale.ROOT) : w);
+			}
+		}
+		return words;
+	}
+
+	/** Only where a command begins: "echo done" closes nothing */
+	private List<String> shellWords(String code) {
+		List<String> words = new ArrayList<String>();
+		for (String command : code.split("[;&|()]+")) {
+			String[] parts = command.trim().split("\\s+");
+			int i = 0;
+			while (i < parts.length && (openers.contains(parts[i]) && !parts[i].equals("in") || closers.contains(parts[i]) || middles.contains(parts[i])
+					|| parts[i].matches("if|while|until|!|time"))) {
+				words.add(parts[i++]);
+			}
+			String last = parts[parts.length - 1];
+			if (i < parts.length && parts[i].equals("case")) {
+				words.add("case");
+				words.addAll(Arrays.asList(parts).subList(i + 1, parts.length).contains("in") ? Arrays.asList("in") : new ArrayList<String>());
+			} else if (i < parts.length && parts[i].equals("function") && last.equals("{")) {
+				words.add("{");
 			}
 		}
 		return words;

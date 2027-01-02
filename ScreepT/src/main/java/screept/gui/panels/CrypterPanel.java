@@ -261,6 +261,9 @@ public class CrypterPanel extends ModulePanel {
 
 	private volatile boolean isKilled = false;
 
+	/** From the click on Creept or DeCreept to the last answer about it: the controls stay locked, whatever the mode */
+	private volatile boolean operationRunning = false;
+
 
 ///////////////////////////////////////////////
 		// CODING-RELATED-OBJECTS //
@@ -269,7 +272,9 @@ public class CrypterPanel extends ModulePanel {
 	// Global reference to current configuration
 	private INItializer currentConf;
 
+	/** What the import or export of a workspace does when its file is ready */
 	private Runnable afterCompleteRunnable = null;
+	private File afterCompleteSource;
 	private File completedDirectoryImportExport = null;
 
 	// field representing the source file loaded by user, this is the file to crypt/decrypt
@@ -1028,7 +1033,7 @@ public class CrypterPanel extends ModulePanel {
 						screeptManagerFoF.setHashed(chckbxHashKey.isSelected());
 						screeptManagerFoF.setRecipients(recipients);
 						screeptManagerFoF.setCoverPicture(cover);
-						new Thread(cripterRunner()).start();
+						startOperation(AESKEYtext.getPassword(), CrypterPanel.this::cripterRunner);
 					} catch (Throwable ex) {
 						if (screeptManagerFoF.screepTManager != null) {
 							screeptManagerFoF.screepTManager.disableProgressUpdater();
@@ -1051,7 +1056,7 @@ public class CrypterPanel extends ModulePanel {
 				try {
 					screeptManagerFoF.setHashed(chckbxHashKey.isSelected());
 					screeptManagerFoF.setIdentityFile(KeysDialog.identityFile()); // used only by public key files
-					new Thread(decripterRunner()).start();
+					startOperation(AESKEYtext.getPassword(), CrypterPanel.this::decripterRunner);
 				}catch(Throwable ex) {
 					if(screeptManagerFoF.screepTManager!=null) {
 						screeptManagerFoF.screepTManager.disableProgressUpdater();
@@ -1248,7 +1253,38 @@ public class CrypterPanel extends ModulePanel {
 		}
 	}
 
-	private Runnable decripterRunner() {
+	/**
+	 * Runs an operation on its own thread with the password and the key image of this moment: what is typed or chosen while it runs must
+	 * not change the key of the files still to do. One operation at a time.
+	 */
+	private void startOperation(char[] password, java.util.function.BiFunction<char[], File, Runnable> operation) {
+		if (isCoderUsed()) {
+			return;
+		}
+		Runnable run = operation.apply(password, srcKeyImageFile);
+		operationRunning = true;
+		btnCreept.setEnabled(false);
+		btnDeCreept.setEnabled(false);
+		disableSelectionButtons();
+		new Thread(() -> {
+			try {
+				run.run();
+			} catch (RuntimeException | Error ex) {
+				logger.error("The operation stopped", ex);
+				if (generalProgress != null) {
+					generalProgress.forceClose();
+				}
+				dialogHelper.error(ex instanceof OutOfMemoryError ? I18n.t("err.out_of_memory") : I18n.t("crypter.ooops_an_error_occurred_see_log"),
+						I18n.t("crypter.generic_error"));
+			} finally {
+				java.util.Arrays.fill(password, '\0');
+				operationRunning = false;
+			}
+		}, "Creept-operation").start();
+	}
+
+	private Runnable decripterRunner(char[] password, File keyImage) {
+		Runnable afterComplete = takeAfterComplete(panelVDragNDropPaneDecreept.getTreeNodes());
 		return new Runnable() {
 
 			@Override
@@ -1278,7 +1314,7 @@ public class CrypterPanel extends ModulePanel {
 				CrypterBatchOutcome outcome = new CrypterBatchOutcome();
 
 				// first recognize selected combo Mode selected
-				mode = (CryptoMode) comboModeCrypto.getSelectedItem();
+				final CryptoMode mode = (CryptoMode) comboModeCrypto.getSelectedItem();
 				generalProgress = null;
 
 				if (destinationDir != null) {
@@ -1294,6 +1330,9 @@ public class CrypterPanel extends ModulePanel {
 
 					if (!destinationDir.exists()) {
 						destinationDir.mkdirs();
+					}
+					if (temporary) {
+						TempDecryptedFiles.hold(destinationDir);
 					}
 				}
 
@@ -1333,8 +1372,8 @@ public class CrypterPanel extends ModulePanel {
 						boolean shuffle = chckbxShuffle.isSelected() && chckbxShuffle.isEnabled();
 						CrypterResultDTO result = null;
 						try {
-							result = screeptManagerFoF.decrYpt(mode, currentFile, destinationDir, AESKEYtext.getPassword(), srcKeyImageFile, shuffle);
-						} catch (Exception e) {
+							result = screeptManagerFoF.decrYpt(mode, currentFile, destinationDir, password.clone(), keyImage, shuffle);
+						} catch (Exception | OutOfMemoryError e) {
 							logger.error("There was an exception:", e);
 							result = null;
 						}
@@ -1350,6 +1389,11 @@ public class CrypterPanel extends ModulePanel {
 				}
 				if (!outcome.report.clean()) {
 					String warning = I18n.fmt("crypter.folder_check", outcome.report.missing, outcome.report.renamed, outcome.report.foreign);
+					dialogHelper.warn(warning, (String) null);
+					appendLogTextArea("\n" + warning);
+				}
+				if (!outcome.report.skipped.isEmpty()) {
+					String warning = outcome.skippedReport();
 					dialogHelper.warn(warning, (String) null);
 					appendLogTextArea("\n" + warning);
 				}
@@ -1376,7 +1420,9 @@ public class CrypterPanel extends ModulePanel {
 						dialogHelper.error(msg, I18n.t("crypter.an_error_occurred"));
 						appendLogTextArea("\n" + msg);
 
-						askUserIfWantsToDelete(destinationDir);
+						if (outcome.succeeded() == 0) { // the good results of the other files are kept
+							askUserIfWantsToDelete(destinationDir);
+						}
 					} else {
 						// cancelled by user: no message needed
 					}
@@ -1397,7 +1443,7 @@ public class CrypterPanel extends ModulePanel {
 				if (result.resultOK) {
 					showGeneratedTab();
 				}
-				runRunnableImpExp(result.resultOK, destinationDir);
+				runRunnableImpExp(result.resultOK, destinationDir, afterComplete);
 			}
 		};
 	}
@@ -1438,7 +1484,8 @@ public class CrypterPanel extends ModulePanel {
 				ToolStyle.size(coverCapacity), copies, ToolStyle.size(diskBytes)), I18n.t("msg.hide_in_picture"));
 	}
 
-	private Runnable cripterRunner() {
+	private Runnable cripterRunner(char[] password, File keyImage) {
+		Runnable afterComplete = takeAfterComplete(panelVDragNDropPane.getTreeNodes());
 		return new Runnable() {
 
 			@Override
@@ -1459,7 +1506,7 @@ public class CrypterPanel extends ModulePanel {
 				CrypterBatchOutcome outcome = new CrypterBatchOutcome();
 
 				// first recognize selected combo Mode selected
-				mode = (CryptoMode)comboModeCrypto.getSelectedItem();
+				final CryptoMode mode = (CryptoMode)comboModeCrypto.getSelectedItem();
 
 				generalProgress = null;
 
@@ -1516,11 +1563,11 @@ public class CrypterPanel extends ModulePanel {
 						try {
 							screeptManagerFoF.setOutputMode(settings.outputMode);
 							screeptManagerFoF.setProfileOverride(settings.profileFor(mode));
-							result = screeptManagerFoF.crYpt(mode, currentFile, destinationDir, AESKEYtext.getPassword(), srcKeyImageFile, shuffle);
+							result = screeptManagerFoF.crYpt(mode, currentFile, destinationDir, password.clone(), keyImage, shuffle);
 							if (result.resultOK) {
 								saveProtectionChoice(mode);
 							}
-						} catch (Exception e) {
+						} catch (Exception | OutOfMemoryError e) {
 							logger.error("There was an exception:", e);
 							result = null;
 						}
@@ -1560,7 +1607,9 @@ public class CrypterPanel extends ModulePanel {
 						logger.error(msg);
 						appendLogTextArea("\n" + msg);
 
-						askUserIfWantsToDelete(destinationDir);
+						if (outcome.succeeded() == 0) { // the good results of the other files are kept
+							askUserIfWantsToDelete(destinationDir);
+						}
 					}
 					else{
 						// cancelled by user: no message needed
@@ -1577,7 +1626,7 @@ public class CrypterPanel extends ModulePanel {
 				if (result.resultOK) {
 					showGeneratedTab();
 				}
-				runRunnableImpExp(result.resultOK, destinationDir);
+				runRunnableImpExp(result.resultOK, destinationDir, afterComplete);
 			}
 		};
 	}
@@ -1606,7 +1655,7 @@ public class CrypterPanel extends ModulePanel {
 				return;
 			}
 			logger.debug("Asking to user if he wants to delete directory: " + resultDirectory);
-			if(dialogHelper.yesOrNo(I18n.fmt("crypter.delete_partial_question", written, resultDirectory), I18n.t("crypter.delete_content"))) {
+			if(dialogHelper.confirmDelete(I18n.fmt("crypter.delete_partial_question", written, resultDirectory), I18n.t("crypter.delete_content"))) {
 				boolean result = FileWorker.deleteDirContentRecursive(resultDirectory);
 
 				if(result) {
@@ -1619,11 +1668,11 @@ public class CrypterPanel extends ModulePanel {
 		}
 	}
 
-	private void runRunnableImpExp(boolean resultOK, File destinationDir) {
+	private void runRunnableImpExp(boolean resultOK, File destinationDir, Runnable afterComplete) {
 		if(resultOK) {
 			setCompletedDirectoryImportExport(destinationDir);
-			if(getCompletedDirectoryImportExport() != null && getAfterCompleteRunnable() != null) {
-				SwingUtilities.invokeLater(getAfterCompleteRunnable());
+			if(getCompletedDirectoryImportExport() != null && afterComplete != null) {
+				SwingUtilities.invokeLater(afterComplete);
 			}
 		}
 	}
@@ -2420,6 +2469,7 @@ public class CrypterPanel extends ModulePanel {
 	}
 
 	private void disableSelectionButtons() {
+		setOptionsEnabled(false);
 		btnDispoKeyImg.setEnabled(false);
 		btnGenerateKeyImg.setEnabled(false);
 		btnAddSourceFile.setEnabled(false);
@@ -2432,7 +2482,16 @@ public class CrypterPanel extends ModulePanel {
 		panelVDragNDropPane.dropActionEnabled = false;
 	}
 
+	private void setOptionsEnabled(boolean enabled) {
+		for (JComponent c : new JComponent[] { btnProtectionOptions, btnKeys, chckbxHidePicture, chckbxKeyImage, btnGenerateKeyPsw, btnPasswordGenerator, btnVault }) {
+			if (c != null) {
+				c.setEnabled(enabled);
+			}
+		}
+	}
+
 	private void enableSelectionButtons() {
+		setOptionsEnabled(true);
 		btnDispoKeyImg.setEnabled(true);
 		btnGenerateKeyImg.setEnabled(true);
 		btnAddSourceFile.setEnabled(true);
@@ -2480,7 +2539,7 @@ public class CrypterPanel extends ModulePanel {
 	}
 
 	public boolean isCoderUsed() {
-		return (screeptManagerFoF != null && screeptManagerFoF.coderUsed);
+		return operationRunning || (screeptManagerFoF != null && screeptManagerFoF.coderUsed);
 	}
 
 	public void resizeFrameToDefault(MainGUI mainApp) {
@@ -2631,12 +2690,22 @@ public class CrypterPanel extends ModulePanel {
 		return "<html>" + original + "</html>";
 	}
 
-	public Runnable getAfterCompleteRunnable() {
-		return afterCompleteRunnable;
+	/** @param source the action is for the next operation, and only if this file is in it */
+	public void setAfterCompleteRunnable(File source, Runnable action) {
+		afterCompleteSource = source;
+		afterCompleteRunnable = action;
 	}
 
-	public void setAfterCompleteRunnable(Runnable afterCompleteRunnable) {
-		this.afterCompleteRunnable = afterCompleteRunnable;
+	/** At the start of an operation: its action, if there is one. A cancelled operation, or one on other files, makes it go away */
+	private Runnable takeAfterComplete(File[] sources) {
+		Runnable action = null;
+		for (File source : sources) {
+			if (source != null && afterCompleteSource != null && source.getAbsoluteFile().equals(afterCompleteSource.getAbsoluteFile())) {
+				action = afterCompleteRunnable;
+			}
+		}
+		setAfterCompleteRunnable(null, null);
+		return action;
 	}
 
 	public File getCompletedDirectoryImportExport() {

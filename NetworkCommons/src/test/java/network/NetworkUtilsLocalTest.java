@@ -185,6 +185,44 @@ public class NetworkUtilsLocalTest {
 		}
 	}
 
+	@Test
+	public void theDownloadSpeedIsTheOneOfWhatReallyCame() throws Exception {
+		FtpSpeedTestOptions.SHORT_TEST.downFileName = startServer("/down", 404, "not found".getBytes("UTF-8"), null);
+		FtpSpeedTestOptions.SHORT_TEST.downSize = BODY_BYTES;
+		try {
+			fail("an error page is not a download: " + NetworkUtils.retrieveDownSpeedV2(() -> false, loopback(), FtpSpeedTestOptions.SHORT_TEST, null));
+		} catch (IOException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("404"));
+		}
+	}
+
+	/** Accepts the connection and never answers: without a limit the test hung, and Stop could not end it */
+	@Test(timeout = 20000)
+	public void aServerThatSaysNothingEndsTheTests() throws Exception {
+		int saved = NetworkUtils.silenceLimit;
+		NetworkUtils.silenceLimit = 300;
+		dropper = new ServerSocket(0, 5, loopback()); // never accepted: the connection is made by the system
+		String url = "http://127.0.0.1:" + dropper.getLocalPort() + "/x";
+		GeneralConfig.testAddress = url;
+		FtpSpeedTestOptions.SHORT_TEST.downFileName = url;
+		try {
+			try {
+				NetworkUtils.retrieveDownSpeedV2(() -> false, loopback(), FtpSpeedTestOptions.SHORT_TEST, null);
+				fail("nothing came");
+			} catch (java.net.SocketTimeoutException expected) {
+				assertNotNull(expected.getMessage());
+			}
+			try {
+				NetworkUtils.retrieveLatencyV2(loopback());
+				fail("nothing came");
+			} catch (java.net.SocketTimeoutException expected) {
+				assertNotNull(expected.getMessage());
+			}
+		} finally {
+			NetworkUtils.silenceLimit = saved;
+		}
+	}
+
 	// ------------------------------------------------------------------ upload through the configured servers
 
 	@Test
@@ -281,6 +319,39 @@ public class NetworkUtilsLocalTest {
 		assertEquals("203.0.113.7", utils.retrieveAdapterPublicIP(adapter));
 		assertEquals("203.0.113.7", adapter.remIP);
 		assertEquals(4, adapter.getRemoteIP().length);
+	}
+
+	/** An error of the first service was asked again for ever, without a pause, and the others of the list never */
+	@Test(timeout = 20000)
+	public void theNextProviderIsAskedWhenOneDoesNotAnswerWithAnAddress() throws Exception {
+		NetworkUtils utils = new NetworkUtils();
+		AtomicLong asked = new AtomicLong();
+		startServer("/broken", 503, "busy".getBytes("UTF-8"), null);
+		String base = "http://127.0.0.1:" + server.getAddress().getPort();
+		server.createContext("/login", exchange -> { // the page of a hotel network
+			asked.incrementAndGet();
+			exchange.sendResponseHeaders(200, 6);
+			exchange.getResponseBody().write("<html>".getBytes("UTF-8"));
+			exchange.close();
+		});
+		server.createContext("/good", exchange -> {
+			exchange.sendResponseHeaders(200, 12);
+			exchange.getResponseBody().write("203.0.113.9\n".getBytes("UTF-8"));
+			exchange.close();
+		});
+		NetworkUtils.getPubIPServices().clear();
+		for (String path : new String[] { "/broken", "/login", "/good" }) {
+			NetworkUtils.getPubIPServices().add(new URI(base + path));
+		}
+		NetworkAdapter adapter = new NetworkAdapter();
+		adapter.setLocalIP(loopback().getAddress());
+		adapter.setInetAddr(loopback());
+		assertEquals("203.0.113.9", utils.retrieveAdapterPublicIP(adapter));
+		assertEquals(1, asked.get());
+
+		NetworkUtils.getPubIPServices().remove(2);
+		assertNotNull("nobody answers: a message, not a wait without end", utils.retrieveAdapterPublicIP(adapter));
+		assertEquals(2, asked.get());
 	}
 
 	@Test

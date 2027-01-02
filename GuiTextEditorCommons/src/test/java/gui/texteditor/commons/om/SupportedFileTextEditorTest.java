@@ -61,6 +61,49 @@ public class SupportedFileTextEditorTest {
 		assertFalse(SupportedFileTextEditor.isSupported(null));
 	}
 
+	/** They asked "this type of file is not supported" at every opening */
+	@Test
+	public void wellKnownNamesWithoutExtensionAreKnown() {
+		java.util.Locale old = java.util.Locale.getDefault();
+		try {
+			for (String language : new String[] { "en", "tr" }) { // in Turkish LICENSE becomes "l\u0131cense" with the rules of the language
+				java.util.Locale.setDefault(new java.util.Locale(language));
+				for (String name : new String[] { "README", "LICENSE", "LICENSE-MIT", "CHANGELOG", "AUTHORS", "CODEOWNERS", "Rakefile", "readme" }) {
+					assertEquals(name, SupportedFileTextEditor.TXT, SupportedFileTextEditor.fromKnownFileName(new java.io.File(name)));
+				}
+				assertEquals(SupportedFileTextEditor.DOCKER, SupportedFileTextEditor.fromKnownFileName(new java.io.File("Dockerfile.dev")));
+				org.junit.Assert.assertNull(SupportedFileTextEditor.fromKnownFileName(new java.io.File("program.exe")));
+				org.junit.Assert.assertNull(SupportedFileTextEditor.fromKnownFileName(new java.io.File("license-key.bin")));
+			}
+		} finally {
+			java.util.Locale.setDefault(old);
+		}
+	}
+
+	@Test
+	public void aWrongTypeInTheSettingsIsPlainText() {
+		for (String wrong : new String[] { null, "", "NOT_A_TYPE", "-1" }) {
+			assertEquals(SupportedFileTextEditor.TXT, SupportedFileTextEditor.fromSavedName(wrong));
+		}
+		assertEquals(SupportedFileTextEditor.JAVA, SupportedFileTextEditor.fromSavedName(" java "));
+	}
+
+	@Test
+	public void commonTextFilesWithoutATypeAreOpenedWithoutAsking() throws IOException {
+		for (String name : new String[] { "Main.kt", "lib.rs", "Cargo.toml", ".gitignore", "Makefile", "app.conf", "fix.patch" }) {
+			assertTrue(name, SupportedFileTextEditor.isSupported(tmp.newFile(name)));
+			assertSame(name, SupportedFileTextEditor.TXT, SupportedFileTextEditor.fromKnownFileName(new File(name)));
+		}
+		assertSame(SupportedFileTextEditor.YAML, SupportedFileTextEditor.fromKnownFileName(new File("ci.YAML")));
+		assertSame(SupportedFileTextEditor.HTML, SupportedFileTextEditor.fromKnownFileName(new File("index.htm")));
+		assertNull("the types keep their own extension", SupportedFileTextEditor.fromKnownFileName(new File("A.java")));
+		for (SupportedFileTextEditor type : SupportedFileTextEditor.values()) {
+			if (type != SupportedFileTextEditor.HOSTS) {
+				assertNull(type.name(), SupportedFileTextEditor.fromKnownFileName(new File("x" + type.extension)));
+			}
+		}
+	}
+
 	@Test
 	public void everyTypeHasAnExtensionASyntaxAndAnIcon() {
 		for (SupportedFileTextEditor type : SupportedFileTextEditor.values()) {

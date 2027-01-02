@@ -18,6 +18,7 @@
  */
 package screept.gui.frames;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import gui.commons.help.GuideAnchors;
 import maingUI.AppContext;
 import various.common.light.i18n.I18n;
@@ -28,7 +29,6 @@ import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowEvent;
-import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
 
@@ -51,8 +51,6 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 import org.apache.log4j.Logger;
-import org.ini4j.InvalidFileFormatException;
-import org.ini4j.Wini;
 
 import gui.commons.frameutils.frame.arch.ParentFrame;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
@@ -71,7 +69,8 @@ import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import resources.SoundsConfigurator;
-import screept.launcher.utils.IniFileManager;
+import screept.general.utils.LauncherIniOptions;
+import screept.gui.utils.filedialog.INIfileChoosER;
 import various.common.light.gui.GUIStyleSettings;
 import various.common.light.gui.GuiUtils;
 import various.common.light.network.proxy.ProxySettingsGUI;
@@ -137,6 +136,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 	private int BACKUP_AUTOSAVE_INTERVAL;
 	private boolean BACKUP_AUTOSAVE_FLAG;
 	private boolean BACKUP_EXCEPTION_ADVICES;
+	private boolean BACKUP_HINTS;
 	private boolean BACKUP_STARTUP_SOUND;
 	private int BACKUP_CHAT_AUTOSAVE;
 	private boolean BACKUP_AUTOCHECK_UPDATES;
@@ -148,7 +148,6 @@ public class GeneralOptionsFrame extends ParentFrame{
 
 	// reference to configuration
 	private INItializer currentConfiguration;
-	private Wini launcherConfiguration;
 
 	public GeneralOptionsFrame(INItializer currentConf) {
 		super();
@@ -171,13 +170,6 @@ public class GeneralOptionsFrame extends ParentFrame{
 		setResizable(true);
 		AlwaysOnTopManager.keepAboveApplication(this);
 
-		try {
-			launcherConfiguration = new Wini(new File(GeneralConfig.DEFAULT_LAUNCHER_INI_PATH));
-		} catch (InvalidFileFormatException e1) {
-			logger.error("Invlid launcher configuration format!\n", e1);
-		} catch (IOException e1) {
-			logger.error("IO error setting launcher configuration file", e1);
-		}
 
 		initializeValues();
 
@@ -323,9 +315,9 @@ public class GeneralOptionsFrame extends ParentFrame{
 
 		footerPanel = new JPanel(new MigLayout("insets 10 18 12 18", "[][grow][][][]"));
 		footerPanel.add(btnResetValues, "cell 0 0");
-		footerPanel.add(btnSaveConf, "cell 2 0");
-		footerPanel.add(btnUseSettings, "cell 3 0");
-		footerPanel.add(btnDiscard, "cell 4 0");
+		footerPanel.add(btnSaveConf, "cell 2 0, wmin pref"); // with big fonts the first button gives the room
+		footerPanel.add(btnUseSettings, "cell 3 0, wmin pref");
+		footerPanel.add(btnDiscard, "cell 4 0, wmin pref");
 
 		OptionHelp.attach(I18n.t("app.reset_initial_values"), I18n.t("app.brings_every_option_of_this_window"), btnResetValues);
 		OptionHelp.attach(I18n.t("app.save_values"), I18n.t("app.closes_the_window_keeps_the_current"), btnSaveConf);
@@ -338,7 +330,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		button.setToolTipText(toolTip);
 		button.setMinimumSize(new Dimension(30, 35));
 		button.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		button.setFont(button.getFont().deriveFont(Font.BOLD, button.getFont().getSize2D() + 2f));
+		button.setFont(UiScaleManager.derived(button.getFont()).deriveFont(Font.BOLD, button.getFont().getSize2D() + 2f));
 		button.setForeground(Color.BLACK);
 		button.setBackground(background);
 		return button;
@@ -371,7 +363,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		getContentPane().setLayout(new MigLayout("fill, insets 0, gap 0", "[grow,fill]", "[][grow,fill][]"));
 		getContentPane().add(new OptionsHeader("Generic options", optionsPanel, this).withHelp(GuideAnchors.PREFS_GENERAL), "growx, wrap");
 		getContentPane().add(optionsPanel.withTree(), "grow, wrap");
-		getContentPane().add(footerPanel, "growx");
+		getContentPane().add(footerPanel, "growx, hmin pref");
 	}
 
 	private void addHandlers() {
@@ -509,7 +501,8 @@ public class GeneralOptionsFrame extends ParentFrame{
 					}
 					currentConfiguration.getGenOpt().setLanguage(locale.getLanguage());
 					various.common.light.i18n.I18n.setLanguage(locale.getLanguage());
-					currentConfiguration.writeCurrentConfigIniFile(); // the language is remembered at once
+					// the language is remembered at once; the other changes only when they are saved
+					currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "language", locale.getLanguage());
 				} catch (Exception e1) {
 					logger.error("Error setting locale", e1);
 				}
@@ -590,6 +583,9 @@ public class GeneralOptionsFrame extends ParentFrame{
 		        		I18n.t("msg.overwrite_configuration"))) {
 
 					writeValues();
+					if (!INIfileChoosER.checkStored(currentConfiguration, dialogHelper)) {
+						return;
+					}
 
 					// update backup values to current
 					setValuesAndAdd();
@@ -642,6 +638,7 @@ public class GeneralOptionsFrame extends ParentFrame{
 		BACKUP_KEEP_EOL = currentConfiguration.getTextEditorOpt().keepOriginalEol;
 		BACKUP_GENVOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
 		BACKUP_EXCEPTION_ADVICES = currentConfiguration.getGenOpt().isExceptionAdvicesEnabled();
+		BACKUP_HINTS = currentConfiguration.getGenOpt().hintsEnabled;
 		BACKUP_STARTUP_SOUND = currentConfiguration.getGenOpt().isStartupSound();
 		BACKUP_CHAT_AUTOSAVE = currentConfiguration.getGenOpt().getChatAutosaveEvery();
 		BACKUP_LOCALE = currentConfiguration.getGenOpt().getLocale();
@@ -710,11 +707,15 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 		currentConfiguration.getTextEditorOpt().keepOriginalEol = BACKUP_KEEP_EOL;
 		currentConfiguration.getGenOpt().setGeneralVolume(BACKUP_GENVOLUME);
 		currentConfiguration.getGenOpt().setExceptionAdvicesEnabled(BACKUP_EXCEPTION_ADVICES);
+		currentConfiguration.getGenOpt().hintsEnabled = BACKUP_HINTS;
 		currentConfiguration.getGenOpt().setStartupSound(BACKUP_STARTUP_SOUND);
 		currentConfiguration.getGenOpt().setChatAutosaveEvery(BACKUP_CHAT_AUTOSAVE);
 		currentConfiguration.getGenOpt().setAutomaticUpdateOn(BACKUP_AUTOCHECK_UPDATES);
 		currentConfiguration.getGenOpt().setAutomaticPluginUpdateOn(BACKUP_AUTOCHECK_PLUGIN_UPDATES);
 		currentConfiguration.getGenOpt().setLocale(BACKUP_LOCALE);
+		if (!BACKUP_LANGUAGE.equals(currentConfiguration.getGenOpt().getLanguage())) {
+			currentConfiguration.writeSingleValue(INItializer.GEN_OPT, "language", BACKUP_LANGUAGE);
+		}
 		currentConfiguration.getGenOpt().setLanguage(BACKUP_LANGUAGE);
 		various.common.light.i18n.I18n.setLanguage(BACKUP_LANGUAGE);
 
@@ -766,6 +767,7 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 		BACKUP_KEEP_EOL = currentConfiguration.getTextEditorOpt().keepOriginalEol;
 		BACKUP_GENVOLUME = currentConfiguration.getGenOpt().getGeneralVolume();
 		BACKUP_EXCEPTION_ADVICES = currentConfiguration.getGenOpt().isExceptionAdvicesEnabled();
+		BACKUP_HINTS = currentConfiguration.getGenOpt().hintsEnabled;
 		BACKUP_STARTUP_SOUND = currentConfiguration.getGenOpt().isStartupSound();
 		BACKUP_CHAT_AUTOSAVE = currentConfiguration.getGenOpt().getChatAutosaveEvery();
 		BACKUP_AUTOCHECK_UPDATES = currentConfiguration.getGenOpt().isAutomaticUpdateOn();
@@ -800,19 +802,12 @@ comboLocale.setSelectedItem(new Locale(various.common.light.i18n.I18n.normalize(
 	}
 
 	private void writeLauncherHidingOption(boolean hideLauncher) {
-		try {
-			String valueHidden = (hideLauncher)? "true" : "false";
-			launcherConfiguration.put(IniFileManager.INI_APP_OPT, "flagHideNStartDirect", valueHidden );
-			launcherConfiguration.store();
-		} catch (IOException e) {
-			logger.error("Exception happened writing launcher configuration!", e);
-		}
+		// read again at every write: the memory can have been changed (the pencil in the menu bar) while this window was open
+		LauncherIniOptions.setLauncherHidden(hideLauncher);
 	}
 
 	private boolean readLauncherHidingOption() {
-		String startDirectString = launcherConfiguration.get(IniFileManager.INI_APP_OPT, "flagHideNStartDirect");
-		boolean startDirect = (startDirectString.equalsIgnoreCase("true"))? true : false;
-		return startDirect;
+		return Boolean.TRUE.equals(LauncherIniOptions.isLauncherHidden());
 	}
 
 	public void initGuiFromConfig() {

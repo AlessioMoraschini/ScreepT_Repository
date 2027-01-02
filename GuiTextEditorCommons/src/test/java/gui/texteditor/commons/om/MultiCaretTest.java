@@ -62,6 +62,21 @@ public class MultiCaretTest {
 		});
 	}
 
+	/** The main caret and another one in the same place typed twice */
+	@Test
+	public void caretsThatMeetBecomeOne() throws Exception {
+		onEdt(() -> {
+			ColumnTextArea area = newArea("ab");
+			area.setCaretPosition(1);
+			area.multiCaret.toggleAt(2);
+			area.getDocument().remove(0, 1);
+			assertEquals("", area.getText());
+			assertEquals(1, area.multiCaret.count());
+			area.replaceSelection("x");
+			assertEquals("x", area.getText());
+		});
+	}
+
 	@Test
 	public void newlineIsInsertedAtEveryCaret() throws Exception {
 		onEdt(() -> {

@@ -49,6 +49,8 @@ final class ChatMessage {
 	boolean persisted;
 	/** Being written right now. */
 	boolean saving;
+	/** A write that contained it ended well, told by who writes: {@link #persisted} follows when the screen thread hears of it */
+	volatile boolean onDisk;
 	/** Typed (or, a file, chosen) while the contact was offline: it leaves when they are back. */
 	boolean queued;
 	/** Just written: it is not known yet whether it has left or waits */
@@ -171,6 +173,7 @@ final class ChatMessage {
 	void stored(LinkHistory.Entry e) {
 		stored = e;
 		persisted = true;
+		onDisk = true;
 		if (e.hasBytes()) {
 			total = e.size;
 			data = null;

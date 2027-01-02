@@ -37,7 +37,9 @@ public class ThemeEntries {
 		try {
 			SyntaxScheme scheme = area.getSyntaxScheme();
 			Insets margin = area.getMargin();
+			Font font = area.getFont();
 			theme.apply(area);
+			area.setFont(font);
 			area.setSyntaxScheme(scheme);
 			area.setMargin(margin);
 			area.revalidate();
@@ -218,9 +220,8 @@ public class ThemeEntries {
 					Insets oldMargin = area.getMargin();
 					target.foreground = token.foreground;
 					target.background = token.background;
-					if (target.font != null) {
-						target.font = target.font.deriveFont(token.fontStyle);
-					}
+					// without a font of its own it is drawn with the one of the text
+					target.font = (target.font != null ? target.font : area.getFont()).deriveFont(token.fontStyle);
 					area.setMargin(oldMargin);
 					area.revalidate();
 					area.repaint();

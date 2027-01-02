@@ -13,10 +13,13 @@ import javax.swing.JRadioButton;
 import org.apache.log4j.Logger;
 
 import gui.commons.frameutils.frame.arch.ToolStyle;
+import gui.commons.guistyle.scale.UiScaleManager;
 import gui.commons.imagestudio.DialogFit;
 import initializer.configs.impl.INItializer;
 import net.miginfocom.swing.MigLayout;
 import various.common.light.i18n.I18n;
+import screept.gui.utils.filedialog.INIfileChoosER;
+import various.common.light.gui.dialogs.msg.JOptionHelper;
 
 /** Small modal window to choose the language of the whole application: the choice is applied at once and remembered */
 public class LanguageDialog extends JDialog {
@@ -39,7 +42,7 @@ public class LanguageDialog extends JDialog {
 			radio.setSelected(language.code.equals(chosen));
 			ToolStyle.hand(radio);
 			radio.addActionListener(e -> chosen = language.code);
-			radio.setFont(radio.getFont().deriveFont(radio.getFont().getSize2D() + 1f));
+			radio.setFont(UiScaleManager.derived(radio.getFont()).deriveFont(radio.getFont().getSize2D() + 1f));
 			group.add(radio);
 			content.add(radio, "gapleft 6");
 		}
@@ -59,6 +62,7 @@ public class LanguageDialog extends JDialog {
 			dispose();
 		});
 		cancel.addActionListener(e -> dispose()); // cancelled by user
+		setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 		getRootPane().setDefaultButton(ok);
 		ToolStyle.bindKey(this, javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "closeLanguage", this::dispose);
 
@@ -76,6 +80,7 @@ public class LanguageDialog extends JDialog {
 			try {
 				configuration.getGenOpt().setLanguage(chosen);
 				configuration.writeCurrentConfigIniFile();
+				INIfileChoosER.checkStored(configuration, new JOptionHelper(this));
 			} catch (Exception e) {
 				logger.warn("Cannot remember the language", e);
 			}

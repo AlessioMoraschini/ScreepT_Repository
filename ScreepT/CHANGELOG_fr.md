@@ -1,3 +1,30 @@
+## 0.9.137 - 2027-01-02
+
+> Rien ne se perd, deuxième partie : textes non enregistrés, chats, notes et mises à jour
+
+### Improved
+- **Après un plantage ou une fermeture forcée, les onglets reviennent**, y compris ceux des fichiers enregistrés, avec le même au premier plan.
+- **Mise à jour :** si elle est interrompue, ScreepT revient à l'ancienne version ou termine la nouvelle. Au tout dernier instant il peut encore s'arrêter avec le lien pour le télécharger à nouveau : vos données restent.
+- L'enregistrement sur un fichier existant demande maintenant confirmation aussi pour les PDF, journaux, notes et enregistrements audio, et ScreepT prévient si un autre programme a modifié un fichier.
+- Ouverture, enregistrement, mise en forme et remplacement plus rapides sur les gros fichiers ; les onglets, journaux et fenêtres fermés occupent moins de mémoire.
+
+### Fixed
+- **Les textes jamais enregistrés** d'un nouvel onglet pouvaient être supprimés au démarrage suivant, sans question, si une autre copie de ScreepT était ouverte entre-temps, si un autre fichier de réglages était utilisé ou si les réglages ne pouvaient pas être écrits.
+- **Chat sécurisé :** les messages arrivés pendant la fermeture pouvaient être perdus alors qu'ils étaient indiqués comme remis ; au-delà de 200 messages en attente, tous n'étaient pas gardés ; à la réouverture ils pouvaient être dans le désordre.
+- **Chat sécurisé, vie privée :** la photo de profil pouvait contenir le lieu de la prise de vue. Celle déjà choisie est nettoyée aussi.
+- **Panneau shell :** appuyer de nouveau sur Exécuter sans cliquer dans le texte pouvait lancer la commande sans sa dernière lettre. Les réponses à un programme qui pose une question lui parviennent, une seule fois.
+- **Images clés :** en recréer une avec « écraser » supprimait l'ancienne avant que la nouvelle soit prête.
+- **Sécurité des mises à jour :** un fichier illisible passait le contrôle de son empreinte, et d'autres fichiers de programme du dossier pouvaient être chargés au démarrage. Seuls les fichiers vérifiés sont utilisés.
+- **Réglages :** ScreepT ne démarrait pas si le fichier de réglages manquait ou était abîmé, ou après l'importation de ceux d'une autre version. Deux copies ouvertes n'effacent plus mutuellement les entrées du coffre et les notes.
+- **Mettre en forme** pouvait modifier le texte dans certains langages (chaînes sur plusieurs lignes, yml, SQL, JSP...). Dans le doute, il est laissé tel quel.
+- **Base64** perdait les emojis et les accents ; chiffrer ou décoder un texte supprimait les espaces au début et à la fin.
+- **LogSearch :** `"-Xmx"` entre guillemets masquait les lignes au lieu de les trouver ; certaines expressions avec crochets oubliaient des lignes.
+- **Arborescence :** Supprimer dans le menu contextuel pouvait agir sur le fichier sélectionné auparavant.
+- **Notes rapides, Markdown, macros, calculatrice :** plusieurs cas de texte perdu ou de résultat faux.
+- **Images :** la conversion par lots et le nettoyage des métadonnées pouvaient remplacer d'autres originaux ; TIFF à plusieurs pages et PSD transparents.
+- « Générer au hasard » à partir d'un mot ne faisait souvent rien. Avec des claviers étrangers, AltGr et une lettre pouvaient ouvrir un outil pendant la frappe.
+- La fin d'un fichier écrit sur une seule ligne très longue ne bloque plus l'éditeur. En ouvrir un de 1 Mo reste lent.
+
 ## 0.9.136 - 2027-01-01
 
 > Chat sécurisé : réponses, réactions, photos préparées, et plus besoin d'être en ligne ensemble

@@ -26,6 +26,10 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.util.List;
 
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+
 import org.junit.AfterClass;
 import org.junit.Assume;
 import org.junit.BeforeClass;
@@ -168,6 +172,26 @@ public class AssistantEngineTest {
 	}
 
 	@Test
+	public void aMenuEntryIsFoundByItsNameInEveryLanguage() {
+		JMenuBar bar = new JMenuBar();
+		JMenu tools = new JMenu("\u5DE5\u5177");
+		String calculator = "\u8BA1\u7B97\u5668";
+		tools.add(new JMenuItem(calculator));
+		tools.add(new JMenuItem("Console di sistema"));
+		tools.add(new JMenuItem("\u5B89\u88C5\u63D2\u4EF6..."));
+		bar.add(tools);
+		MenuIndex index = MenuIndex.scan(bar);
+		// the name alone, and inside a sentence: "how do I open the calculator?"
+		for (String question : new String[] {calculator, "\u600E\u4E48\u6253\u5F00" + calculator + "\uFF1F"}) {
+			assertEquals(calculator, index.search(question, 4).get(0).text);
+			assertTrue(index.covers(index.search(question, 4).get(0), question));
+		}
+		assertEquals("Console di sistema", index.search("console di sistema", 4).get(0).text);
+		assertEquals(3, index.size() - 1);
+		assertTrue(index.search("\u5929\u6C14", 4).isEmpty());
+	}
+
+	@Test
 	public void nonsenseIsNotUnderstood() {
 		String t = text(ask("qwertyuiop zxcvbnm"));
 		assertFalse(t, t.contains("Pulling it from the manual"));
@@ -194,5 +218,12 @@ public class AssistantEngineTest {
 		assertFalse(k.latestVersion().isEmpty());
 		assertFalse(k.latestChanges().isEmpty());
 		assertNotNull(k.latestHighlight());
+	}
+
+	@Test
+	public void theOldNamesOfTheEditorAreUnderstood() {
+		assertEquals("open the file editor now", AssistantKnowledge.currentNames("open the text editor now"));
+		assertEquals("apri file editor", AssistantKnowledge.currentNames("apri Editor di testo"));
+		assertEquals("context editors", AssistantKnowledge.currentNames("context editors"));
 	}
 }

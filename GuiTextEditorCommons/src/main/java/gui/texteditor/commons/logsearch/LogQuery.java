@@ -71,9 +71,14 @@ final class LogQuery {
 				compiled = LineDfa.compile(wrap(text, wholeWord), matchCase);
 			}
 		} else {
-			for (String term : split(text)) {
-				boolean exclude = term.length() > 1 && term.charAt(0) == '-';
-				String literal = exclude ? term.substring(1) : term;
+			List<String> wanted = new ArrayList<String>();
+			List<String> unwanted = new ArrayList<String>();
+			split(text, wanted, unwanted);
+			List<String> terms = new ArrayList<String>(wanted);
+			terms.addAll(unwanted);
+			for (int i = 0; i < terms.size(); i++) {
+				boolean exclude = i >= wanted.size();
+				String literal = terms.get(i);
 				Pattern pattern = Pattern.compile(wrap(Pattern.quote(literal), wholeWord), flags);
 				(exclude ? excluded : required).add(pattern);
 				ByteTerm bytes = ByteTerm.of(literal, matchCase, wholeWord);
@@ -107,32 +112,34 @@ final class LogQuery {
 		return wholeWord ? "(?<!\\w)(?:" + expression + ")(?!\\w)" : expression;
 	}
 
-	/** Words and "phrases"; a leading minus stays attached to its term */
-	private static List<String> split(String text) {
-		List<String> terms = new ArrayList<String>();
+	/** Words and "phrases"; a minus in front of one, outside of the quotes, makes it unwanted (alone it is a word) */
+	private static void split(String text, List<String> wanted, List<String> unwanted) {
 		StringBuilder current = new StringBuilder();
 		boolean quoted = false;
 		boolean started = false;
-		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			if (c == '"') {
-				quoted = !quoted;
-				started = true;
-			} else if (Character.isWhitespace(c) && !quoted) {
-				if (started && current.length() > 0) {
-					terms.add(current.toString());
+		boolean minus = false;
+		for (int i = 0; i <= text.length(); i++) {
+			char c = i < text.length() ? text.charAt(i) : ' ';
+			if (i == text.length() || Character.isWhitespace(c) && !quoted) {
+				if (minus && current.length() == 0) {
+					wanted.add("-");
+				} else if (current.length() > 0) {
+					(minus ? unwanted : wanted).add(current.toString());
 				}
 				current.setLength(0);
 				started = false;
+				minus = false;
+				continue;
+			}
+			if (c == '"') {
+				quoted = !quoted;
+			} else if (c == '-' && !started) {
+				minus = true;
 			} else {
 				current.append(c);
-				started = true;
 			}
+			started = true;
 		}
-		if (started && current.length() > 0) {
-			terms.add(current.toString());
-		}
-		return terms;
 	}
 
 	boolean isEmpty() {
@@ -171,15 +178,12 @@ final class LogQuery {
 		List<String> branches = new ArrayList<String>();
 		int depth = 0;
 		int from = 0;
-		boolean inClass = false;
 		for (int i = 0; i < regex.length(); i++) {
 			char c = regex.charAt(i);
 			if (c == '\\') {
 				i++;
-			} else if (inClass) {
-				inClass = c != ']';
 			} else if (c == '[') {
-				inClass = true;
+				i = endOfClass(regex, i) - 1;
 			} else if (c == '(') {
 				depth++;
 			} else if (c == ')') {
@@ -234,11 +238,7 @@ final class LogQuery {
 				}
 			} else if (c == '[') {
 				flush(runs, run);
-				i++;
-				while (i < n && re.charAt(i) != ']') {
-					i += re.charAt(i) == '\\' ? 2 : 1;
-				}
-				i = skipQuantifier(re, i + 1);
+				i = skipQuantifier(re, endOfClass(re, i));
 			} else if (c == '(') {
 				if (i + 1 < n && re.charAt(i + 1) == '?') {
 					if (i + 2 < n && re.charAt(i + 2) == ':') {
@@ -300,6 +300,23 @@ final class LogQuery {
 			runs.add(run.toString());
 		}
 		run.setLength(0);
+	}
+
+	/** Index after the class that starts at from: a bracket right after the opening one is a character ("[]a]"), and classes can be nested */
+	private static int endOfClass(String re, int from) {
+		int n = re.length();
+		int i = from + 1;
+		if (i < n && re.charAt(i) == '^') {
+			i++;
+		}
+		if (i < n && re.charAt(i) == ']') {
+			i++;
+		}
+		while (i < n && re.charAt(i) != ']') {
+			char c = re.charAt(i);
+			i = c == '\\' ? i + 2 : c == '[' ? endOfClass(re, i) : i + 1;
+		}
+		return Math.min(n, i + 1);
 	}
 
 	/** Skips a quantifier (and its lazy or possessive mark) that starts at index, if there is one */

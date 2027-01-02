@@ -31,7 +31,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 
-import org.apache.commons.io.FileUtils;
+import various.common.light.files.FileWorker;
 import org.apache.log4j.Logger;
 import org.ini4j.Ini;
 import org.ini4j.Wini;
@@ -275,6 +275,10 @@ final class MenuActions {
 			return;
 		}
 		conf().writeCurrentConfigIniFile();
+		if (!conf().isStored()) {
+			dialogs().error(I18n.fmt("msg.file_not_saved_in", conf().getIniFile().getFile().getAbsolutePath()), I18n.t("common.an_error_occurred"));
+			return;
+		}
 		dialogs().info(I18n.fmt("msg.file_saved", conf().getIniFile().getFile().getAbsolutePath()), I18n.t("msg.file_saved_title"));
 	}
 
@@ -285,7 +289,7 @@ final class MenuActions {
 			return; // cancelled by user
 		}
 		try {
-			FileUtils.copyFile(new File(GeneralConfig.BACKUP_INI), new File(GeneralConfig.DEFAULT_INI));
+			FileWorker.copyAndReplace(new File(GeneralConfig.BACKUP_INI), new File(GeneralConfig.DEFAULT_INI));
 			bindTo(new File(GeneralConfig.DEFAULT_INI));
 		} catch (IOException e) {
 			LOGGER.error("Cannot reset the standard configuration", e);
@@ -352,6 +356,7 @@ final class MenuActions {
 					pluginManagerGUI.setAfterExitAction(MenuActions::askRestartForPendingPlugins);
 					GuiUtilsExtended.setFrameIcon(IconsPathConfigurator.ICON_PLUGINS, pluginManagerGUI);
 				} else {
+					pluginManagerGUI = PluginManagerGUI.current(); // a refresh closes the one opened here and opens another
 					pluginManagerGUI.toFront();
 				}
 				pluginManagerGUI.setVisible(true);

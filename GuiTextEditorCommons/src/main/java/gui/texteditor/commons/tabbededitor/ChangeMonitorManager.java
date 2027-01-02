@@ -104,6 +104,9 @@ public class ChangeMonitorManager implements IChangeMonManager{
 	public void removePendingFiredChanges(File target) {
 		ChangeDTO changes;
 		TabTextEditorObject objTOClear = mainEditorRef.getTabObjByFile(target);
+		if (objTOClear == null) {
+			return; // closed meanwhile
+		}
 		try {
 			logger.debug("Cleaning changes from tabbedPane history");
 			changes = objTOClear.fileMonitorManager.checkForFile(objTOClear.loadedFile);
@@ -125,7 +128,8 @@ public class ChangeMonitorManager implements IChangeMonManager{
 			while(!finalized.get()) {
 				try {
 					Thread.sleep(GeneralConfig.TAIL_CHECKER_REFRESH_PERIOD);
-					if(mainEditorRef.loadedTabObj.getTailMode().get()) {
+					TabTextEditorObject shown = mainEditorRef.loadedTabObj;
+					if(shown != null && shown.getTailMode().get()) { // null until the first tab
 						// the tab is read again: on the interface thread, or a tab chosen meanwhile would get the text of this one
 						SwingUtilities.invokeAndWait(() -> {
 							if(mainEditorRef.loadedTabObj != null && mainEditorRef.loadedTabObj.getTailMode().get()) {
@@ -237,7 +241,7 @@ public class ChangeMonitorManager implements IChangeMonManager{
 						SwingUtilities.invokeLater(()->{
 							if(mainEditorRef.loadedTabObj.getTailMode().get())
 								mainEditorRef.loadedTabObj.textArea.setCaretPosition(
-										mainEditorRef.loadedTabObj.textArea.getDocument().getLength()-1);
+										Math.max(0, mainEditorRef.loadedTabObj.textArea.getDocument().getLength()-1));
 						});
 
 					} else {

@@ -58,6 +58,7 @@ import org.apache.log4j.Logger;
 
 import gui.commons.dialogutils.GenericFileChooserDialog;
 import gui.commons.dialogutils.JOptionHelperExtended;
+import gui.commons.dialogutils.SaveTarget;
 import gui.commons.frameutils.frame.arch.ToolIcons;
 import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.imagestudio.DialogFit;
@@ -142,7 +143,7 @@ final class SearchPerformanceDialog extends JDialog {
 		open.toFront();
 	}
 
-	private SearchPerformanceDialog(JFrame owner, File logFile, SearchStats.Source source) {
+	SearchPerformanceDialog(JFrame owner, File logFile, SearchStats.Source source) {
 		super(owner, I18n.t(source.titleId), false);
 		this.ownerFrame = owner;
 		this.logFile = logFile;
@@ -462,6 +463,7 @@ final class SearchPerformanceDialog extends JDialog {
 	private void export() {
 		String stamp = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(new Date());
 		File target = new GenericFileChooserDialog(null).fileWrite(ownerFrame, source.exportPrefix + stamp + ".html");
+		target = target == null ? null : SaveTarget.confirm(this, target);
 		if (target == null) { // cancelled by user
 			return;
 		}

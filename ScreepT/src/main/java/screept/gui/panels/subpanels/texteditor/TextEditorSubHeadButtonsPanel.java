@@ -497,49 +497,12 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 
 	/** Encodes in Base64, or decodes, the selected text (the whole text when nothing is selected) */
 	public void convertBase64(boolean encode) {
-		EncodingUtils encoding64 = new EncodingUtils();
-		EncodingUtils.stringEncoding = currentConfiguration.getGenOpt().getCharset();
-
 		SwingUtilities.invokeLater(() -> {
-			RSyntaxTextArea textArea = parent.getCurrentTabEditor().loadedTabObj.textArea;
-			textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
-
-			parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().beginInternalAtomicEdit();
-
-			SelectionDtoFull dto = new SelectionDtoFull(textArea);
-			String currEncoding = SysUtils.getCurrentSystemEncoding();
 			try {
-				String converted = "";
-
-				if (encode) {
-					// Convert only selection an inject in the place of current selection
-					converted = encoding64.encodeBase64(dto.getSelectedOrAllText().getBytes(currEncoding));
-				} else {
-					converted = encoding64.decodeBase64(dto.getSelectedOrAllText());
-				}
-
-				if (dto.isSomethingSelected(false)) {
-					dto.replaceSelection(converted, false, false);
-
-				} else {
-					dto.replaceAllText(converted, false);
-				}
-
-			} catch (Exception e1) {
+				transformText(encode ? EncodingUtils::textToBase64 : EncodingUtils::base64ToText);
+			} catch (IllegalArgumentException e) {
 				dialogHelper.error(I18n.t("app.something_has_gone_wrong"), "An Error Occurred");
-				logger.error("An error occurred tryin' to convert using base64 (SelectedText = " + dto.isSomethingSelected(false));
-			} finally {
-				try {
-					dto.applySelectionDTO(textArea);
-				} catch (Exception e) {
-					logger.error("Error with textarea selection reapply after base 64 conversion", e);
-				}
-
-				textEditorUtils.updateCurrentUnsavedFromFileRead();
-				textArea.setCursor(GuiUtilsExtended.CURSOR_DEFAULT);
-
-				parent.getCurrentTabEditor().revalidateFoldingPainted(textArea);
-				parent.getCurrentTabEditor().loadedTabObj.textArea.getUndoManager().endInternalAtomicEdit();
+				logger.error("The text is not Base64", e);
 			}
 		});
 	}
@@ -594,10 +557,18 @@ public class TextEditorSubHeadButtonsPanel extends JPanel{
 		menu.add(gui.texteditor.commons.om.Bookmarks.submenu(shownTab.textArea));
 		menu.add(changeItem(EditorIcons.Kind.REDO, "changes.next", "change.next", () -> shownTab.diffGutter.goToChange(true)));
 		menu.add(changeItem(EditorIcons.Kind.UNDO, "changes.previous", "change.prev", () -> shownTab.diffGutter.goToChange(false)));
-		menu.add(menuItem(EditorIcons.Kind.TEXT, I18n.t("toolbar.user_languages"), () -> gui.texteditor.commons.dialogs.UserLanguagesDialog.show(parent.parentFrame, language -> {
+		menu.add(menuItem(EditorIcons.Kind.TEXT, I18n.t("toolbar.user_languages"), () -> {
 			gui.texteditor.commons.om.TabTextEditorObject tab = parent.getCurrentTabEditor().loadedTabObj;
-			tab.textArea.setSyntaxEditingStyle(gui.texteditor.commons.udl.UserLanguages.styleOf(language));
-		})));
+			String before = tab.textArea.getSyntaxEditingStyle();
+			gui.texteditor.commons.dialogs.UserLanguagesDialog.show(parent.parentFrame,
+					language -> tab.textArea.setSyntaxEditingStyle(gui.texteditor.commons.udl.UserLanguages.styleOf(language)));
+			String style = tab.textArea.getSyntaxEditingStyle();
+			if (style.equals(before) && style.startsWith(gui.texteditor.commons.udl.UserLanguages.STYLE_PREFIX)) {
+				tab.textArea.setSyntaxEditingStyle("text/plain"); // its words can have changed: the same style again would do nothing
+				tab.textArea.setSyntaxEditingStyle(style);
+			}
+			gui.texteditor.commons.udl.UserLanguages.applyIfMatches(tab.textArea, tab.loadedFile);
+		}));
 		menu.add(menuItem(EditorIcons.Kind.COPY, I18n.t("toolbar.print"),
 				() -> gui.texteditor.commons.om.EditorExtras.print(parent.getCurrentTabEditor().loadedTabObj.textArea)));
 		disableTextEntries(menu);
@@ -700,14 +671,14 @@ private void disableTextEntries(JPopupMenu menu) {
 		TextEditorOption options = currentConfiguration.getTextEditorOpt();
 		if (whitespace) {
 			options.whiteSpaceVisible = !options.whiteSpaceVisible;
-			for (TabTextEditorObject tab : parent.getCurrentTabEditor().loadedList.getList()) {
+			for (TabTextEditorObject tab : parent.tabsOfAllPanels()) {
 				tab.textArea.setWhitespaceVisible(options.whiteSpaceVisible);
 				tab.textArea.repaint();
 			}
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "whiteSpaceVisible", String.valueOf(options.whiteSpaceVisible));
 		} else {
 			options.markEndOfLine = !options.markEndOfLine;
-			for (TabTextEditorObject tab : parent.getCurrentTabEditor().loadedList.getList()) {
+			for (TabTextEditorObject tab : parent.tabsOfAllPanels()) {
 				tab.textArea.setEOLMarkersVisible(options.markEndOfLine);
 				tab.textArea.repaint();
 			}
@@ -728,6 +699,7 @@ private void disableTextEntries(JPopupMenu menu) {
 		if (result == null || result.equals(source)) {
 			return;
 		}
+		result = result.replace("\r\n", "\n").replace('\r', '\n'); // as every text of the editor
 
 		loadedTabObj.textArea.getUndoManager().beginInternalAtomicEdit();
 		try {
@@ -749,6 +721,11 @@ private void disableTextEntries(JPopupMenu menu) {
 			textEditorUtils.updateCurrentUnsavedFromFileRead();
 			parent.getCurrentTabEditor().revalidateFoldingPainted(textArea);
 		}
+	}
+
+	private void removeFromText(String toRemove) {
+		transformText(text -> text.replace(toRemove, ""));
+		parent.getCurrentTabEditor().loadedTabObj.storeSelectionDto(true);
 	}
 
 	// Add action handlers (listeners) to gui elements (buttons, combo, spinners, textboxes, ecc...)
@@ -1086,6 +1063,7 @@ private void disableTextEntries(JPopupMenu menu) {
 					if(choiceY == JOptionHelper.OK) {
 						saveCurrentTabText();
 					}
+					return !obj.unsaved; // not saved or not read again: the tail would throw the changes away
 				}
 
 				return true;
@@ -1201,8 +1179,7 @@ private void disableTextEntries(JPopupMenu menu) {
 		// FILE FORMAT SELECTOR
 		comboFileFormat.addActionListener(e -> {
 			applyFileFormatSyntaxFull();
-			currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(getCurrentFileType().toString());
-			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync", currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync);
+			rememberSyntax();
 			GuiUtils.giveFocusToComponent(comboFileFormat);
 			checkFormatterEnabled();
 		});
@@ -1212,8 +1189,7 @@ private void disableTextEntries(JPopupMenu menu) {
 		chckbxLockLanguage.addActionListener(e -> {
 			textEditorUtils.findRightSyntaxFromComboNSelect(parent.getCurrentTabEditor().loadedTabObj.loadedFile, !chckbxLockLanguage.isSelected());
 			currentConfiguration.getTextEditorOpt().setDefaultAutoSyntaxSync(!chckbxLockLanguage.isSelected());
-			currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(getCurrentFileType().toString());
-			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync", currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync);
+			rememberSyntax();
 		});
 
 		// style graphics
@@ -1233,48 +1209,17 @@ private void disableTextEntries(JPopupMenu menu) {
 		slider_margin.addChangeListener(e -> textEditorUtils.updateMargin());
 
 		btnRemoveWord.addActionListener((e)->{
-			TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
-			SelectionDtoFull dto = new SelectionDtoFull(loadedTabObj.textArea, loadedTabObj.loadedFile);
-			loadedTabObj.textArea.getUndoManager().beginInternalAtomicEdit();
-
 			String toRemove = dialogHelper.askForString(I18n.t("app.specify_the_word_you_want_to"), "Remove all word occurrences", StringWorker.nullToEmpty(lastRemovedWord));
 			if(StringWorker.isEmptyNoTrim(toRemove)) {
 				return;
 			}
 
 			lastRemovedWord = toRemove;
-
-			dto = StringWorker.removeCharacterFromTxtArea(toRemove, dto);
-
-			GuiUtils.launchRunnable(()->{
-				try {
-					loadedTabObj.textArea.getUndoManager().endInternalAtomicEdit();
-					textEditorUtils.updateCurrentUnsavedFromFileRead();
-					loadedTabObj.storeSelectionDto(true);
-				} catch (Throwable e2) {
-					logger.warn(e2);
-				}
-			}, false, true, true);
+			removeFromText(toRemove);
 		});
 
 		// REMOVE WHITE SPACES OR CHARACTER (CTRL PRESSED)
-		btnRemoveSpaces.addActionListener((e) -> {
-			TabTextEditorObject loadedTabObj = parent.getCurrentTabEditor().loadedTabObj;
-			SelectionDtoFull dto = new SelectionDtoFull(loadedTabObj.textArea, loadedTabObj.loadedFile);
-
-			loadedTabObj.textArea.getUndoManager().beginInternalAtomicEdit();
-			dto = StringWorker.removeCharacterFromTxtArea(" ", dto);
-
-			GuiUtils.launchRunnable(()->{
-				try {
-					loadedTabObj.textArea.getUndoManager().endInternalAtomicEdit();
-					textEditorUtils.updateCurrentUnsavedFromFileRead();
-					loadedTabObj.storeSelectionDto(true);
-				} catch (Throwable e2) {
-					logger.warn(e2);
-				}
-			}, false, true, true);
-		});
+		btnRemoveSpaces.addActionListener((e) -> removeFromText(" "));
 
 		// QUICK FILE SEARCH
 		btnQuickFileSearch.addActionListener(e -> AppContext.live().navigator().openQuickSearchIntoWorkspace());
@@ -1418,7 +1363,9 @@ private void disableTextEntries(JPopupMenu menu) {
 			parent.getCurrentTabEditor().alreadySaving = true;
 			String exportNamePreset = (loadedTabObj.loadedFile != null && !loadedTabObj.loadedFile.getName().equals(""))?
 					loadedTabObj.loadedFile.getName() : "NewFile" + getCurrentFileType().extension;
-			exportNamePreset = FileVarious.ensureValidExtension(exportNamePreset, getCurrentFileType().extension);
+			if (SupportedFileTextEditor.fromKnownFileName(loadedTabObj.loadedFile) == null) { // "Makefile" has none
+				exportNamePreset = FileVarious.ensureValidExtension(exportNamePreset, getCurrentFileType().extension);
+			}
 
 			try {
 				File currentParent = FileVarious.getParent(loadedTabObj.loadedFile);
@@ -1496,9 +1443,19 @@ private void disableTextEntries(JPopupMenu menu) {
 		parent.getCurrentTabEditor().updateSavedLabelNTab(null);
 
 		if (!currentConfiguration.getTextEditorOpt().clipboardSyncStyle) {
-			currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(((SupportedFileTextEditor) comboFileFormat.getSelectedItem()).toString());
-			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync",
-					currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync);
+			rememberSyntax();
+		}
+	}
+
+	private String rememberedSyntax;
+
+	/** Called at every change of tab: the settings are written only when the language is another one */
+	private void rememberSyntax() {
+		String syntax = getCurrentFileType().toString();
+		currentConfiguration.getTextEditorOpt().setPreferredSyntaxIfNotSync(syntax);
+		if (!syntax.equals(rememberedSyntax)) {
+			rememberedSyntax = syntax;
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "preferredSyntaxIfNotSync", syntax);
 		}
 	}
 
@@ -1684,7 +1641,7 @@ private void disableTextEntries(JPopupMenu menu) {
 			}
 
 			if(chckbxLockLanguage.isSelected()) {
-				comboFileFormat.setSelectedItem(SupportedFileTextEditor.valueOf(currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync));
+				comboFileFormat.setSelectedItem(SupportedFileTextEditor.fromSavedName(currentConfiguration.getTextEditorOpt().preferredSyntaxIfNotSync));
 			}
 
 			textEditorUtils.updateMargin(); // SetValue does not trigger action itself

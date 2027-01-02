@@ -20,11 +20,7 @@ package gui.texteditor.commons.om;
 
 import java.awt.event.ActionEvent;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -47,6 +43,8 @@ import org.fife.ui.rtextarea.RTextArea;
 
 import gui.texteditor.commons.om.EditorKeymap.Stroke;
 import resources.GeneralConfig;
+import various.common.light.files.FileWorker;
+import various.common.light.files.UserProperties;
 
 /**
  * Macros saved with a name, one file each in a folder (the format of the text area), and the key that plays each of them.
@@ -138,7 +136,13 @@ public final class MacroLibrary {
 		}
 		Files.createDirectories(folder.toPath());
 		macro.setName(clean);
-		macro.saveToFile(fileOf(clean));
+		File written = File.createTempFile("macro", ".xml"); // the library only writes to a file, in place
+		try {
+			macro.saveToFile(written);
+			FileWorker.saveSafely(fileOf(clean), out -> Files.copy(written.toPath(), out));
+		} finally {
+			written.delete();
+		}
 		return true;
 	}
 
@@ -147,7 +151,7 @@ public final class MacroLibrary {
 	}
 
 	public void delete(String name) throws IOException {
-		Map<String, Stroke> keys = keys(); // read before the file goes: only the keys of existing macros are listed
+		Map<String, Stroke> keys = readKeys(); // read before the file goes: only the keys of existing macros are listed
 		Files.deleteIfExists(fileOf(name).toPath());
 		if (keys.remove(name) != null) {
 			storeKeys(keys);
@@ -157,15 +161,20 @@ public final class MacroLibrary {
 
 	/** Key assigned to each macro (only the ones that have one, and still exist) */
 	public Map<String, Stroke> keys() {
+		try {
+			return readKeys();
+		} catch (IOException e) {
+			logger.warn("Cannot read the macro keys", e);
+			return new LinkedHashMap<String, Stroke>();
+		}
+	}
+
+	private Map<String, Stroke> readKeys() throws IOException {
 		Map<String, Stroke> keys = new LinkedHashMap<String, Stroke>();
-		File file = new File(folder, KEYS_FILE);
-		if (file.isFile()) {
-			Properties p = new Properties();
-			try (InputStream in = new FileInputStream(file)) {
-				p.load(in);
-			} catch (IOException e) {
-				logger.warn("Cannot read the macro keys", e);
-			}
+		Properties p = UserProperties.read(new File(folder, KEYS_FILE));
+		if (p == null) {
+			logger.warn("The file of the macro keys is damaged");
+		} else {
 			List<String> names = new ArrayList<String>(p.stringPropertyNames());
 			Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
 			for (String name : names) {
@@ -180,7 +189,7 @@ public final class MacroLibrary {
 
 	/** Assigns the key to the macro (null removes it). The key must be free: see {@link #conflict} */
 	public void setKey(String name, Stroke stroke) throws IOException {
-		Map<String, Stroke> keys = keys();
+		Map<String, Stroke> keys = readKeys(); // if it cannot be read now nothing is written: the other keys would be lost
 		if (stroke == null) {
 			keys.remove(name);
 		} else {
@@ -196,9 +205,7 @@ public final class MacroLibrary {
 		for (Map.Entry<String, Stroke> e : keys.entrySet()) {
 			p.setProperty(e.getKey(), e.getValue().serialize());
 		}
-		try (OutputStream out = new FileOutputStream(new File(folder, KEYS_FILE))) {
-			p.store(out, null);
-		}
+		UserProperties.save(new File(folder, KEYS_FILE), p, null);
 	}
 
 	/**
@@ -290,6 +297,7 @@ public final class MacroLibrary {
 		if (macro.getMacroRecords().isEmpty()) {
 			return false;
 		}
+		Macro recorded = RTextArea.getCurrentMacro(); // the one just recorded stays ready to be played or saved
 		RTextArea.loadMacro(macro);
 		int count = Math.max(1, Math.min(MAX_REPEAT, times));
 		area.beginAtomicEdit();
@@ -299,6 +307,7 @@ public final class MacroLibrary {
 			}
 		} finally {
 			area.endAtomicEdit();
+			RTextArea.loadMacro(recorded);
 		}
 		return true;
 	}

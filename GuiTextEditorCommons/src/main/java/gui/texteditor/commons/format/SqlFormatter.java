@@ -59,17 +59,51 @@ final class SqlFormatter {
 
 	static List<String> format(String source, String indent) {
 		SqlFormatter f = new SqlFormatter(indent);
-		List<String> tokens = tokenize(source);
+		List<Token> tokens = tokenize(source);
+		if (tokens == null) {
+			return null;
+		}
 		for (int i = 0; i < tokens.size(); i++) {
-			f.add(tokens.get(i), i + 1 < tokens.size() ? tokens.get(i + 1).toLowerCase(Locale.ROOT) : "");
+			Token token = tokens.get(i);
+			if (token.command) {
+				f.flush();
+				f.out.add(token.text);
+			} else {
+				f.add(token, i + 1 < tokens.size() ? tokens.get(i + 1).text.toLowerCase(Locale.ROOT) : "");
+			}
 		}
 		f.flush();
 		return f.out;
 	}
 
-	private void add(String tok, String next) {
+	/** A word, a string, a comment, an operator; or a whole line for the program that runs the script */
+	private static final class Token {
+		final String text;
+		/** No space before it in the source */
+		final boolean attached;
+		final boolean command;
+
+		Token(String text, boolean attached, boolean command) {
+			this.text = text;
+			this.attached = attached;
+			this.command = command;
+		}
+	}
+
+	/** The line being written. Of a long one (thousands of values) only the two ends: it is read at every word */
+	private String current() {
+		int length = line.length();
+		return (length < 1000 ? line.toString() : line.substring(0, 500) + " ... " + end(400)).trim();
+	}
+
+	private String end(int length) {
+		return line.substring(Math.max(0, line.length() - length));
+	}
+
+	private void add(Token token, String next) {
+		String tok = token.text;
 		String low = tok.toLowerCase(Locale.ROOT);
-		String current = line.toString().trim().toLowerCase(Locale.ROOT);
+		String current = current().toLowerCase(Locale.ROOT);
 		if (tok.startsWith("--") || tok.startsWith("/*")) {
 			if (tok.startsWith("--") && !current.isEmpty()) {
 				line.append(' ').append(tok);
@@ -92,13 +126,13 @@ final class SqlFormatter {
 			} else if (!low.equals("into")) {
 				selectList = false;
 			}
-		} else if ((low.equals("and") || low.equals("or")) && !between && innermostIsQuery()) {
+		} else if ((low.equals("and") || low.equals("or")) && !between && innermostIsQuery() && !current.equals("create")) {
 			flush();
 			level = clauseLevel() + 1;
 		}
 
 		// ---- the token
-		if (line.length() > 0 && needsSpace(tok)) {
+		if (line.length() > 0 && needsSpace(tok) && !(token.attached && staysAttached(tok))) {
 			line.append(' ');
 		}
 		line.append(tok);
@@ -206,7 +240,7 @@ final class SqlFormatter {
 			declareOpen = true;
 			return true;
 		case "is": case "as":
-			if (current.matches("(create\\b.*\\b)?(procedure|function|package|trigger)\\b.*(is|as)") && parens.isEmpty()) {
+			if ((current + " " + low).matches("(?s)(create\\b.*\\b)?(procedure|function|package|trigger)\\b.*(is|as)") && parens.isEmpty()) {
 				declareOpen = true;
 				return true;
 			}
@@ -258,7 +292,7 @@ final class SqlFormatter {
 
 	private boolean needsSpace(String tok) {
 		char last = line.charAt(line.length() - 1);
-		if (tok.equals("(") && SPACED_BEFORE_PAREN.matcher(line).find()) {
+		if (tok.equals("(") && SPACED_BEFORE_PAREN.matcher(end(20)).find()) {
 			return true; // "in (", "values (", "exists (": a keyword, not a function call
 		}
 		return !(tok.equals(",") || tok.equals(")") || tok.equals(";") || tok.equals(".") || last == '(' || last == '.'
@@ -273,40 +307,134 @@ final class SqlFormatter {
 		line.setLength(0);
 	}
 
-	static List<String> tokenize(String s) {
-		List<String> tokens = new ArrayList<String>();
+	/** Where a space that was not there could change the meaning: t.c%type, &variable, a::text, N'x', [name], table@link, label, -1 */
+	private boolean staysAttached(String tok) {
+		char last = line.charAt(line.length() - 1);
+		char first = tok.charAt(0);
+		String end = end(200);
+		String operator = end.replaceAll("^.*?([^\\w\\s()'\",;.$#]*)$", "$1");
+		return "%&@[]{}?!~\\".indexOf(first) >= 0 || "%&@[{:~\\$#".indexOf(last) >= 0 || tok.equals("::") || tok.equals(">>") || operator.equals("<<")
+				|| first == '\'' && (Character.isLetter(last) || last == '_') || last == '\'' && Character.isLetter(first) && Character.isLetter(last)
+				|| (last == '-' || last == '+') && end.matches("(?is).*(^|[(,=<>*/|+-]|\\b(select|return|then|else|when|and|or|between|in|by|values))\\s*[-+]$");
+	}
+
+	private static final Pattern NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?[eE][+-]?\\d+[fFdD]?");
+	private static final Pattern DECIMALS = Pattern.compile("\\.\\d+(?:[eE][+-]?\\d+)?[fFdD]?");
+	/** 'it\'s' of MySQL: elsewhere the backslash is a character like the others, and nothing follows the end of a string so near */
+	private static final Pattern ESCAPED_QUOTE = Pattern.compile("(?<!\\\\)\\\\'[\\p{L}\\d]");
+	private static final Pattern DOLLAR_QUOTE = Pattern.compile("\\$\\w*\\$");
+	/** Lines for SQL*Plus and similar programs: they end where the line ends */
+	private static final Pattern COMMAND = Pattern.compile("(?i)\\s*(?:/|go|(?:rem|remark|prompt|spool|show|define|undefine|whenever|column|col|accept|connect|conn|"
+			+ "host|pause|clear|ttitle|btitle|variable|var|execute|exec|delimiter|\\\\\\w+|@@?)(?:\\s.*|(?<=@)\\S.*)?|@@?\\S.*|exit|quit|set\\s+\\w+(?:\\s+[^=\\s]+)*)\\s*;?\\s*");
+	private static final String OPERATORS = "<>=!|+-*/%^&~#?";
+
+	/** Null when a string, a comment or a name between quotes is never closed: nobody can say what is text and what is not */
+	private static List<Token> tokenize(String s) {
+		List<Token> tokens = new ArrayList<Token>();
 		int i = 0;
+		boolean attached = false;
+		boolean statementStart = true;
+		boolean lineStart = true;
+		boolean backslashes = ESCAPED_QUOTE.matcher(s).find();
 		while (i < s.length()) {
 			char c = s.charAt(i);
-			int end;
 			if (Character.isWhitespace(c)) {
+				lineStart |= c == '\n';
+				attached = false;
 				i++;
 				continue;
-			} else if (s.startsWith("--", i)) {
+			}
+			if (lineStart) {
+				int eol = s.indexOf('\n', i);
+				String whole = s.substring(i, eol < 0 ? s.length() : eol);
+				boolean alone = whole.trim().equals("/") || whole.trim().equalsIgnoreCase("go");
+				if ((alone || statementStart) && COMMAND.matcher(whole).matches() && (whole.replaceAll("[^']", "").length() % 2 == 0
+						|| whole.trim().matches("(?i)(prompt|rem|remark)\\b.*"))) {
+					tokens.add(new Token(whole.trim(), false, true));
+					i += whole.length();
+					statementStart = true;
+					continue;
+				}
+			}
+			lineStart = false;
+			int end;
+			boolean comment = false;
+			if (s.startsWith("--", i)) {
 				end = s.indexOf('\n', i);
 				end = end < 0 ? s.length() : end;
+				comment = true;
 			} else if (s.startsWith("/*", i)) {
-				end = s.indexOf("*/", i + 2);
-				end = end < 0 ? s.length() : end + 2;
+				end = s.indexOf("*/", i + 2) + 2;
+				if (end < 2) {
+					return null;
+				}
+				comment = true;
+			} else if (oracleQuote(s, i) > 0) {
+				int open = oracleQuote(s, i);
+				char opening = s.charAt(open);
+				int pair = "[{(<".indexOf(opening);
+				end = s.indexOf((pair >= 0 ? "]})>".charAt(pair) : opening) + "'", open + 1) + 2;
+				if (end < 2) {
+					return null;
+				}
 			} else if (c == '\'' || c == '"' || c == '`') {
 				end = i + 1;
 				while (end < s.length() && !(s.charAt(end) == c && !(end + 1 < s.length() && s.charAt(end + 1) == c))) {
-					end += s.charAt(end) == c ? 2 : 1; // a doubled quote stays in the string
+					end += s.charAt(end) == c || backslashes && c != '`' && s.charAt(end) == '\\' ? 2 : 1; // a doubled quote stays in the string
 				}
-				end = Math.min(s.length(), end + 1);
+				if (end >= s.length()) {
+					return null;
+				}
+				end++;
+			} else if (c == '[' && i + 1 < s.length() && (Character.isLetter(s.charAt(i + 1)) || s.charAt(i + 1) == '_') && s.indexOf(']', i) > 0
+					&& s.substring(i, s.indexOf(']', i)).indexOf('\n') < 0) {
+				end = s.indexOf(']', i) + 1; // a name of SQL Server
+			} else if (Character.isDigit(c) && startsAt(NUMBER, s, i) > 0) {
+				end = startsAt(NUMBER, s, i);
+			} else if (c == '.' && (i == 0 || " \t\n(,+-*/=<>|".indexOf(s.charAt(i - 1)) >= 0) && startsAt(DECIMALS, s, i) > 0) {
+				end = startsAt(DECIMALS, s, i);
+			} else if (c == '$' && startsAt(DOLLAR_QUOTE, s, i) > 0) {
+				end = startsAt(DOLLAR_QUOTE, s, i);
 			} else if (Character.isLetterOrDigit(c) || c == '_' || c == '$' || c == '#' || c == '@'
-					|| c == ':' && i + 1 < s.length() && Character.isLetter(s.charAt(i + 1))) {
+					|| c == ':' && !s.startsWith("::", i) && i + 1 < s.length() && Character.isLetter(s.charAt(i + 1))) {
 				end = i + 1;
-				while (end < s.length() && (Character.isLetterOrDigit(s.charAt(end)) || "_$#".indexOf(s.charAt(end)) >= 0)) {
+				while (end < s.length() && (Character.isLetterOrDigit(s.charAt(end)) || "_$#".indexOf(s.charAt(end)) >= 0
+						|| c == '@' && s.charAt(end) == '@')) {
+					end++;
+				}
+			} else if (s.startsWith("::", i) || s.startsWith(":=", i)) {
+				end = i + 2;
+			} else if (c == '&') {
+				end = i + (s.startsWith("&&", i) ? 2 : 1);
+			} else if (OPERATORS.indexOf(c) >= 0) {
+				end = i + 1;
+				while (end < s.length() && OPERATORS.indexOf(s.charAt(end)) >= 0 && "&".indexOf(s.charAt(end)) < 0 && !s.startsWith("--", end)
+						&& !s.startsWith("/*", end) && !(end > i && "+-".indexOf(s.charAt(end)) >= 0 && s.charAt(end - 1) != '-' && s.charAt(end - 1) != '|'
+								&& !s.startsWith("->", end))) {
 					end++;
 				}
 			} else {
-				String two = i + 1 < s.length() ? s.substring(i, i + 2) : "";
-				end = Arrays.asList("<=", ">=", "<>", "!=", "||", ":=", "=>").contains(two) ? i + 2 : i + 1;
+				end = i + 1;
 			}
-			tokens.add(s.substring(i, end).trim());
+			tokens.add(new Token(s.substring(i, end), attached, false));
+			statementStart = comment ? statementStart : c == ';';
+			attached = true;
 			i = end;
 		}
 		return tokens;
+	}
+
+	/** Position of the opening mark of q'[...]' or nq'[...]', 0 when there is none */
+	private static int oracleQuote(String s, int i) {
+		if (i > 0 && (Character.isLetterOrDigit(s.charAt(i - 1)) || s.charAt(i - 1) == '_')) {
+			return 0;
+		}
+		int q = s.regionMatches(true, i, "nq'", 0, 3) ? i + 3 : s.regionMatches(true, i, "q'", 0, 2) ? i + 2 : 0;
+		return q > 0 && q < s.length() && !Character.isWhitespace(s.charAt(q)) ? q : 0;
+	}
+
+	private static int startsAt(Pattern pattern, String s, int i) {
+		java.util.regex.Matcher m = pattern.matcher(s).region(i, s.length());
+		return m.lookingAt() ? m.end() : 0;
 	}
 }

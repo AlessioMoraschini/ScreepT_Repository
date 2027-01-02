@@ -1,0 +1,10 @@
+#Fri Jan 01 22:51:55 CET 2027
+name=Mio, lingua \= x
+lineComment=\#\!
+keywords=se più fine\:
+blockStart=/*
+types=int a\=b
+extensions=mio x1
+caseSensitive=true
+blockEnd=*/
+strings="'`\\

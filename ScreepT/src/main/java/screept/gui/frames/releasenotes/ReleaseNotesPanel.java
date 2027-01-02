@@ -18,6 +18,7 @@
  */
 package screept.gui.frames.releasenotes;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import various.common.light.i18n.I18n;
 import various.common.light.gui.ShortcutKeys;
 import java.awt.BorderLayout;
@@ -137,7 +138,7 @@ public class ReleaseNotesPanel extends JPanel {
 
 	public void applyPalette() {
 		palette = CardPalette.current();
-		Font base = UIManager.getFont("Label.font");
+		Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 		setBackground(palette.background);
 		titleLbl.setFont(base.deriveFont(Font.BOLD, base.getSize2D() + 9f));
 		titleLbl.setForeground(palette.text);
@@ -218,7 +219,7 @@ public class ReleaseNotesPanel extends JPanel {
 		};
 		card.setOpaque(false);
 		JLabel title = new JLabel((technicalLogExpanded ? "\u25BE  " : "\u25B8  ") + I18n.tr("Commit history (technical)"));
-		title.setFont(title.getFont().deriveFont(Font.BOLD));
+		title.setFont(UiScaleManager.derived(title.getFont()).deriveFont(Font.BOLD));
 		title.setForeground(palette.muted);
 		title.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		title.addMouseListener(new MouseAdapter() {

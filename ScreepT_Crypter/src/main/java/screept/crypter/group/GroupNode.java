@@ -53,6 +53,8 @@ public final class GroupNode implements GroupTarget {
 	private static final int GRANT_KEYS = 100;
 	/** Message of the error when who asks to join is still in the group for this member (their "I left" has not arrived) */
 	public static final String STILL_LISTED = "still-listed";
+	/** Bytes of the address of the relay */
+	public static final int MAX_RELAY = 300;
 
 	private final GroupKeys keys;
 	private final byte[] identity;

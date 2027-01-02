@@ -749,4 +749,60 @@ public class QuickNotesPanelGuiTest {
 		paint(panel);
 		assertEquals(2, cards().size());
 	}
+
+	/** Another ScreepT wrote in the same file: its notes appear at the next save, and what is typed after goes on being saved */
+	@Test
+	public void theNotesOfAnotherInstanceComeInWhileTyping() throws Exception {
+		add("mine");
+		workspaces.flushAll();
+		QuickNotesStore other = new QuickNotesStore(workspaces.current().getFile());
+		other.addFirst("theirs");
+		other.flush();
+		edt(new Runnable() {
+			@Override
+			public void run() {
+				cardWith("mine").setText("mine more");
+				workspaces.flushAll();
+				cardWith("mine more").setText("mine and more"); // the cards are already the new ones
+				workspaces.flushAll();
+			}
+		});
+		flushEdt();
+		List<String> shown = shownTexts();
+		java.util.Collections.sort(shown);
+		assertEquals(java.util.Arrays.asList("mine and more", "theirs"), shown);
+		assertEquals(2, new QuickNotesStore(workspaces.current().getFile()).getNotes().size());
+	}
+
+	private JTextArea cardWith(String text) {
+		try {
+			for (int i = 0; i < cards().size(); i++) {
+				if (area(i).getText().equals(text)) {
+					return area(i);
+				}
+			}
+		} catch (Exception e) {
+			throw new AssertionError(e);
+		}
+		throw new AssertionError("no card " + text);
+	}
+
+	@Test
+	public void aFailedSaveIsToldUntilItWorks() throws Exception {
+		JComponent warning = (JComponent) get(panel, "saveWarning");
+		assertFalse(warning.isVisible());
+		File file = workspaces.current().getFile();
+		file.delete();
+		assertTrue(file.mkdirs() && new File(file, "x").createNewFile()); // nothing can be written in its place
+		add("note");
+		workspaces.flushAll();
+		flushEdt();
+		assertTrue(warning.isVisible());
+		assertTrue(new File(file, "x").delete() && file.delete());
+		add("again");
+		workspaces.flushAll();
+		flushEdt();
+		assertFalse(warning.isVisible());
+		assertEquals(2, new QuickNotesStore(file).getNotes().size());
+	}
 }

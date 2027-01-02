@@ -38,6 +38,10 @@ final class LinkTestPeer implements LinkSessionManager.Events {
 
 	static final String LOCAL = "127.0.0.1";
 
+	static {
+		test.util.gui.NoRealServer.install(); // also when Maven does not run the tests
+	}
+
 	final String name;
 	final File dir;
 	final Identity id = Identity.generate();
@@ -49,6 +53,12 @@ final class LinkTestPeer implements LinkSessionManager.Events {
 	final List<String> moves = new CopyOnWriteArrayList<String>();
 	volatile LinkSessionManager manager;
 	volatile Answer answer = Answer.YES;
+	/** What arrives cannot be written on the disk */
+	volatile boolean diskFull;
+	volatile Runnable duringSave;
+	final java.util.concurrent.atomic.AtomicInteger saves = new java.util.concurrent.atomic.AtomicInteger();
+	/** Done while a text is being handed over, before it is taken */
+	volatile Runnable beforeText;
 	/** The request that waits, when the answer is LATER */
 	volatile LinkSessionManager.ContactRequest asked;
 
@@ -63,6 +73,7 @@ final class LinkTestPeer implements LinkSessionManager.Events {
 		this.name = name;
 		this.dir = Files.createTempDirectory("linkpeer-" + name).toFile();
 		open();
+		manager.saveServerSettings("", "", "", false); // the default one is the real server
 	}
 
 	void open() throws Exception {
@@ -188,7 +199,23 @@ final class LinkTestPeer implements LinkSessionManager.Events {
 	}
 
 	@Override
+	public void messagesStored() {
+		saves.incrementAndGet();
+		Runnable during = duringSave;
+		if (during != null) {
+			during.run();
+		}
+		if (diskFull) {
+			throw new IllegalStateException("disk full");
+		}
+	}
+
+	@Override
 	public void messageReceived(LinkContact contact, String text, long timeMillis) {
+		Runnable before = beforeText;
+		if (before != null) {
+			before.run();
+		}
 		texts.add(text);
 	}
 

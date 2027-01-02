@@ -47,6 +47,7 @@ import javax.swing.tree.TreePath;
 
 import gui.commons.frameutils.frame.arch.ParentFrame;
 import gui.texteditor.commons.filesearch.FileSearchActions;
+import gui.texteditor.commons.utils.StoppableText;
 import various.common.light.files.om.FileContentSearchDTO;
 import various.common.light.files.om.SearchResult;
 import various.common.light.utility.string.StringWorker;
@@ -244,6 +245,9 @@ public class FileSearchResultViewer extends ParentFrame {
 			setTitle(occurrencesTotal + I18n.t("fsearch.results_in") + scanned + I18n.t("fsearch.files"), false, true);
 	}
 
+	/** Files and folders that could not be read, set before the end of the search */
+	public volatile int unreadable;
+
 	/**
 	 * Called once at the end of the search (any thread): shows everything left, sets the final title and brings the window up
 	 */
@@ -260,7 +264,8 @@ public class FileSearchResultViewer extends ParentFrame {
 		Runnable end = () -> {
 			finished = true;
 			flushPending(Integer.MAX_VALUE);
-			setTitle(prefix + occurrences + I18n.t("fsearch.results_in") + totalFiles + I18n.t("fsearch.files"), false, true);
+			setTitle(prefix + occurrences + I18n.t("fsearch.results_in") + totalFiles + I18n.t("fsearch.files")
+					+ (unreadable > 0 ? I18n.fmt("fsearch.unread", unreadable) : ""), false, true);
 			if(!rootExpanded) {
 				rootExpanded = true;
 				resultsTree.expandRow(0);
@@ -840,17 +845,21 @@ public class FileSearchResultViewer extends ParentFrame {
 				Pattern pattern = root || fileHead ? null : highlightPattern();
 				if(pattern != null) {
 					String shown = toString();
-					Matcher matcher = pattern.matcher(shown);
+					Matcher matcher = pattern.matcher(StoppableText.limited(shown, 100));
 					matcher.region(prefixLength, prefixLength + shownLength);
 					matcher.useTransparentBounds(true);
 					matcher.useAnchoringBounds(false);
 					int[] found = new int[40];
 					int n = 0;
-					while(n < found.length && matcher.find()) {
-						if(matcher.end() > matcher.start()) {
-							found[n++] = matcher.start();
-							found[n++] = matcher.end();
+					try {
+						while(n < found.length && matcher.find()) {
+							if(matcher.end() > matcher.start()) {
+								found[n++] = matcher.start();
+								found[n++] = matcher.end();
+							}
 						}
+					} catch (StoppableText.Stopped | StackOverflowError e) {
+						highlightPattern = null; // too slow to be run while drawing: no coloring
 					}
 					ranges = n == 0 ? noRanges : Arrays.copyOf(found, n);
 				}

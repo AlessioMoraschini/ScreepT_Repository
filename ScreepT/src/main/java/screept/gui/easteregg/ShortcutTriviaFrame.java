@@ -78,7 +78,7 @@ public final class ShortcutTriviaFrame extends EggFrame {
 	private boolean answered;
 
 	private ShortcutTriviaFrame() {
-		super("Shortcut Trivia - ScreepT easter egg", GAME_ID, 700, 420);
+		super("Shortcut Trivia - ScreepT easter egg", GAME_ID, scaled(700), 420);
 		loadShortcuts();
 
 		JPanel content = new JPanel(new BorderLayout(0, 12));

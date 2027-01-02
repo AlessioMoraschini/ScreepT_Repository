@@ -126,6 +126,9 @@ public class MainGuiUtils {
 			@Override
 			public void run() {
 
+				if ((target == null || TextEditor.class.equals(target)) && !keepTabsForReset()) {
+					return;
+				}
 				// start correct panel
 				if(ConfigurationManagerPanel.class.equals(target)) {
 					startConfigManagerPanel(true);
@@ -323,6 +326,29 @@ public class MainGuiUtils {
 				logger.warn("Text editor not loaded, action not run");
 			}
 		});
+	}
+
+	/** The editor made again opens the tabs of now, not the ones of the start; the texts without a file are put aside as at the exit. @return false if the user cancels */
+	boolean keepTabsForReset() {
+		if (ctx.textEditor() == null || ctx.textEditor().isPreloading) {
+			return true;
+		}
+		if (!UnsavedWorkGuard.askUnsavedTextFiles()) {
+			return false;
+		}
+		ArrayList<String> texts = new ArrayList<String>();
+		for (TabTextEditorObject tab : UnsavedWorkGuard.allTabs()) {
+			if (tab.loadedFile == null && tab.unsaved && tab.tempFile != null) {
+				texts.add(tab.tempFile.getAbsolutePath());
+			}
+		}
+		ctx.config().getTextEditorOpt().setOpenedTempFileList(texts);
+		try {
+			MainGuiManager.backupOpenedFilesInConfig();
+		} catch (RuntimeException e) {
+			logger.error("Cannot remember the open files", e);
+		}
+		return true;
 	}
 
 	public void startTextEditor(final boolean forceRestart) {

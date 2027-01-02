@@ -58,6 +58,7 @@ import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.commons.mouseutils.TreeFileMouseListenerBasicFileNamed;
 import gui.commons.treeutils.TreeUtils;
 import gui.commons.treeutils.om.FileNameCellRenderer;
+import gui.texteditor.commons.om.SupportedFileTextEditor;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import gui.texteditor.commons.utils.dialog.ColorDialogUtils;
 import initializer.configs.impl.INItializer;
@@ -137,10 +138,10 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 
 	        	selectedRow = tree.getRowForLocation(arg0.getX(), arg0.getY());
 
-	        	// Right click
-            	updateEnabledOrDisabled();
-
                 TreePath pathForLocation = tree.getPathForLocation(arg0.getPoint().x, arg0.getPoint().y);
+                if (SwingUtilities.isRightMouseButton(arg0) && pathForLocation != null && !tree.isPathSelected(pathForLocation)) {
+                	tree.setSelectionPath(pathForLocation); // delete, rename... work on the selection: it must be what was clicked
+                }
                 TreePath[] pathsSelection = tree.getSelectionPaths();
                 updateSelectedNodes(pathsSelection);
                 if(pathForLocation != null){
@@ -149,6 +150,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
                 } else{
                     selectedNode = null;
                 }
+            	updateEnabledOrDisabled();
 
                 if(SwingUtilities.isRightMouseButton(arg0)) {
             		updateAvailablePlugins(ScreepTApplicationApi.getAvailablePlugins(PluginType.TEXT_EDITOR, false, true));
@@ -625,11 +627,21 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 				return;
 			}
 
+			File outputFilePrevision = new File(targetParentDir.getAbsolutePath() + File.separator + currentTabEditor().loadedTabObj.loadedFile.getName());
+			if (FileVarious.checkIfSameFile(outputFilePrevision, currentTabEditor().loadedTabObj.loadedFile)) {
+				return; // it is there already
+			}
+			if (currentTabEditor().isOpenInAnotherTab(currentTabEditor().loadedTabObj, outputFilePrevision)) {
+				dialogHelper.warn(I18n.fmt("editor.save_as_already_open", outputFilePrevision.getName()), I18n.t("app.move_current_file"));
+				return;
+			}
+			if (outputFilePrevision.exists() && !dialogHelper.yesOrNo(I18n.t("app.file_exists_wanna_overwrite"), I18n.t("common.file_exists"))) {
+				return; // both files stay as they are
+			}
+
 			currentTabEditor().loadedTabObj.textArea.setCursor(GuiUtilsExtended.CURSOR_WAIT);
 
-			File outputFilePrevision = new File(targetParentDir.getAbsolutePath() + File.separator + currentTabEditor().loadedTabObj.loadedFile.getName());
-			boolean overwrite = (outputFilePrevision.exists())? dialogHelper.yesOrNo(I18n.t("app.file_exists_wanna_overwrite"), I18n.t("common.file_exists")) : true;
-			File result = FileWorker.copyFileIntoDir(currentTabEditor().loadedTabObj.loadedFile, targetParentDir, overwrite, GeneralConfig.TEMP_DIRECTORY);
+			File result = FileWorker.copyFileIntoDir(currentTabEditor().loadedTabObj.loadedFile, targetParentDir, true, GeneralConfig.TEMP_DIRECTORY);
 			logger.debug("Copy of "+currentTabEditor().loadedTabObj.loadedFile+" created into target directory: " + targetParentDir.getAbsolutePath());
 
 			if(result != null) {
@@ -657,6 +669,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 				|| currentTabEditor().loadedTabObj.textArea == null
 				|| currentTabEditor().loadedTabObj.loadedFile == null
 				|| !currentTabEditor().loadedTabObj.loadedFile.exists()
+				|| selectedNode == null
 				|| selectedNode.mFile == null
 				|| !selectedNode.mFile.exists())
 		{
@@ -685,7 +698,9 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 
 				File targetParentDir = (selectedNode.mFile.isDirectory())? selectedNode.mFile : selectedNode.mFile.getParentFile();
 				File outputFilePrevision = new File(targetParentDir.getAbsolutePath() + File.separator + currentTabEditor().loadedTabObj.loadedFile.getName());
-				boolean overwrite = (outputFilePrevision.exists())? dialogHelper.yesOrNo(I18n.t("app.file_exists_wanna_overwrite"), I18n.t("common.file_exists")) : true;
+				// in its own folder it cannot be replaced by itself: a copy with another name
+				boolean overwrite = FileVarious.checkIfSameFile(outputFilePrevision, currentTabEditor().loadedTabObj.loadedFile) ? false
+						: (outputFilePrevision.exists())? dialogHelper.yesOrNo(I18n.t("app.file_exists_wanna_overwrite"), I18n.t("common.file_exists")) : true;
 				File result = FileWorker.copyFileIntoDir(currentTabEditor().loadedTabObj.loadedFile, targetParentDir, overwrite, GeneralConfig.TEMP_DIRECTORY);
 
 				if(result != null) {
@@ -706,6 +721,9 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 		return (e) -> {
 			try {
 				TreePath[] treeSelArr = tree.getSelectionPaths();
+				if (treeSelArr == null) {
+					return;
+				}
 				for(TreePath tp : treeSelArr) {
 
 					FileNamed node = (FileNamed)tp.getLastPathComponent();
@@ -743,7 +761,7 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 					if(newName == null) {
 						return;
 					}
-					newName = FileVarious.ensureValidExtension(newName, textEditor.subHeaderPanel.comboFileFormat.getSelectedItem().toString());
+					newName = FileVarious.ensureValidExtension(newName, ((SupportedFileTextEditor) textEditor.subHeaderPanel.comboFileFormat.getSelectedItem()).extension);
 					String separator = File.separator;
 					// If file use parent, if directory use selected as root to insert into
 					destination = (destination.isDirectory()) ?
@@ -823,12 +841,15 @@ public class TreeFileMouseListenerTxtEditor extends TreeFileMouseListenerBasicFi
 			openSelectedFromKeyboard();
 			return;
 		}
+		if (tree.getSelectionCount() == 1 && tree.getSelectionPath().getLastPathComponent() instanceof FileNamed) {
+			selectedNode = (FileNamed) tree.getSelectionPath().getLastPathComponent(); // only the mouse sets it: with the arrows it would be an old one
+		}
 		super.keyReleased(event);
 		if (tree.hasFocus()) {
 			if (!ShortcutKeys.isCtrlDown(event) && event.isAltDown() && !event.isShiftDown()  && event.getKeyCode() == KeyEvent.VK_F2) {
 				GuiUtils.fireActionListener(getRenameActionListener(), null);
 
-			} else if (ShortcutKeys.isCtrlDown(event) && !event.isAltDown() && !event.isShiftDown() &&  event.getKeyCode() == KeyEvent.VK_N) {
+			} else if (ShortcutKeys.isCtrlDown(event) && !event.isAltDown() && event.getKeyCode() == KeyEvent.VK_N) {
 				if(event.isShiftDown()) {
 					GuiUtils.fireActionListener(getNewFolderActionListener(), null);
 

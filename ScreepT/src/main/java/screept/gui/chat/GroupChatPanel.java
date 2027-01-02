@@ -122,7 +122,7 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	void close() {
 		worker.shutdown(); // a text sent a moment ago still goes in the group
 		try {
-			worker.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS);
+			worker.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS); // nearly always at once; on a slow PC better late than without it
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}
@@ -208,17 +208,23 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 	static String preview(LinkGroups groups, String id, GroupNode.Line last) {
 		GroupNode.Line shown = last;
 		if (LinkQuote.preview(last.text).isEmpty()) {
-			for (GroupNode.Line l : groups.with(id, n -> n.messages())) {
+			for (GroupNode.Line l : messages(groups, id)) {
 				shown = l.text == null || LinkQuote.preview(l.text).isEmpty() ? shown : l;
 			}
 		}
 		return (shown.mine ? I18n.t("chat.me") : shown.author) + ": " + LinkQuote.preview(shown.text);
 	}
 
+	/** None when the group has just been deleted */
+	private static List<GroupNode.Line> messages(LinkGroups groups, String id) {
+		List<GroupNode.Line> all = groups.with(id, n -> n.messages());
+		return all == null ? Collections.<GroupNode.Line>emptyList() : all;
+	}
+
 	/** What can be answered to now, in order, and the one on the screen among them */
 	private List<ChatMessage> lines() {
 		List<ChatMessage> all = new ArrayList<ChatMessage>();
-		for (GroupNode.Line l : groups.with(id, n -> n.messages())) {
+		for (GroupNode.Line l : messages(groups, id)) {
 			if (l.text != null) {
 				all.add(message(l));
 			}
@@ -361,14 +367,32 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 			return;
 		}
 		List<ChatMessage> lines = lines();
-		final String text = ChatMessage.compose(lines, same(lines, replyBar.target(to)), input.getText().trim());
+		final String typed = input.getText().trim();
+		final String text = ChatMessage.compose(lines, same(lines, replyBar.target(to)), typed);
 		if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 8000) {
 			owner.warn(I18n.fmt("chat.too_long", 8000));
 			return; // the text stays where it is
 		}
 		input.setText("");
 		replyBar.clear();
-		run(() -> groups.send(to, text));
+		run(() -> {
+			try {
+				groups.send(to, text);
+			} catch (Exception e) {
+				SwingUtilities.invokeLater(() -> notSent(to, typed));
+				throw e;
+			}
+		});
+	}
+
+	/** It goes back where it was written, before what was typed meanwhile */
+	private void notSent(String group, String typed) {
+		if (group.equals(id)) {
+			input.setText(input.getText().isEmpty() ? typed : typed + "\n" + input.getText());
+		} else if (groups.with(group, n -> true) != null) {
+			String draft = drafts.get(group);
+			drafts.put(group, draft == null || draft.isEmpty() ? typed : typed + "\n" + draft);
+		}
 	}
 
 	@Override
@@ -471,7 +495,23 @@ final class GroupChatPanel extends JPanel implements ChatView.Actions {
 		extra.add(ChatParts.wrapped(I18n.t("chat.group_relay_note"), 400), "span 2");
 		extra.add(new JLabel(I18n.t("chat.group_relay")), "span 2, gaptop 6");
 		extra.add(relay);
-		extra.add(ChatParts.button("chat.group_relay_save", () -> run(() -> groups.setRelay(group, relay.getText()))));
+		final JLabel wrong = new JLabel();
+		wrong.setVisible(false);
+		extra.add(ChatParts.button("chat.group_relay_save", () -> run(() -> {
+			String problem = null;
+			try {
+				groups.setRelay(group, relay.getText());
+			} catch (java.io.IOException ex) {
+				problem = ChatParts.problem(ex.getMessage()); // said here: the line of the chat is behind this window
+			}
+			final String said = problem;
+			SwingUtilities.invokeLater(() -> {
+				wrong.setText(said);
+				wrong.setVisible(said != null);
+				d.pack();
+			});
+		})));
+		extra.add(wrong, "span 2, hidemode 3");
 		extra.add(start);
 		extra.add(stop);
 		p.add(ChatParts.advanced(extra), "gaptop 10");

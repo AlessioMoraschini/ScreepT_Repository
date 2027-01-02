@@ -492,6 +492,24 @@ public class ConfigurationManagerPanelGuiTest {
 		assertEquals(1, fx.dialogs.warnings());
 	}
 
+	/** Else every later save would go in the default configuration */
+	@Test
+	public void saveAsDefaultThatCannotWriteKeepsTheConfigurationInUse() throws Exception {
+		File def = new File(GeneralConfig.DEFAULT_INI);
+		writeIni(def, true);
+		Assume.assumeTrue(def.setReadOnly());
+		try {
+			fx.dialogs.answers.add(Boolean.TRUE);
+			click(button("btnSaveCurrentAsDefault"));
+			Assume.assumeFalse("the disk lets a read only file be replaced", fx.conf.isStored());
+			assertEquals(fx.iniFile.getAbsolutePath(), fx.conf.getIniFile().getFile().getAbsolutePath());
+			assertEquals(fx.iniFile.getAbsolutePath(), fx.conf.getIniReadFile().getFile().getAbsolutePath());
+		} finally {
+			def.setWritable(true);
+			fx.conf.writeCurrentConfigIniFile();
+		}
+	}
+
 	@Test
 	public void saveAsDefaultWritesTheDefaultIniAndKeepsTheOneInUse() throws Exception {
 		File def = new File(GeneralConfig.DEFAULT_INI);
@@ -523,6 +541,36 @@ public class ConfigurationManagerPanelGuiTest {
 	}
 
 	// ------------------------------------------------------------------ engine (INIfileChoosER, INItializer)
+
+	@Test
+	public void theProxyOfAnotherInstallationIsTaken() throws Exception {
+		File other = tmp.newFile("other.properties"), none = tmp.newFile("none.properties"), mine = tmp.newFile("mine.properties");
+		java.nio.file.Files.write(other.toPath(), "A=other\nDEF_PROXY_CONFIG_STRING=proxy.example;@;3128\n".getBytes("UTF-8"));
+		java.nio.file.Files.write(none.toPath(), "A=none\n".getBytes("UTF-8"));
+		java.nio.file.Files.write(mine.toPath(), "# mine\nA=mine\nDEF_PROXY_CONFIG_STRING=;@;8080\n".getBytes("UTF-8"));
+		INIfileChoosER.adoptProxy(other, mine.getPath());
+		INIfileChoosER.adoptProxy(none, mine.getPath());
+		java.util.Properties p = new java.util.Properties();
+		try (java.io.InputStream in = new java.io.FileInputStream(mine)) {
+			p.load(in);
+		}
+		assertEquals("proxy.example;@;3128", p.getProperty("DEF_PROXY_CONFIG_STRING"));
+		assertEquals("mine", p.getProperty("A"));
+	}
+
+	/** The usual import is from the version before: with its jar name ScreepT would not start any more */
+	@Test
+	public void theLauncherOptionsOfAnotherInstallationDoNotBringItsJar() throws Exception {
+		File other = tmp.newFile("other_launcher.ini"), mine = tmp.newFile("my_launcher.ini");
+		java.nio.file.Files.write(other.toPath(), "[JVM_OPTIONS]\nmemoryArgs=-Xmx3g\n[APPLICATION_OPTIONS]\njarToLaunch=ScreepT_0.9.90.jar\nscaleGuiPerc=1.5\n".getBytes("UTF-8"));
+		java.nio.file.Files.write(mine.toPath(), "[JVM_OPTIONS]\nmemoryArgs=-Xmx1536m\n[APPLICATION_OPTIONS]\njarToLaunch=ScreepT_0.9.136.jar\n".getBytes("UTF-8"));
+		INIfileChoosER.adoptLauncherConfiguration(other, mine);
+		org.ini4j.Wini ini = new org.ini4j.Wini(mine);
+		assertEquals("ScreepT_0.9.136.jar", ini.get("APPLICATION_OPTIONS", "jarToLaunch"));
+		assertEquals("-Xmx3g", ini.get("JVM_OPTIONS", "memoryArgs"));
+		assertEquals("1.5", ini.get("APPLICATION_OPTIONS", "scaleGuiPerc"));
+		assertEquals("the other installation is not touched", "ScreepT_0.9.90.jar", new org.ini4j.Wini(other).get("APPLICATION_OPTIONS", "jarToLaunch"));
+	}
 
 	@Test
 	public void loadIniIntoTargetLoadsOrLeavesTheTargetAlone() throws Exception {

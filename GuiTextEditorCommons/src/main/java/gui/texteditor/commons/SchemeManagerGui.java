@@ -10,7 +10,6 @@ import java.awt.Toolkit;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +44,7 @@ import gui.commons.dialogutils.ExtensionFileFilter;
 import gui.commons.dialogutils.GenericFileChooserDialog;
 import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.frame.arch.ToolStyle;
+import gui.commons.guistyle.scale.UiScaleManager;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import gui.texteditor.commons.utils.RsyntaxUtils;
 import net.miginfocom.swing.MigLayout;
@@ -98,6 +98,7 @@ public class SchemeManagerGui extends JFrame {
 	private JPanel listPanel;
 	private JScrollPane scrollPaneElements;
 	private JTextField txtFilter;
+	private JSpinner spinSize;
 	private JLabel lblStatus;
 	private JLabel lblCount;
 	private final List<ThemeRow> rows = new ArrayList<ThemeRow>();
@@ -117,6 +118,8 @@ public class SchemeManagerGui extends JFrame {
 	/** true while the editor itself changes the combos (no questions, no reload) */
 	private boolean adjusting = false;
 	private int lastSchemeIndex = 0;
+	private int firstScheme = 0;
+	private File firstSource;
 
 	private Runnable closeAction = () -> {};
 
@@ -137,7 +140,7 @@ public class SchemeManagerGui extends JFrame {
 		// ---- top bar: theme, buttons
 		JPanel top = new JPanel(new MigLayout("insets 10 12 8 12, gapx 8, fillx", "[][grow,fill,200:350:600][][][]push[][][]", "[]"));
 		JLabel lblStyle = new JLabel(I18n.t("common.theme"));
-		lblStyle.setFont(lblStyle.getFont().deriveFont(Font.BOLD));
+		lblStyle.setFont(UiScaleManager.derived(lblStyle.getFont()).deriveFont(Font.BOLD));
 		top.add(lblStyle);
 
 		comboScheme = new JComboBox<ColorStyleScheme>();
@@ -167,7 +170,7 @@ public class SchemeManagerGui extends JFrame {
 		txtFilter.setToolTipText("Filters the list below. Tip: click a piece of code in the preview to jump to its color");
 		left.add(txtFilter, "growx, gapbottom 6, wrap");
 
-		JPanel header = new JPanel(new MigLayout("insets 0 10 4 8, gap 6", "[grow,fill][46!,center][46!,center][56!,center]", "[]"));
+		JPanel header = new JPanel(new MigLayout("insets 0 10 4 8, gap 6", "[grow,fill][" + ThemeRow.chipWidth() + "!,center][" + ThemeRow.chipWidth() + "!,center][56!,center]", "[]"));
 		header.setOpaque(false);
 		header.add(ToolStyle.mutedLabel(I18n.t("common.element")));
 		// the columns are as wide as the buttons under them: a longer word is shortened, in full in the tooltip
@@ -192,9 +195,9 @@ public class SchemeManagerGui extends JFrame {
 		comboSyntax.setToolTipText(I18n.t("editor.language_of_the_sample_text"));
 		right.add(comboSyntax, "wmin 0");
 		right.add(ToolStyle.mutedLabel(I18n.t("common.size")), "gapleft 8");
-		JSpinner spinSize = new JSpinner(new SpinnerNumberModel(defaultTextFont.getSize(), 8, 40, 1));
+		spinSize = new JSpinner(new SpinnerNumberModel(defaultTextFont.getSize(), 8, 40, 1));
 		spinSize.setToolTipText(I18n.t("editor.size_of_the_sample_text_only"));
-		right.add(spinSize, "w 60!, wrap");
+		right.add(spinSize, "wmin 60, wrap");
 
 		testTextArea = new RSyntaxTextArea();
 		testTextArea.setEditable(true);
@@ -227,11 +230,16 @@ public class SchemeManagerGui extends JFrame {
 		SwingUtilities.invokeLater(() -> {
 			adjusting = true;
 			initComboScheme();
+			if (!schemes.isEmpty()) {
+				comboScheme.setSelectedIndex(firstScheme);
+				lastSchemeIndex = firstScheme;
+				firstSource = getSelectedColorSchemeObj().schemeSource;
+			}
 			initComboSyntax();
 			adjusting = false;
 
 			try {
-				getSelectedTheme(false).apply(testTextArea);
+				applyToPreview(getSelectedTheme(false));
 				testTextArea.setSyntaxEditingStyle(((SupportedFileTextEditor) comboSyntax.getSelectedItem()).syntax);
 				testTextArea.setText(SampleFileReader.getFileTextFromSyntax((SupportedFileTextEditor) comboSyntax.getSelectedItem(), SampleFileReader.defaultSamplesFolder));
 				testTextArea.setCaretPosition(0);
@@ -243,7 +251,9 @@ public class SchemeManagerGui extends JFrame {
 
 		setTitle(I18n.t("editor.theme_editor"));
 		Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-		Dimension size = new Dimension(Math.min(defaultDimension.width, (int) (screen.width * 0.92)), Math.min(defaultDimension.height, (int) (screen.height * 0.88)));
+		// with a big interface the buttons of the first row need more
+		int width = Math.max(defaultDimension.width, getContentPane().getComponent(0).getPreferredSize().width + 30);
+		Dimension size = new Dimension(Math.min(width, (int) (screen.width * 0.92)), Math.min(defaultDimension.height, (int) (screen.height * 0.88)));
 		setMinimumSize(new Dimension(Math.min(820, size.width), Math.min(520, size.height)));
 		setPreferredSize(size);
 		pack();
@@ -264,7 +274,7 @@ public class SchemeManagerGui extends JFrame {
 		addWindowListener(new java.awt.event.WindowAdapter() {
 		    @Override
 		    public void windowClosing(java.awt.event.WindowEvent windowEvent) {
-		    	if (!modified || dialogHelper.yesOrNo(I18n.t("editor.there_are_changes_not_saved_close"), "Close theme editor?")) {
+		    	if (confirmClose()) {
 		    		singletonInstance = null;
 		    		closeAction.run();
 		    		dispose();
@@ -313,7 +323,7 @@ public class SchemeManagerGui extends JFrame {
 				}
 				lastSchemeIndex = newIndex;
 				testTextArea.setCursor(GuiUtils.CURSOR_WAIT);
-				getSelectedTheme(false).apply(testTextArea);
+				applyToPreview(getSelectedTheme(false));
 				initGuiFromTheme();
 			} catch (Exception e1) {
 				dialogHelper.error(I18n.t("editor.cannot_load_theme_an_error_occurred"));
@@ -356,17 +366,8 @@ public class SchemeManagerGui extends JFrame {
 		btnReloadFromFile.addActionListener((e) -> {
 			if(!modified || dialogHelper.yesOrNo(I18n.t("editor.are_you_sure_to_reload_current"))) {
 				try {
-					int previousIndex = comboScheme.getSelectedIndex();
-					schemes = retrieveXmlSchemes();
-					adjusting = true;
-					initComboScheme();
-					comboScheme.setSelectedIndex(Math.max(0, Math.min(previousIndex, schemes.size() - 1)));
-					adjusting = false;
-					lastSchemeIndex = comboScheme.getSelectedIndex();
-					getSelectedTheme(true).apply(testTextArea);
-					initGuiFromTheme();
+					readSchemesAgain(getSelectedColorSchemeObj().schemeSource);
 				} catch (Exception e1) {
-					adjusting = false;
 					dialogHelper.error(I18n.t("editor.cannot_load_theme_an_error_occurred"));
 				}
 			}
@@ -374,7 +375,7 @@ public class SchemeManagerGui extends JFrame {
 
 		btnImportTheme.addActionListener((e)-> {
 			File toImport = fileChooserHelper.fileRead(this.getContentPane(), new FileNameExtensionFilter("Configuration file (.xml)", "xml"));
-			if (toImport == null) {
+			if (toImport == null || (modified && !dialogHelper.yesOrNo(I18n.t("editor.are_you_sure_to_reload_current")))) {
 				return; // cancelled by user
 			}
 			try {
@@ -385,17 +386,8 @@ public class SchemeManagerGui extends JFrame {
 				if(imported != null) {
 					dialogHelper.info(I18n.t("editor.theme_imported"), logger);
 					try {
-						int previousIndex = comboScheme.getSelectedIndex();
-						schemes = retrieveXmlSchemes();
-						adjusting = true;
-						initComboScheme();
-						comboScheme.setSelectedIndex(Math.max(0, Math.min(previousIndex, schemes.size() - 1)));
-						adjusting = false;
-						lastSchemeIndex = comboScheme.getSelectedIndex();
-						getSelectedTheme(true).apply(testTextArea);
-						initGuiFromTheme();
+						readSchemesAgain(getSelectedColorSchemeObj().schemeSource);
 					} catch (Exception e1) {
-						adjusting = false;
 						dialogHelper.error(I18n.t("editor.cannot_load_theme_an_error_occurred"));
 					}
 				} else {
@@ -413,8 +405,9 @@ public class SchemeManagerGui extends JFrame {
 
 		btnSaveTheme.addActionListener((e) -> {
 			if (dialogHelper.yesOrNo(I18n.fmt("msg.overwrite_q", getSelectedColorSchemeObj()))) {
-				saveCurrentTheme(true, styleFilesFolder);
-				setModified(false);
+				if (saveCurrentTheme(true, styleFilesFolder)) {
+					setModified(false);
+				}
 			}
 		});
 
@@ -423,8 +416,7 @@ public class SchemeManagerGui extends JFrame {
 		});
 
 		btnSaveAs.addActionListener((e) -> {
-			saveCurrentThemeAs(getSelectedColorSchemeObj().modifiable);
-			setModified(false);
+			saveCurrentThemeAs();
 		});
 	}
 
@@ -455,6 +447,21 @@ public class SchemeManagerGui extends JFrame {
 
 	public ColorStyleScheme getSelectedColorSchemeObj() {
 		return schemes.get(comboScheme.getSelectedIndex());
+	}
+
+	/** Opens on the theme of this file, when it is in the list (the list is filled once the window is built) */
+	public void openOn(String path) {
+		File wanted = new File(path).getAbsoluteFile();
+		for (int i = 0; i < schemes.size(); i++) {
+			if (schemes.get(i).schemeSource.getAbsoluteFile().equals(wanted)) {
+				firstScheme = i;
+			}
+		}
+	}
+
+	/** True when the user chose another theme than the one the window opened on */
+	public boolean isOtherSchemeChosen() {
+		return comboScheme.getSelectedIndex() >= 0 && !getSelectedColorSchemeObj().schemeSource.equals(firstSource);
 	}
 
 	@SuppressWarnings({ "rawtypes", "unchecked" })
@@ -498,7 +505,7 @@ public class SchemeManagerGui extends JFrame {
 			if (!entry.section.equals(currentSection)) {
 				currentSection = entry.section;
 				JLabel header = new JLabel(I18n.tr(currentSection).toUpperCase());
-				header.setFont(header.getFont().deriveFont(Font.BOLD, header.getFont().getSize2D() - 1f));
+				header.setFont(UiScaleManager.derived(header.getFont()).deriveFont(Font.BOLD, header.getFont().getSize2D() - 1f));
 				header.setForeground(ToolStyle.muted());
 				header.setBorder(BorderFactory.createEmptyBorder(12, 10, 4, 8));
 				header.putClientProperty("section", currentSection);
@@ -592,27 +599,44 @@ public class SchemeManagerGui extends JFrame {
 		});
 	}
 
-	public void saveCurrentThemeAs(boolean canOverwrite) {
+	/** Reads the files of the themes again and shows the one of this file (the first when it is not there any more) */
+	private void readSchemesAgain(File toShow) {
+		schemes = retrieveXmlSchemes();
+		adjusting = true;
+		try {
+			initComboScheme();
+			for (int i = 0; i < schemes.size(); i++) {
+				if (FileVarious.checkIfSameFile(toShow, schemes.get(i).schemeSource)) {
+					comboScheme.setSelectedIndex(i);
+					break;
+				}
+			}
+		} finally {
+			adjusting = false;
+		}
+		lastSchemeIndex = comboScheme.getSelectedIndex();
+		applyToPreview(getSelectedTheme(false));
+		initGuiFromTheme();
+	}
+
+	/** The theme brings its own font: the preview keeps the size chosen beside it */
+	private void applyToPreview(Theme theme) {
+		theme.apply(testTextArea);
+		testTextArea.setFont(theme.baseFont.deriveFont(((Number) spinSize.getValue()).floatValue()));
+	}
+
+	public void saveCurrentThemeAs() {
 		File uniqueFileOut = FileVarious.uniqueJavaObjFile(getSelectedColorSchemeObj().schemeSource);
 		String outName = dialogHelper.askForStringNullable(I18n.t("editor.specify_theme_file_name"), "Insert theme name", uniqueFileOut.getName());
 
 		if (StringWorker.notEmpty(outName)) {
 			File outFile = new File(styleFilesFolder + File.separator + outName);
 			outFile = FileVarious.withExtension(outFile, ".xml");
-			outFile = canOverwrite ? outFile : FileVarious.uniqueJavaObjFile(outFile);
-
-			saveCurrentTheme(true, outFile, styleFilesFolder);
-
-			schemes = retrieveXmlSchemes();
-			initComboScheme();
-
-			// Now set as current selected element in combo
-			for(int i = 0; i < schemes.size(); i++) {
-				ColorStyleScheme comboSchemeIterator = comboScheme.getItemAt(i);
-				if(comboSchemeIterator.schemeSource != null && FileVarious.checkIfSameFile(outFile, comboSchemeIterator.schemeSource)){
-					comboScheme.setSelectedIndex(i);
-					break;
-				}
+			if (outFile.exists() && !dialogHelper.askOverwriteFile(outFile)) {
+				outFile = FileVarious.uniqueJavaObjFile(outFile);
+			}
+			if (saveCurrentTheme(true, outFile, styleFilesFolder)) { // otherwise the changes are still here, not saved
+				readSchemesAgain(outFile);
 			}
 
 		} else if(outName != null){
@@ -631,8 +655,8 @@ public class SchemeManagerGui extends JFrame {
 		validator.addRuleChecker(new DynaChecker<File>(
 			(toImport) -> {
 				try {
-					XmlWorker.loadXMLfromFile(toImport.getAbsolutePath());
-					return true;
+					// any other xml would be read as a theme without colors, that stops the editor
+					return "RSyntaxTheme".equals(XmlWorker.loadXMLfromFile(toImport.getAbsolutePath()).getDocumentElement().getNodeName());
 				} catch (Exception e) {
 					logger.error("Invalid file to import as xml theme", e);
 					return false;
@@ -644,53 +668,51 @@ public class SchemeManagerGui extends JFrame {
 		return validator;
 	}
 
-	public void saveCurrentTheme(boolean sameLocation, File defaultParentDir) {
-		saveCurrentTheme(sameLocation, null, defaultParentDir);
+	public boolean saveCurrentTheme(boolean sameLocation, File defaultParentDir) {
+		return saveCurrentTheme(sameLocation, null, defaultParentDir);
 	}
 
-	public void saveCurrentTheme(boolean sameLocation, File outputFile, File defaultParentDir) {
+	/** @return false when nothing was written (cancelled, or an error that was told) */
+	public boolean saveCurrentTheme(boolean sameLocation, File outputFile, File defaultParentDir) {
 
 		ColorStyleScheme loadedSchemeObj = getSelectedColorSchemeObj();
-		FileOutputStream outStream = null;
-
 		File outFile = outputFile;
 		try {
 			if(sameLocation) {
 				outFile = outFile == null
 						? loadedSchemeObj != null ? loadedSchemeObj.schemeSource : null
 						: outFile;
-
-				outStream = new FileOutputStream(outFile);
 			} else {
 				outFile = outFile == null
 						? fileChooserHelper.fileWrite(this, loadedSchemeObj.schemeSource.getName(), defaultParentDir, DEFAULT_SAVE_FILTER)
 						: outFile;
 
 				if(outFile == null)
-					return;
+					return false;
 
 				outFile = FileVarious.withExtension(outFile, ".xml");
 
 				if(outFile.exists() && !dialogHelper.askOverwriteFile(outFile))
 					outFile = FileVarious.uniqueJavaObjFile(outFile);
 
-				outStream = new FileOutputStream(outFile);
-
 				defaultExportDir = outFile.getParentFile();
 			}
 
-			loadedSchemeObj.theme.save(outStream);
+			Font shown = testTextArea.getFont();
+			testTextArea.setFont(loadedSchemeObj.theme.baseFont); // the size of the preview is also in the styles: it is not of the theme
+			try {
+				FileWorker.saveSafely(outFile, out -> RsyntaxUtils.writeTheme(loadedSchemeObj.theme, out));
+			} finally {
+				testTextArea.setFont(shown);
+			}
 			dialogHelper.info(various.common.light.i18n.I18n.fmt("editor.x_saved", outFile.getName()));
+			return true;
 
 		} catch (Exception e) {
 			dialogHelper.info(GuiUtils.encapsulateInHtml(
 					various.common.light.i18n.I18n.fmt("editor.an_error_occurred_cannot_save_theme", loadedSchemeObj)));
 			logger.error("Cannot save theme: " + loadedSchemeObj.schemeSource, e);
-
-		} finally {
-			try {
-				outStream.close();
-			} catch (Exception e) {}
+			return false;
 		}
 	}
 
@@ -778,6 +800,19 @@ public class SchemeManagerGui extends JFrame {
 			String prefix = modifiable ? "Custom theme: " : "Default theme (unmodifiable): ";
 			return schemeSource != null ? prefix + schemeSource.getName() : prefix + "Unsaved_theme.xml";
 		}
+	}
+
+	private boolean confirmClose() {
+		return !modified || dialogHelper.yesOrNo(I18n.t("editor.there_are_changes_not_saved_close"), "Close theme editor?");
+	}
+
+	/** Before the application closes; false = the user wants to stay */
+	public static boolean confirmUnsavedTheme() {
+		return singletonInstance == null || singletonInstance.confirmClose();
+	}
+
+	public static boolean isOpen() {
+		return singletonInstance != null;
 	}
 
 	public static SchemeManagerGui getInstance(File sourceFolder, File unmodifiableThemes, Font currentFont) {

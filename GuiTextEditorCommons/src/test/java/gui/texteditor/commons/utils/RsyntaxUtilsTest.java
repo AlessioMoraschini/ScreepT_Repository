@@ -66,6 +66,27 @@ public class RsyntaxUtilsTest {
 	}
 
 	@Test
+	public void themeWithAByteOrderMarkIsAppliedWhateverTheCharset() throws Exception {
+		String dark = themeXml(RsyntaxUtils.THEME_DARK);
+		RSyntaxTextArea expected = new RSyntaxTextArea();
+		RsyntaxUtils.changeStyleViaThemeXmlString(expected, dark);
+		String charset = System.getProperty("file.encoding");
+		try {
+			for (String current : new String[] { "UTF-8", "windows-1252", "UTF-16" }) {
+				System.setProperty("file.encoding", current);
+				// the mark decoded right, and as an ANSI file would be
+				for (String mark : new String[] { "\uFEFF", "\u00EF\u00BB\u00BF" }) {
+					RSyntaxTextArea area = new RSyntaxTextArea();
+					RsyntaxUtils.changeStyleViaThemeXmlString(area, mark + dark);
+					assertEquals(current, expected.getBackground(), area.getBackground());
+				}
+			}
+		} finally {
+			System.setProperty("file.encoding", charset);
+		}
+	}
+
+	@Test
 	public void themeKeepsTheCurrentFont() throws Exception {
 		RSyntaxTextArea area = new RSyntaxTextArea();
 		Font mine = new Font("Monospaced", Font.BOLD, 23);
@@ -90,11 +111,7 @@ public class RsyntaxUtilsTest {
 	public void themeRoundTripsThroughAFile() throws Exception {
 		File file = new File(tmp.newFolder(), "theme.xml");
 		Theme theme = Theme.load(RsyntaxUtilsTest.class.getResourceAsStream(RsyntaxUtils.THEME_MONOKAI));
-		boolean saved = RsyntaxUtils.saveThemeToFile(theme, file);
-		if (!saved) {
-			file = new File(file.getParentFile(), "unused.xml");
-			Files.write(file.toPath(), themeXml(RsyntaxUtils.THEME_MONOKAI).getBytes(StandardCharsets.UTF_8));
-		}
+		assertTrue(RsyntaxUtils.saveThemeToFile(theme, file));
 		assertTrue(file.length() > 100);
 		RSyntaxTextArea area = new RSyntaxTextArea();
 		assertNotNull(RsyntaxUtils.readAndLoadThemeFromXmlFile(area, file));
@@ -128,6 +145,22 @@ public class RsyntaxUtilsTest {
 		assertTrue(RsyntaxUtils.addAutoCompletion(area, words.getAbsolutePath()));
 	}
 
+	/** Each completion listens to the look and feel: one that is left there keeps its text area in memory */
+	@Test
+	public void autoCompletionIsReplacedAndRemoved() throws Exception {
+		File words = new File(tmp.newFolder(), "words.txt");
+		Files.write(words.toPath(), "alpha\nbeta\n".getBytes(StandardCharsets.UTF_8));
+		int before = javax.swing.UIManager.getPropertyChangeListeners().length;
+		RSyntaxTextArea area = new RSyntaxTextArea();
+		for (int i = 0; i < 3; i++) {
+			assertTrue(RsyntaxUtils.addAutoCompletion(area, words.getAbsolutePath()));
+		}
+		assertEquals("one completion for a text area", before + 1, javax.swing.UIManager.getPropertyChangeListeners().length);
+		RsyntaxUtils.removeAutoCompletion(area);
+		RsyntaxUtils.removeAutoCompletion(area); // nothing left to remove
+		assertEquals("none once the tab is closed", before, javax.swing.UIManager.getPropertyChangeListeners().length);
+	}
+
 	@Test
 	public void parsersCanBeRemovedWhenThereAreNone() throws Exception {
 		RSyntaxTextArea area = new RSyntaxTextArea();
@@ -148,5 +181,55 @@ public class RsyntaxUtilsTest {
 		}
 		assertTrue(RsyntaxUtils.removeAllParsers(area));
 		org.junit.Assert.assertEquals(0, area.getParserCount());
+	}
+
+	/** No tab lines, no fill of the brackets: the library cannot write a theme without one of its colors, and most themes are */
+	@Test
+	public void everyThemeCanBeSavedAndReadsBackTheSame() throws Exception {
+		for (String name : new String[] { RsyntaxUtils.THEME_DARK, RsyntaxUtils.THEME_DEFAULT, RsyntaxUtils.THEME_DEFAULT2,
+				RsyntaxUtils.THEME_ECLIPSE, RsyntaxUtils.THEME_IDEA, RsyntaxUtils.THEME_MONOKAI }) {
+			Theme theme = Theme.load(RsyntaxUtilsTest.class.getResourceAsStream(name));
+			File file = new File(tmp.getRoot(), "saved.xml");
+			assertTrue(name, RsyntaxUtils.saveThemeToFile(theme, file));
+			assertNull(name, name.equals(RsyntaxUtils.THEME_DARK) ? theme.tabLineColor : null);
+			Theme read = RsyntaxUtils.readAndLoadThemeFromXmlFile(new RSyntaxTextArea(), file);
+			for (java.lang.reflect.Field field : Theme.class.getFields()) {
+				if (field.getType() == Color.class) {
+					assertEquals(name + " " + field.getName(), field.get(theme), field.get(read));
+				}
+			}
+			assertEquals(name, theme.scheme, read.scheme);
+		}
+	}
+
+	/** The editor of the themes offers "none" for most colors */
+	@Test
+	public void everyColorThatTheEditorCanTakeAwayIsSavedAndNotSeen() throws Exception {
+		for (java.lang.reflect.Field field : Theme.class.getFields()) {
+			if (field.getType() != Color.class || field.getName().matches("bgColor|caretColor|selectionBG")) {
+				continue; // these are always there
+			}
+			Theme theme = Theme.load(RsyntaxUtilsTest.class.getResourceAsStream(RsyntaxUtils.THEME_MONOKAI));
+			field.set(theme, null);
+			File file = new File(tmp.getRoot(), "none.xml");
+			assertTrue(field.getName(), RsyntaxUtils.saveThemeToFile(theme, file));
+			assertNull("the open theme is not changed: " + field.getName(), field.get(theme));
+			assertNotNull(field.getName(), RsyntaxUtils.readAndLoadThemeFromXmlFile(new RSyntaxTextArea(), file));
+			if (field.getName().matches("currentLineHighlight|marginLineColor|markAllHighlightColor|markOccurrencesColor")) {
+				assertEquals(theme.bgColor, field.get(RsyntaxUtils.readAndLoadThemeFromXmlFile(null, file)));
+			}
+		}
+	}
+
+	@Test
+	public void aSaveThatFailsLeavesTheOldThemeWhole() throws Exception {
+		Theme theme = Theme.load(RsyntaxUtilsTest.class.getResourceAsStream(RsyntaxUtils.THEME_MONOKAI));
+		File file = new File(tmp.getRoot(), "old.xml");
+		assertTrue(RsyntaxUtils.saveThemeToFile(theme, file));
+		byte[] old = Files.readAllBytes(file.toPath());
+
+		theme.scheme = null; // the writing of the theme stops half way
+		assertFalse(RsyntaxUtils.saveThemeToFile(theme, file));
+		org.junit.Assert.assertArrayEquals(old, Files.readAllBytes(file.toPath()));
 	}
 }

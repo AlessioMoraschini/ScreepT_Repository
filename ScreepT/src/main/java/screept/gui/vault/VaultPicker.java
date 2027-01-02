@@ -298,7 +298,7 @@ public final class VaultPicker implements PasswordPicker.Source {
 						open = result;
 						showStep(buildPick(), insert, search);
 					} catch (ExecutionException e) {
-						say(I18n.t("vault.wrong_password"), true);
+						say(VaultFrame.reason(e.getCause()), true);
 						master.requestFocusInWindow();
 					} catch (InterruptedException e) {
 						Thread.currentThread().interrupt();

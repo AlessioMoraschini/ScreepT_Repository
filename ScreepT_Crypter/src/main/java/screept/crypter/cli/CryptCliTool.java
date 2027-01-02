@@ -23,9 +23,11 @@ import java.io.Console;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.io.PushbackInputStream;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,6 +38,7 @@ import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.CryptoKey;
 import screept.crypter.engine.CryptoProfile;
 import screept.crypter.engine.FileCrypter;
+import screept.crypter.engine.FolderReport;
 import screept.crypter.engine.Identity;
 import various.common.light.cli.CliTool;
 
@@ -91,7 +94,8 @@ public class CryptCliTool implements CliTool {
 			"  scpt crypt keygen me.keys     then give the printed key:   scpt crypt encrypt -p public --to KEY notes.txt",
 			"",
 			"EXIT CODE",
-			"  0 done, 2 error (wrong password, damaged file, wrong usage)",
+			"  0 done, 1 decrypted but something does not match (files missing, not encrypted or foreign in a folder: listed in the errors),",
+			"  2 error (wrong password, damaged file, wrong usage)",
 			"");
 
 	@Override
@@ -322,10 +326,18 @@ public class CryptCliTool implements CliTool {
 					id.clear();
 				}
 			}
-			File result = FileCrypter.decrypt(src, dest, key);
+			FolderReport report = new FolderReport();
+			File result = FileCrypter.decrypt(src, dest, key, report);
 			out.println(result.getPath());
 			err.println("scpt crypt: decrypted" + (found != null ? " [" + found.describe() + "]" : ""));
-			return 0;
+			if (!report.clean()) {
+				err.println("scpt crypt: warning: it is not the folder as it was encrypted. Missing files: " + report.missing
+						+ ", renamed or moved (restored under their original name): " + report.renamed + ", foreign: " + report.foreign);
+			}
+			for (String path : report.skipped) {
+				err.println("scpt crypt: warning: left out, not encrypted or nothing hidden in it: " + path);
+			}
+			return report.clean() && report.skipped.isEmpty() ? 0 : 1;
 		} finally {
 			if (key != null)
 				key.clear();
@@ -417,7 +429,7 @@ public class CryptCliTool implements CliTool {
 				err.println("scpt crypt: " + o.passwordFile + ": not a file");
 				return null;
 			}
-			password = firstLine(new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8")));
+			password = firstLine(new FileInputStream(f));
 		} else {
 			Console console = System.console();
 			if (console != null) {
@@ -433,8 +445,14 @@ public class CryptCliTool implements CliTool {
 					}
 				}
 			} else {
-				password = firstLine(new BufferedReader(new InputStreamReader(System.in, "UTF-8")));
+				password = firstLine(System.in);
 			}
+		}
+		if (confirm && password != null && new String(password).indexOf('\uFFFD') >= 0) {
+			// for example an accent piped by the Windows console: the file would open only with the same wrong bytes
+			wipe(password);
+			err.println("scpt crypt: the password received is not valid UTF-8 text: type it at the prompt, or put it in a UTF-8 file (--password-file)");
+			return null;
 		}
 		if (password == null || password.length == 0) {
 			err.println("scpt crypt: no password (an empty one is never accepted). Type it at the prompt, or use --password-env / --password-file, or pipe it in");
@@ -443,12 +461,19 @@ public class CryptCliTool implements CliTool {
 		return password;
 	}
 
-	private static char[] firstLine(BufferedReader reader) throws IOException {
-		try {
-			String line = reader.readLine();
-			return line == null ? null : line.toCharArray();
-		} finally {
-			reader.close();
+	/** The first line, UTF-8 unless it begins with the mark of UTF-16 (Notepad, PowerShell); the mark is never part of the password */
+	private static char[] firstLine(InputStream source) throws IOException {
+		try (PushbackInputStream in = new PushbackInputStream(source, 2)) {
+			int a = in.read(), b = in.read();
+			boolean utf16 = a == 0xFF && b == 0xFE || a == 0xFE && b == 0xFF;
+			if (b >= 0) {
+				in.unread(b);
+			}
+			if (a >= 0) {
+				in.unread(a);
+			}
+			String line = new BufferedReader(new InputStreamReader(in, utf16 ? "UTF-16" : "UTF-8")).readLine();
+			return line == null ? null : (line.startsWith("\uFEFF") ? line.substring(1) : line).toCharArray();
 		}
 	}
 

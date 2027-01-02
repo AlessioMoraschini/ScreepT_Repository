@@ -340,6 +340,12 @@ public class HomeTerminalTest {
 		assertFalse("ignored control characters", (Boolean) call(view, "handleTyped", typed(panel, '\n')));
 		assertFalse("ctrl combinations are not text", (Boolean) call(view, "handleTyped",
 				new KeyEvent(panel, KeyEvent.KEY_TYPED, 0, KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_UNDEFINED, 'a')));
+		if (System.getProperty("os.name", "").startsWith("Windows")) { // AltGr is Ctrl + Alt there
+			assertTrue((Boolean) call(view, "handleTyped", new KeyEvent(panel, KeyEvent.KEY_TYPED, 0,
+					KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK, KeyEvent.VK_UNDEFINED, '@')));
+			assertEquals("@", session.input());
+			assertTrue(press(KeyEvent.VK_BACK_SPACE, 0));
+		}
 		assertTrue((Boolean) call(view, "handleTyped", typed(panel, 'h')));
 		assertTrue((Boolean) call(view, "handleTyped", typed(panel, 'x')));
 		assertEquals("hx", session.input());

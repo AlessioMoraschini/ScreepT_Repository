@@ -35,7 +35,6 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 
-import javax.imageio.ImageIO;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
@@ -363,17 +362,17 @@ public class KeyGenFrame extends ParentFrame {
 							    		textLog.setCaretPosition(textLog.getText().length());
 							        	if(selectedFile.exists()) {
 							        		if(dialogHelper.yesOrNo(I18n.t("keygen.file")+selectedFile.getName()+I18n.t("keygen.exists_overwrite_it"), "overwrite?")) {
-							        			selectedFile.delete();
-							            	   	done = ImageIO.write(imageContainer.getImage(), "png" ,selectedFile);
-							    				logger.debug(selectedFile.getCanonicalPath()+" deleted & re-saved.");
+							        			ImageWorkerScreepT.saveKeyImage(imageContainer.getImage(), selectedFile);
+							        			done = true;
+							    				logger.debug(selectedFile.getCanonicalPath()+" replaced.");
 
 							        		}else {
 							        			// cancelled by user: no message needed
 							    				logger.debug("Canceled by user.");
 							        		}
 							        	}else {
-							               	selectedFile.createNewFile();
-							            	done = ImageIO.write(imageContainer.getImage(), "png" ,selectedFile);
+							        		ImageWorkerScreepT.saveKeyImage(imageContainer.getImage(), selectedFile);
+							        		done = true;
 											logger.debug(selectedFile.getCanonicalPath()+" Created.");
 							        	}
 
@@ -382,7 +381,7 @@ public class KeyGenFrame extends ParentFrame {
 											addRecentPath(selectedFile.getAbsolutePath());
 								        	textLog.append("\n #### "+selectedFile+I18n.t("keygen.saved"));
 							           	}
-									} catch (Exception e1) {
+									} catch (Exception | OutOfMemoryError e1) { // the image can be very big
 							    		dialogHelper.error(I18n.t("common.error_saving_the_selected_file"), "");
 										logger.error(" Error saving the file!"+e1.toString());
 								        textLog.append(I18n.t("keygen.error_saving_file"));
@@ -449,8 +448,11 @@ public class KeyGenFrame extends ParentFrame {
 										}
 										textLog.append(out);
 										logger.debug(out);
-									} catch (Exception e2) {
-										logger.error("An error occurred importing to dictionary :(" + e2);
+									} catch (Exception | OutOfMemoryError e2) {
+										logger.error("An error occurred importing to dictionary :(", e2);
+										textLog.append("\n" + out);
+										dialogHelper.error(out + "\n" + e2.getMessage(), "");
+										return;
 									} finally {
 										setBarBusy(false);
 									}

@@ -29,6 +29,9 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 
+import gui.commons.imagestudio.ImageEdit;
+import gui.commons.imagestudio.MetadataStripper;
+
 /** Decoding of the pictures a contact sends: the size is checked before the pixels are allocated (a small file can claim billions). */
 final class ChatImages {
 
@@ -67,8 +70,8 @@ final class ChatImages {
 	}
 
 	/**
-	 * The profile picture to send: the file itself when it is a picture of at most {@code maxBytes}, else a JPEG made smaller
-	 * (size, then quality) until it fits.
+	 * The profile picture to send: the file without its metadata (place, camera...) when it is a picture of at most {@code maxBytes},
+	 * else a JPEG made smaller (size, then quality) until it fits. Always upright: the avatars do not read the orientation.
 	 *
 	 * @return the bytes, or null when the file is not a picture or cannot be made to fit
 	 */
@@ -77,9 +80,11 @@ final class ChatImages {
 		if (src == null) {
 			return null;
 		}
-		if (file.length <= maxBytes) {
-			return file;
+		byte[] clean = withoutMetadata(file);
+		if (clean != null && clean.length <= maxBytes) {
+			return clean;
 		}
+		src = ImageEdit.upright(src, MetadataStripper.orientation(file));
 		for (int dim : new int[] { 2048, 1536, 1024, 768, 512, 256 }) {
 			BufferedImage scaled = fit(src, dim, dim);
 			BufferedImage rgb = new BufferedImage(scaled.getWidth(), scaled.getHeight(), BufferedImage.TYPE_INT_RGB);
@@ -96,6 +101,15 @@ final class ChatImages {
 			}
 		}
 		return null;
+	}
+
+	/** @return the same array when there is nothing to take away, null when the picture has to be made again: turned, damaged, or a format the cleaner does not know */
+	static byte[] withoutMetadata(byte[] file) {
+		MetadataStripper.Result r = MetadataStripper.process(file, new MetadataStripper.Options());
+		if (!r.supported || r.damaged || r.locationLeft || MetadataStripper.orientation(file) != 1) {
+			return null;
+		}
+		return r.changed() ? r.output : file;
 	}
 
 	private static byte[] jpeg(BufferedImage img, float quality) {

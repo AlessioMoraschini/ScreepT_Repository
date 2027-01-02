@@ -29,7 +29,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -57,6 +56,7 @@ import gui.commons.dialogutils.NativeFileChooser;
 import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.help.GuideAnchors;
 import gui.commons.imagestudio.DialogFit;
+import various.common.light.files.FileWorker;
 import various.common.light.gui.GuiUtils;
 import various.common.light.i18n.I18n;
 import various.common.light.utility.SystemClipboardUtils;
@@ -97,15 +97,29 @@ public final class KeysDialog {
 	}
 
 	private static Properties loadStore(File f) {
+		try {
+			return readStore(f);
+		} catch (IOException e) {
+			org.apache.log4j.Logger.getLogger(KeysDialog.class).error("Cannot read " + f, e);
+			return new Properties(); // to be shown only: what writes the file uses readStore
+		}
+	}
+
+	/** To be used before a change: a file that cannot be read is not an empty one, writing it again would lose the people in it */
+	private static Properties readStore(File f) throws IOException {
 		Properties p = new Properties();
-		if (f.isFile()) {
+		if (f.exists()) {
 			try (InputStream in = new FileInputStream(f)) {
 				p.load(in);
-			} catch (IOException e) {
-				// unreadable: treated as empty, nothing is overwritten until the user changes something
+			} catch (IllegalArgumentException e) {
+				throw new IOException(f.getName() + ": " + e.getMessage(), e);
 			}
 		}
 		return p;
+	}
+
+	private static Properties readStore() throws IOException {
+		return readStore(new File(folder(), "contacts.properties"));
 	}
 
 	static void saveStore(Properties p) throws IOException {
@@ -114,8 +128,9 @@ public final class KeysDialog {
 			throw new IOException("Cannot create " + dir);
 		}
 		File tmp = new File(dir, "contacts.properties.tmp");
-		try (OutputStream out = new FileOutputStream(tmp)) {
+		try (FileOutputStream out = new FileOutputStream(tmp)) {
 			p.store(out, "ScreepT public keys (public, not secret)");
+			FileWorker.sync(out, tmp);
 		}
 		java.nio.file.Files.move(tmp.toPath(), new File(dir, "contacts.properties").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 	}
@@ -132,14 +147,28 @@ public final class KeysDialog {
 		if (!folder().isDirectory() && !folder().mkdirs()) {
 			throw new IOException("Cannot create " + folder());
 		}
-		if (!backupKey.getCanonicalFile().equals(mine.getCanonicalFile())) {
-			byte[] content = java.nio.file.Files.readAllBytes(backupKey.toPath());
-			if (mine.isFile() && !Arrays.equals(content, java.nio.file.Files.readAllBytes(mine.toPath()))) {
-				keepOldKey(mine);
+		File people = new File(backupKey.getAbsoluteFile().getParentFile(), LinkBackup.PEOPLE);
+		readStore(); // what cannot be read stops here, before the key is touched
+		readStore(people);
+		File kept = null;
+		boolean isNew = !mine.exists();
+		try {
+			if (!backupKey.getCanonicalFile().equals(mine.getCanonicalFile())) {
+				byte[] content = java.nio.file.Files.readAllBytes(backupKey.toPath());
+				if (mine.isFile() && !Arrays.equals(content, java.nio.file.Files.readAllBytes(mine.toPath()))) {
+					kept = keepOldKey(mine);
+				}
+				various.common.light.files.FileWorker.copyAndReplace(backupKey, mine);
 			}
-			java.nio.file.Files.write(mine.toPath(), content);
+			mergePeople(people, pub);
+		} catch (IOException e) { // private and public key must stay a pair
+			if (kept != null) {
+				java.nio.file.Files.move(kept.toPath(), mine.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			} else if (isNew) {
+				mine.delete();
+			}
+			throw e;
 		}
-		mergePeople(new File(backupKey.getAbsoluteFile().getParentFile(), LinkBackup.PEOPLE), pub);
 	}
 
 	/**
@@ -175,8 +204,8 @@ public final class KeysDialog {
 
 	/** Adds the people of a backup to the current ones */
 	private static void mergePeople(File backup, String myPublic) throws IOException {
-		Properties current = loadStore();
-		Properties saved = loadStore(backup);
+		Properties current = readStore();
+		Properties saved = readStore(backup);
 		for (String k : saved.stringPropertyNames()) {
 			if ((k.startsWith(KEY) || k.startsWith(USE)) && current.getProperty(k) == null) {
 				current.setProperty(k, saved.getProperty(k));
@@ -186,10 +215,12 @@ public final class KeysDialog {
 		saveStore(current);
 	}
 
-	private static void keepOldKey(File key) throws IOException {
-		if (!key.renameTo(datedKeyFile())) {
+	private static File keepOldKey(File key) throws IOException {
+		File kept = datedKeyFile();
+		if (!key.renameTo(kept)) {
 			throw new IOException("Cannot keep a copy of the old private key");
 		}
+		return kept;
 	}
 
 	private static File datedKeyFile() {
@@ -211,7 +242,7 @@ public final class KeysDialog {
 				upgraded.save(mine, password);
 			}
 			String pub = (upgraded != null ? upgraded : old).publicKeyText();
-			Properties p = loadStore();
+			Properties p = readStore();
 			p.setProperty(MY_PUBLIC, pub);
 			saveStore(p);
 		} finally {
@@ -491,9 +522,9 @@ public final class KeysDialog {
 	}
 
 	private static void update(Component parent, Change c) {
-		Properties p = loadStore();
-		c.apply(p);
 		try {
+			Properties p = readStore();
+			c.apply(p);
 			saveStore(p);
 		} catch (IOException ex) {
 			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot save the keys:") + " " + I18n.tr(ex.getMessage()), "Keys", JOptionPane.ERROR_MESSAGE);
@@ -516,18 +547,7 @@ public final class KeysDialog {
 				}
 			} while (!form.accepted());
 			pa = form.password();
-			File id = identityFile();
-			if (id.isFile()) {
-				keepOldKey(id);
-			}
-			Identity identity = Identity.generate();
-			try {
-				identity.save(id, pa);
-				String pub = identity.publicKeyText();
-				update(parent, s -> s.setProperty(MY_PUBLIC, pub));
-			} finally {
-				identity.clear();
-			}
+			replaceKeys(pa);
 			return true;
 		} catch (CryptoException | IOException ex) {
 			JOptionPane.showMessageDialog(parent, I18n.tr("Cannot create the keys:") + " " + I18n.tr(ex.getMessage()), "Keys", JOptionPane.ERROR_MESSAGE);
@@ -537,6 +557,39 @@ public final class KeysDialog {
 			if (pa != null) {
 				Arrays.fill(pa, '\0');
 			}
+		}
+	}
+
+	/** The new private key is complete on the disk before the old one is moved aside, and the public one always belongs to it: all or nothing */
+	static void replaceKeys(char[] password) throws CryptoException, IOException {
+		File mine = identityFile(), fresh = new File(folder(), mine.getName() + ".new");
+		Properties before = readStore();
+		Identity identity = Identity.generate();
+		try {
+			identity.save(fresh, password);
+			Properties now = new Properties();
+			now.putAll(before);
+			now.setProperty(MY_PUBLIC, identity.publicKeyText());
+			File kept = null;
+			if (mine.isFile()) {
+				kept = datedKeyFile();
+				java.nio.file.Files.copy(mine.toPath(), kept.toPath());
+			}
+			// the private key first: if ScreepT is killed between the two, both private keys are there with their names
+			java.nio.file.Files.move(fresh.toPath(), mine.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			try {
+				saveStore(now);
+			} catch (IOException e) {
+				if (kept != null) {
+					java.nio.file.Files.move(kept.toPath(), mine.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+				} else {
+					mine.delete();
+				}
+				throw e;
+			}
+		} finally {
+			identity.clear();
+			fresh.delete();
 		}
 	}
 

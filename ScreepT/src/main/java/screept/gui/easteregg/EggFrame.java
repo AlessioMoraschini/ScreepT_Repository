@@ -69,6 +69,11 @@ abstract class EggFrame extends JFrame {
 		return "Consolas".equalsIgnoreCase(consolas.getFamily()) ? consolas : new Font(Font.MONOSPACED, style, size);
 	}
 
+	/** Width of a game made of labels and buttons: their texts follow the size of the interface */
+	static int scaled(int width) {
+		return Math.round(width * Math.max(1f, com.formdev.flatlaf.util.UIScale.getZoomFactor()));
+	}
+
 	protected EggFrame(String title, String gameId, int width, int height) {
 		super(title);
 		getContentPane().setBackground(BACKGROUND);

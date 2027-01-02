@@ -258,4 +258,47 @@ public class CodeFormatterTest {
 		assertTrue(CodeFormatter.format("x\n", "txt", "\t").endsWith("\n"));
 		assertFalse(CodeFormatter.format("x", "txt", "\t").endsWith("\n"));
 	}
+
+	/** What is between the marks of a text is data, also where the text has a rare form */
+	@Test
+	public void theTextsOfTheUserStayAsTheyAre() {
+		assertSame("bat", "set X=a  ");
+		assertSame("bat", "echo a  ");
+		assertSame("cpp", "auto s = R\"x(  a", "   {", "", "", " b)\"  )x\";", "int f() {", "\tg();", "}");
+		assertSame("rs", "let s = r#\"  a \" \\", "   {", "", "", " b\"#;", "fn f() {", "\tg();", "}");
+		assertSame("rs", "let s = r\"C:\\\";", "fn f() {", "\tg();", "}");
+		assertSame("groovy", "def s = '''  a", "   {", "", "", " b  ", "'''", "def f() {", "\tg()", "}");
+		assertSame("pl", "my $s = q{  a { b }", "   {", "", "", " } b  ", "};", "my $t = qq(", "  a", ");", "sub f {", "\tg();", "}");
+		assertSame("pl", "f(q{", "  a", "});", "sub f {", "\tg();", "}");
+		assertSame("yml", "a: \"one", "", "", "  two \\\"", "", "", "  three\"", "b: 'it''s", "", "", "  long'", "c: 1");
+		assertEquals(lines("a: it's", "", "b: \"x\"", "", "c: 1"), fmt("yml", "a: it's", "", "", "b: \"x\"", "", "", "c: 1"));
+		assertSame("js", "const r = /[`'\"]/;", "const t = `  a", "   {", "", "", " b  ", "`;", "function f() {", "\treturn /`/.test(x) ? a / b : c / d;", "}");
+		assertSame("js", "const a = b / c; const t = `", "  x / y", "`;", "f();");
+	}
+
+	@Test
+	public void sqlKeepsSignsNumbersAndEscapedQuotes() {
+		assertEquals(lines("select .5", "from t"), fmt("sql", "select .5 from t"));
+		assertEquals(lines("select t.c,", "\t(.5)", "from s.t"), fmt("sql", "select t.c, (.5) from s.t"));
+		assertEquals(lines("select a - -1", "from t"), fmt("sql", "select a - -1 from t"));
+		assertEquals(lines("select 'it\\'s  a  \\' b',", "\t'x  y'", "from t"), fmt("sql", "select 'it\\'s  a  \\' b', 'x  y' from t"));
+		assertEquals("a string of Oracle can end with it", lines("select 'C:\\',", "\t'x  y'", "from t"), fmt("sql", "select 'C:\\', 'x  y' from t"));
+	}
+
+	private static void assertSame(String language, String... text) {
+		assertEquals(language, lines(text), fmt(language, text));
+	}
+
+	@Test
+	public void longTextsOfTheLanguagesOnlyCleanedStayAsTheyAre() {
+		String[] text = { "  a  ", "", "", "", "b  " };
+		for (String[] marks : new String[][] { { "toml", "x = \"\"\"", "\"\"\"" }, { "dart", "var x = '''", "''';" }, { "ps1", "$x = @\"", "\"@" }, { "ps1", "$x = @'", "'@" },
+				{ "rb", "x = <<~EOS", "  EOS" }, { "rb", "f(<<-'A B', 1)", "  A B" }, { "rb", "x = <<SQL", "SQL" }, { "rb", "=begin", "=end" }, { "vb", "s = \"it's \"\"", "  \"" } }) {
+			String data = lines(marks[1], String.join("\n", text), marks[2]);
+			assertEquals(marks[0], lines(data, "y", "", "z"), CodeFormatter.format(lines(data, "y  ", "", "", "", "z"), marks[0], "\t"));
+		}
+		assertEquals("an append, a comment", lines("a << b", "# it's <<X", "", "c"), fmt("rb", "a << b  ", "# it's <<X", "", "", "c"));
+		assertEquals(lines("' it's \"", "s = \"\"", "", "c"), fmt("vb", "' it's \"", "s = \"\"  ", "", "", "c"));
+		assertEquals("indented code", lines("text", "", "    code", "", "", "    more", "", "end"), fmt("md", "text", "", "    code", "", "", "    more", "", "", "end"));
+	}
 }

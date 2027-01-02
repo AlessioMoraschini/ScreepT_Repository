@@ -47,6 +47,7 @@ import gui.commons.tabs.TabImplementors;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
 import screept.gui.panels.TextEditor;
+import various.common.light.files.DriveFinder;
 
 /**
  * Holds the tabs of the file editor and, when the user drags a tab to the right side of the content, a second panel
@@ -190,7 +191,11 @@ public class TabSplitManager {
 		}
 		for (String path : new java.util.LinkedHashSet<>(paths)) { // each file once, as in the first panel
 			File file = new File(path);
-			if (!file.isFile()) {
+			if (DriveFinder.isAway(file)) {
+				textEditor.keepForLater(file, true);
+				continue;
+			}
+			if (!file.isFile() || primary.getAlreadyLoaded(file) != null) {
 				continue;
 			}
 			if (editor == null) {
@@ -201,17 +206,21 @@ public class TabSplitManager {
 			editor.alreadyLoading = true;
 			try {
 				if (textEditor.currentConfiguration.getTextEditorOpt().lazyTabLoading && !path.equals(frontPath)) {
-					editor.addLazyTab(file, editor.viewerAtStart(file));
-				} else if (!editor.restoreViewerTab(file)) {
-					editor.addTab(file);
+					if (editor.addLazyTab(file, editor.viewerAtStart(file)) == null) {
+						textEditor.keepForLater(file, true);
+					}
+				} else if (!editor.restoreViewerTab(file) && editor.addTab(file) == null) {
+					textEditor.keepForLater(file, true);
 				}
 			} catch (Exception e) {
 				logger.warn("Cannot restore " + file + " in the second panel", e);
+				textEditor.keepForLater(file, true);
 			} finally {
 				editor.alreadyLoading = false;
 			}
 		}
 		if (editor != null) {
+			editor.restorePinnedTabs(textEditor.currentConfiguration.getTextEditorOpt().getPinnedFileList());
 			editor.lazyLoadDeferred = false;
 			editor.loadLazyContent(editor.mainTabList.getSelectedIndex());
 			for (int i = 0; i < editor.mainTabList.getTabCount(); i++) {
@@ -301,7 +310,7 @@ public class TabSplitManager {
 	}
 
 	/** Makes the editor the one that receives the commands of the window (the tab bar of the other one stays as it is) */
-	private void activate(final CustomTabbedEditor editor) {
+	void activate(final CustomTabbedEditor editor) {
 		int index = textEditor.tabbedEditorsList.indexOf(editor);
 		if (index < 0 || index == textEditor.currentTabbedEditorSelected) {
 			return;
@@ -350,11 +359,14 @@ public class TabSplitManager {
 		copy.encoding = tab.encoding;
 		copy.forcedEncoding = tab.forcedEncoding;
 		copy.encodingConverted = tab.encodingConverted;
+		copy.unreadableBytes = tab.unreadableBytes;
 		copy.eol = tab.eol;
+		copy.takeTempFiles(tab);
 		if (tab.unsaved || !fileOnDisk || otherEncoding) {
 			// what is not on disk (or was read with a chosen encoding) travels with the tab
 			copy.textArea.setText(text);
 			copy.unsaved = tab.unsaved || (!fileOnDisk && !text.isEmpty());
+			copy.diskStamp = tab.diskStamp; // the text comes from that version of the file
 			destination.updateSavedLabelNTab(destination.indexOfTab(copy));
 		}
 		try {

@@ -45,13 +45,17 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultCaret;
+import javax.swing.text.Element;
 import javax.swing.text.Highlighter;
 import javax.swing.text.Highlighter.HighlightPainter;
 import javax.swing.text.JTextComponent;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.log4j.Logger;
+import org.fife.ui.rsyntaxtextarea.RSyntaxDocument;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rsyntaxtextarea.RSyntaxUtilities;
+import org.fife.ui.rsyntaxtextarea.Token;
 
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import resources.GeneralConfig;
@@ -74,6 +78,10 @@ public class ColumnTextArea extends RSyntaxTextArea {
 	public static int UNDO_LIMIT = 4000;
 
 	public static int INTERLINE = 2;
+
+	/** Characters read again and again to find a bracket, about 0.2 seconds */
+	private static final long MAX_BRACKET_STEPS = 100000000L;
+	private static final int LONG_LINE = 5000;
 
 	public AtomicBoolean isRectangularModeOn = new AtomicBoolean(true);
 	RSyntaxTextArea thisTextArea;
@@ -503,6 +511,103 @@ public class ColumnTextArea extends RSyntaxTextArea {
     	}
     }
 
+    /**
+     * For a closing bracket the library reads its line again from the start at every bracket it meets: 400 KB of JSON on one
+     * line stopped the window for 10 seconds. Where it would be slow it gets a caret that is not near a bracket, and finds
+     * nothing. Here because every way to the matching bracket (caret, theme, font, "go to", a bracket typed) asks for the caret.
+     */
+    @Override
+    public int getCaretPosition() {
+    	int caret = super.getCaretPosition();
+    	int bracket = closingBracketAt(caret);
+    	if (bracket >= 0 && isAskedByTheMatching(new Throwable().getStackTrace()) && isMatchingSlow(bracket)) {
+    		return getDocument().getLength() + 1;
+    	}
+    	return caret;
+    }
+
+    private static boolean isAskedByTheMatching(StackTraceElement[] stack) {
+    	return stack.length > 1 && "getMatchingBracketPosition".equals(stack[1].getMethodName())
+    			&& RSyntaxUtilities.class.getName().equals(stack[1].getClassName());
+    }
+
+    /** Position of the bracket the library would look at, before the caret or else after it, if it is a closing one; or -1 */
+    private int closingBracketAt(int caret) {
+    	try {
+    		for (int at = caret - 1; at <= caret && at < getDocument().getLength(); at++) {
+    			char c = at < 0 ? ' ' : getDocument().getText(at, 1).charAt(0);
+    			if (c == ')' || c == ']' || c == '}') {
+    				return at;
+    			}
+    			if (c == '(' || c == '[' || c == '{') {
+    				return -1;
+    			}
+    		}
+    	} catch (BadLocationException | RuntimeException e) {
+    		// no bracket there, or the text is changing in another thread
+    	}
+    	return -1;
+    }
+
+    /** The same walk as the library, but every line is read once: in normal files, without long lines, it is not even done */
+    private boolean isMatchingSlow(int bracket) {
+    	RSyntaxDocument document = (RSyntaxDocument) getDocument();
+    	Element root = document.getDefaultRootElement();
+    	int last = root.getElementIndex(bracket);
+    	boolean longLines = false;
+    	for (int line = last; line >= 0 && !longLines; line--) {
+    		longLines = root.getElement(line).getEndOffset() - root.getElement(line).getStartOffset() > LONG_LINE;
+    	}
+    	if (!longLines) {
+    		return false;
+    	}
+    	try {
+    		char close = document.charAt(bracket);
+    		char open = close == ')' ? '(' : close == ']' ? '[' : '{';
+    		long steps = 0;
+    		int depth = 0;
+    		int language = -1;
+    		for (int line = last; line >= 0; line--) {
+    			int start = root.getElement(line).getStartOffset();
+    			int end = Math.min(root.getElement(line).getEndOffset(), bracket + 1);
+    			String text = document.getText(start, end - start);
+    			if (text.indexOf(close) < 0 && text.indexOf(open) < 0) {
+    				continue;
+    			}
+    			int[] languages = new int[text.length()]; // of the characters that are code, not text or comments; from 1
+    			for (Token token = document.getTokenListForLine(line); token != null && token.isPaintable(); token = token.getNextToken()) {
+    				for (int at = token.getOffset() - start; token.getType() == Token.SEPARATOR && at < Math.min(token.getEndOffset() - start, languages.length); at++) {
+    					languages[at] = token.getLanguageIndex() + 1;
+    				}
+    			}
+    			for (int i = text.length() - 1; i >= 0; i--) {
+    				char c = text.charAt(i);
+    				if (c != close && c != open) {
+    					continue;
+    				}
+    				steps += i;
+    				if (steps > MAX_BRACKET_STEPS) {
+    					return true;
+    				}
+    				if (language < 0) {
+    					language = languages[i];
+    				}
+    				if (languages[i] > 0 && languages[i] == language) {
+    					depth += c == close ? 1 : -1;
+    					if (depth <= 0) {
+    						return false;
+    					}
+    				} else if (depth == 0) {
+    					return false; // the bracket itself is in a text: the library does not look for the other
+    				}
+    			}
+    		}
+    	} catch (BadLocationException e) {
+    		// the text changed in the meantime
+    	}
+    	return false;
+    }
+
     /** Tab guide lines must always be visible: a theme without color (or equal to the background) would draw nothing */
     @Override
     public java.awt.Color getTabLineColor() {
@@ -590,6 +695,42 @@ public class ColumnTextArea extends RSyntaxTextArea {
     		}
     	});
     	keeper.start();
+    }
+
+    /** Space between the lines when the font was set: it is part of its height */
+    private int fontInterline = -1;
+
+    /** The same font again (themes, preferences, every change of tab) would measure every line of the document again: seconds in a big file */
+    @Override
+    public void setFont(Font font) {
+    	if (font != null && font.equals(getFont()) && isFontSet() && fontInterline == INTERLINE) {
+    		return;
+    	}
+    	fontInterline = INTERLINE;
+    	super.setFont(font);
+    }
+
+    @Override
+    public void setTabSize(int size) {
+    	if (size != getTabSize()) {
+    		super.setTabSize(size);
+    	}
+    }
+
+    /** One step for undo: the document alone would record "all removed" and "all inserted" */
+    @Override
+    public void setText(String text) {
+    	CustomUndoManager undo = getUndoManager();
+    	if (undo == null) { // called by the constructor
+    		super.setText(text);
+    		return;
+    	}
+    	undo.beginInternalAtomicEdit();
+    	try {
+    		super.setText(text);
+    	} finally {
+    		undo.endInternalAtomicEdit();
+    	}
     }
 
     @Override

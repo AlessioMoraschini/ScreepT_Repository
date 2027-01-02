@@ -64,15 +64,11 @@ public class HomeActions extends JPanel {
 		}
 	}
 
-	private Dimension cell = new Dimension();
 
 	public HomeActions(List<Entry> entries) {
 		setOpaque(false);
 		for (Entry entry : entries) {
-			HomeButton button = new HomeButton(entry);
-			Dimension size = button.getPreferredSize();
-			cell = new Dimension(Math.max(cell.width, size.width), Math.max(cell.height, size.height));
-			add(button);
+			add(new HomeButton(entry));
 		}
 	}
 
@@ -81,6 +77,11 @@ public class HomeActions extends JPanel {
 		int count = getComponentCount();
 		if (count == 0) {
 			return;
+		}
+		Dimension cell = new Dimension();
+		for (Component button : getComponents()) { // measured here: the size of the interface changes the fonts
+			Dimension size = button.getPreferredSize();
+			cell.setSize(Math.max(cell.width, size.width), Math.max(cell.height, size.height));
 		}
 		int fitting = Math.max(1, (pageWidth - 2 * GAP) / (cell.width + GAP));
 		int rows = (count + Math.min(count, fitting) - 1) / Math.min(count, fitting);

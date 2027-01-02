@@ -158,11 +158,17 @@ public final class HintCenter {
 		}
 	}
 
+	private static TeachDialog teachDialog;
+
 	/** Help, "Teach me something new about ScreepT" */
 	public static void teach() {
 		if (instance != null) {
 			instance.hide();
-			new TeachDialog(instance.ctx.frame(), instance.engine, instance).setVisible(true);
+			if (teachDialog == null || !teachDialog.isDisplayable()) {
+				teachDialog = new TeachDialog(instance.ctx.frame(), instance.engine, instance);
+			}
+			teachDialog.setVisible(true);
+			teachDialog.toFront();
 		}
 	}
 

@@ -115,6 +115,9 @@ final class EmojiFont {
 		};
 	}
 
+	/** More letters than any emoji has: the longest, two people with their skins and a kiss, are 15 */
+	private static final int LONGEST = 40;
+
 	/**
 	 * Where the emoji that can be drawn are in a text.
 	 *
@@ -125,8 +128,13 @@ final class EmojiFont {
 		if (FONT == null) {
 			return found;
 		}
+		int[] looked = new int[1];
 		for (int i = 0; i < text.length();) {
-			int end = end(text, i);
+			int end = end(text, i, looked);
+			if (looked[0] - i > LONGEST) { // nobody draws it: looking for its parts would hold the window for minutes
+				i = looked[0];
+				continue;
+			}
 			// signs as (c) are text, unless who wrote asked for the coloured ones
 			boolean sign = end > i && text.codePointAt(i) < 0x203C && text.substring(i, end).indexOf(COLOURED) < 0;
 			if (end > i && !sign && FONT.glyph(text.substring(i, end)) >= 0) {
@@ -139,15 +147,24 @@ final class EmojiFont {
 		return found;
 	}
 
-	/** Where the sequence that begins at {@code from} ends; {@code from} when it is not one */
-	private static int end(String s, int from) {
+	/**
+	 * Where the sequence that begins at {@code from} ends; {@code from} when it is not one.
+	 *
+	 * @param looked up to where there is nothing else to find in it
+	 */
+	private static int end(String s, int from, int[] looked) {
 		int i = from;
 		while (true) {
+			looked[0] = i;
 			int c = s.codePointAt(i);
 			int next = i + Character.charCount(c);
 			if (c >= 0x1F1E6 && c <= 0x1F1FF) { // a flag: two letters
 				int d = next < s.length() ? s.codePointAt(next) : 0;
-				return d >= 0x1F1E6 && d <= 0x1F1FF ? next + 2 : from;
+				if (d < 0x1F1E6 || d > 0x1F1FF) {
+					return from;
+				}
+				looked[0] = next + 2;
+				return looked[0];
 			}
 			boolean key = c >= '0' && c <= '9' || c == '#' || c == '*';
 			if (c < 0x2000 && c != 0xA9 && c != 0xAE && !key || Character.isWhitespace(c) || c == ZWJ || c == COLOURED) {
@@ -166,6 +183,7 @@ final class EmojiFont {
 				return from;
 			}
 			if (i + 1 >= s.length() || s.charAt(i) != ZWJ) {
+				looked[0] = i;
 				return i;
 			}
 			i++;

@@ -69,13 +69,21 @@ public class ThemesWrapper {
 		return vector;
 	}
 	
+	/** The theme of a saved path, absolute or relative; if the installation was moved, the one with the same name in the same themes folder */
 	public static ThemesWrapper getFromListByPath(String targetPath, Vector<ThemesWrapper> wrappers) {
+		File target = new File(String.valueOf(targetPath)).getAbsoluteFile();
 		for(ThemesWrapper i : wrappers) {
-			if(i.path.equals(targetPath)) {
+			if(i.path.equals(targetPath) || new File(i.path).getAbsoluteFile().equals(target)) {
 				return i;
 			}
 		}
-		
+		for(ThemesWrapper i : wrappers) {
+			File theme = new File(i.path).getAbsoluteFile();
+			if(theme.getName().equals(target.getName()) && theme.getParentFile().getName().equals(target.getParentFile().getName())) {
+				return i;
+			}
+		}
+
 		return new ThemesWrapper(Themes.NONE);
 	}
 

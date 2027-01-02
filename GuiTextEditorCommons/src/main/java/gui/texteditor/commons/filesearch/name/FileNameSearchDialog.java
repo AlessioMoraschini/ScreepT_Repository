@@ -66,6 +66,8 @@ public class FileNameSearchDialog extends ParentDialog {
 	private AmAsyncAction keyTimer;
 	/** Names of the files under the root, read once in background: typing only filters it */
 	private volatile FileNameIndex index;
+	/** The folder read again while the names of a moment ago are shown, or null */
+	private FileNameIndex refreshing;
 	private static final java.util.Map<String, FileNameIndex> INDEX_CACHE = new java.util.concurrent.ConcurrentHashMap<String, FileNameIndex>();
 	private static final long INDEX_MAX_AGE_MS = 5 * 60 * 1000L;
 	/** The names of a big folder take hundreds of MB: they are let go when they are too old to be used again */
@@ -110,7 +112,6 @@ public class FileNameSearchDialog extends ParentDialog {
 
 			radioUseWorkspace.setSelected(getFileOptions() != null && !getFileOptions().isfNameSearchUseManual());
 			doRadioAction();
-			setRootDir(this.rootDir);
 		});
 	}
 
@@ -311,6 +312,9 @@ public class FileNameSearchDialog extends ParentDialog {
 			setRootDir(manualDir);
 		} else {
 			chooseManualDir();
+			if(rootDir == null) { // the folder is not there any more (a USB stick) and no other one was chosen
+				setRootDir(getCurrentWorkspace());
+			}
 		}
 
 		searchCurrent();
@@ -319,9 +323,7 @@ public class FileNameSearchDialog extends ParentDialog {
 	private void chooseManualDir() {
 		File chosen = fileChooser.directoRead(parentFrame, I18n.t("fsearch.choose_new_root_folder_to_search"));
 		if(chosen != null && chosen.exists() && chosen.isDirectory()) {
-			synchronized (rootDir) {
-				setRootDir(chosen);
-			}
+			setRootDir(chosen);
 			if(getFileOptions() != null) {
 				getFileOptions().setfNameSearchManualDir(chosen);
 			}
@@ -373,6 +375,9 @@ public class FileNameSearchDialog extends ParentDialog {
 			current.cancel();
 		}
 		index = null;
+		if (refreshing != null) {
+			refreshing.cancel();
+		}
 		searchExecutor.shutdown();
 		INDEX_CLEANER.restart();
 	}
@@ -383,12 +388,17 @@ public class FileNameSearchDialog extends ParentDialog {
 		if (previous != null) {
 			previous.cancel();
 		}
+		if (refreshing != null) {
+			refreshing.cancel();
+			refreshing = null;
+		}
 		final String key = FileVarious.getCanonicalPathSafe(rootDir);
 		final FileNameIndex cached = INDEX_CACHE.get(key);
 		if (cached != null && cached.isReady() && !isExpired(cached)) {
 			index = cached; // the same folder was read a moment ago
 			setPopUpWarning(cached.isTruncated() ? I18n.t("fsearch.huge_folder_only_the_first") + cached.size() + I18n.t("fsearch.files_are_searched") : "");
 			searchCurrent();
+			refresh(cached, key);
 			return;
 		}
 		final FileNameIndex fresh = new FileNameIndex(rootDir);
@@ -406,6 +416,30 @@ public class FileNameSearchDialog extends ParentDialog {
 			SwingUtilities.invokeLater(() -> {
 				setPopUpWarning(fresh.isTruncated() ? I18n.t("fsearch.this_folder_has_a_huge_number") + fresh.size() + I18n.t("fsearch.are_searched_use_a_subfolder_as") : "");
 				searchCurrent();
+			});
+		}, "file-name-index");
+		reader.setDaemon(true);
+		reader.start();
+	}
+
+	/** The names of a moment ago are searched at once, and the folder is read again: a file just created is found too */
+	private void refresh(FileNameIndex shown, String key) {
+		final FileNameIndex fresh = new FileNameIndex(rootDir);
+		refreshing = fresh;
+		Thread reader = new Thread(() -> {
+			fresh.build();
+			if (!fresh.isReady()) {
+				return;
+			}
+			INDEX_CACHE.put(key, fresh);
+			boolean same = fresh.sameFilesAs(shown);
+			SwingUtilities.invokeLater(() -> {
+				if (!closed && index == shown) {
+					index = fresh;
+					if (!same) {
+						searchCurrent();
+					}
+				}
 			});
 		}, "file-name-index");
 		reader.setDaemon(true);

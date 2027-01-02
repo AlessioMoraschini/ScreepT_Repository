@@ -127,6 +127,52 @@ public class RelayServerTest {
 		}
 	}
 
+	/** A line that takes its time, and tells when one side has ended */
+	private static void pass(java.net.Socket from, java.net.Socket to, int millis) {
+		byte[] b = new byte[65536];
+		int n;
+		try {
+			while ((n = from.getInputStream().read(b)) > 0) {
+				Thread.sleep(millis);
+				to.getOutputStream().write(b, 0, n);
+			}
+			to.shutdownOutput();
+		} catch (java.io.IOException | InterruptedException e) {
+			// closed
+		}
+	}
+
+	/** Who visits right after somebody else finds what they have just left */
+	@Test(timeout = 120000)
+	public void whatWasBroughtIsThereWhenTheVisitEnds() throws Exception {
+		File dir = Files.createTempDirectory("relay").toFile();
+		GroupRelayServer server = new GroupRelayServer(dir, "127.0.0.1", 0);
+		try {
+			GroupNode a = GroupNode.create("G", "A", identity(1));
+			GroupNode b = GroupNode.forJoining(a.groupId(), "B", identity(2));
+			a.addMember(b.joinRequest(false), identity(2));
+			a.send("news");
+			try (java.net.ServerSocket slow = new java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))) {
+				Thread line = new Thread(() -> {
+					try (java.net.Socket in = slow.accept(); java.net.Socket out = new java.net.Socket("127.0.0.1", server.port())) {
+						Thread back = new Thread(() -> pass(out, in, 0));
+						back.start();
+						pass(in, out, 300);
+						back.join();
+					} catch (java.io.IOException | InterruptedException e) {
+						// the test fails by itself
+					}
+				});
+				line.start();
+				GroupRelayClient.visit("127.0.0.1:" + slow.getLocalPort(), null, Collections.singletonList(a.groupId()), lookup(a));
+			}
+			visit(server, b);
+			assertTrue(texts(b), texts(b).contains("A:news|"));
+		} finally {
+			server.close();
+		}
+	}
+
 	@Test
 	public void theRelayKeepsOnlyValidEventsOfRealGroups() throws Exception {
 		File dir = Files.createTempDirectory("relay").toFile();

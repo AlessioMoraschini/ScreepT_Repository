@@ -1,15 +1,23 @@
 package gui.texteditor.commons;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.ActionEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
+import javax.swing.AbstractAction;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -17,9 +25,11 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JToggleButton;
+import javax.swing.KeyStroke;
 import javax.swing.UIManager;
 
 import gui.commons.frameutils.frame.arch.ToolStyle;
+import gui.commons.guistyle.scale.UiScaleManager;
 import net.miginfocom.swing.MigLayout;
 import various.common.light.i18n.I18n;
 import various.common.light.gui.dialogs.color.ColorChooserGrid.UserChoice;
@@ -40,7 +50,7 @@ class ThemeRow extends JPanel {
 	private boolean editable = true;
 
 	ThemeRow(ThemeEntry entry) {
-		super(new MigLayout("insets 3 10 3 8, gap 6, hidemode 3, fillx", "[grow,fill][46!][46!][26!][26!]", "[]"));
+		super(new MigLayout("insets 3 10 3 8, gap 6, hidemode 3, fillx", "[grow,fill][" + chipWidth() + "!][" + chipWidth() + "!][26!][26!]", "[]"));
 		this.entry = entry;
 		setOpaque(false);
 		setToolTipText(entry.tooltip);
@@ -90,11 +100,33 @@ class ThemeRow extends JPanel {
 		addMouseListener(hoverListener);
 	}
 
+	/** Moving with Tab, the row that has the focus is always in view */
+	private static final FocusAdapter SHOW_ON_FOCUS = new FocusAdapter() {
+		@Override
+		public void focusGained(FocusEvent e) {
+			JComponent control = (JComponent) e.getComponent();
+			control.scrollRectToVisible(new Rectangle(0, 0, control.getWidth(), control.getHeight()));
+			control.repaint();
+		}
+
+		@Override
+		public void focusLost(FocusEvent e) {
+			e.getComponent().repaint();
+		}
+	};
+
+	/** Width of the color columns: their titles follow the size of the interface */
+	static int chipWidth() {
+		Font font = UIManager.getFont("Label.font");
+		return font == null ? 46 : Math.max(46, font.getSize() * 46 / 13);
+	}
+
 	private JToggleButton styleButton(String text, int style, String tooltip) {
 		JToggleButton button = new JToggleButton(text);
 		button.setFont(button.getFont().deriveFont(style == Font.BOLD ? Font.BOLD : Font.ITALIC, 12f));
+		button.putClientProperty(UiScaleManager.EXCLUDE_PROPERTY, Boolean.TRUE); // as big as the color beside it
 		button.setMargin(new java.awt.Insets(0, 0, 0, 0));
-		button.setFocusable(false);
+		button.addFocusListener(SHOW_ON_FOCUS);
 		button.setToolTipText(tooltip);
 		button.setSelected((entry.fontStyle & style) != 0);
 		ToolStyle.hand(button);
@@ -189,7 +221,7 @@ class ThemeRow extends JPanel {
 		}
 	}
 
-	/** Small rounded swatch: click to choose, right click for copy / paste / none */
+	/** Small rounded swatch: click (Space, Enter) to choose, right click (menu key) for copy / paste / none */
 	private class ColorChip extends JComponent {
 		private static final long serialVersionUID = 1L;
 		private final boolean background;
@@ -198,6 +230,15 @@ class ThemeRow extends JPanel {
 			this.background = background;
 			setPreferredSize(new Dimension(46, 22));
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+			setFocusable(true);
+			addFocusListener(SHOW_ON_FOCUS);
+			onKey("choose", () -> {
+				if (editable) {
+					choose();
+				}
+			}, KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
+			onKey("menu", () -> showMenu(0, getHeight()), KeyStroke.getKeyStroke(KeyEvent.VK_CONTEXT_MENU, 0),
+					KeyStroke.getKeyStroke(KeyEvent.VK_F10, InputEvent.SHIFT_DOWN_MASK));
 			addMouseListener(new MouseAdapter() {
 				@Override
 				public void mousePressed(MouseEvent e) {
@@ -209,6 +250,20 @@ class ThemeRow extends JPanel {
 					if (!maybePopup(e) && e.getButton() == MouseEvent.BUTTON1 && editable && contains(e.getPoint())) {
 						choose();
 					}
+				}
+			});
+		}
+
+		private void onKey(String name, Runnable action, KeyStroke... keys) {
+			for (KeyStroke key : keys) {
+				getInputMap().put(key, name);
+			}
+			getActionMap().put(name, new AbstractAction() {
+				private static final long serialVersionUID = 1L;
+
+				@Override
+				public void actionPerformed(ActionEvent e) {
+					action.run();
 				}
 			});
 		}
@@ -245,8 +300,13 @@ class ThemeRow extends JPanel {
 			if (!e.isPopupTrigger()) {
 				return false;
 			}
+			showMenu(e.getX(), e.getY());
+			return true;
+		}
+
+		private void showMenu(int x, int y) {
 			JPopupMenu menu = new JPopupMenu();
-			JMenuItem copy = new JMenuItem("Copy " + hex(value()));
+			JMenuItem copy = new JMenuItem(I18n.fmt("editor.copy_color", hex(value())));
 			copy.setEnabled(value() != null);
 			copy.addActionListener(a -> ToolStyle.copyToClipboard(hex(value())));
 			menu.add(copy);
@@ -261,14 +321,12 @@ class ThemeRow extends JPanel {
 				none.addActionListener(a -> set(null));
 				menu.add(none);
 			}
-			menu.show(this, e.getX(), e.getY());
-			return true;
+			menu.show(this, x, y);
 		}
 
 		@Override
 		public String getToolTipText() {
-			String kind = background ? "Fill" : "Text";
-			return I18n.tr(kind + ": " + hex(value()) + (editable ? "  (click to change, right click for more)" : ""));
+			return I18n.t(background ? "editor.fill" : "common.text") + ": " + hex(value()) + (editable ? I18n.t("editor.click_to_change") : "");
 		}
 
 		@Override
@@ -308,6 +366,11 @@ class ThemeRow extends JPanel {
 			g.setClip(null);
 			g.setColor(editable ? border : ToolStyle.withAlpha(border, 90));
 			g.drawRoundRect(0, 0, w, h, 8, 8);
+			if (isFocusOwner()) {
+				g.setColor(ToolStyle.BLUE);
+				g.setStroke(new BasicStroke(2f));
+				g.drawRoundRect(1, 1, w - 2, h - 2, 8, 8);
+			}
 			if (!editable) {
 				g.setColor(ToolStyle.withAlpha(UIManager.getColor("Panel.background") != null ? UIManager.getColor("Panel.background") : Color.BLACK, 110));
 				g.fillRoundRect(0, 0, w, h, 8, 8);

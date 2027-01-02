@@ -39,6 +39,7 @@ import screept.crypter.om.CrypterResultDTO;
 import screept.crypter.util.ScreeptUtils;
 import screept.crypter.util.UpdateProgressPanelCrypter;
 import various.common.light.gui.dialogs.msg.JOptionHelper;
+import various.common.light.i18n.I18n;
 import various.common.light.utility.log.SafeLogger;
 
 /**
@@ -172,6 +173,10 @@ public class ScreeptManagerFileOrFolder {
 			result.failure = e.getMessage();
 			engineStats = "Encryption failed: " + e.getMessage() + "\n";
 			logger.error("Encryption failed: " + e.getMessage());
+		} catch (OutOfMemoryError e) { // for example a cover picture too big for the memory
+			result.failure = I18n.t("err.out_of_memory");
+			engineStats = "Encryption failed: " + result.failure + "\n";
+			logger.error("Encryption failed: out of memory");
 		} finally {
 			FileProgress.watch(null);
 			if (key != null) {
@@ -225,6 +230,10 @@ public class ScreeptManagerFileOrFolder {
 			result.failure = e.getMessage();
 			engineStats = "Decryption failed: " + e.getMessage() + "\n";
 			logger.error("Decryption failed: " + e.getMessage());
+		} catch (OutOfMemoryError e) {
+			result.failure = I18n.t("err.out_of_memory");
+			engineStats = "Decryption failed: " + result.failure + "\n";
+			logger.error("Decryption failed: out of memory");
 		} finally {
 			FileProgress.watch(null);
 			if (key != null) {
@@ -295,7 +304,11 @@ public class ScreeptManagerFileOrFolder {
 				} else if (src.isDirectory()) {
 					// key image modes write a folder of pictures for every file
 					result.resultOK = walkPictureFolders(src, destinationDir);
+				} else {
+					result.resultOK = failed("Not a folder of pictures", new IOException(src.getPath()));
 				}
+			} else if (destinationDir != null) {
+				result.resultOK = failed("Source not found", new java.io.FileNotFoundException(String.valueOf(src)));
 			}
 		} catch (InterruptedException e) {
 			result.resultOK = failed("Interrupted", e);

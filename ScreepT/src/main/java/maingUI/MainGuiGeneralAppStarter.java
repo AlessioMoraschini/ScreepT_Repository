@@ -130,6 +130,8 @@ public class MainGuiGeneralAppStarter {
 
 	/** Configuration of ScreepT, shared by all modules */
 	private static INItializer currentConfiguration;
+	/** Why there is none: it is read by another thread, and the start would stop later for the missing object */
+	private static volatile RuntimeException configurationFailure;
 	/** Configuration of the launcher (log level) */
 	protected static IniFileManager iniFileManager;
 
@@ -189,6 +191,9 @@ public class MainGuiGeneralAppStarter {
 			initLogger();
 			startUpdatesAndPluginManagers();
 			awaitIfAsync(configInitializer, "configuration loading");
+			if (configurationFailure != null) {
+				throw configurationFailure;
+			}
 
 			step("Starting Main AWT Exception handler");
 			loaderGraphics.update("Starting Exception handler...", 8);
@@ -288,7 +293,7 @@ public class MainGuiGeneralAppStarter {
 		if (ini != null) {
 			try {
 				ini.put("GENERIC_OPTIONS", "language", I18n.getLanguage());
-				ini.store();
+				INItializer.save(ini);
 			} catch (IOException e) {
 				logger.warn("Cannot remember the language", e);
 			}
@@ -375,7 +380,7 @@ public class MainGuiGeneralAppStarter {
 			}
 			// first the general values: the ones of the user replace them (e.g. the biggest file the editor opens)
 			GeneralConfig.initLazyGeneralConfig();
-			INItializer configuration = new INItializer(new Wini(new File(GeneralConfig.DEFAULT_INI)));
+			INItializer configuration = new INItializer(INItializer.open(new File(GeneralConfig.DEFAULT_INI)));
 			configuration.readConfigIniFile();
 			earlyConfiguration = configuration;
 		} catch (Exception e) {
@@ -390,13 +395,14 @@ public class MainGuiGeneralAppStarter {
 			configurationReader.join();
 			INItializer configuration = earlyConfiguration;
 			if (configuration == null) {
-				configuration = new INItializer(new Wini(new File(GeneralConfig.DEFAULT_INI)));
+				configuration = new INItializer(INItializer.open(new File(GeneralConfig.DEFAULT_INI)));
 				configuration.readConfigIniFile();
 			}
 			currentConfiguration = configuration;
 		} catch (IOException | InterruptedException e) {
 			logger.error("Exception happened during loading of file [ " + GeneralConfig.RESOURCES_DIR + "CONFIG.ini]!", e);
-			throw new RuntimeException(e);
+			configurationFailure = new RuntimeException(e);
+			throw configurationFailure;
 		}
 		// language of the interface (packs embedded in the application)
 		I18n.setLanguage(currentConfiguration.getGenOpt().getLanguage());
@@ -589,7 +595,8 @@ public class MainGuiGeneralAppStarter {
 
 			} else {
 				logger.error("An Exception occurred: ", t);
-				if (currentConfiguration.getGenOpt().isExceptionAdvicesEnabled() && AWTExceptionHandler.askToClose(new JOptionHelperExtended(null), t, false)) {
+				// settings never read: nobody turned the messages off, and without this one ScreepT would only disappear
+				if ((currentConfiguration == null || currentConfiguration.getGenOpt().isExceptionAdvicesEnabled()) && AWTExceptionHandler.askToClose(dialogHelper, t, false)) {
 					closeWithError();
 				}
 			}

@@ -52,6 +52,8 @@ final class LinkMail {
 	/** A server that does not know what we ask is asked again after this: it may have been updated */
 	private static final int OLD_SERVER_MILLIS = 5 * 60000;
 	private static final int MOST_BOXES = 200;
+	/** In one answer: they have to fit in a frame */
+	private static final int MOST_IDS = 500;
 
 	private final LinkSessionManager manager;
 	private final Object fetching = new Object();
@@ -276,6 +278,10 @@ final class LinkMail {
 					if (got.items.isEmpty()) {
 						return true;
 					}
+					if (manager.takesNothing()) {
+						return false; // the server keeps them
+					}
+					Map<LinkContact, List<String>> told = new java.util.HashMap<LinkContact, List<String>>();
 					for (LinkServerClient.LetterItem item : got.items) {
 						if (item.box < 0 || item.box >= read.length) {
 							continue;
@@ -285,10 +291,21 @@ final class LinkMail {
 						LinkLetter letter = LinkLetter.open(box.secret, item.blob);
 						if (letter != null) {
 							box.contact.mailInUsed(box.secret);
-							take(box.contact, letter, arrived);
+							if (!take(box.contact, letter, told, server.now())) {
+								return false;
+							}
 						}
 					}
-					manager.stored(); // only then the next turn lets the server delete them
+					if (!manager.stored()) { // only then the next turn lets the server delete them
+						return false;
+					}
+					for (Map.Entry<LinkContact, List<String>> e : told.entrySet()) {
+						for (String id : e.getValue()) {
+							e.getKey().owe(id);
+						}
+						arrived.add(e.getKey());
+					}
+					manager.persist();
 				}
 			} catch (ServerException e) {
 				if (e.status() == 404) {
@@ -303,13 +320,15 @@ final class LinkMail {
 		}
 	}
 
-	private void take(LinkContact c, LinkLetter letter, java.util.Set<LinkContact> arrived) {
+	/** @param told gets the texts that the contact has to be told of, once they are saved. @return false when ScreepT is closing: this letter must stay at the server */
+	private boolean take(LinkContact c, LinkLetter letter, Map<LinkContact, List<String>> told, long now) {
 		switch (letter.kind) {
 		case LinkLetter.TEXTS:
 			for (LinkLetter.Note n : letter.notes()) {
-				manager.noteArrived(c, n, letter.time);
-				c.owe(n.id);
-				arrived.add(c);
+				if (!manager.noteArrived(c, n, letter.time)) {
+					return false;
+				}
+				told.computeIfAbsent(c, k -> new ArrayList<String>()).add(n.id);
 			}
 			activeAt = System.currentTimeMillis();
 			break;
@@ -317,7 +336,7 @@ final class LinkMail {
 			manager.confirmed(c, LinkLetter.idsOf(letter.content));
 			break;
 		case LinkLetter.KNOCK:
-			if (Math.abs(System.currentTimeMillis() - letter.time) < KNOCK_GOOD_MILLIS) {
+			if (Math.abs(now - letter.time) < KNOCK_GOOD_MILLIS) {
 				manager.knockedBy(c);
 			}
 			break;
@@ -330,23 +349,24 @@ final class LinkMail {
 		default:
 			break; // from a newer version
 		}
+		return true;
 	}
 
 	/** Tells who wrote that the texts are here: on the line when there is one, else with a letter */
 	private void confirm(LinkContact c) throws IOException, CryptoException {
-		List<String> ids = c.owed();
-		if (ids.isEmpty()) {
-			return;
-		}
-		byte[] content = LinkLetter.ids(ids);
-		if (!manager.sendReceived(c, content)) {
-			if (!canWrite(c)) {
-				return;
+		List<String> all = c.owed();
+		for (int from = 0; from < all.size(); from += MOST_IDS) {
+			List<String> ids = all.subList(from, Math.min(all.size(), from + MOST_IDS));
+			byte[] content = LinkLetter.ids(ids);
+			if (!manager.sendReceived(c, content)) {
+				if (!canWrite(c)) {
+					return;
+				}
+				put(c, LinkLetter.RECEIVED, content);
 			}
-			put(c, LinkLetter.RECEIVED, content);
+			c.paid(ids);
+			manager.persist();
 		}
-		c.paid(ids);
-		manager.persist();
 	}
 
 	void changed() {
@@ -384,6 +404,11 @@ final class LinkMail {
 				}
 			}
 		}
+		wait(all, millis); // what does not make it stays in the saved queue
+	}
+
+	/** Waits for all of them, at most {@code millis} altogether */
+	static void wait(List<java.util.concurrent.Future<?>> all, long millis) {
 		long end = System.currentTimeMillis() + millis;
 		for (java.util.concurrent.Future<?> f : all) {
 			try {
@@ -392,7 +417,7 @@ final class LinkMail {
 				Thread.currentThread().interrupt();
 				return;
 			} catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-				// it stays in the saved queue
+				// the time is over, or it went wrong: the next one
 			}
 		}
 	}
@@ -497,7 +522,7 @@ final class LinkMail {
 		if (server == null || secret == null) {
 			throw new IOException("No server");
 		}
-		server.letterPut(manager.serverIdentity(), LinkServerClient.dropOf(LinkLetter.box(secret)), LinkLetter.seal(secret, kind, System.currentTimeMillis(), content));
+		server.letterPut(manager.serverIdentity(), LinkServerClient.dropOf(LinkLetter.box(secret)), LinkLetter.seal(secret, kind, server.now(), content));
 	}
 
 	/** Leaves something small that is not a text, now or as soon as the server takes it. Does not wait. @return false when it cannot be */

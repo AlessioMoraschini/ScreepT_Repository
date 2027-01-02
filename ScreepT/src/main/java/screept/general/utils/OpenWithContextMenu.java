@@ -20,7 +20,7 @@ package screept.general.utils;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 
@@ -165,11 +165,11 @@ public final class OpenWithContextMenu {
 	private static String run(String... command) throws IOException, InterruptedException {
 		Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
 		StringBuilder out = new StringBuilder();
-		try (InputStream in = process.getInputStream()) {
-			byte[] buffer = new byte[1024];
+		try (InputStreamReader in = new InputStreamReader(process.getInputStream(), Charset.defaultCharset())) {
+			char[] buffer = new char[1024];
 			int read;
 			while ((read = in.read(buffer)) > 0) {
-				out.append(new String(buffer, 0, read, Charset.defaultCharset()));
+				out.append(buffer, 0, read);
 			}
 		}
 		return process.waitFor() == 0 ? null : out.toString().trim();

@@ -173,7 +173,7 @@ public class ScreepTLauncher {
 			if (appIni.isFile()) {
 				org.ini4j.Wini ini = new org.ini4j.Wini(appIni);
 				ini.put("GENERIC_OPTIONS", "language", various.common.light.i18n.I18n.getLanguage());
-				ini.store();
+				FileWorker.saveSafely(appIni, ini::store);
 			}
 		} catch (Exception e) {
 			logger.warn("Cannot remember the language", e);
@@ -394,19 +394,22 @@ public class ScreepTLauncher {
 			appLogEnd();
 
 			// the starter just generated depends on no file: next time it can be reused directly
-			if (ARGS.length == 0 || filesLeftAside) {
+			if (starterReady && (ARGS.length == 0 || filesLeftAside)) {
 				ExistingStarterReuse.markVerified();
 			}
 
-			SysUtils.launchBatchOrBash(generatedNativeLauncherPath, !ScreepTLauncher.iniFileManager.viewShellAfterStart);
+			String problem = startApplication(!ScreepTLauncher.iniFileManager.viewShellAfterStart);
+			if (problem == null) {
+				try {
+					Thread.sleep(1000);
+				} catch (InterruptedException e) {
+					e.printStackTrace();
+				}
 
-			try {
-				Thread.sleep(1000);
-			} catch (InterruptedException e) {
-				e.printStackTrace();
+				System.exit(0);
 			}
-
-			System.exit(0);
+			prepareWindows();
+			new JOptionHelper(null).error(problem);
 		}
 
 		if (directStart) { // something to tell the user after all
@@ -490,10 +493,24 @@ public class ScreepTLauncher {
 			String combinedCommands = commandsAssembler.getCombinedCommandList();
 			generatedNativeLauncherPath = writeInitBatShAndGetPath(combinedCommands);
 		} catch (Throwable e) {
+			starterReady = false;
 			logger.error("Error detected while launching application", e);
 		}
 
 		logger.info("Launch command generated:\n\n" + commandsAssembler.getCombinedCommandList() + "\n\n");
+	}
+
+	/**
+	 * Runs the starter written by {@link #analyzeBeforeLauncher()}.
+	 *
+	 * @return null if it was started, otherwise what to tell the user: a launcher that just closes would leave him with nothing
+	 */
+	public static String startApplication(boolean hiddenShell) {
+		File starter = new File(generatedNativeLauncherPath).getAbsoluteFile();
+		if (!starterReady || !starter.isFile()) { // ScreepT in a folder that cannot be written
+			return I18n.fmt("launcher.cannot_write_starter", starter);
+		}
+		return SysUtils.launchBatchOrBash(generatedNativeLauncherPath, hiddenShell) != null ? null : I18n.fmt("launcher.cannot_start_application", starter);
 	}
 
 	/**
@@ -528,15 +545,29 @@ public class ScreepTLauncher {
 		logger.info("Creating launcher file : " + initFilePath);
 
 		// write commands to build bash/batch starter file
-		boolean accents = !java.nio.charset.StandardCharsets.US_ASCII.newEncoder().canEncode(commandList);
-		boolean written = currentOS.isWindows() && accents
-				? FileWorker.writeStringToFileEncoded(commandList, new File(initFilePath), true, SysUtils.consoleEncoding())
-				: FileWorker.writeStringToFile(commandList, new File(initFilePath), true);
-
-		String msg = (written) ? I18n.t("launcher.write_completed_correctly") : I18n.t("launcher.write_not_succeded_for_some_error");
-		logger.info(msg);
+		writeStarter(commandList, new File(initFilePath));
+		logger.info(starterReady ? I18n.t("launcher.write_completed_correctly") : I18n.t("launcher.write_not_succeded_for_some_error"));
 
 		return initFilePath;
+	}
+
+	/** False when the starter on disk is not the one just made: it can start another version, or with other options */
+	static boolean starterReady = true;
+
+	static void writeStarter(String commands, File starter) {
+		boolean accents = !java.nio.charset.StandardCharsets.US_ASCII.newEncoder().canEncode(commands);
+		String encoding = SysUtils.getOsInfoLazy().isWindows() && accents ? SysUtils.consoleEncoding() : System.getProperty("file.encoding");
+		starterReady = false;
+		try {
+			starterReady = FileWorker.writeStringToFileEncoded(commands, starter, true, encoding);
+		} catch (IOException e) {
+			logger.error("Cannot write " + starter, e);
+			try { // a folder that is read only, where nothing has changed
+				starterReady = starter.isFile() && java.util.Arrays.equals(java.nio.file.Files.readAllBytes(starter.toPath()), commands.getBytes(encoding));
+			} catch (IOException unreadable) {
+				logger.error("Cannot read " + starter, unreadable);
+			}
+		}
 	}
 
 	/**
@@ -701,6 +732,10 @@ public class ScreepTLauncher {
 					} catch (Exception e) {
 						logger.error("Cannot delete old updater.jar file", e);
 					}
+				}
+
+				for (File old : updater.signing.StartupCheck.leftoverJars(new File("").getAbsoluteFile(), iniFileManager.configuredJar())) {
+					logger.info("Jar of a previous version: " + old + " -> deleted: " + old.delete());
 				}
 
 				try {

@@ -20,6 +20,12 @@ package gui.texteditor.commons.om;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.io.FilenameUtils;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
@@ -77,6 +83,36 @@ public enum SupportedFileTextEditor {
 									 WSDL(".wsdl","wsdl", SyntaxConstants.SYNTAX_STYLE_XML, null, IconsPathConfigurator.F_ICON_CODE),
 									 YAML(".yml","yml", SyntaxConstants.SYNTAX_STYLE_YAML, null, null);
 
+	/** Other endings of a known type */
+	private static final Map<String, SupportedFileTextEditor> SAME_TYPE = new HashMap<>();
+	/** Text files without a type of their own: opened as plain text, without asking */
+	private static final Set<String> PLAIN_EXTENSIONS = new HashSet<>(Arrays.asList("kt", "kts", "rs", "toml", "swift", "dart", "r", "jl", "ex", "exs", "erl", "hs",
+			"fs", "gradle", "cmake", "mk", "ps1", "psm1", "vbs", "reg", "inf", "conf", "cfg", "cnf", "env", "lock", "tsv", "srt", "diff", "patch", "proto", "graphql",
+			"scss", "sass", "less", "vue", "svelte", "rst", "adoc", "tf", "sln", "gitignore", "gitattributes", "gitmodules", "gitconfig", "editorconfig", "dockerignore",
+			"npmrc", "npmignore", "eslintrc", "prettierrc", "bashrc", "profile", "classpath", "project"));
+	private static final Set<String> PLAIN_NAMES = new HashSet<>(Arrays.asList("makefile", "gnumakefile", "jenkinsfile", "vagrantfile", "gemfile", "rakefile", "podfile",
+			"brewfile", "procfile", "readme", "license", "licence", "copying", "notice", "changelog", "changes", "history", "news", "authors", "contributors", "contributing",
+			"maintainers", "credits", "codeowners", "install", "todo", "version"));
+
+	static {
+		SAME_TYPE.put("yaml", YAML);
+		SAME_TYPE.put("htm", HTML);
+		SAME_TYPE.put("xhtml", HTML);
+		SAME_TYPE.put("markdown", MARKDOWN);
+		SAME_TYPE.put("cmd", BATCH);
+		SAME_TYPE.put("bash", BASH);
+		SAME_TYPE.put("cc", CPLUSPLUS);
+		SAME_TYPE.put("cxx", CPLUSPLUS);
+		SAME_TYPE.put("hpp", CPLUSPLUS_H);
+		SAME_TYPE.put("mjs", JS);
+		SAME_TYPE.put("cjs", JS);
+		SAME_TYPE.put("jsx", JS);
+		SAME_TYPE.put("tsx", TYPESCRIPT);
+		SAME_TYPE.put("xsl", XML);
+		SAME_TYPE.put("xslt", XML);
+		SAME_TYPE.put("csproj", XML);
+	}
+
 	public final String DEFAULT_ICON = IconsPathConfigurator.F_ICON_TXT;
 	public String extension;
 	public String senzapunto;
@@ -123,21 +159,33 @@ public enum SupportedFileTextEditor {
 	}
 
 	/**
-	 * Well known files whose name has no extension (e.g. the hosts file of the OS), so the extension cannot tell their type.
+	 * Well known files that the extensions of the types do not tell: by name (e.g. the hosts file of the OS) or by another common extension.
 	 * @return the matching type, or null when the name is not one of the known ones
 	 */
 	public static SupportedFileTextEditor fromKnownFileName(File target) {
 		if (target == null) {
 			return null;
 		}
-		String name = target.getName().trim().toLowerCase();
+		String name = target.getName().trim().toLowerCase(Locale.ROOT);
 		if (name.equals("hosts")) {
 			return HOSTS;
 		}
-		if (name.equals("dockerfile")) {
+		if (name.equals("dockerfile") || name.startsWith("dockerfile.") || name.equals("containerfile")) {
 			return DOCKER;
 		}
-		return null;
+		String extension = FilenameUtils.getExtension(name);
+		SupportedFileTextEditor same = SAME_TYPE.get(extension);
+		return same != null ? same : PLAIN_NAMES.contains(name.replaceFirst("^(licen[sc]e)-[^.]*$", "$1")) || PLAIN_EXTENSIONS.contains(extension) ? TXT : null;
+	}
+
+	/** The type saved in the settings; plain text when the name is not one of them (settings edited by hand or of another version) */
+	public static SupportedFileTextEditor fromSavedName(String name) {
+		for (SupportedFileTextEditor type : values()) {
+			if (name != null && type.name().equalsIgnoreCase(name.trim())) {
+				return type;
+			}
+		}
+		return TXT;
 	}
 
 	public static boolean isSupported(File target) {

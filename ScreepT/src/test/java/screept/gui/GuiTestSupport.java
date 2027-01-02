@@ -266,8 +266,34 @@ public final class GuiTestSupport {
 			return frame;
 		}
 
+		private final List<screept.gui.panels.TextEditor> editors = new ArrayList<screept.gui.panels.TextEditor>();
+
+		/** The real text editor (on the EDT), with the dialogs of this fixture also in the second panel */
+		public screept.gui.panels.TextEditor textEditor() throws Exception {
+			return edt(new Callable<screept.gui.panels.TextEditor>() {
+				@Override
+				public screept.gui.panels.TextEditor call() throws Exception {
+					screept.gui.panels.TextEditor editor = new screept.gui.panels.TextEditor(app, conf);
+					editors.add(editor);
+					for (gui.texteditor.commons.tabbededitor.CustomTabbedEditor panel : editor.tabbedEditorsList) {
+						panel.dialogHelper = dialogs;
+					}
+					return editor;
+				}
+			});
+		}
+
 		public void close() throws Exception {
 			MainGUI.mainAppRunning = false; // stops the watcher threads some panels start
+			// the check of the files some time after a change of tab would find the deleted folder of the test, and ask with a real dialog
+			for (screept.gui.panels.TextEditor editor : editors) {
+				for (gui.texteditor.commons.tabbededitor.CustomTabbedEditor panel : editor.tabbedEditorsList) {
+					javax.swing.Timer timer = (javax.swing.Timer) get(panel, "afterTabRefreshTimer");
+					if (timer != null) {
+						timer.stop();
+					}
+				}
+			}
 			edt(new Callable<Void>() {
 				@Override
 				public Void call() throws Exception {

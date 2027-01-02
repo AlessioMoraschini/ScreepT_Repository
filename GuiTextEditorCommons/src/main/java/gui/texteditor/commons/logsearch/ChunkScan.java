@@ -36,6 +36,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
+import gui.texteditor.commons.utils.StoppableText;
+
 /**
  * Reads a file once, front to back, in big pieces that always end on a line end, and lets several threads work on them at the
  * same time. Every worker reads its own piece with a positional read (no shared reader, so the disk and the page cache are used
@@ -55,7 +57,7 @@ final class ChunkScan {
 	static {
 		final AtomicInteger number = new AtomicInteger();
 		ThreadPoolExecutor pool = new ThreadPoolExecutor(0, Integer.MAX_VALUE, 30, TimeUnit.SECONDS, new SynchronousQueue<Runnable>(), r -> {
-			Thread t = new Thread(r, "LogSearch-worker-" + number.getAndIncrement());
+			Thread t = new Thread(null, r, "LogSearch-worker-" + number.getAndIncrement(), StoppableText.REGEX_STACK_BYTES);
 			t.setDaemon(true);
 			return t;
 		});

@@ -830,8 +830,8 @@ public class TextEditorShortcutListener implements KeyEventDispatcher, ICommonSh
 	 * @param e
 	 * @return
 	 */
-	private boolean isShortcutKey(KeyEvent e) {
-		return (e.isAltDown() || ShortcutKeys.isCtrlDown(e) || e.isShiftDown());
+	static boolean isShortcutKey(KeyEvent e) {
+		return !ShortcutKeys.writesCharacter(e) && (e.isAltDown() || ShortcutKeys.isCtrlDown(e) || e.isShiftDown());
 	}
 
 	/** Gives back the text cursor to every text area left with the cross of the rectangular selection (tab changed or window left while Alt was down) */

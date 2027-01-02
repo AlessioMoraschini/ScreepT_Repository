@@ -410,6 +410,10 @@ public class TextEditorHeaderPanel extends JPanel{
 			if (target == null) {
 				return; // cancelled by user
 			}
+			if (parent.getCurrentTabEditor().isOpenInAnotherTab(tab, target)) {
+				parent.dialogHelper.warn(I18n.fmt("editor.save_as_already_open", target.getName()));
+				return;
+			}
 			if (target.exists() && !parent.dialogHelper.yesOrNo(I18n.fmt("app.file_x_exists_overwrite_it", target.getName()), I18n.t("common.overwrite"))) {
 				return;
 			}
@@ -425,9 +429,9 @@ public class TextEditorHeaderPanel extends JPanel{
 				parent.dialogHelper.error(I18n.t("common.error_saving_the_selected_file"));
 				return;
 			}
-			tab.loadedFile = target;
-			tab.unsaved = false;
-			parent.getCurrentTabEditor().updateSavedLabelNTab(null);
+			tab.deleteTempFile(); // the draft is in plain form
+			tab.tempFile = null;
+			parent.getCurrentTabEditor().followSavedFile(tab, target);
 			refreshEncryptionState(tab);
 		} catch (Exception e) {
 			logger.error("Cannot save the tab as encrypted file", e);

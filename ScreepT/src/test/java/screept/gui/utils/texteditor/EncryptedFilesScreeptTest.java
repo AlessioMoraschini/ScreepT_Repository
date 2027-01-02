@@ -90,6 +90,66 @@ public class EncryptedFilesScreeptTest {
 		assertArrayEquals(edited.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(decrypted.toPath()));
 	}
 
+	private static gui.texteditor.commons.encrypted.EncryptedFileSupport.Binding binding(String password) throws Exception {
+		Class<?> type = Class.forName(EncryptedFilesScreepT.class.getName() + "$CryptoBinding");
+		java.lang.reflect.Constructor<?> make = type.getDeclaredConstructor(CryptoKey.class, CryptoProfile.class, java.awt.Component.class);
+		make.setAccessible(true);
+		return (gui.texteditor.commons.encrypted.EncryptedFileSupport.Binding) make.newInstance(CryptoKey.of(password.toCharArray()), CryptoProfile.standard(), null);
+	}
+
+	@Test
+	public void aSaveThatFailsLeavesTheOldFileAndNothingElse() throws Exception {
+		File file = tmp.newFile("secret.scpt");
+		binding("password-123").write("old", file);
+		byte[] before = Files.readAllBytes(file.toPath());
+		assertTrue(new File(tmp.getRoot(), "secret.scpt~.tmp").mkdir()); // it cannot be written
+		try {
+			binding("password-123").write("new", file);
+			org.junit.Assert.fail();
+		} catch (java.io.IOException expected) {
+			assertArrayEquals(before, Files.readAllBytes(file.toPath()));
+		}
+		binding("password-123").write("new", file); // and the next one works
+		assertEquals("new", new String(CryptoEngine.decrypt(Files.readAllBytes(file.toPath()), CryptoKey.of("password-123".toCharArray())), StandardCharsets.UTF_8));
+		assertEquals(1, tmp.getRoot().list().length);
+	}
+
+	/** Linux and Mac (on Windows only with the rights to make links) */
+	@Test
+	public void throughALinkTheRealFileIsSaved() throws Exception {
+		File real = tmp.newFile("real.scpt"), link = new File(tmp.getRoot(), "link.scpt");
+		try {
+			Files.createSymbolicLink(link.toPath(), real.toPath());
+		} catch (java.io.IOException | UnsupportedOperationException noRights) {
+			Assume.assumeNoException(noRights);
+		}
+		binding("password-123").write("new", link);
+		assertTrue(Files.isSymbolicLink(link.toPath()));
+		assertTrue(CryptoEngine.isEngineData(Files.readAllBytes(real.toPath())));
+	}
+
+	/** The header of a file for several people is long: cut, it was taken for a damaged file */
+	@Test
+	public void aFileForPublicKeysAsksForNoPassword() throws Exception {
+		java.util.List<byte[]> people = new java.util.ArrayList<byte[]>();
+		for (int i = 0; i < 5; i++) {
+			people.add(screept.crypter.engine.Identity.generate().publicKey());
+		}
+		byte[] sealed = CryptoEngine.encrypt("hello".getBytes(StandardCharsets.UTF_8), CryptoKey.of(new char[0]).withRecipients(people), CryptoProfile.forRecipients());
+		assertEquals(various.common.light.i18n.I18n.t("crypterr.for_public_keys"), EncryptedFilesScreepT.needsMoreThanAPassword(CryptoEngine.readProfile(sealed)));
+		assertEquals(various.common.light.i18n.I18n.t("enc.key_image_needed"), EncryptedFilesScreepT.needsMoreThanAPassword(CryptoProfile.withKeyImage()));
+		assertEquals(null, EncryptedFilesScreepT.needsMoreThanAPassword(CryptoProfile.standard()));
+	}
+
+	@Test
+	public void onlyAWrongPasswordIsCalledSo() throws Exception {
+		String wrong = various.common.light.i18n.I18n.t("enc.wrong_password");
+		assertEquals(wrong, EncryptedFilesScreepT.reason(new screept.crypter.engine.CryptoException("x")));
+		assertTrue(EncryptedFilesScreepT.reason(new java.io.IOException("in use")).contains("in use"));
+		assertTrue(EncryptedFilesScreepT.reason(new IllegalStateException(new OutOfMemoryError("heap"))).contains("heap"));
+		assertFalse(EncryptedFilesScreepT.reason(new java.io.IOException("in use")).contains(wrong));
+	}
+
 	@Test
 	public void sessionRestoreNeverAsksForAPassword() throws Exception {
 		File secret = tmp.newFile("restore.enc");

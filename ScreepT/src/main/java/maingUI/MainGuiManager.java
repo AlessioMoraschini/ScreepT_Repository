@@ -49,6 +49,8 @@ public class MainGuiManager {
 			? ScreepTLauncher.BATCH_LAUNCHER_NAME
 			: ScreepTLauncher.BASH_LAUNCHER_NAME;
 
+	private static final String LAUNCHER_JAR = "ScreepT_Launcher.jar";
+
 	MainGuiUtils mainGuiUtils;
 
 	private final AppContext ctx;
@@ -67,7 +69,6 @@ public class MainGuiManager {
 
 		// the administrator prompt is of Windows only: elsewhere (shortcut, options) it is a normal restart
 		final boolean asAdmin = administrator && SysUtils.getOsInfoLazy().isWindows();
-		String adminFlag = asAdmin ? I18n.t("launcher.as_administrator") : "";
 
 		// Updates or plugins waiting for a restart keep their own procedure: no question about the launcher in that case
 		boolean pendingChanges = hasPendingUpdatesOrPlugins();
@@ -90,7 +91,7 @@ public class MainGuiManager {
 				launcherOnce = !answer.keepAsDefault;
 			}
 		} else {
-			if(!MainGUI.dialogHelper.yesOrNo(I18n.t("launcher.restart") + GeneralConfig.APPLICATION_SHORT_NAME + adminFlag + " ?")) {
+			if(!MainGUI.dialogHelper.yesOrNo(I18n.fmt(asAdmin ? "launcher.as_administrator" : "launcher.restart", GeneralConfig.APPLICATION_SHORT_NAME) + " ?")) {
 				return;
 			}
 			// launcher not hidden by configuration: the restart goes through it, without further questions
@@ -126,12 +127,10 @@ public class MainGuiManager {
 				if(MainGuiGeneralAppStarter.updatesManager.updatesReadyToInstall.get() && MainGUI.updatesDownloaded != null)
 					System.exit(0);
 
-				if(asAdmin) {
-					AdminStarter.startAsAdministrator(adminStarter);
-				} else if(viaLauncher) {
-					startThroughStarter();
-				} else {
-					SysUtils.launchBatchOrBash(nativeLauncherPath, false);
+				Start first = asAdmin ? () -> AdminStarter.startAsAdministrator(adminStarter)
+						: viaLauncher ? MainGuiManager::startThroughStarter : () -> launchScript(nativeLauncherPath);
+				if (!startWithOneOf(first, MainGuiManager::startLauncherJar)) {
+					MainGUI.dialogHelper.error(I18n.fmt("launcher.cannot_start_application", LAUNCHER_JAR));
 				}
 
 				logger.info("\n [RESTART REQUESTED - adminMode="+asAdmin+" - launcher="+viaLauncher+"] \n\n" + ScreepTLoggerUtils.getExitString(GeneralConfig.APPLICATION_NAME, true));
@@ -166,6 +165,30 @@ public class MainGuiManager {
 		}
 	}
 
+	/** A way to start ScreepT again; it throws when the system refuses it (a company PC can forbid PowerShell, scripts or programs) */
+	interface Start {
+		void run() throws java.io.IOException;
+	}
+
+	/** Everything is closed by now: without another way the user would stay with a window that only looks alive. @return false if none worked */
+	static boolean startWithOneOf(Start... ways) {
+		for (Start way : ways) {
+			try {
+				way.run();
+				return true;
+			} catch (Exception e) {
+				logger.error("ScreepT could not be started this way", e);
+			}
+		}
+		return false;
+	}
+
+	private static void launchScript(String path) throws java.io.IOException {
+		if (SysUtils.launchBatchOrBash(path, false) == null) {
+			throw new java.io.IOException("Cannot run " + path);
+		}
+	}
+
 	/** Starts ScreepT again through its starter (ScreepT.bat / ScreepT.sh), so the launcher decides what to show */
 	private static void startThroughStarter() throws java.io.IOException {
 		if (new OSinfo().isWindows()) {
@@ -177,11 +200,11 @@ public class MainGuiManager {
 		} else {
 			File shellStarter = new File(GeneralConfig.MAIN_APP_PARENT_DIR, "ScreepT.sh");
 			if (shellStarter.isFile()) {
-				SysUtils.launchBatchOrBash(shellStarter.getAbsolutePath(), false);
+				launchScript(shellStarter.getAbsolutePath());
 				return;
 			}
 		}
-		restartFromLauncher();
+		startLauncherJar();
 	}
 
 	public void exportLogs() {
@@ -277,7 +300,12 @@ public class MainGuiManager {
 			return false;
 		}
 
-		if (staysForChangedTempFiles() || !gui.commons.frameutils.frame.ImageViewerFrame.confirmUnsavedImages()) {
+		if (staysForChangedTempFiles() || !gui.commons.frameutils.frame.ImageViewerFrame.confirmUnsavedImages()
+				|| !gui.commons.office.OfficeViewer.confirmUnsavedTables()
+				|| !gui.texteditor.commons.SchemeManagerGui.confirmUnsavedTheme()
+				|| !gui.commons.frameutils.frame.arch.ParentFrame.confirmOpenFrames()
+				|| !screept.gui.vault.VaultFrame.confirmUnsavedEntry()
+				|| !screept.gui.chat.LinkChatFrame.confirmAppExit()) {
 			mainFrameScreept.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 			mainFrameScreept.setAlwaysOnTop(false);
 			return false;
@@ -285,6 +313,7 @@ public class MainGuiManager {
 
 		// if controls are passed then start real application closing routine
 		mainFrameScreept.setAlwaysOnTop(true);
+		OpenTabsKeeper.finish();
 
 		// the secure chats the user chose to keep are written (encrypted) before anything closes
 		try {
@@ -398,6 +427,13 @@ public class MainGuiManager {
 		}
 	}
 
+	/** The list as it is written on disk: see {@link GeneralConfig#isTempDecrypted} */
+	private static List<String> withoutDecrypted(List<String> paths) {
+		List<String> toWrite = new ArrayList<String>(paths);
+		toWrite.removeIf(path -> GeneralConfig.isTempDecrypted(new File(path)));
+		return toWrite;
+	}
+
 	static void backupOpenedFilesInConfig() {
 
 		TextEditor initTxtWriter = AppContext.live().textEditor();
@@ -418,17 +454,13 @@ public class MainGuiManager {
 					}
 				}
 			}
-			// files on a disk that is not back yet: they are opened at the next start
-			for (String away : initTxtWriter.awayFiles()) {
-				if (!currentConfiguration.getTextEditorOpt().getOpenedFileList().contains(away)) {
-					currentConfiguration.getTextEditorOpt().getOpenedFileList().add(away);
-				}
-			}
+			// files on a disk that is not back yet, or that did not open: they are tried again at the next start
+			initTxtWriter.addKeptForLater(currentConfiguration.getTextEditorOpt().getOpenedFileList(), secondPanelFiles);
 			currentConfiguration.getTextEditorOpt().setSecondPanelFileList(secondPanelFiles);
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "secondPanelFilesAtStart",
-					currentConfiguration.listToString(secondPanelFiles));
+					currentConfiguration.listToString(withoutDecrypted(secondPanelFiles)));
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "loadedFilesAtStart",
-					currentConfiguration.listToString(currentConfiguration.getTextEditorOpt().getOpenedFileList()));
+					currentConfiguration.listToString(withoutDecrypted(currentConfiguration.getTextEditorOpt().getOpenedFileList())));
 
 			// pinned tabs (only the ones with a file) come back pinned at the next start
 			currentTabEditor.persistPinnedTabs();
@@ -436,12 +468,14 @@ public class MainGuiManager {
 
 			initTxtWriter.updateOpenedFilesCaretPositionMap(true);
 
-			// save current opened if it exists
-			if(currentTabEditor.loadedTabObj != null
-					&& currentTabEditor.loadedTabObj.loadedFile!= null
-					&& currentConfiguration.getTextEditorOpt().openedFileList.contains(currentTabEditor.loadedTabObj.loadedFile.getAbsolutePath()))
-			{
-				currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "selectedFileAtStart", currentTabEditor.loadedTabObj.loadedFile.getAbsolutePath());
+			// the tab in front in the first panel, if its file exists (the second panel opens its last one)
+			TabTextEditorObject front = initTxtWriter.tabbedEditorsList.get(0).loadedTabObj;
+			if (front != null && front.loadedFile != null
+					&& currentConfiguration.getTextEditorOpt().openedFileList.contains(front.loadedFile.getAbsolutePath())) {
+				if (!GeneralConfig.isTempDecrypted(front.loadedFile)) {
+					currentConfiguration.getTextEditorOpt().setSelectedAtStart(front.loadedFile.getAbsolutePath()); // a full save writes this one
+					currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "selectedFileAtStart", front.loadedFile.getAbsolutePath());
+				}
 			}
 
 			// update clipboard if exists
@@ -539,14 +573,13 @@ public class MainGuiManager {
 	}
 
 	public static void restartFromLauncher() {
-		try {
-			logger.info("Launching ScreepT Launcher jar application ...");
-			OwnJava.start("-Dsun.java2d.ddscale=false", "-Dsun.java2d.noddraw=true", "-Dsun.java2d.uiScale=1", "-Dfile.encoding=utf8", "-Xmx256m", "-Xms128m",
-					"-jar", "ScreepT_Launcher.jar");
-			logger.info("ScreepT Launcher jar application launched!");
-		} catch (Exception e) {
-			logger.error("Cannot start ScreepT Launcher jar application, an error occurred!", e);
-		}
+		startWithOneOf(MainGuiManager::startLauncherJar);
+	}
+
+	private static void startLauncherJar() throws java.io.IOException {
+		OwnJava.start("-Dsun.java2d.ddscale=false", "-Dsun.java2d.noddraw=true", "-Dsun.java2d.uiScale=1", "-Dfile.encoding=utf8", "-Xmx256m", "-Xms128m", "-jar",
+				LAUNCHER_JAR);
+		logger.info("ScreepT Launcher jar application launched!");
 	}
 
 	private static Process launcherSettingsProcess;

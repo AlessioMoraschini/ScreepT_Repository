@@ -21,7 +21,6 @@ package screept.crypter.link;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -129,10 +128,10 @@ public final class LinkFiles {
 		if (s.length() > MAX_NAME) {
 			int dot = s.lastIndexOf('.');
 			String ext = dot > 0 && s.length() - dot <= 12 ? s.substring(dot) : "";
-			s = s.substring(0, MAX_NAME - ext.length()) + ext;
+			s = screept.crypter.group.ShownName.cut(s, MAX_NAME - ext.length()) + ext;
 		}
 		String stem = s.contains(".") ? s.substring(0, s.indexOf('.')) : s;
-		if (Arrays.asList("CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "LPT1", "LPT2", "LPT3").contains(stem.toUpperCase(Locale.ROOT))) {
+		if (stem.toUpperCase(Locale.ROOT).matches("CON|PRN|AUX|NUL|(COM|LPT)[1-9]")) {
 			s = "_" + s;
 		}
 		return s.isEmpty() ? "file" : s;

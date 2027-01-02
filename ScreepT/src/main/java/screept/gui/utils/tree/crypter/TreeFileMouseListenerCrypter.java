@@ -53,6 +53,7 @@ import gui.commons.utils.ImageWorkerExtended;
 import initializer.configs.impl.INItializer;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
+import screept.gui.frames.KeyDictionaryFrame;
 import screept.gui.frames.KeyGenFrame;
 import screept.gui.panels.CrypterPanel;
 import various.common.light.files.FileVarious;
@@ -218,13 +219,21 @@ public class TreeFileMouseListenerCrypter extends gui.commons.mouseutils.TreeFil
 	            if (!cryptoPanel.isCoderUsed()) {
 					TreePath[] treeSelArr = tree.getSelectionPaths();
 
-					if (treeSelArr.length != 0 && dialogHelper.confirmDelete(I18n.t("common.are_you_sure_to_delete"), I18n.t("msg.delete_title"))) {
+					if (treeSelArr != null && treeSelArr.length != 0 && dialogHelper.confirmDelete(I18n.t("common.are_you_sure_to_delete"), I18n.t("msg.delete_title"))) {
+						java.util.List<File> files = new java.util.ArrayList<File>();
 						for (TreePath tp : treeSelArr) {
 							//		            	String path = tp.toString().replaceAll("\\]| |\\[|", "").replaceAll(",", File.separator);
 							String path = tp.getLastPathComponent().toString();
 							File selectedFile = new File(path);
 							//		        	File selectedFile = (File)tree.getLastSelectedPathComponent(); // only for one file
-							logger.debug(path + " Deleted: " + selectedFile.delete());
+							files.add(selectedFile);
+						}
+						java.util.List<String> notDeleted = KeyDictionaryFrame.deleteKeys(files);
+						if (!notDeleted.isEmpty()) {
+							String failed = I18n.fmt("diskusage.not_deleted", String.join(", ", notDeleted));
+							TEXT_LOG.setText(failed);
+							dialogHelper.warn(failed);
+							return;
 						}
 						String msg = I18n.t("crypter.files_deleted");
 						logger.debug(msg + Arrays.toString(treeSelArr));
@@ -270,7 +279,9 @@ public class TreeFileMouseListenerCrypter extends gui.commons.mouseutils.TreeFil
 							progUpdater = new UpdateProgressPanel(false);
 							progUpdater.setUndefinedDuration();
 							progUpdater.update(I18n.t("crypter.format_not_supported_as_key_converting"), 10);
-							ImageWorkerExtended.convertAndWrite(image, "png", selected);
+							if (image == null || !ImageWorkerExtended.convertAndWrite(image, "png", selected)) {
+								throw new java.io.IOException("Not an image, or not written: " + source); // an empty key must never enter the dictionary
+							}
 						} catch (Exception e) {
 							maingUI.SecureWipe.wipe(converted.toPath());
 							logger.error("An error occurred when trying to convert a key image to png", e);
@@ -323,31 +334,36 @@ public class TreeFileMouseListenerCrypter extends gui.commons.mouseutils.TreeFil
 									selected.mkdirs();
 								}
 								TreePath[] treeSelArr = tree.getSelectionPaths();
-								int i = 0;
-								if (treeSelArr.length != 0) {
+								int i = 0, exported = 0;
+								StringBuilder failed = new StringBuilder();
+								if (treeSelArr != null && treeSelArr.length != 0) {
 									for (TreePath tp : treeSelArr) {
 										i++;
 										progUpdater.getPb().setValue((int) ((float) i / (float) treeSelArr.length));
 										String path = tp.getLastPathComponent().toString();
 										File selectedFile = new File(path);
 										//		        	File selectedFile = (File)tree.getLastSelectedPathComponent(); // only for one file
-										FileWorker.copyFile(selectedFile,
-												new File(selected.getAbsolutePath() + "\\" + selectedFile.getName()),
-												false);
-										logger.debug(
-												selectedFile.getName() + I18n.t("crypter.exported_to") + selected.getAbsolutePath());
+										if (selectedFile.isFile() && ++exported > 0 && FileWorker.copyFile(selectedFile, new File(selected, selectedFile.getName()), false) == null) {
+											failed.append('\n').append(selectedFile.getName());
+										}
+									}
+									UpdateProgressPanel.forceDisposeSafe(progUpdater); // or it stays over the message
+									if (failed.length() > 0) {
+										dialogHelper.error(I18n.t("crypter.file_not_saved_in") + selected + failed, I18n.t("app.an_error_occurred"));
+										return;
+									}
+									if (exported == 0) { // only folders selected
+										dialogHelper.warn(I18n.fmt("msg.directory_not_exported", "0 png"));
+										return;
 									}
 									String msg = I18n.t("crypter.files_exported");
 									logger.debug(msg + Arrays.toString(treeSelArr));
 									TEXT_LOG.setText("\n\n ### Completed ###\n\n  " + msg);
-									progUpdater.getPb().setValue(100);
 									dialogHelper.info(msg, I18n.t("crypter.files_exported"));
 
 								} else {
-									progUpdater.getPb().setValue(100);
-									String msg = I18n.t("crypter.skipped_after_user_request");
-									// cancelled by user: no message needed
-									logger.debug(msg);
+									UpdateProgressPanel.forceDisposeSafe(progUpdater);
+									dialogHelper.warn(I18n.fmt("msg.directory_not_exported", "0 png")); // nothing selected
 								}
 							}
 						} catch (Exception e) {

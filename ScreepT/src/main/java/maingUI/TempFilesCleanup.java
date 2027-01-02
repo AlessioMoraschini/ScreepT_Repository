@@ -21,6 +21,7 @@ package maingUI;
 import java.io.File;
 import org.apache.commons.io.FileUtils;
 import resources.GeneralConfig;
+import screept.gui.panels.crypter.TempDecryptedFiles;
 import various.common.light.files.FileWorker;
 import various.common.light.utility.log.SafeLogger;
 
@@ -40,7 +41,11 @@ public final class TempFilesCleanup {
 			@Override
 			public void run() {
 				for (File root : new File[] { GeneralConfig.TEMP_DECRIPTED_ROOT, GeneralConfig.LEGACY_TEMP_DECRIPTED_ROOT }) {
-					int left = SecureWipe.wipe(root.toPath());
+					int left = 0;
+					for (File unused : TempDecryptedFiles.toWipe(root)) {
+						left += SecureWipe.wipe(unused.toPath());
+					}
+					root.delete(); // when it is empty
 					if (left > 0) {
 						// no names in the log: they belong to decrypted files
 						logger.warn(left + " temporary decrypted item(s) could not be deleted");

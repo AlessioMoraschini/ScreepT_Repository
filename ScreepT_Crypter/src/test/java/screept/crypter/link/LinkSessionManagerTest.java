@@ -99,6 +99,9 @@ public class LinkSessionManagerTest {
 		bobEvents = new Recorder();
 		alice = new LinkSessionManager(aliceId, new File(dir, "alice.state"), LOCAL, 0, aliceEvents);
 		bob = new LinkSessionManager(bobId, new File(dir, "bob.state"), LOCAL, 0, bobEvents);
+		for (LinkSessionManager m : new LinkSessionManager[] { alice, bob }) {
+			m.saveServerSettings("", "", "", false); // the default one is the real server
+		}
 	}
 
 	@After

@@ -50,6 +50,18 @@ public class MainGuiCollaboratorsTest {
 		assertFalse("a real error", MenuActions.isServerAway(new java.io.FileNotFoundException("plugins.properties")));
 	}
 
+	/** A company PC can forbid PowerShell: the restart closed the work and then nothing started, without a word */
+	@Test
+	public void theRestartTriesAnotherWayWhenTheSystemRefusesTheFirst() {
+		AtomicInteger started = new AtomicInteger();
+		MainGuiManager.Start refused = () -> {
+			throw new java.io.IOException("blocked by the administrator");
+		};
+		assertTrue(MainGuiManager.startWithOneOf(refused, started::incrementAndGet, started::incrementAndGet));
+		assertEquals("only one is started", 1, started.get());
+		assertFalse("the user has to be told", MainGuiManager.startWithOneOf(refused, refused));
+	}
+
 	// ------------------------------------------------------------------ MenuActions.once
 
 	@Test

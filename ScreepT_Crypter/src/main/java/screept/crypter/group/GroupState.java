@@ -166,7 +166,7 @@ final class GroupState {
 		case GroupEvent.HISTORY_GRANT:
 			return applyGrant(ev);
 		case GroupEvent.SETTINGS:
-			if (ev.payload.length <= 300) {
+			if (ev.payload.length <= GroupNode.MAX_RELAY) {
 				relay = new String(ev.payload, StandardCharsets.UTF_8); // the last one in the common order wins
 				return true;
 			}

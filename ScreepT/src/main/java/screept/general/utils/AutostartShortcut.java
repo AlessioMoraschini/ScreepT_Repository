@@ -20,7 +20,7 @@ package screept.general.utils;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.util.Base64;
 
@@ -198,11 +198,11 @@ public final class AutostartShortcut {
 		Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded)
 				.redirectErrorStream(true).start();
 		StringBuilder output = new StringBuilder();
-		try (InputStream in = process.getInputStream()) {
-			byte[] buffer = new byte[1024];
+		try (InputStreamReader in = new InputStreamReader(process.getInputStream(), Charset.defaultCharset())) {
+			char[] buffer = new char[1024];
 			int read;
 			while ((read = in.read(buffer)) > 0) {
-				output.append(new String(buffer, 0, read, Charset.defaultCharset()));
+				output.append(buffer, 0, read);
 			}
 		}
 		try {

@@ -35,6 +35,7 @@ import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
 
 import various.common.light.gui.dialogs.msg.JOptionHelper;
+import various.common.light.i18n.I18n;
 
 /**
  * This is a class that implements a customizable closable (default is not closable, must set closable to true, and then set stopProcess to to true when you want to signal for close)
@@ -190,7 +191,8 @@ public class UpdateProgressPanelCrypter {
 //        dialog.setBounds(new Rectangle(LeftStart, TopStart, PanelWidth, PanelHeight));
         dialog.setTitle("Processing");
         dialog.setLayout(gridBagLayout);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        // the listener below decides: disposed by the X it came back at once, over the question
+        dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
         dialog.setAlwaysOnTop(true);
         
         GridBagConstraints gbc_label = new GridBagConstraints();
@@ -224,18 +226,13 @@ public class UpdateProgressPanelCrypter {
         dialog.addWindowListener(new java.awt.event.WindowAdapter() {
 	        @Override
 			public void windowClosing(java.awt.event.WindowEvent windowEvent) {
-	        	
+	        	if (stopProcess.get()) { // already stopped: nothing to ask
+	        		disposeDialog();
+	        		return;
+	        	}
 				new Thread(new Runnable() {
 					public void run() {
-						boolean choice = new JOptionHelper(null).yesOrNo("Stop process?", "Stop process?");
-						if (choice) {
-							stopProcess.set(true);
-						} else {
-							stopProcess.set(false);
-							return;
-						}
-
-						if (forceDispose.get()) {
+						if (new JOptionHelper(dialog).yesOrNo(I18n.t("msg.stop_process_q"), I18n.t("msg.stop_process_q"))) {
 							stopProcess.set(true);
 							disposeDialog();
 						}

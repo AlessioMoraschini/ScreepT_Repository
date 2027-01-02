@@ -123,6 +123,7 @@ public final class CrashRecovery {
 		if (instance == null) {
 			instance = new CrashRecovery(defaultRoot());
 			new Timer(PERIOD_MS, e -> instance.tick()).start();
+			OpenTabsKeeper.start();
 			int found = instance.restore(editor);
 			if (found > 0) {
 				StringBuilder text = new StringBuilder(I18n.fmt("recovery.text", found));
@@ -217,7 +218,7 @@ public final class CrashRecovery {
 		for (File folder : RecoveryStore.orphans(root)) {
 			try {
 				for (RecoveryStore.Entry e : RecoveryStore.read(folder)) {
-					if (restore(editor.getCurrentTabEditor(), e)) {
+					if (restore(panelOf(editor, e), e)) {
 						count++;
 					}
 				}
@@ -239,13 +240,28 @@ public final class CrashRecovery {
 		return a != null && b != null && FileVarious.getCanonicalFileSafe(a.getPath()).equals(FileVarious.getCanonicalFileSafe(b.getPath()));
 	}
 
-	private boolean restore(CustomTabbedEditor editor, RecoveryStore.Entry e) {
+	private static TabTextEditorObject tabOf(CustomTabbedEditor editor, RecoveryStore.Entry e) {
 		TabTextEditorObject tab = null;
 		for (TabTextEditorObject open : editor.loadedList.getList()) {
 			if (e.file != null ? same(e.file, open.loadedFile) : same(e.temp, open.tempFile)) {
 				tab = open;
 			}
 		}
+		return tab;
+	}
+
+	/** The panel where the file is open (two tabs on one file would overwrite each other), else the one in use */
+	private static CustomTabbedEditor panelOf(TextEditor editor, RecoveryStore.Entry e) {
+		for (CustomTabbedEditor panel : editor.tabbedEditorsList) {
+			if (tabOf(panel, e) != null) {
+				return panel;
+			}
+		}
+		return editor.getCurrentTabEditor();
+	}
+
+	private boolean restore(CustomTabbedEditor editor, RecoveryStore.Entry e) {
+		TabTextEditorObject tab = tabOf(editor, e);
 		boolean wasLoading = editor.alreadyLoading;
 		editor.alreadyLoading = true;
 		try {

@@ -546,10 +546,22 @@ public class TextEditorInteractionGuiTest {
 		File created = new File(dir, "created.txt");
 		assertTrue("the new file exists: " + java.util.Arrays.toString(dir.list()), created.isFile() || new File(dir, "created").isFile());
 
-		// copy the file of the current tab next to itself: the name exists, the user refuses to overwrite
+		// copy the file of the current tab next to itself: another name, without asking to replace the file with itself
 		clickNode(file);
-		fx.dialogs.answers.add(Boolean.FALSE);
+		int files = dir.list().length;
+		int questions = fx.dialogs.questions.size();
 		click(l.copyHereCurrentItem);
+		assertEquals(questions, fx.dialogs.questions.size());
+		assertEquals(files + 1, dir.list().length);
+		assertEquals("first content", read(file));
+
+		// the same for a name without extension in a folder with a dot
+		File readme = write("proj.v2/README", "no extension");
+		clickNode(readme);
+		click(l.itemLoadFile);
+		assertEquals(readme.getAbsoluteFile(), editor.getCurrentTabEditor().loadedTabObj.loadedFile.getAbsoluteFile());
+		click(l.copyHereCurrentItem);
+		assertEquals(2, readme.getParentFile().list().length);
 
 		// rename the selected file
 		File second = write("work/second.txt", "second");
@@ -559,10 +571,7 @@ public class TextEditorInteractionGuiTest {
 		assertTrue("renamed", new File(dir, "renamed.txt").isFile());
 		assertFalse(second.exists());
 
-		// copy the paths of the selection to the clipboard
-		clickNode(new File(dir, "renamed.txt"));
-		click(l.copyPathsItem);
-
+		// copyPathsItem is not clicked: it would replace what the user of this computer has in the clipboard
 		// refresh, expand, collapse, select all, properties: no failure
 		clickNode(dir);
 		click(l.refreshItem);
@@ -635,6 +644,36 @@ public class TextEditorInteractionGuiTest {
 		assertEquals(1, fx.dialogs.warnings());
 		assertEquals("other", read(other));
 		assertEquals(copy, tab.loadedFile);
+	}
+
+	/** A favourite workspace whose folder was deleted could never be removed from the menu */
+	@Test
+	public void aFavouriteWorkspaceThatIsGoneLeavesTheMenu() throws Exception {
+		various.common.light.files.om.FileNamed gone = new various.common.light.files.om.FileNamed(workspaceFile("deleted folder"));
+		various.common.light.files.om.FileNamed kept = new various.common.light.files.om.FileNamed(workspaceFile("mine"));
+		java.util.List<various.common.light.files.om.FileNamed> favourites = fx.conf.getTextEditorOpt().favouriteWorkspaces.getList();
+		favourites.add(gone);
+		favourites.add(kept);
+		java.lang.reflect.Method open = TextEditor.class.getDeclaredMethod("openRecentWorkspace", various.common.light.files.om.FileNamed.class);
+		open.setAccessible(true);
+		gui.commons.dialogutils.JOptionHelperExtended before = maingUI.MainGUI.dialogHelper;
+		try {
+			maingUI.MainGUI.dialogHelper = fx.dialogs;
+			int told = fx.dialogs.errors();
+			edt(new Callable<Object>() {
+				@Override
+				public Object call() throws Exception {
+					return open.invoke(editor, gone);
+				}
+			});
+			assertEquals(told + 1, fx.dialogs.errors());
+			fx.dialogs.notices.clear();
+			assertFalse(favourites.contains(gone));
+			assertTrue(favourites.contains(kept));
+		} finally {
+			maingUI.MainGUI.dialogHelper = before;
+			favourites.remove(kept);
+		}
 	}
 
 	@Test

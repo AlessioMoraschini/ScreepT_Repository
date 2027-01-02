@@ -21,6 +21,7 @@ package gui.texteditor.commons.logsearch;
 import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.help.GuideHelp;
 import gui.commons.help.GuideAnchors;
+import gui.texteditor.commons.utils.StoppableText;
 import various.common.light.gui.ShortcutKeys;
 import various.common.light.i18n.I18n;
 import java.awt.BasicStroke;
@@ -92,6 +93,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 import gui.commons.dialogutils.GenericFileChooserDialog;
+import gui.commons.dialogutils.SaveTarget;
 import gui.commons.guistyle.laf.ScreepTDarkLaf;
 import resources.IconsPathConfigurator;
 import various.common.light.gui.Fonts;
@@ -126,6 +128,8 @@ public class LogSearchFrame extends JFrame {
 	private LogFileIndex index;
 	private LogSearcher search;
 	private LogQuery query;
+	/** Its matches are not colored: looking for them while drawing takes too long */
+	private LogQuery slowHighlight;
 	private final boolean[] levelOn = { true, true, true, true, true };
 	private int context;
 	private final TreeSet<Integer> bookmarks = new TreeSet<Integer>();
@@ -288,6 +292,7 @@ public class LogSearchFrame extends JFrame {
 	public static gui.commons.tabs.TabContent createTabContent(final File file) {
 		final LogSearchFrame frame = new LogSearchFrame(null, true);
 		frame.load(file);
+		frame.getRootPane().removeNotify(); // the keys registered for the hidden window: moved without this, they keep it in memory for ever
 		final JComponent content = (JComponent) frame.getContentPane();
 		final JPanel holder = new JPanel(new BorderLayout());
 		holder.add(content, BorderLayout.CENTER);
@@ -1626,7 +1631,7 @@ public class LogSearchFrame extends JFrame {
 		if (index == null || index.lineCount() == 0) {
 			return;
 		}
-		String answer = JOptionPane.showInputDialog(this, String.format("Line number (1 - %,d):", index.lineCount()), I18n.t("log.go_to_line"), JOptionPane.PLAIN_MESSAGE);
+		String answer = JOptionPane.showInputDialog(this, I18n.fmt("log.line_number_range", String.format("%,d", index.lineCount())), I18n.t("log.go_to_line"), JOptionPane.PLAIN_MESSAGE);
 		if (answer == null) { // cancelled by user
 			return;
 		}
@@ -1930,7 +1935,8 @@ public class LogSearchFrame extends JFrame {
 		String base = index.file().getName();
 		int dot = base.lastIndexOf('.');
 		String name = (dot > 0 ? base.substring(0, dot) : base) + "_matches" + (dot > 0 ? base.substring(dot) : ".txt");
-		File target = new GenericFileChooserDialog(null).fileWrite(this, name);
+		File chosen = new GenericFileChooserDialog(null).fileWrite(this, name);
+		File target = chosen == null ? null : SaveTarget.confirm(this, chosen);
 		if (target == null) { // cancelled by user
 			return;
 		}
@@ -1941,12 +1947,7 @@ public class LogSearchFrame extends JFrame {
 		new SwingWorker<Void, Void>() {
 			@Override
 			protected Void doInBackground() throws Exception {
-				try (BufferedWriter out = Files.newBufferedWriter(target.toPath(), StandardCharsets.UTF_8)) {
-					for (int i = 0; i < lineTotal; i++) {
-						out.write(source.lineFull(lines.get(i)));
-						out.newLine();
-					}
-				}
+				writeLines(source, lines, lineTotal, target);
 				return null;
 			}
 
@@ -1960,6 +1961,23 @@ public class LogSearchFrame extends JFrame {
 				}
 			}
 		}.execute();
+	}
+
+	/** Written beside the target, that is replaced at the end: the target can be the log itself, which is being read */
+	static void writeLines(LogFileIndex source, LineSet lines, int lineTotal, File target) throws IOException {
+		File part = File.createTempFile("matches", ".tmp", target.getAbsoluteFile().getParentFile());
+		try {
+			try (BufferedWriter out = Files.newBufferedWriter(part.toPath(), StandardCharsets.UTF_8)) {
+				for (int i = 0; i < lineTotal; i++) {
+					out.write(source.lineFull(lines.get(i)));
+					out.newLine();
+				}
+			}
+			various.common.light.files.FileWorker.keepPermissions(target, part);
+			Files.move(part.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+		} finally {
+			part.delete(); // already gone when it took the place of the target
+		}
 	}
 
 	////////// COLORS ////////////////
@@ -2293,16 +2311,20 @@ public class LogSearchFrame extends JFrame {
 			g.drawString(label, gutter - 12 - metrics.stringWidth(label), baseline);
 
 			LogQuery currentQuery = query;
-			if (matched && currentQuery != null && currentQuery.highlight != null) {
-				Matcher matcher = currentQuery.highlight.matcher(text);
+			if (matched && currentQuery != null && currentQuery.highlight != null && currentQuery != slowHighlight) {
+				Matcher matcher = currentQuery.highlight.matcher(StoppableText.limited(text, 100));
 				int guard = 0;
 				g.setColor(alpha(MATCH_COLOR, selected ? 170 : 125));
-				while (guard++ < 30 && matcher.find()) {
-					if (matcher.end() > matcher.start()) {
-						int x = gutter + metrics.stringWidth(text.substring(0, matcher.start()));
-						int width = Math.max(3, metrics.stringWidth(text.substring(matcher.start(), matcher.end())));
-						g.fill(new RoundRectangle2D.Float(x - 1, 1, width + 2, getHeight() - 2, 5, 5));
+				try {
+					while (guard++ < 30 && matcher.find()) {
+						if (matcher.end() > matcher.start()) {
+							int x = gutter + metrics.stringWidth(text.substring(0, matcher.start()));
+							int width = Math.max(3, metrics.stringWidth(text.substring(matcher.start(), matcher.end())));
+							g.fill(new RoundRectangle2D.Float(x - 1, 1, width + 2, getHeight() - 2, 5, 5));
+						}
 					}
+				} catch (StoppableText.Stopped | StackOverflowError e) {
+					slowHighlight = currentQuery; // too slow to be run at every repaint
 				}
 			}
 

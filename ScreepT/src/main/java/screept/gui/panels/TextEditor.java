@@ -70,7 +70,6 @@ import javax.swing.ToolTipManager;
 import javax.swing.border.EmptyBorder;
 import javax.swing.text.BadLocationException;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.log4j.Logger;
 import org.fife.ui.rtextarea.RUndoManager;
 
@@ -88,6 +87,7 @@ import gui.texteditor.commons.TextEditTooltips;
 import gui.texteditor.commons.format.DataCheck;
 import gui.texteditor.commons.format.DataParser;
 import gui.texteditor.commons.format.EditorFormatter;
+import gui.texteditor.commons.om.DiskStamp;
 import gui.texteditor.commons.om.EditorHint;
 import gui.texteditor.commons.om.ColumnTextArea;
 import gui.texteditor.commons.om.TabTextEditorObject;
@@ -104,17 +104,16 @@ import initializer.configs.impl.om.TextEditorOption;
 import maingUI.MainGUI;
 import maingUI.MainGuiGeneralAppStarter;
 import net.miginfocom.swing.MigLayout;
-import plugin.api.AbstractPluginApplicationApi;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
 import screept.gui.panels.subpanels.texteditor.TextEditorFooterPanel;
 import screept.gui.panels.subpanels.texteditor.TextEditorHeaderPanel;
 import screept.gui.panels.subpanels.texteditor.TextEditorSubHeadButtonsPanel;
 import screept.gui.utils.shortcutshandler.TextEditorShortcutListener;
+import screept.gui.utils.texteditor.DraftFiles;
 import screept.gui.utils.texteditor.TabbedEditorOwnerScreepT;
 import screept.gui.utils.texteditor.TextEditorUtils;
 import screept.gui.utils.tree.texteditor.TreeFileMouseListenerTxtEditor;
-import various.common.light.files.CustomFileFilters;
 import various.common.light.files.DriveFinder;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
@@ -707,7 +706,7 @@ public class TextEditor extends ModulePanel {
 	public void applyFilesCaretPositionMap() {
 		Map<String, String> openedCarets = currentConfiguration.getTextEditorOpt().getOpenedFileListCaretPosition();
 
-		for(TabTextEditorObject obj : getCurrentTabEditor().loadedList.getList()) {
+		for(TabTextEditorObject obj : tabsOfAllPanels()) {
 			if(obj.loadedFile != null && !obj.isLazyPending() &&
 					openedCarets != null &&
 					!openedCarets.isEmpty() &&
@@ -723,12 +722,20 @@ public class TextEditor extends ModulePanel {
 		}
 	}
 
+	public List<TabTextEditorObject> tabsOfAllPanels() {
+		List<TabTextEditorObject> tabs = new ArrayList<>();
+		for (CustomTabbedEditor editor : tabbedEditorsList) {
+			tabs.addAll(editor.loadedList.getList());
+		}
+		return tabs;
+	}
+
 	public Map<String, String> updateOpenedFilesCaretPositionMap(boolean writeToConfigFile){
 
 		ArrayList<String> caretPositions = new ArrayList<>();
 		ArrayList<String> keys = new ArrayList<>();
 
-		for(TabTextEditorObject obj : getCurrentTabEditor().loadedList.getList()) {
+		for(TabTextEditorObject obj : tabsOfAllPanels()) {
 			String key = null;
 			String val = null;
 			try {
@@ -752,12 +759,15 @@ public class TextEditor extends ModulePanel {
 		Map<String, String> openedFiles = INItializerParent.getMapFromKeyList(keys, caretPositions, "");
 		currentConfiguration.getTextEditorOpt().setOpenedFileListCaretPosition(openedFiles);
 
-		if(writeToConfigFile)
+		if(writeToConfigFile) {
+			Map<String, String> toWrite = new java.util.HashMap<>(openedFiles);
+			toWrite.keySet().removeIf(path -> GeneralConfig.isTempDecrypted(new File(path)));
 			currentConfiguration.writeSingleValue(
 					INItializer.TEXT_EDITOR_OPT,
 					"openedFileListCaretPosition",
-					INItializerParent.mapToString(openedFiles)
+					INItializerParent.mapToString(toWrite)
 				);
+		}
 
 		return openedFiles;
 	}
@@ -898,7 +908,14 @@ public class TextEditor extends ModulePanel {
 		}
 		MainGUI.dialogHelper.error(I18n.t("app.file_does_not_exist_anymore"), I18n.t("common.file_does_not_exist"));
 		currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces.removeAllOccurrencesByEquals(item);
-		mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+		if (mainApplication.menu != null) { // it writes the list too
+			mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+		}
+		// a favourite can be removed only while it is the one loaded: without its folder it would stay for ever
+		LimitedConcurrentList<FileNamed> favourites = currentConfiguration.getTextEditorOpt().favouriteWorkspaces;
+		if (favourites.getList().remove(item)) {
+			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "favouriteWorkspaces", favourites.toQuotedString(">"));
+		}
 	}
 
 	private static boolean sameFolder(File a, File b) {
@@ -959,7 +976,7 @@ public class TextEditor extends ModulePanel {
 		if (!tab.unsaved) {
 			return true;
 		}
-		int answer = dialogHelper.yesNoOrCanc(I18n.t("app.do_you_want_to_save_current"), "Save current file?");
+		int answer = dialogHelper.yesNoOrCanc(I18n.fmt("editor.save_named_q", nameOf(editor, index)), I18n.t("app.do_you_want_to_save_current"));
 		if (answer == JOptionHelperExtended.NO) {
 			return true;
 		}
@@ -973,6 +990,12 @@ public class TextEditor extends ModulePanel {
 			subHeaderPanel.btnSaveTextFileAs.doClick(0);
 		}
 		return !tab.unsaved;
+	}
+
+	/** As the user sees it in the tab */
+	private static String nameOf(CustomTabbedEditor editor, int index) {
+		File file = editor.loadedList.getList().get(index).loadedFile;
+		return file != null ? file.getName() : editor.mainTabList.getTitleAt(index);
 	}
 
 	/** The save buttons work on the tab in front of the active panel */
@@ -1331,11 +1354,44 @@ public class TextEditor extends ModulePanel {
 	private static final int DISK_CHECK_MS = 3000;
 	/** Files of the last session whose disk is not there yet */
 	private final List<String> awayFiles = new java.util.concurrent.CopyOnWriteArrayList<String>();
+	/** Files of the last session that did not open (encrypted, an error): kept in the list for the next start */
+	private final List<String> failedFiles = new java.util.concurrent.CopyOnWriteArrayList<String>();
+	/** Of the files above, the ones of the second panel */
+	private final java.util.Set<String> ofSecondPanel = new java.util.HashSet<String>();
 	private Thread diskWaiter;
 
 	/** Files of the last session still waiting for their disk */
 	public List<String> awayFiles() {
 		return new ArrayList<String>(awayFiles);
+	}
+
+	/** A file of the last session that could not be opened now: it stays in the list of the open files */
+	public void keepForLater(File file, boolean secondPanel) {
+		String path = file.getAbsolutePath();
+		List<String> target = DriveFinder.isAway(file) ? awayFiles : failedFiles;
+		if (!target.contains(path)) {
+			target.add(path);
+		}
+		if (secondPanel) {
+			ofSecondPanel.add(path);
+		}
+	}
+
+	/** Opened by the user: from now on it is a tab like the others, and leaves the list when it is closed */
+	public void openedByUser(File file) {
+		failedFiles.removeIf(path -> new File(path).equals(file));
+	}
+
+	/** Adds to the files open in the two panels the ones of the last session that are not open. Only names in memory: the disk can be slow */
+	public void addKeptForLater(List<String> first, List<String> second) {
+		tabsOfAllPanels().forEach(tab -> openedByUser(tab.loadedFile)); // also what opened in a viewer
+		List<String> kept = awayFiles();
+		kept.addAll(failedFiles);
+		for (String path : kept) {
+			if (!first.contains(path) && !second.contains(path)) {
+				(ofSecondPanel.contains(path) ? second : first).add(path);
+			}
+		}
 	}
 
 	/** The disk of the workspace may have another letter now: the new place is saved */
@@ -1393,11 +1449,12 @@ public class TextEditor extends ModulePanel {
 			dynLblCurrentDir.setText("");
 			setWorkspace(workspace);
 		}
-		CustomTabbedEditor editor = tabbedEditorsList.get(0);
 		for (String path : files) {
 			File file = awayFiles.remove(path) ? DriveFinder.find(new File(path)) : null;
-			if (file != null && !editor.isOpenInAnotherTab(null, file)) {
-				editor.addLazyTab(file, editor.viewerAtStart(file));
+			boolean second = ofSecondPanel.contains(path);
+			CustomTabbedEditor editor = tabbedEditorsList.get(second && tabbedEditorsList.size() > 1 ? 1 : 0);
+			if (file != null && !editor.isOpenInAnotherTab(null, file) && editor.addLazyTab(file, editor.viewerAtStart(file)) == null) {
+				keepForLater(file, second);
 			}
 		}
 	}
@@ -1449,11 +1506,13 @@ public class TextEditor extends ModulePanel {
 						if (DriveFinder.isAway(new File(pathToOpen))) {
 							awayFiles.add(pathToOpen);
 						}
-					} else {
+					} else if (toLoadFile.isFile()) {
 						if (lazyLoading && !pathToOpen.equals(frontPath)) {
 							if (currentTabbedEditor.addLazyTab(toLoadFile, currentTabbedEditor.viewerAtStart(toLoadFile)) != null) {
 								lazyTabs++;
 								loadedAlmostOne = true;
+							} else {
+								keepForLater(toLoadFile, false);
 							}
 							continue;
 						}
@@ -1467,13 +1526,19 @@ public class TextEditor extends ModulePanel {
 							continue;
 						}
 
-						currentTabbedEditor.addTab(toLoadFile);
+						if (currentTabbedEditor.addTab(toLoadFile) == null) {
+							keepForLater(toLoadFile, false);
+							continue;
+						}
 						currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(toLoadFile, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");
 						if (!loadedAlmostOne)
 							loadedAlmostOne = true;
 					}
 				} catch (RuntimeException | OutOfMemoryError e) {
 					logger.error("Cannot open again " + pathToOpen, e); // the others, and the window, must come anyway
+					if (pathToOpen != null) {
+						keepForLater(new File(pathToOpen), false);
+					}
 				}
 			}
 
@@ -1485,21 +1550,27 @@ public class TextEditor extends ModulePanel {
 		for(String tempFilePath : new ArrayList<>(currentConfiguration.getTextEditorOpt().getOpenedTempFileList())) {
 			try {
 				File temp = FileVarious.getCanonicalFileSafe(tempFilePath);
-				if (temp.exists()) {
+				if (temp.isFile()) { // an empty line in the list is the folder in use
 					if(!currentTabbedEditor.validateFileToOpen(temp)) {
 						continue;
 					}
 
+					// read first: a tab without its text would write over the draft, that stays in the list
+					DiskStamp stamp = DiskStamp.ofAnySize(temp); // before the text: what another ScreepT writes meanwhile is seen as a change
+					String text = DraftFiles.read(temp);
 					TabTextEditorObject obj = currentTabbedEditor.addTab(null);
+					obj.textArea.append(StringWorker.normalizeStringToEol(text, EOL.LF)); // only \n in the document, see CustomTabbedEditor.readFileIntoTab
+					obj.textArea.setCaretPosition(0);
 					obj.tempFile = temp;
-					FileWorker.appendFileTxtArea(temp, obj.textArea, true, EOL.LF); // only \n in the document, see CustomTabbedEditor.readFileIntoTab
+					obj.tempFileStamp = stamp;
 					obj.unsaved = true;
 					loadedAlmostOne = true;
 				}
-			} catch (RuntimeException | OutOfMemoryError e) {
+			} catch (IOException | RuntimeException | OutOfMemoryError e) {
 				logger.error("Cannot open again " + tempFilePath, e);
 			}
 		}
+		currentConfiguration.getTextEditorOpt().getOpenedTempFileList().clear(); // open now: an editor made again later must not add them once more
 
 		// ALSO ARGUMENTS IF THERE ARE
 		if (MainGuiGeneralAppStarter.argumentsFiles != null && MainGuiGeneralAppStarter.argumentsFiles.length != 0) {
@@ -1541,9 +1612,6 @@ public class TextEditor extends ModulePanel {
 				logger.warn("Cannot select default file " + toOpenAtStart, e);
 			}
 			currentTabbedEditor.lastIndexTabbedPane = currentTabbedEditor.mainTabList.getSelectedIndex();
-
-			// the second panel, if there was one, with its own files
-			tabSplit.restoreSecondPanel(currentConfiguration.getTextEditorOpt().getSecondPanelFileList());
 		} else if(currentConfiguration.getTextEditorOpt().firstTimeOpened){
 
 			currentTabbedEditor.loadedTabObj.textArea.setText(I18n.t("ui.welcome_to_screept_s_file_editor"));
@@ -1553,6 +1621,9 @@ public class TextEditor extends ModulePanel {
 			currentConfiguration.getTextEditorOpt().setFirstTimeOpened(false);
 			currentConfiguration.writeSingleValue(INItializer.TEXT_EDITOR_OPT, "firstTimeOpened", false);
 		}
+
+		// the second panel, if there was one, with its own files (the first one can have none)
+		tabSplit.restoreSecondPanel(currentConfiguration.getTextEditorOpt().getSecondPanelFileList());
 
 		if (!awayFiles.isEmpty()) {
 			waitForDisk();
@@ -1591,42 +1662,32 @@ public class TextEditor extends ModulePanel {
 		if (currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces.getList().size() == 0) {
 			currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(
 					new File(currentConfiguration.getTextEditorOpt().defaultWorkspacePath), currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces, "lastSelectedWorkspaces");
-			mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+			if (mainApplication.menu != null) {
+				mainApplication.menu.updateLastOpenedWorkspaces(currentConfiguration.getTextEditorOpt().lastSelectedWorkspaces);
+			}
 		}
 
-		startUnusedTempFilesCleanerThread(15*1000, true);
+		startDraftsCheckThread(15*1000, true);
 	}
 
 	/**
 	 * can Throw exception only if async
 	 */
-	public void startUnusedTempFilesCleanerThread(final int delayMs, boolean async) {
+	public void startDraftsCheckThread(final int delayMs, boolean async) {
 		GuiUtils.launchRunnable(()->{
 
-			logger.info("Temp files cleaner thread waiting for " + delayMs + "ms ...");
+			logger.info("Drafts check waiting for " + delayMs + "ms ...");
 			try {
 				Thread.sleep(delayMs);
 			} catch (InterruptedException e) {
 				logger.warn("Cannot wait!", e);
 			}
-			logger.info("Temp files cleaner Started!");
 
-			List<File> currentlyLoadedTempFiles = getCurrentTabEditor().getLoadedTempFiles(true);
-			File tempFilesDir = AbstractPluginApplicationApi.getAvailableProviders().get(0).getTempApplicationFolder(true, "COMMON_DATA/TXT/");
-			File[] tempFilesFound = tempFilesDir.listFiles(CustomFileFilters.customTypeFilter(CustomFileFilters.FILE_ONLY));
-
-			logger.info("Found " + (tempFilesFound != null ? tempFilesFound.length : 0) + " temp files to delete");
-			if(tempFilesFound != null) {
-				for(File tempFile : tempFilesFound) {
-					if(!FileVarious.containedInList(currentlyLoadedTempFiles, tempFile)) {
-						logger.info(tempFile + " -> not used anymore, deleting it...");
-						// If not used by screept anymore, then delete it
-						boolean deleted = FileUtils.deleteQuietly(tempFile);
-						logger.info(tempFile + " deleted: " + deleted);
-					}
-				}
+			List<File> currentlyLoadedTempFiles = new ArrayList<File>();
+			for (CustomTabbedEditor editor : new ArrayList<CustomTabbedEditor>(tabbedEditorsList)) { // also the second panel
+				currentlyLoadedTempFiles.addAll(editor.getLoadedTempFiles(true));
 			}
-
+			DraftFiles.logUnknown(currentlyLoadedTempFiles);
 		}, async, false, false);
 	}
 

@@ -71,6 +71,7 @@ import gui.commons.panel.options.OptionsPanel;
 import gui.texteditor.commons.om.TabTextEditorObject;
 import initializer.configs.impl.om.SpeechOption;
 import screept.gui.speech.SpeechSettings;
+import screept.gui.utils.filedialog.INIfileChoosER;
 import gui.texteditor.commons.utils.RsyntaxUtils;
 import gui.texteditor.commons.utils.panels.ClipboardPanel;
 import gui.texteditor.commons.utils.panels.arch.TogglePanelTextArea;
@@ -374,9 +375,9 @@ public class GraphicPreferencesFrame extends ParentFrame {
 
 		footerPanel = new JPanel(new MigLayout("insets 10 18 12 18", "[][grow][][][]"));
 		footerPanel.add(btnResetValues, "cell 0 0");
-		footerPanel.add(btnSaveConf, "cell 2 0");
-		footerPanel.add(btnUseSettings, "cell 3 0");
-		footerPanel.add(btnDiscard, "cell 4 0");
+		footerPanel.add(btnSaveConf, "cell 2 0, wmin pref"); // with big fonts the first button gives the room
+		footerPanel.add(btnUseSettings, "cell 3 0, wmin pref");
+		footerPanel.add(btnDiscard, "cell 4 0, wmin pref");
 
 		OptionHelp.attach(I18n.t("app.reset_initial_values"), I18n.t("app.brings_every_option_of_this_window"), btnResetValues);
 		OptionHelp.attach(I18n.t("app.save_values"), I18n.t("app.closes_the_window_keeps_the_current"), btnSaveConf);
@@ -388,7 +389,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		JButton button = new JButton(text);
 		button.setMinimumSize(new Dimension(30, 35));
 		button.setCursor(GuiUtilsExtended.CURSOR_HAND);
-		button.setFont(button.getFont().deriveFont(Font.BOLD, button.getFont().getSize2D() + 2f));
+		button.setFont(UiScaleManager.derived(button.getFont()).deriveFont(Font.BOLD, button.getFont().getSize2D() + 2f));
 		button.setForeground(Color.BLACK);
 		button.setBackground(background);
 		return button;
@@ -431,7 +432,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		getContentPane().setLayout(new MigLayout("fill, insets 0, gap 0", "[grow,fill]", "[][grow,fill][]"));
 		getContentPane().add(createHeader(), "growx, wrap");
 		getContentPane().add(optionsPanel.withTree(), "grow, wrap");
-		getContentPane().add(footerPanel, "growx");
+		getContentPane().add(footerPanel, "growx, hmin pref");
 	}
 
 	/** Opens the dialog that chooses the viewer (text editor, image studio, LogSearch, HTML...) of each extension */
@@ -596,6 +597,8 @@ public class GraphicPreferencesFrame extends ParentFrame {
 				});
 
 				dispose();
+				// the look applied above would register them again, and a closed window would stay in memory for good
+				getRootPane().resetKeyboardActions();
 			}
 		});
 
@@ -908,11 +911,14 @@ public class GraphicPreferencesFrame extends ParentFrame {
 				boolean chosenOption = dialogHelper.yesOrNo(
 						I18n.t("gp.are_you_sure_you_want_to") + currentConfiguration.getIniFile().getFile().getPath()
 								+ I18n.t("gp.only_gui_options"),
-						I18n.t("gp.overwrite_configuration"));
+						I18n.t("msg.overwrite_configuration"));
 				if (chosenOption) {
 
 					// write single values to file ini associated to currentConf
 					writeValuesToConfFile(currentConfiguration);
+					if (!INIfileChoosER.checkStored(currentConfiguration, dialogHelper)) {
+						return;
+					}
 
 					// update BACKUP_VALUES as the new ones
 					updateBackup(currentConfiguration);
@@ -1088,6 +1094,7 @@ public class GraphicPreferencesFrame extends ParentFrame {
 		currentConf.store();
 		currentConf.writeSingleValue(INItializer.GUI_OPT, "darkGuiNimbus", currentConfiguration.getGuiOpt().isDarkGuiNimbus());
 		currentConf.writeSingleValue(INItializer.GEN_OPT, "charset", currentConfiguration.getGenOpt().getCharset());
+		currentConf.writeSingleValue(INItializer.GEN_OPT, "txtEditorFileMonitorActive", currentConfiguration.getGenOpt().isTxtEditorFileMonitorActive());
 
 		return true;
 	}

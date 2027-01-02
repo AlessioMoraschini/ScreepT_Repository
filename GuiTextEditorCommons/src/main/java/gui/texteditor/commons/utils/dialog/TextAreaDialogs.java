@@ -52,6 +52,8 @@ import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.frameutils.utils.GuiUtilsExtended;
 import gui.texteditor.commons.dialogs.FindDialogFork;
 import gui.texteditor.commons.dialogs.ReplaceDialogFork;
+import gui.texteditor.commons.utils.RegexGuard;
+import gui.texteditor.commons.utils.ReplaceAll;
 import resources.IconsPathConfigurator;
 import various.common.light.om.LimitedConcurrentList;
 import various.common.light.utility.reflection.ReflectionLibChecker;
@@ -283,6 +285,11 @@ public class TextAreaDialogs {
 				SearchContext context = e.getSearchContext();
 				SearchResult result = null;
 				
+				boolean tooSlow = !RegexGuard.canRun(dialogManager.getTargetTextArea(), context, type == SearchEvent.Type.MARK_ALL || type == SearchEvent.Type.REPLACE_ALL);
+				boolean badReplacement = false;
+				if (tooSlow) {
+					result = new SearchResult();
+				} else try {
 				switch (type) {
 					default: // Prevent FindBugs warning later
 					case MARK_ALL:
@@ -306,16 +313,29 @@ public class TextAreaDialogs {
 						replaceList.addUniqueToTop(context.getReplaceWith());
 						break;
 					case REPLACE_ALL:
-						result = SearchEngine.replaceAll(dialogManager.getTargetTextArea(), context);
+						result = ReplaceAll.run(dialogManager.getTargetTextArea(), context);
 						replaceList.addUniqueToTop(context.getReplaceWith());
 						new JOptionHelperExtended(targetResultPrinter).info(I18n.fmt("editor.replaced_count", result.getCount()), I18n.t("editor.replaced_title"));
 						break;
 				}
+				} catch (IndexOutOfBoundsException | IllegalArgumentException ex) { // "$5" without five groups, a "\\" at the end
+					if (type != SearchEvent.Type.REPLACE && type != SearchEvent.Type.REPLACE_ALL) {
+						throw ex;
+					}
+					badReplacement = true;
+					result = new SearchResult();
+				}
 
-				dialogManager.showSearchMarks(context);
+				dialogManager.showSearchMarks(tooSlow ? null : context);
 
 				String text = "";
-				if (result.wasFound()) {
+				if (tooSlow) {
+					text = I18n.t("find.too_slow");
+
+				} else if (badReplacement) {
+					text = I18n.t("find.bad_replacement");
+
+				} else if (result.wasFound()) {
 					text = I18n.fmt("msg.text_found_at_line", TextAreaStringEditor.getCurrentCaretLine(dialogManager.getTargetTextArea()) + 1); // as the line numbers
 					if(context.getMarkAll()) {
 						text += I18n.t("fsearch.occurrences") + result.getMarkedCount();
@@ -392,10 +412,10 @@ public class TextAreaDialogs {
 	private SearchResult returnToStartIfEndReached(JTextArea textArea, SearchResult result, SearchContext context, SearchEvent.Type type) {
 		try {
 			if(result.getMatchRange() == null) {
-				textArea.setCaretPosition(0);
+				textArea.setCaretPosition(context.getSearchForward() ? 0 : textArea.getDocument().getLength());
 				if (SearchEvent.Type.FIND.equals(type)) {
 					result = SearchEngine.find(dialogManager.getTargetTextArea(), context);
-				} else if (SearchEvent.Type.FIND.equals(type)) {
+				} else if (SearchEvent.Type.REPLACE.equals(type)) {
 					result = SearchEngine.replace(dialogManager.getTargetTextArea(), context);
 				}
 			}

@@ -201,8 +201,11 @@ public class MainGuiShortcutsListener extends KeyListenerParent implements KeyEv
 		this.ctx = ctx;
 	}
 
-	/** The shortcut of this key event, null if none */
+	/** The shortcut of this key event, null if none (or if the key writes a character) */
 	static Binding find(KeyEvent e) {
+		if (ShortcutKeys.writesCharacter(e)) {
+			return null;
+		}
 		for (Binding b : BINDINGS) {
 			if (b.matches(e)) {
 				return b;

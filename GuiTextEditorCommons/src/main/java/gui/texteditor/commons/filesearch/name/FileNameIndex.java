@@ -52,6 +52,11 @@ class FileNameIndex {
 		return lowerNames.size();
 	}
 
+	/** Nothing was created, deleted or renamed between the two readings */
+	boolean sameFilesAs(FileNameIndex other) {
+		return paths.equals(other.paths); // both are ready: nobody writes them any more
+	}
+
 	void cancel() {
 		cancelled.set(true);
 	}

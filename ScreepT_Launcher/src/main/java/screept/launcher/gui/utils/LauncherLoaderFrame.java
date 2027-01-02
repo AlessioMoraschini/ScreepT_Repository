@@ -56,6 +56,9 @@ public class LauncherLoaderFrame extends JFrame{
 		Image background;
 		try {
 			background = ImageIO.read(new File(backImagePath));
+			if (background == null) {
+				throw new IOException("Not a picture: " + backImagePath);
+			}
 			background = background.getScaledInstance(W, H, Image.SCALE_SMOOTH);
 			loader = new LauncherLoaderPanel(background, this);
 			add(loader);
@@ -84,7 +87,9 @@ public class LauncherLoaderFrame extends JFrame{
 	}
 
 	public void setProgBarColor(Color target) {
-		loader.setProgBarColor(target);
+		if (loader != null) { // without its picture there is none
+			loader.setProgBarColor(target);
+		}
 	}
 	
 	public void update(String text, int progressPercent) {

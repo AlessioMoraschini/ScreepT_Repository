@@ -79,8 +79,19 @@ public final class LinkContact {
 	private volatile int unread;
 	volatile long readUntil;
 	/** The last session in which texts arrived and how many: told to the contact, who sends again what is missing. */
-	byte[] rxTag = new byte[8];
-	int rxCount;
+	volatile Came came = new Came(new byte[8]);
+
+	/** The texts that arrived in a session: those not {@link #stored} yet are never told to who wrote them */
+	static final class Came {
+		final byte[] tag;
+		volatile int all;
+		volatile int stored;
+
+		Came(byte[] tag) {
+			this.tag = tag;
+		}
+	}
+
 	/** Texts that left in a session that broke before the contact confirmed them; guarded by {@link #queue}. */
 	byte[] doubtTag;
 	final List<Sent> doubt = new ArrayList<Sent>();
@@ -138,6 +149,11 @@ public final class LinkContact {
 	final List<Sent> queue = Collections.synchronizedList(new ArrayList<Sent>());
 	/** What left on the present line and is not confirmed yet (the list of the session); guarded by {@link #queue} */
 	List<Sent> onLine = new ArrayList<Sent>();
+	/** The session of {@link #onLine} */
+	byte[] onLineTag;
+	/** Something they sent was told to the app and is perhaps not on the disk yet */
+	volatile boolean unstored;
+	final Object storing = new Object();
 
 	// ---------------------------------------------------------------------------------- letters through the server
 
@@ -148,10 +164,23 @@ public final class LinkContact {
 	private byte[] mailOut;
 	private volatile String mailTrouble = "";
 	private static final int MAX_SEEN = 400;
+	/** Many letters can come together: nothing is forgotten before the contact is told, up to here */
+	private static final int MAX_OWED = 5000;
 	/** The server deletes what nobody takes for 30 days: before that it is left again (the id makes it harmless) */
 	private static final long POSTED_MILLIS = 20 * 86400000L;
 	/** Held while a text is checked and shown: the line and a letter can bring the same ones at the same moment, in order each */
-	final Object arriving = new Object();
+	final java.util.concurrent.locks.ReentrantLock arriving = new java.util.concurrent.locks.ReentrantLock();
+	private static final int ARRIVING_SECONDS = 5;
+
+	/** What is being handed over ends first, but an app that is stuck is not waited for: then something can come twice, never get lost. @return true with {@link #arriving} taken */
+	boolean holdArriving() {
+		try {
+			return arriving.tryLock(ARRIVING_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return arriving.tryLock();
+		}
+	}
 	/** Ids of texts that came with a letter, until who wrote them is told; guarded by itself */
 	final java.util.LinkedHashSet<String> owed = new java.util.LinkedHashSet<String>();
 
@@ -160,7 +189,7 @@ public final class LinkContact {
 
 	void owe(String id) {
 		synchronized (owed) {
-			if (owed.size() < MAX_SEEN) {
+			if (owed.size() < MAX_OWED) {
 				owed.add(id);
 			}
 		}
@@ -180,14 +209,52 @@ public final class LinkContact {
 	/** Ids of the last texts that arrived; guarded by itself */
 	final java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<String>();
 
+	/** Those of them that are perhaps not on the disk yet; guarded by {@link #seen}. Saved as seen only after: else, should ScreepT be killed now, they would be refused when they come again */
+	private final java.util.LinkedHashSet<String> fresh = new java.util.LinkedHashSet<String>();
+
+	/** Null when it cannot be known, see {@link #holdArriving} */
+	List<String> fresh() {
+		if (!holdArriving()) { // one that is being told now comes before or after
+			return null;
+		}
+		try {
+			synchronized (seen) {
+				return new ArrayList<String>(fresh);
+			}
+		} finally {
+			arriving.unlock();
+		}
+	}
+
+	void stored(List<String> ids) {
+		synchronized (seen) {
+			for (String id : ids) {
+				fresh.remove(id);
+			}
+		}
+	}
+
+	/** The ids to remember when ScreepT starts again */
+	List<String> seenAndStored() {
+		synchronized (seen) {
+			List<String> out = new ArrayList<String>(seen);
+			if (!fresh.isEmpty()) {
+				out.removeIf(fresh::contains);
+			}
+			return out;
+		}
+	}
+
 	/** @return false when that text is here already */
 	boolean firstTime(String id) {
 		synchronized (seen) {
 			if (!seen.add(id)) {
 				return false;
 			}
-			if (seen.size() > MAX_SEEN) {
-				java.util.Iterator<String> oldest = seen.iterator();
+			fresh.add(id);
+			int most = owed().isEmpty() && fresh.size() < MAX_SEEN / 2 ? MAX_SEEN : MAX_OWED;
+			java.util.Iterator<String> oldest = seen.iterator();
+			for (int i = 0; i < 2 && seen.size() > most; i++) { // slowly: what has just been told may still come again
 				oldest.next();
 				oldest.remove();
 			}

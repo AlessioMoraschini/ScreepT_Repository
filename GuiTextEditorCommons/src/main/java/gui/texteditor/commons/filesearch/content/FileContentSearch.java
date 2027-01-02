@@ -38,6 +38,7 @@ import gui.texteditor.commons.filesearch.FileSearchActions;
 import gui.texteditor.commons.filesearch.resultview.FileSearchResultViewer;
 import gui.texteditor.commons.logsearch.SearchMonitor;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
+import gui.texteditor.commons.utils.StoppableText;
 import resources.GeneralConfig;
 import various.common.light.files.EncodingDetector;
 import various.common.light.files.FileVarious;
@@ -285,7 +286,7 @@ public class FileContentSearch {
 		// the walk stays a little ahead of the workers: memory does not grow with the number of files
 		final java.util.concurrent.Semaphore inFlight = new java.util.concurrent.Semaphore(stats.threads * 64);
 		ExecutorService pool = Executors.newFixedThreadPool(stats.threads, r -> {
-			Thread t = new Thread(r, "ScreepT-FileContentSearch");
+			Thread t = new Thread(null, r, "ScreepT-FileContentSearch", StoppableText.REGEX_STACK_BYTES);
 			t.setDaemon(true);
 			return t;
 		});
@@ -344,10 +345,13 @@ public class FileContentSearch {
 
 						@Override
 						public FileVisitResult visitFileFailed(Path file, IOException e) {
+							if(!(e instanceof java.nio.file.NoSuchFileException)) // deleted meanwhile
+								stats.failures.add(file + ": " + e);
 							return FileVisitResult.CONTINUE;
 						}
 					});
 				} catch (IOException e) {
+					stats.failures.add(root + ": " + e);
 					logger.error("Cannot walk " + root, e);
 				}
 			}
@@ -377,7 +381,8 @@ public class FileContentSearch {
 		logger.debug("Starting search ...");
 		final long began = System.nanoTime();
 		bytesRead.set(0);
-		resultViewer = onEdt(() -> new FileSearchResultViewer(false, searchActions, null, searchDTO));
+		unreadable.set(0);
+		resultViewer = onEdt(() -> newViewer(searchActions, searchDTO));
 
 		logger.debug("Retrieving sources to use ...");
 		try {
@@ -399,7 +404,7 @@ public class FileContentSearch {
 		int nThreads = performance.threads(Runtime.getRuntime().availableProcessors());
 		logger.info("Content search with " + performance + ": " + nThreads + " threads, blocks of " + performance.chunkBytes() + " bytes");
 		ExecutorService pool = Executors.newFixedThreadPool(nThreads, r -> {
-			Thread t = new Thread(r, "ScreepT-FileContentSearch");
+			Thread t = new Thread(null, r, "ScreepT-FileContentSearch", StoppableText.REGEX_STACK_BYTES);
 			t.setDaemon(true);
 			t.setPriority(performance.threadPriority);
 			return t;
@@ -424,8 +429,10 @@ public class FileContentSearch {
 						else
 							merged[0].resultLines.putAll(r.resultLines);
 					}, failure -> {
-						if(failure != null)
+						if(failure != null && !stopSearch.get()) { // stopping interrupts the reads
+							unreadable.incrementAndGet();
 							logger.error("An error occurred while searching into " + source, failure);
+						}
 						future.complete(merged[0]);
 					});
 				});
@@ -478,6 +485,7 @@ public class FileContentSearch {
 		updateProgPanel.dispose();
 
 		searchActions.searchCompleted(results);
+		resultViewer.unreadable = unreadable.get();
 		if(interrupted)
 			resultViewer.finishInterrupted(occurrencesFound, sourceFiles.size(), progressPercent(totalSourcesScanned.get(), nFiles));
 		else
@@ -511,6 +519,8 @@ public class FileContentSearch {
 	 * @return the result, or null if empty, failed or stopped (stopSearch is set when the user stops)
 	 */
 	private long lastProgress;
+	/** Files and folders of the window search that could not be read: told with the results */
+	private final AtomicInteger unreadable = new AtomicInteger();
 
 	/** Percentage by bytes when the sizes are known (by files otherwise), bytes read and the file being waited for */
 	private void showProgress(int k, int nFiles) {
@@ -528,6 +538,11 @@ public class FileContentSearch {
 	private int progressPercent(int filesDoneInOrder, int nFiles) {
 		int byBytes = percentDone();
 		return byBytes >= 0 ? byBytes : (int) Math.min(100, filesDoneInOrder * 100L / Math.max(1, nFiles));
+	}
+
+	/** The tests give one that is never shown */
+	FileSearchResultViewer newViewer(FileSearchActions actions, FileContentSearchDTO dto) {
+		return new FileSearchResultViewer(false, actions, null, dto);
 	}
 
 	private SearchResult awaitResult(Future<SearchResult> future, Runnable tick) {
@@ -594,7 +609,7 @@ public class FileContentSearch {
 
 				if(tempSource.isDirectory()) {
 					progress.update(0, I18n.t("fsearch.scanning_folder") + tempSource);
-					collectFiles(tempSource, elaboredSources, progress);
+					collectFiles(tempSource, elaboredSources, progress, unreadable);
 				} else {
 					elaboredSources.add(tempSource);
 				}
@@ -667,8 +682,8 @@ public class FileContentSearch {
 		}
 	}
 
-	/** Lists the files of a folder: one directory pass with cached attributes (much faster than File.listFiles + isDirectory), unreadable folders are skipped */
-	private static void collectFiles(File dir, List<File> out, LazyProgress progress) {
+	/** Lists the files of a folder: one directory pass with cached attributes (much faster than File.listFiles + isDirectory), unreadable folders are skipped and counted */
+	private static void collectFiles(File dir, List<File> out, LazyProgress progress, AtomicInteger unreadable) {
 		final int[] seen = {0};
 		try {
 			FastFileTree.walk(dir.toPath(), new SimpleFileVisitor<Path>() {
@@ -683,10 +698,15 @@ public class FileContentSearch {
 
 				@Override
 				public FileVisitResult visitFileFailed(Path file, IOException e) {
+					if(!(e instanceof java.nio.file.NoSuchFileException)) { // deleted meanwhile
+						unreadable.incrementAndGet();
+						logger.warn("Cannot read " + file + ": " + e);
+					}
 					return FileVisitResult.CONTINUE;
 				}
 			});
 		} catch (IOException e) {
+			unreadable.incrementAndGet();
 			logger.error("Cannot list " + dir, e);
 		}
 	}
@@ -1058,22 +1078,19 @@ public class FileContentSearch {
 		return run.length() > best.length() ? run.toString() : best;
 	}
 
-	/** Runs on the pool: one file, binaries skipped, never throws */
-	private SearchResult scanSource(File source) {
-		if(stopSearch.get())
+	/** Runs on the pool: one file, binaries skipped. A file that cannot be read is an error, not a file without matches */
+	private SearchResult scanSource(File source) throws IOException, ProgressBarInterruptedException {
+		if(stopSearch.get() || (!searchDTO.binariesIncluded && isBinary(source)))
 			return null;
 
 		try {
-			if(!searchDTO.binariesIncluded && isBinary(source))
-				return null;
-
 			SearchResult result = searchIntoFileFast(source);
 			result.reorderByLine();
 			return result;
-
-		} catch (IOException | ProgressBarInterruptedException e) {
-			logger.error("An error occurred while searching into " + source, e);
-			return null;
+		} catch (IOException e) {
+			if(!source.exists()) // deleted meanwhile
+				return null;
+			throw e;
 		}
 	}
 
@@ -1425,9 +1442,15 @@ public class FileContentSearch {
 			view.get(copy, 0, textLength);
 			String text = decode(copy, textLength);
 
-			matcher = matcher == null ? patternRegex.matcher(text) : matcher.reset(text);
-			while(matcher.find())
-				result.addMatch((int) line, matcher.start(), matcher.end(), text);
+			matcher = matcher == null ? patternRegex.matcher(stoppable(text)) : matcher.reset(stoppable(text));
+			try {
+				while(matcher.find())
+					result.addMatch((int) line, matcher.start(), matcher.end(), text);
+			} catch (StackOverflowError e) {
+				logTooDeep(line, result);
+			} catch (StoppableText.Stopped e) {
+				return 0; // what was found so far stays
+			}
 
 			pos = lineEnd < len ? indexOfNeedle(bb, base, lineEnd + 1, len) : -1;
 		}
@@ -1632,7 +1655,7 @@ public class FileContentSearch {
 
 		if(useInternalRegex && patternRegex != null) {
 			// with a literal the lines are gated by it (cheap): the whole-block pass of the expression is only for expressions without one
-			if(literalLinePattern != null || prefilterRegex.matcher(content).find())
+			if(literalLinePattern != null || mayMatch(content))
 				searchContentByLines(content, result, lineOffset);
 			return;
 		}
@@ -1670,6 +1693,25 @@ public class FileContentSearch {
 		}
 	}
 
+	/** Read by an expression: the stop button works also in the middle of one that would never end */
+	private CharSequence stoppable(String text) {
+		return new StoppableText(text, stopSearch::get);
+	}
+
+	private boolean mayMatch(String content) {
+		try {
+			return prefilterRegex.matcher(stoppable(content)).find();
+		} catch (StackOverflowError e) {
+			return true; // a line too long for the expression: the others are looked at one by one
+		} catch (StoppableText.Stopped e) {
+			return false;
+		}
+	}
+
+	private static void logTooDeep(long line, SearchResult result) {
+		logger.warn("Line " + line + " is too long for this expression: " + result.ownerFile);
+	}
+
 	private static int lineEndOf(String content, int from) {
 		int p = content.indexOf((char) 10, from);
 		return p < 0 ? content.length() : p;
@@ -1682,7 +1724,7 @@ public class FileContentSearch {
 
 		if(useInternalRegex && patternRegex != null) {
 			// one matcher moved line by line: no copy of the lines without matches
-			Matcher matcher = patternRegex.matcher(content);
+			Matcher matcher = patternRegex.matcher(stoppable(content));
 			Matcher literalMatcher = literalLinePattern != null ? literalLinePattern.matcher(content) : null;
 			while(start < len) {
 				int end = lineEndOf(content, start);
@@ -1697,10 +1739,16 @@ public class FileContentSearch {
 				}
 				matcher.region(start, e);
 				String text = null;
-				while(matcher.find()) {
-					if(text == null)
-						text = content.substring(start, e);
-					result.addMatch(line, matcher.start() - start, matcher.end() - start, text);
+				try {
+					while(matcher.find()) {
+						if(text == null)
+							text = content.substring(start, e);
+						result.addMatch(line, matcher.start() - start, matcher.end() - start, text);
+					}
+				} catch (StackOverflowError tooDeep) {
+					logTooDeep(line, result);
+				} catch (StoppableText.Stopped stopped) {
+					return;
 				}
 				line++;
 				start = end + 1;
@@ -1774,16 +1822,15 @@ public class FileContentSearch {
 
 		if(useInternalRegex && patternRegex != null) {
 
-			Matcher matcher = patternRegex.matcher(sourceLine);
-		    while (matcher.find()) {
-		    	// add all matches on the line
-		    	try {
-					index = matcher.start();
-					result.addMatch(line, index, matcher.end(), sourceLine);
-				} catch (Exception e) {
-					// No match found
-				}
-		    }
+			Matcher matcher = patternRegex.matcher(stoppable(sourceLine));
+			try {
+				while (matcher.find())
+					result.addMatch(line, matcher.start(), matcher.end(), sourceLine);
+			} catch (StackOverflowError e) {
+				logTooDeep(line, result);
+			} catch (StoppableText.Stopped e) {
+				return;
+			}
 
 		} else {
 			String lineMod = searchDTO.matchCase ? sourceLine : sourceLine.toLowerCase();

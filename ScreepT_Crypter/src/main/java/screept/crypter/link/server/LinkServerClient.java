@@ -298,19 +298,27 @@ public final class LinkServerClient {
 			sb.append(sb.length() == 0 ? "" : ",").append(e.getKey()).append(':').append(e.getValue());
 		}
 		String sealedText = sb.toString();
-		long ts = me.nextStamp();
+		return signed(() -> presence(me, username, name, app, allow, sealedText, join(calling)));
+	}
+
+	private Presence presence(ServerIdentity me, String username, String name, String app, String allow, String sealedText, String calling) throws IOException {
+		long ts = me.nextStamp(now());
 		String signed = "SCPT-LINK-PRESENCE-2\n" + me.handle() + "\n" + ts + "\n" + username + "\n" + name + "\n" + app + "\n"
 				+ sha256Hex(allow.getBytes(StandardCharsets.UTF_8)) + "\n" + sha256Hex(sealedText.getBytes(StandardCharsets.UTF_8));
 		String body = "{\"key\":" + MiniJson.quote(me.publicKey()) + ",\"handle\":" + MiniJson.quote(me.handle()) + ",\"username\":"
 				+ MiniJson.quote(username) + ",\"name\":" + MiniJson.quote(name) + ",\"app\":" + MiniJson.quote(app) + ",\"sealed\":" + MiniJson.quote(sealedText)
-				+ ",\"allow\":" + MiniJson.quote(allow) + ",\"contacts\":true,\"calling\":" + MiniJson.quote(join(calling)) + ",\"ts\":" + ts + ",\"sig\":"
+				+ ",\"allow\":" + MiniJson.quote(allow) + ",\"contacts\":true,\"calling\":" + MiniJson.quote(calling) + ",\"ts\":" + ts + ",\"sig\":"
 				+ MiniJson.quote(me.sign(signed)) + "}";
 		return new Presence(call("POST", "/presence", body, READ_MILLIS));
 	}
 
 	/** @param who a handle or a user name */
 	public Found lookup(ServerIdentity me, String who) throws IOException {
-		long ts = System.currentTimeMillis();
+		return signed(() -> lookupNow(me, who));
+	}
+
+	private Found lookupNow(ServerIdentity me, String who) throws IOException {
+		long ts = now();
 		String signed = "SCPT-LINK-LOOKUP-1\n" + me.handle() + "\n" + ts + "\n" + who;
 		String body = "{\"req\":" + MiniJson.quote(me.handle()) + ",\"who\":" + MiniJson.quote(who) + ",\"ts\":" + ts + ",\"sig\":"
 				+ MiniJson.quote(me.sign(signed)) + "}";
@@ -319,25 +327,37 @@ public final class LinkServerClient {
 
 	/** Leaves an invite (sealed by ServerInvite) for a user, who gets it with their next presence update */
 	public void invite(ServerIdentity me, String who, String blob, long ttlSeconds) throws IOException {
-		long ts = System.currentTimeMillis();
+		signed(() -> inviteNow(me, who, blob, ttlSeconds));
+	}
+
+	private Object inviteNow(ServerIdentity me, String who, String blob, long ttlSeconds) throws IOException {
+		long ts = now();
 		String signed = "SCPT-LINK-INVITE-1\n" + me.handle() + "\n" + ts + "\n" + who + "\n" + ttlSeconds + "\n" + sha256Hex(blob.getBytes(StandardCharsets.UTF_8));
-		call("POST", "/invite", "{\"req\":" + MiniJson.quote(me.handle()) + ",\"who\":" + MiniJson.quote(who) + ",\"ttl\":" + ttlSeconds + ",\"blob\":"
+		return call("POST", "/invite", "{\"req\":" + MiniJson.quote(me.handle()) + ",\"who\":" + MiniJson.quote(who) + ",\"ttl\":" + ttlSeconds + ",\"blob\":"
 				+ MiniJson.quote(blob) + ",\"ts\":" + ts + ",\"sig\":" + MiniJson.quote(me.sign(signed)) + "}", READ_MILLIS);
 	}
 
 	/** Removes from the server the invite received from {@code sender} */
 	public void inviteDone(ServerIdentity me, String sender) throws IOException {
-		long ts = System.currentTimeMillis();
+		signed(() -> inviteDoneNow(me, sender));
+	}
+
+	private Object inviteDoneNow(ServerIdentity me, String sender) throws IOException {
+		long ts = now();
 		String signed = "SCPT-LINK-INVITE-DONE-1\n" + me.handle() + "\n" + ts + "\n" + sender;
-		call("POST", "/invite/done", "{\"req\":" + MiniJson.quote(me.handle()) + ",\"who\":" + MiniJson.quote(sender) + ",\"ts\":" + ts + ",\"sig\":"
+		return call("POST", "/invite/done", "{\"req\":" + MiniJson.quote(me.handle()) + ",\"who\":" + MiniJson.quote(sender) + ",\"ts\":" + ts + ",\"sig\":"
 				+ MiniJson.quote(me.sign(signed)) + "}", READ_MILLIS);
 	}
 
 	/** Deletes this user's record on the server (name, key, address) */
 	public void forget(ServerIdentity me) throws IOException {
-		long ts = System.currentTimeMillis();
+		signed(() -> forgetNow(me));
+	}
+
+	private Object forgetNow(ServerIdentity me) throws IOException {
+		long ts = now();
 		String signed = "SCPT-LINK-FORGET-1\n" + me.handle() + "\n" + ts;
-		call("POST", "/forget", "{\"key\":" + MiniJson.quote(me.publicKey()) + ",\"ts\":" + ts + ",\"sig\":" + MiniJson.quote(me.sign(signed)) + "}",
+		return call("POST", "/forget", "{\"key\":" + MiniJson.quote(me.publicKey()) + ",\"ts\":" + ts + ",\"sig\":" + MiniJson.quote(me.sign(signed)) + "}",
 				READ_MILLIS);
 	}
 
@@ -397,9 +417,13 @@ public final class LinkServerClient {
 	/** Leaves a sealed letter for who has the box of this drop; signed, so that the server can stop who leaves too many */
 	public void letterPut(ServerIdentity me, String drop, byte[] blob) throws IOException {
 		String text = Base64.getEncoder().encodeToString(blob);
-		long ts = System.currentTimeMillis();
+		signed(() -> letterPutNow(me, drop, text));
+	}
+
+	private Object letterPutNow(ServerIdentity me, String drop, String text) throws IOException {
+		long ts = now();
 		String sig = me.sign(String.join("\n", "SCPT-LINK-MAIL-1", me.handle(), String.valueOf(ts), drop, sha256Hex(text.getBytes(StandardCharsets.US_ASCII))));
-		call("POST", "/mail/put", "{\"req\":\"" + me.handle() + "\",\"ts\":" + ts + ",\"drop\":\"" + drop + "\",\"blob\":\"" + text + "\",\"sig\":\"" + sig + "\"}", READ_MILLIS);
+		return call("POST", "/mail/put", "{\"req\":\"" + me.handle() + "\",\"ts\":" + ts + ",\"drop\":\"" + drop + "\",\"blob\":\"" + text + "\",\"sig\":\"" + sig + "\"}", READ_MILLIS);
 	}
 
 	public static final class LetterItem {
@@ -483,6 +507,33 @@ public final class LinkServerClient {
 		}
 	}
 
+	/** Address of a server to how many milliseconds its clock is ahead of ours: known only when it refused us for that */
+	private static final Map<String, Long> AHEAD = new java.util.concurrent.ConcurrentHashMap<String, Long>();
+
+	/** The time for the server: a PC with a wrong clock signs with the one that the server told */
+	public long now() {
+		Long ahead = AHEAD.get(base);
+		return System.currentTimeMillis() + (ahead == null ? 0 : ahead);
+	}
+
+	/** A call that holds the time. Once more when the server says that ours is wrong: now it is known */
+	private static <T> T signed(java.util.concurrent.Callable<T> call) throws IOException {
+		try {
+			try {
+				return call.call();
+			} catch (ServerException e) {
+				if (!"clock".equals(e.code())) {
+					throw e;
+				}
+				return call.call();
+			}
+		} catch (IOException | RuntimeException e) {
+			throw e;
+		} catch (Exception e) {
+			throw new IOException(e);
+		}
+	}
+
 	private Map<String, Object> call(String method, String path, String jsonBody, int readMillis) throws IOException {
 		String fast = path.equals("/info") ? known() : entry();
 		if (!fast.isEmpty()) {
@@ -558,6 +609,9 @@ public final class LinkServerClient {
 				throw new ServerException(status, "", "Not a SCPT Link Server answer (HTTP " + status + ")");
 			}
 			if (status >= 300) {
+				if ("clock".equals(str(answer, "error")) && num(answer, "time") > 0) {
+					AHEAD.put(base, num(answer, "time") * 1000 - System.currentTimeMillis());
+				}
 				throw new ServerException(status, str(answer, "error"), str(answer, "message"));
 			}
 			return answer;

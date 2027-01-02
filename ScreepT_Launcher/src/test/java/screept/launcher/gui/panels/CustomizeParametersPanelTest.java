@@ -82,6 +82,9 @@ public class CustomizeParametersPanelTest {
 
 	@After
 	public void close() throws Exception {
+		if (panel == null) {
+			return; // no display: the test was skipped
+		}
 		edt(new Callable<Void>() {
 			@Override
 			public Void call() {

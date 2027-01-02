@@ -208,7 +208,9 @@ public class TreeFileMouseListenerIni extends gui.commons.mouseutils.TreeFileMou
 				
 				File newFile = FileVarious.uniqueJavaObjFile(new File(defaultFolder.getAbsolutePath() + "/" + newName));
 				
-				FileWorker.copyFile(currentIniFile, newFile, true);
+				if (FileWorker.copyFile(currentIniFile, newFile, true) == null) {
+					dialogHelper.error(I18n.t("crypter.file_not_saved_in") + newFile.getParent(), I18n.t("common.an_error_occurred"));
+				}
 				
 				refreshTree();
 			}
@@ -264,7 +266,9 @@ public class TreeFileMouseListenerIni extends gui.commons.mouseutils.TreeFileMou
 	            		String path = tp.getLastPathComponent().toString();
 		            	File selectedFile = new File(path);
 		            	if(selectedFile.isFile() && selectedFile.exists()) {	
-		            		FileWorker.copyFileIntoDir(selectedFile, exportDir, false, GeneralConfig.TEMP_DIRECTORY);
+		            		if (FileWorker.copyFileIntoDir(selectedFile, exportDir, false, GeneralConfig.TEMP_DIRECTORY) == null) {
+		            			dialogHelper.error(I18n.t("crypter.file_not_saved_in") + exportDir + "\n" + selectedFile.getName(), I18n.t("common.an_error_occurred"));
+		            		}
 		            	}else {
 		            		logger.warn(path + "Not a File or Not existing: out of sync");
 		            	}

@@ -63,6 +63,17 @@ public class TemplatesTest {
 	// ------------------------------------------------------------------ expander
 
 	@Test
+	public void theFileIsReplacedNotWrittenInPlace() throws Exception {
+		File file = new File(tmp.getRoot(), "t.txt");
+		library().save(file, "old");
+		File link = new File(tmp.newFolder(), "link"); // changes too when the file is written in place
+		java.nio.file.Files.createLink(link.toPath(), file.toPath());
+		library().save(file, "new \u00e8");
+		assertEquals("old", new String(java.nio.file.Files.readAllBytes(link.toPath()), "UTF-8"));
+		assertEquals("new \u00e8", new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8"));
+	}
+
+	@Test
 	public void cursorSelectionAndIndentation() {
 		TemplateExpander.Result result = TemplateExpander.expand("<b>${selection}</b>\n${cursor}end",
 				new TemplateExpander.Context().selection("word").indent("\t"));
@@ -166,6 +177,87 @@ public class TemplatesTest {
 
 	// ------------------------------------------------------------------ palette (real window, never waits for a person)
 
+	private static void enter(TemplatePalette palette, String text) {
+		palette.field.setText(text);
+		palette.field.getActionMap().get("tplEnter").actionPerformed(new ActionEvent(palette.field, 0, null));
+	}
+
+	private static void call(TemplatePalette palette, String method) {
+		try {
+			java.lang.reflect.Method m = TemplatePalette.class.getDeclaredMethod(method);
+			m.setAccessible(true);
+			m.invoke(palette);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	private String content(String name) {
+		try {
+			return new String(Files.readAllBytes(new File(tmp.getRoot(), name).toPath()), StandardCharsets.UTF_8);
+		} catch (java.io.IOException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	/** A template is never lost by one wrong key: an existing one is not replaced by a rename, and delete and overwrite ask first */
+	@Test
+	public void thePaletteRenamesOverwritesAndDeletesOnlyWhenConfirmed() throws Exception {
+		Assume.assumeFalse(GraphicsEnvironment.isHeadless());
+		write("one.txt", "1");
+		write("two.sql", "2");
+		TemplateLibrary library = library();
+		JFrame[] frame = new JFrame[1];
+		try {
+			SwingUtilities.invokeAndWait(() -> {
+				frame[0] = new JFrame();
+				RSyntaxTextArea area = new RSyntaxTextArea("text", 5, 30);
+				frame[0].add(area);
+				frame[0].pack();
+				TemplatePalette.showInsert(area, library, null, "page.txt");
+				TemplatePalette palette = TemplatePalette.current;
+				palette.field.setText("one");
+				call(palette, "startRename");
+				enter(palette, "two.sql");
+				assertEquals("2", content("two.sql"));
+				assertEquals("1", content("one.txt"));
+				enter(palette, "a/b:c");
+				assertEquals("1", content("one.txt"));
+				enter(palette, "One.txt");
+				assertEquals("1", content("One.txt"));
+				assertTrue(java.util.Arrays.asList(tmp.getRoot().list()).contains("One.txt"));
+
+				palette.field.setText("two");
+				call(palette, "deleteSelected");
+				assertTrue("asked first", new File(tmp.getRoot(), "two.sql").exists());
+				palette.field.setText("one");
+				call(palette, "deleteSelected");
+				assertTrue("the confirmation was for the other one", new File(tmp.getRoot(), "One.txt").exists());
+				call(palette, "deleteSelected");
+				assertFalse(new File(tmp.getRoot(), "One.txt").exists());
+				assertTrue(new File(tmp.getRoot(), "two.sql").exists());
+				palette.dispose();
+
+				area.selectAll();
+				TemplatePalette.showSaveSelection(area, library, null, "");
+				palette = TemplatePalette.current;
+				enter(palette, "two.sql");
+				assertEquals("asked first", "2", content("two.sql"));
+				palette.field.getActionMap().get("tplEnter").actionPerformed(new ActionEvent(palette.field, 0, null));
+				assertEquals("text", content("two.sql"));
+			});
+		} finally {
+			SwingUtilities.invokeAndWait(() -> {
+				if (TemplatePalette.current != null) {
+					TemplatePalette.current.dispose();
+				}
+				if (frame[0] != null) {
+					frame[0].dispose();
+				}
+			});
+		}
+	}
+
 	@Test
 	public void paletteReplacesTheWordBeforeTheCaretAndSavesTheSelection() throws Exception {
 		Assume.assumeFalse(GraphicsEnvironment.isHeadless());
@@ -213,6 +305,17 @@ public class TemplatesTest {
 					frame[0].dispose();
 				}
 			});
+		}
+	}
+
+	@Test
+	public void aTemplateOfAnotherProgramKeepsItsAccents() throws Exception {
+		String text = "perch\u00e9 citt\u00e0\nfine";
+		for (String encoding : new String[] { "windows-1252", "UTF-8", "UTF-16LE", "UTF-16BE" }) {
+			File source = new File(tmp.newFolder(), "t.txt");
+			Files.write(source.toPath(), ((encoding.startsWith("UTF-16") ? "\uFEFF" : "") + text).getBytes(encoding));
+			assertEquals(encoding, text, library().read(new Template(source)));
+			assertEquals(encoding, text, library().read(library().importFile(source)));
 		}
 	}
 }

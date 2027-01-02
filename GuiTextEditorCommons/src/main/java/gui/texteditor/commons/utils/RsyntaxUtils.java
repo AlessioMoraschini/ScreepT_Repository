@@ -23,11 +23,17 @@ import java.awt.Component;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import javax.swing.JOptionPane;
@@ -39,6 +45,7 @@ import org.apache.log4j.Logger;
 import org.fife.rsta.ui.RComboBoxModel;
 import org.fife.rsta.ui.UIUtil;
 import org.fife.rsta.ui.search.RegexAwareComboBox;
+import org.fife.ui.autocomplete.AutoCompletion;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.Style;
 import org.fife.ui.rsyntaxtextarea.SyntaxScheme;
@@ -51,13 +58,22 @@ import org.fife.ui.rsyntaxtextarea.spell.SpellingParser;
 
 import gui.commons.utils.ImageWorkerExtended;
 import resources.GeneralConfig;
+import various.common.light.files.FileWorker;
 import various.common.light.files.CustomFileFilters;
 import various.common.light.files.FileVarious;
 import various.common.light.files.om.FileNamed;
 import various.common.light.gui.dialogs.msg.JOptionHelper;
-import various.common.light.utility.string.StringWorker;
 
 public class RsyntaxUtils {
+
+	/** First of the colors that stand for "not set" while a theme is written */
+	private static final int NOT_SET = 0xFD01C0;
+	/** The colors that a theme file can be without; only for the first one the whole element goes, it has nothing else */
+	private static final List<String> OPTIONAL_COLORS = Arrays.asList("tabLineColor", "selectionFG", "matchedBracketBG", "currentLineNumberColor",
+			"foldIndicatorArmedFG", "armedFoldBG");
+
+	/** Client property of a text area: its word completion */
+	private static final String AUTO_COMPLETION = "screept.autoCompletion";
 
 	// RsyntaxUtils logger creation
 	static Logger logger = Logger.getLogger(RsyntaxUtils.class);
@@ -101,29 +117,89 @@ public class RsyntaxUtils {
 		return theme;
 	}
 
+	/**
+	 * {@link Theme#save} cannot write a color that is not set, and most themes have one (no tab lines, no fill of the brackets...). Where
+	 * the format lets it be missing, it is written with a mark that is then taken away; elsewhere it becomes the color it lies on,
+	 * which looks the same. The theme given is not changed.
+	 */
+	public static void writeTheme(Theme theme, OutputStream out) throws IOException {
+		List<Field> notSet = new ArrayList<Field>();
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		String[] marks = new String[OPTIONAL_COLORS.size()];
+		Color gutter = theme.gutterBackgroundColor == null ? theme.bgColor : theme.gutterBackgroundColor;
+		try {
+			for (Field field : Theme.class.getFields()) {
+				if (field.getType() != Color.class || field.get(theme) != null) {
+					continue;
+				}
+				notSet.add(field);
+				int optional = OPTIONAL_COLORS.indexOf(field.getName());
+				if (optional >= 0) {
+					field.set(theme, new Color(NOT_SET + optional));
+					marks[optional] = " \\w+=\"[#$]?" + Integer.toHexString(NOT_SET + optional) + "\"";
+				} else if (field.getName().equals("hyperlinkFG")) {
+					field.set(theme, theme.scheme.getStyle(Token.IDENTIFIER).foreground);
+				} else {
+					field.set(theme, field.getName().matches("(gutter|line|fold).*") ? gutter : theme.bgColor);
+				}
+			}
+			theme.save(bytes);
+		} catch (IllegalAccessException | RuntimeException e) {
+			throw new IOException("Cannot write the theme", e);
+		} finally {
+			for (Field field : notSet) {
+				try {
+					field.set(theme, null);
+				} catch (IllegalAccessException e) {
+					throw new IllegalStateException(e);
+				}
+			}
+		}
+		String xml = new String(bytes.toByteArray(), StandardCharsets.ISO_8859_1); // one byte, one character: the rest stays as it is
+		for (int i = 0; i < marks.length; i++) {
+			if (marks[i] != null) {
+				xml = xml.replaceAll(i == 0 ? "<tabLine" + marks[i] + "/>\\s*" : marks[i], "");
+			}
+		}
+		out.write(xml.getBytes(StandardCharsets.ISO_8859_1));
+	}
+
 	public static boolean saveThemeToFile(Theme theme, File outputFile) {
 
 		logger.info("Saving xml style to file: " + outputFile);
 
-		FileOutputStream outputStream = null;
 		boolean result = false;
 
 		try {
-			outputStream = new FileOutputStream(outputFile);
-			theme.save(outputStream);
+			FileWorker.saveSafely(outputFile, out -> writeTheme(theme, out));
 			result = true;
 			logger.info("Xml style saved to to file: " + outputFile);
 
 		} catch (Exception e) {
 			logger.error("Cannot save theme to file: " + outputFile, e);
-
-		} finally {
-			try {
-				outputStream.close();
-			} catch (Exception e) {}
 		}
 
 		return result;
+	}
+
+	/** The theme with this font from the start: its own one, set and taken away, makes the area measure every line of the document twice */
+	private static void applyWithFont(Theme theme, RSyntaxTextArea textArea, Font font) {
+		SyntaxScheme scheme = theme.scheme;
+		for (int i = 0; i < scheme.getStyleCount(); i++) { // as the area does when its font changes
+			Style style = scheme.getStyle(i);
+			if (style != null && style.font != null && style.font.getFamily().equals(theme.baseFont.getFamily())
+					&& style.font.getSize2D() == theme.baseFont.getSize2D()) {
+				style.font = font.deriveFont(style.font.getStyle());
+			}
+		}
+		theme.baseFont = font;
+		theme.apply(textArea);
+	}
+
+	private static void restoreFont(RSyntaxTextArea textArea, Font font) {
+		if (!font.equals(textArea.getFont())) { // a theme applied only in part
+			textArea.setFont(font);
+		}
 	}
 
 	/** The line numbers follow the size of the text, smaller than it and never huge: the same after a theme, a zoom or a change of tab */
@@ -155,11 +231,11 @@ public class RsyntaxUtils {
 			if (new File(themeFilePath).exists()) {
 				inputStream = new FileInputStream(themeFilePath);
 				theme = Theme.load(inputStream);
-				theme.apply(textArea);
+				applyWithFont(theme, textArea, backup);
 			} else {
 				theme = Theme.load(textArea.getClass().getResourceAsStream(themeFilePath));
 				if (theme != null) {
-					theme.apply(textArea);
+					applyWithFont(theme, textArea, backup);
 				}
 			}
 		} catch (Exception ioe) {
@@ -178,7 +254,7 @@ public class RsyntaxUtils {
 				inputStream.close();
 			} catch (Exception e) {}
 
-			textArea.setFont(backup);
+			restoreFont(textArea, backup);
 			fitLineNumbers(textArea); // the theme gives them a size of its own
 			textArea.revalidate();
 			logger.info("changeStyleViaThemeXml (File) -> Style applied in " + String.valueOf(System.currentTimeMillis() - startTime) + " ms");
@@ -229,9 +305,10 @@ public class RsyntaxUtils {
 		}
 		Font backup = textArea.getFont();
 		try {
-			inputStream = StringWorker.stringToInputStream(sourceRawXml);
+			// before the declaration there can be a BOM, which the XML reader would refuse; the themes are UTF-8 whatever the charset in use
+			inputStream = new ByteArrayInputStream(sourceRawXml.substring(Math.max(0, sourceRawXml.indexOf('<'))).getBytes(StandardCharsets.UTF_8));
 			Theme theme = Theme.load(inputStream);
-			theme.apply(textArea);
+			applyWithFont(theme, textArea, backup);
 		} catch (Exception ioe) {
 			logger.error("An error occurred during read, closing streams", ioe);
 		} finally {
@@ -239,12 +316,24 @@ public class RsyntaxUtils {
 				inputStream.close();
 			} catch (Exception e) {
 			}
-			textArea.setFont(backup);
+			restoreFont(textArea, backup);
 			fitLineNumbers(textArea); // the theme gives them a size of its own
 			textArea.revalidate();
 			logger.info("changeStyleViaThemeXmlString (Cached) -> Style applied in " + String.valueOf(System.currentTimeMillis() - startTime) + " ms");
 		}
 
+	}
+
+	/**
+	 * Takes the word completion away from a text area that is closed or gets another one. A completion listens to the look and feel
+	 * until it is uninstalled: without this the area, its text and its tab stay in memory for the whole session.
+	 */
+	public static void removeAutoCompletion(RSyntaxTextArea textArea) {
+		Object installed = textArea.getClientProperty(AUTO_COMPLETION);
+		if (installed instanceof AutoCompletion) {
+			((AutoCompletion) installed).uninstall();
+		}
+		textArea.putClientProperty(AUTO_COMPLETION, null);
 	}
 
 	public static boolean addAutoCompletion(RSyntaxTextArea textArea, String wordlistFilePath) {
@@ -255,8 +344,10 @@ public class RsyntaxUtils {
 
 		File wordlist = new File(wordlistFilePath);
 		if (textArea != null && wordlist.exists()) {
+			removeAutoCompletion(textArea);
 			AutoComplete autoComplete = new AutoComplete(textArea);
 			autoComplete.installGrammar(wordlistFilePath);
+			textArea.putClientProperty(AUTO_COMPLETION, autoComplete.ac);
 			return true;
 		} else {
 			return false;

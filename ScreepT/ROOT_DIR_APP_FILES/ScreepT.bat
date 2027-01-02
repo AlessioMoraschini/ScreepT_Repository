@@ -7,15 +7,19 @@ cd /d "%SR%Application"
 if not exist ScreepT_Launcher.jar goto nojar
 
 set "JAVA_EXE="
-call :check "%SR%jre\bin\java.exe"
+rem the path goes in a variable, never as an argument: "call" would change a %% or a ^^ in it
+set "JC=%SR%jre\bin\java.exe"
+call :check
 if defined JAVA_EXE goto run
 if "%SCREEPT_FORCE_NO_JAVA%"=="1" goto nojava
-if defined JAVA_HOME call :check "%JAVA_HOME%\bin\java.exe"
+set "JC=%JAVA_HOME%\bin\java.exe"
+if defined JAVA_HOME call :check
 if defined JAVA_EXE goto run
 rem the first Java of the PATH without starting "where", which is slower
-for %%p in (java.exe) do if not "%%~$PATH:p"=="" call :check "%%~$PATH:p"
+for %%p in (java.exe) do set "JC=%%~$PATH:p"
+if defined JC call :check
 if defined JAVA_EXE goto run
-for /f "delims=" %%p in ('where java.exe 2^>nul') do if not defined JAVA_EXE call :check "%%p"
+for /f "delims=" %%p in ('where java.exe 2^>nul') do if not defined JAVA_EXE set "JC=%%p" & call :check
 if defined JAVA_EXE goto run
 goto nojava
 
@@ -30,16 +34,17 @@ if errorlevel 1 goto error
 exit /b 0
 
 :check
-rem sets JAVA_EXE to %1 when it is a Java 8 or newer
+rem sets JAVA_EXE to JC when it is a Java 8 or newer
 set "JV="
 set "JA="
 set "JB="
 set "JM="
-if not exist "%~1" exit /b 1
+if not exist "%JC%" exit /b 1
+for %%i in ("%JC%") do set "JD=%%~dpi"
 rem the "release" file beside Java tells the version without starting it
-if exist "%~dp1..\release" for /f "usebackq tokens=1,2 delims==" %%a in ("%~dp1..\release") do if "%%a"=="JAVA_VERSION" set "JV=%%~b"
+if exist "%JD%..\release" for /f "usebackq tokens=1,2 delims==" %%a in ("%JD%..\release") do if "%%a"=="JAVA_VERSION" set "JV=%%~b"
 if defined JV goto parse
-"%~1" -version 2>"%TEMP%\screept_jv.txt"
+"%JC%" -version 2>"%TEMP%\screept_jv.txt"
 for /f "tokens=3" %%v in ('findstr /i /c:"version" "%TEMP%\screept_jv.txt"') do if not defined JV set "JV=%%~v"
 del "%TEMP%\screept_jv.txt" 2>nul
 if not defined JV exit /b 1
@@ -49,14 +54,14 @@ set "JM=%JA%"
 if "%JA%"=="1" set "JM=%JB%"
 if not defined JM exit /b 1
 if %JM% LSS 8 exit /b 1
-set "JAVA_EXE=%~1"
+set "JAVA_EXE=%JC%"
 exit /b 0
 
 :nojava
 echo.
 echo ScreepT needs Java 8 or newer, but no compatible Java was found on this PC.
 echo Java 21 (Eclipse Temurin, free, about 50 MB) can be downloaded into the ScreepT folder:
-echo %SR%jre
+echo "%SR%jre"
 echo It is not installed system wide and needs no administrator rights.
 echo.
 choice /c YN /m "Download it now"
@@ -65,7 +70,8 @@ echo.
 echo Downloading, please wait...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%SR%ScreepT_JavaSetup.ps1" -Root "%SR:~0,-1%"
 if errorlevel 1 goto dlfail
-call :check "%SR%jre\bin\java.exe"
+set "JC=%SR%jre\bin\java.exe"
+call :check
 if defined JAVA_EXE goto run
 
 :dlfail

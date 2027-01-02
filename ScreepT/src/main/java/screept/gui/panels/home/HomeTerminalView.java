@@ -43,6 +43,7 @@ import screept.gui.panels.home.HomeTerminalSession.Line;
 
 import various.common.light.i18n.I18n;
 import various.common.light.gui.Fonts;
+import various.common.light.gui.ShortcutKeys;
 
 /**
  * Console drawn over the animated home page. It shows the {@link HomeTerminalSession} and collects the keyboard while
@@ -422,7 +423,8 @@ public final class HomeTerminalView {
 		if (c < 32 || c == 127 || c == KeyEvent.CHAR_UNDEFINED) {
 			return false;
 		}
-		if ((e.isControlDown() || e.isAltDown() || e.isMetaDown()) && !e.isAltGraphDown()) {
+		boolean option = ShortcutKeys.IS_MAC && !e.isControlDown() && !e.isMetaDown(); // it writes @ # [ ] on many keyboards
+		if ((e.isControlDown() || e.isAltDown() || e.isMetaDown()) && !option && !e.isAltGraphDown() && !ShortcutKeys.isAltGrCharacter(e)) {
 			return false;
 		}
 		touch();

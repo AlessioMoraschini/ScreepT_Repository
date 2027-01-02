@@ -1077,7 +1077,6 @@ public final class DiskUsageFrame extends JFrame {
 		JToggleButton button = new JToggleButton(text);
 		button.putClientProperty("JButton.buttonType", "toolBarButton");
 		button.setFont(ToolStyle.font(-1f, Font.PLAIN));
-		button.setFocusable(false);
 		button.setToolTipText(I18n.t("diskusage.unit_tip"));
 		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		return button;

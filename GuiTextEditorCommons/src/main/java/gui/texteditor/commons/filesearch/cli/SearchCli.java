@@ -422,6 +422,9 @@ public final class SearchCli {
 		return args;
 	}
 
+	/** A whole disk has hundreds of folders of the system that nobody can open */
+	private static final int MAX_FAILURES_SHOWN = 10;
+
 	static int run(String[] args, OutputStream rawOut, PrintStream err) {
 		silenceLogging();
 		Options o;
@@ -482,8 +485,10 @@ public final class SearchCli {
 			double seconds = nanos / 1e9;
 			if (stats.failures.isEmpty())
 				appendStats(nanos, stats, engine.searchMethod(), o);
-			for (String failure : stats.failures)
+			for (String failure : stats.failures.subList(0, Math.min(MAX_FAILURES_SHOWN, stats.failures.size())))
 				err.println("scpt search: " + failure);
+			if (stats.failures.size() > MAX_FAILURES_SHOWN)
+				err.println("scpt search: " + (stats.failures.size() - MAX_FAILURES_SHOWN) + " more files or folders could not be read");
 
 			if (o.stats) {
 				err.println(String.format(java.util.Locale.ROOT,

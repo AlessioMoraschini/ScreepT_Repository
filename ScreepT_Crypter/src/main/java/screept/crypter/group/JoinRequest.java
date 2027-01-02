@@ -59,7 +59,7 @@ public final class JoinRequest {
 	}
 
 	public static JoinRequest create(byte[] groupId, byte[] identity, GroupKeys keys, String name, boolean wantHistory) throws IOException {
-		String shown = name == null ? "" : name.length() > MAX_NAME ? name.substring(0, MAX_NAME) : name;
+		String shown = name == null ? "" : ShownName.cut(name, MAX_NAME);
 		byte[] part = body(groupId, identity, keys.signPublic(), keys.boxPublic(), shown, wantHistory);
 		byte[] signature = keys.sign(part);
 		ByteArrayOutputStream out = new ByteArrayOutputStream();

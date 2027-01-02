@@ -20,6 +20,7 @@ package gui.texteditor.commons.om;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -38,8 +39,10 @@ public final class DiskStamp {
 	private final long modified;
 	/** Null when the file is too big or cannot be read */
 	private final byte[] hash;
+	private final long maxHashed;
 
-	private DiskStamp(File file) {
+	private DiskStamp(File file, long maxHashed) {
+		this.maxHashed = maxHashed;
 		length = file.length();
 		modified = file.lastModified();
 		hash = hash(file);
@@ -47,7 +50,12 @@ public final class DiskStamp {
 
 	/** @return null if there is no such file */
 	public static DiskStamp of(File file) {
-		return file != null && file.isFile() ? new DiskStamp(file) : null;
+		return file != null && file.isFile() ? new DiskStamp(file, MAX_HASHED_BYTES) : null;
+	}
+
+	/** The content is compared whatever the size is: for a file that is read only now and then */
+	public static DiskStamp ofAnySize(File file) {
+		return file != null && file.isFile() ? new DiskStamp(file, Long.MAX_VALUE) : null;
 	}
 
 	/** True if the file has still the same content (a new date alone is not a change) */
@@ -58,12 +66,17 @@ public final class DiskStamp {
 		return file.lastModified() == modified || hash != null && Arrays.equals(hash, hash(file));
 	}
 
-	private static byte[] hash(File file) {
-		if (file.length() > MAX_HASHED_BYTES) {
+	private byte[] hash(File file) {
+		if (file.length() > maxHashed) {
 			return null;
 		}
-		try {
-			return MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file.toPath()));
+		try (InputStream in = Files.newInputStream(file.toPath())) {
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			byte[] buffer = new byte[64 * 1024];
+			for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) {
+				digest.update(buffer, 0, read);
+			}
+			return digest.digest();
 		} catch (IOException | GeneralSecurityException e) {
 			return null;
 		}

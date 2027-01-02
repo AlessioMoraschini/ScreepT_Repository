@@ -53,12 +53,29 @@ final class CrypterBatchOutcome {
 		}
 	}
 
+	/** Files completely processed: their results are good even when others failed */
+	int succeeded() {
+		return total - failed.size();
+	}
+
 	boolean isInterrupted() {
 		return interrupted;
 	}
 
 	CrypterResultDTO result() {
 		return new CrypterResultDTO(total > 0 && failed.isEmpty(), interrupted);
+	}
+
+	/** The files of an encrypted folder that are not in the result, for a warning */
+	String skippedReport() {
+		StringBuilder out = new StringBuilder(I18n.fmt("crypter.skipped_files", report.skipped.size()));
+		for (int i = 0; i < Math.min(report.skipped.size(), MAX_LISTED); i++) {
+			out.append("\n  - ").append(report.skipped.get(i));
+		}
+		if (report.skipped.size() > MAX_LISTED) {
+			out.append("\n  ... +").append(report.skipped.size() - MAX_LISTED);
+		}
+		return out.toString();
 	}
 
 	/** The files that failed and why, to append to the error message; empty when there is nothing to add */

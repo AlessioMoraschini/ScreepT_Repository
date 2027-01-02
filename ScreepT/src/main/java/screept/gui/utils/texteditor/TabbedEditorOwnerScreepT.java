@@ -57,6 +57,7 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 	public void doAfterFileLoad() {
 //		txtUtils.applySelectedTheme();
 		txtUtils.refreshMessageAndTabTooltip("[File loaded]");
+		textEditor.openedByUser(textEditor.getCurrentTabEditor().loadedTabObj.loadedFile);
 	}
 
 	@Override
@@ -77,6 +78,11 @@ public class TabbedEditorOwnerScreepT implements ITabbedEditorOwner{
 	@Override
 	public java.util.List<gui.texteditor.commons.tabbededitor.CustomTabbedEditor> getAllEditors() {
 		return textEditor.tabbedEditorsList;
+	}
+
+	@Override
+	public void activateEditor(gui.texteditor.commons.tabbededitor.CustomTabbedEditor editor) {
+		textEditor.tabSplit.activate(editor);
 	}
 
 	@Override

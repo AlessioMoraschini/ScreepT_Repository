@@ -107,7 +107,10 @@ public final class LinkSessionManager implements Closeable {
 		default void messageReceived(LinkContact contact, String text, long timeMillis) {
 		}
 
-		/** The texts told up to now should be safe on disk when this returns: the server is about to delete its copy. Never on the screen thread. */
+		/**
+		 * The texts and files told up to now should be safe on disk when this returns: who sent them is about to be told that they arrived,
+		 * or the server to delete its copy. An exception = they are not: nothing is confirmed, and it is asked again. Never on the screen thread.
+		 */
 		default void messagesStored() {
 		}
 
@@ -345,7 +348,7 @@ public final class LinkSessionManager implements Closeable {
 		final List<LinkContact.Sent> unacked = new ArrayList<LinkContact.Sent>();
 		int txCount;
 		final Object sendLock = new Object();
-		volatile int rxCount;
+		final LinkContact.Came came;
 		/** The contact said its level, or showed that its version never does. Until then nobody knows if it confirms the texts it gets. */
 		private volatile boolean levelKnown;
 		/** The contact knows letters: texts travel with their id, and can also be left at the server */
@@ -353,7 +356,13 @@ public final class LinkSessionManager implements Closeable {
 		/** An old version: what it got will never be known. */
 		volatile boolean neverConfirms;
 		volatile boolean ackWaiting;
+		/** What came could not be saved, and it will be tried again */
+		volatile boolean storeAgain;
+		/** Another line took its place: it hands over nothing more */
+		volatile boolean over;
 		private boolean settled;
+		/** The line whose place this one took, until it is settled */
+		private volatile Session before;
 		private final java.util.ArrayDeque<Runnable> replies = new java.util.ArrayDeque<Runnable>();
 		private boolean replying;
 		final Map<Integer, Incoming> incoming = new HashMap<Integer, Incoming>();
@@ -371,6 +380,7 @@ public final class LinkSessionManager implements Closeable {
 			} catch (CryptoException e) {
 				throw new IllegalStateException(e); // only before the end of the handshake
 			}
+			this.came = new LinkContact.Came(tag);
 		}
 
 		/** Something passed: who writes keeps the line, the rest only for the time it takes */
@@ -470,6 +480,9 @@ public final class LinkSessionManager implements Closeable {
 	private final LinkListener listener;
 	private final Object lock = new Object();
 	private final Map<String, PendingInvite> invites = new LinkedHashMap<String, PendingInvite>();
+	private final Object closeLock = new Object();
+	/** Closing: see {@link #stopTaking} */
+	private volatile boolean deaf;
 	private final Map<String, Session> sessions = new LinkedHashMap<String, Session>();
 	private final Set<String> dialing = new HashSet<String>();
 	private final ExecutorService executor = Executors.newCachedThreadPool(daemons("SCPT-Link worker"));
@@ -520,7 +533,14 @@ public final class LinkSessionManager implements Closeable {
 			}
 		});
 		listener.start();
-		this.groups = new LinkGroups(me, new File(storeFile.getAbsoluteFile().getParentFile(), "link-groups.scpt"), this, events);
+		try {
+			this.groups = new LinkGroups(me, new File(storeFile.getAbsoluteFile().getParentFile(), "link-groups.scpt"), this, events);
+		} catch (IOException e) {
+			closeQuietly(listener); // the port is free for the next try
+			scheduler.shutdownNow();
+			executor.shutdownNow();
+			throw e;
+		}
 		scheduler.scheduleWithFixedDelay(this::pingAll, PING_SECONDS, PING_SECONDS, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(this::reconnectAll, 1, RECONNECT_SECONDS, TimeUnit.SECONDS);
 		LinkServerClient server = serverClient();
@@ -582,6 +602,23 @@ public final class LinkSessionManager implements Closeable {
 
 	boolean isClosed() {
 		return closed;
+	}
+
+	/**
+	 * From now on texts and files that come are neither handed over nor confirmed: who sent them, or the server, keeps them for the next
+	 * time. What was handed over before is all out when this returns, and can be saved.
+	 */
+	public void stopTaking() {
+		deaf = true;
+		for (LinkContact c : contacts()) {
+			if (c.holdArriving()) { // one that was being handed over ends first
+				c.arriving.unlock();
+			}
+		}
+	}
+
+	boolean takesNothing() {
+		return deaf;
 	}
 
 	/** How many invites of ours can still be used */
@@ -1454,6 +1491,7 @@ public final class LinkSessionManager implements Closeable {
 				session.close(false);
 				return;
 			}
+			session.before = old;
 			sessions.put(contact.id(), session);
 			if (!initiator) {
 				synchronized (contact) {
@@ -1467,10 +1505,14 @@ public final class LinkSessionManager implements Closeable {
 		}
 		if (old != null) {
 			old.close(false);
-			settle(old);
+			settleAll(old);
+			session.before = null;
 		}
 		synchronized (contact.queue) {
-			contact.onLine = session.unacked;
+			if (!session.settled) { // else another line has taken its place meanwhile, and that is the one to look at
+				contact.onLine = session.unacked;
+				contact.onLineTag = session.tag;
+			}
 		}
 		boolean clean = false;
 		boolean failed = false;
@@ -1582,13 +1624,9 @@ public final class LinkSessionManager implements Closeable {
 			contact.setState(LinkContact.State.ONLINE);
 		}
 		events.stateChanged(contact);
-		byte[] lastTag;
-		int lastCount;
-		synchronized (contact.queue) {
-			lastTag = contact.rxTag;
-			lastCount = contact.rxCount;
-		}
-		connection.send(SecureLink.TYPE_ACK, ackFrame(lastTag, lastCount)); // what arrived last time: the rest is sent again
+		stored(contact); // if it cannot be, the count stays at what is safe: what is here already is not shown twice
+		LinkContact.Came last = contact.came;
+		connection.send(SecureLink.TYPE_ACK, ackFrame(last.tag, last.stored)); // what arrived last time: the rest is sent again
 		sendAddress(session, false);
 		// the rest apart: listing the network cards takes seconds on some PCs, and this is the thread that reads what the contact writes
 		try {
@@ -1608,18 +1646,36 @@ public final class LinkSessionManager implements Closeable {
 		groups.sessionStarted(contact, session);
 	}
 
+	/**
+	 * Also the lines that this one replaced: its thread may still be waiting for the end of them. What left there was written before, and
+	 * nothing may leave on a new line until it is back among what waits.
+	 */
+	private void settleAll(Session session) {
+		Session before = session.before;
+		if (before != null) {
+			settleAll(before);
+		}
+		settle(session);
+	}
+
 	/** What left and was not confirmed goes back among what waits; what arrived is remembered for the next session. Once per session. */
 	private void settle(Session session) {
 		LinkContact contact = session.contact;
+		session.over = true;
+		if (contact.holdArriving()) { // a text being handed over now ends first, and is counted: or it would come again on the next line
+			contact.arriving.unlock();
+		}
 		synchronized (session.sendLock) { // a text being sent now ends first
 			synchronized (contact.queue) {
 				if (session.settled) {
 					return;
 				}
 				session.settled = true;
-				if (session.rxCount > 0) {
-					contact.rxTag = session.tag;
-					contact.rxCount = session.rxCount;
+				if (session.came.all > 0) {
+					contact.came = session.came;
+					if (session.came.all > session.came.stored) {
+						contact.unstored = true; // a save that ran while the line was replaced has not seen these
+					}
 				}
 				if (!session.unacked.isEmpty()) {
 					contact.doubt.clear();
@@ -1656,6 +1712,7 @@ public final class LinkSessionManager implements Closeable {
 				changed = false;
 				while (!session.unacked.isEmpty() && session.unacked.get(0).last <= count) {
 					session.unacked.remove(0);
+					mail.changed();
 				}
 			} else {
 				// the first word of the session: how much of the previous one arrived
@@ -1708,17 +1765,56 @@ public final class LinkSessionManager implements Closeable {
 
 	/** Confirms the texts that arrived, all in one when they come fast. */
 	private void confirmText(Session session) {
-		session.rxCount++;
+		session.came.all++;
 		if (!session.ackWaiting && session.contact.peerLevel() >= LinkFiles.LEVEL_ACK) {
 			session.ackWaiting = true;
-			session.reply(() -> {
-				session.ackWaiting = false;
-				try {
-					session.connection.send(SecureLink.TYPE_ACK, ackFrame(session.tag, session.rxCount));
-				} catch (IOException | CryptoException e) {
-					session.close(false);
-				}
-			});
+			session.reply(() -> confirmTexts(session));
+		}
+	}
+
+	private static final int STORE_AGAIN_SECONDS = 5;
+
+	/** What comes while this batch is being saved goes in the next one */
+	private void confirmTexts(Session session) {
+		session.ackWaiting = false;
+		int count = session.came.all;
+		if (!stored(session.contact)) {
+			session.ackWaiting = true; // what comes meanwhile goes with the next try
+			if (session.storeAgain) {
+				return; // one timer
+			}
+			session.storeAgain = true;
+			try {
+				scheduler.schedule(() -> session.reply(() -> {
+					session.storeAgain = false;
+					if (!session.closing) {
+						confirmTexts(session);
+					}
+				}), STORE_AGAIN_SECONDS, TimeUnit.SECONDS);
+			} catch (java.util.concurrent.RejectedExecutionException e) {
+				// closing: they are sent again the next time
+			}
+			return;
+		}
+		try {
+			session.connection.send(SecureLink.TYPE_ACK, ackFrame(session.tag, count));
+		} catch (IOException | CryptoException e) {
+			session.close(false);
+		}
+	}
+
+	/** @return false when what this contact sent could not be saved */
+	private boolean stored(LinkContact contact) {
+		synchronized (contact.storing) { // another session of this contact waits to know how it went
+			if (!contact.unstored) {
+				return true;
+			}
+			contact.unstored = false; // what comes from now on is not in this save
+			if (stored()) {
+				return true;
+			}
+			contact.unstored = true;
+			return false;
 		}
 	}
 
@@ -1803,15 +1899,24 @@ public final class LinkSessionManager implements Closeable {
 			switch (frame.type) {
 			case SecureLink.TYPE_TEXT:
 				contact.seenAt(System.currentTimeMillis());
-				events.messageReceived(contact, clean(new String(frame.data, StandardCharsets.UTF_8)), System.currentTimeMillis());
-				confirmText(session);
+				contact.arriving.lock();
+				try {
+					if (deaf || session.over) {
+						break;
+					}
+					events.messageReceived(contact, clean(new String(frame.data, StandardCharsets.UTF_8)), System.currentTimeMillis());
+					contact.unstored = true;
+					confirmText(session);
+				} finally {
+					contact.arriving.unlock();
+				}
 				mail.active();
 				break;
 			case SecureLink.TYPE_NOTE:
 				contact.seenAt(System.currentTimeMillis());
 				LinkLetter.Note note = LinkLetter.Note.of(frame.data);
-				if (note != null) {
-					noteArrived(contact, note, Long.MAX_VALUE);
+				if (note == null ? deaf : !noteArrived(contact, note, Long.MAX_VALUE)) {
+					break;
 				}
 				confirmText(session);
 				mail.active();
@@ -1838,9 +1943,13 @@ public final class LinkSessionManager implements Closeable {
 					session.pongs++;
 				} else { // it asks whether we are really here
 					session.reply(() -> {
+						if (deaf) {
+							session.close(false); // a file was not taken: who sends it sees that the line ended, and keeps it
+						}
 						if (session.closing) {
 							return; // it must not count on this line: the goodbye is on its way
 						}
+						stored(contact); // it may be asking for a file it has just sent
 						try {
 							session.connection.send(SecureLink.TYPE_PING, new byte[0]);
 						} catch (IOException | CryptoException e) {
@@ -1897,7 +2006,14 @@ public final class LinkSessionManager implements Closeable {
 				onFileMeta(session, frame.data);
 				break;
 			case SecureLink.TYPE_FILE_CHUNK:
-				onFileChunk(session, frame.data);
+				contact.arriving.lock();
+				try {
+					if (!deaf) {
+						onFileChunk(session, frame.data);
+					}
+				} finally {
+					contact.arriving.unlock();
+				}
 				break;
 			case SecureLink.TYPE_READY:
 				if (initiator) {
@@ -1991,6 +2107,7 @@ public final class LinkSessionManager implements Closeable {
 		boolean ok = MessageDigest.isEqual(sha256(bytes), in.meta.sha256);
 		events.fileFinished(session.contact, in.meta.id, true, in.meta.name, ok ? bytes : null, ok ? null : LinkFiles.ERR_DAMAGED,
 				System.currentTimeMillis());
+		session.contact.unstored = true;
 	}
 
 	private void abortIncoming(Session session) {
@@ -2334,6 +2451,7 @@ public final class LinkSessionManager implements Closeable {
 					progress.accept(sent);
 				}
 			}
+			waitUntilRead(session);
 		} catch (IOException | CryptoException e) {
 			session.close(false);
 			throw new IOException(e.getMessage(), e);
@@ -2341,6 +2459,22 @@ public final class LinkSessionManager implements Closeable {
 			synchronized (session.incoming) {
 				session.sending--;
 			}
+		}
+	}
+
+	/** Written on a line is not arrived yet: who answers a ping has read all that was before it. On a line that dies in the meantime nobody knows */
+	private static void waitUntilRead(Session session) throws IOException, CryptoException {
+		if (!session.answersPings) {
+			return; // an older version
+		}
+		int before = session.pongs;
+		session.connection.send(SecureLink.TYPE_PING, new byte[] { 1 });
+		long end = System.currentTimeMillis() + SILENCE_MILLIS;
+		while (session.pongs == before && System.currentTimeMillis() < end) {
+			if (session.closing) {
+				throw new IOException(LinkFiles.ERR_INTERRUPTED);
+			}
+			sleep(20);
 		}
 	}
 
@@ -2377,6 +2511,7 @@ public final class LinkSessionManager implements Closeable {
 					}
 				}
 				session.passed(SecureLink.TYPE_TEXT);
+				mail.changed(); // until it is confirmed it is kept on the disk
 				return true;
 			} catch (IOException | CryptoException e) {
 				synchronized (session.contact.queue) {
@@ -2451,24 +2586,67 @@ public final class LinkSessionManager implements Closeable {
 		events.stateChanged(contact);
 	}
 
-	/** A text with its id, from the line or from a letter: shown once. @param at when it was certainly already written */
-	void noteArrived(LinkContact contact, LinkLetter.Note note, long at) {
-		synchronized (contact.arriving) {
+	/** A text with its id, from the line or from a letter: shown once. @param at when it was certainly already written. @return false when it must come again, see {@link #stopTaking} */
+	boolean noteArrived(LinkContact contact, LinkLetter.Note note, long at) {
+		contact.arriving.lock();
+		try {
+			if (deaf) {
+				return false;
+			}
 			if (contact.firstTime(note.id)) {
 				long now = System.currentTimeMillis();
 				events.messageReceived(contact, clean(note.text), at == Long.MAX_VALUE ? now : Math.min(now, Math.max(note.time, now - OLDEST_LETTER_MILLIS)));
+				contact.unstored = true;
 			}
+		} finally {
+			contact.arriving.unlock();
 		}
 		mail.changed();
+		return true;
 	}
 
 	/** The server keeps them 30 days; a clock can be wrong */
 	private static final long OLDEST_LETTER_MILLIS = 31 * 86400000L;
 
-	/** What the letters brought is safe here */
-	void stored() {
-		events.messagesStored();
+	/** Saves what arrived. @return false when it could not: then nobody must be told that it is here */
+	boolean stored() {
+		Map<LinkContact, List<String>> told = new HashMap<LinkContact, List<String>>();
+		for (LinkContact c : contacts()) {
+			List<String> fresh = c.fresh();
+			if (fresh == null) {
+				return false;
+			}
+			told.put(c, fresh);
+		}
+		List<LinkContact.Came> came = new ArrayList<LinkContact.Came>();
+		synchronized (lock) {
+			for (Session s : sessions.values()) {
+				came.add(s.came);
+			}
+		}
+		for (LinkContact c : told.keySet()) {
+			came.add(c.came);
+		}
+		int[] counts = new int[came.size()];
+		for (int i = 0; i < counts.length; i++) {
+			counts[i] = came.get(i).all;
+		}
+		try {
+			events.messagesStored();
+		} catch (RuntimeException e) {
+			return false;
+		}
+		for (Map.Entry<LinkContact, List<String>> e : told.entrySet()) {
+			e.getKey().stored(e.getValue());
+		}
+		for (int i = 0; i < counts.length; i++) {
+			LinkContact.Came one = came.get(i);
+			synchronized (one) {
+				one.stored = Math.max(one.stored, counts[i]);
+			}
+		}
 		persist();
+		return true;
 	}
 
 	/** There is a line on which this contact can be told what arrived */
@@ -3077,16 +3255,19 @@ public final class LinkSessionManager implements Closeable {
 	/** Switching it off also deletes our record at the server, as far as it can be reached */
 	public void setServerAllowed(boolean allowed) {
 		final LinkServerClient previous = serverClient();
+		final boolean knewUs;
 		synchronized (lock) {
 			if (state.serverOff == !allowed) {
 				return;
 			}
 			state.serverOff = !allowed;
+			knewUs = state.serverTold;
+			state.serverTold = false;
 		}
 		persist();
 		serverStatus = "";
 		if (previous != null && !allowed) {
-			forgetMe(previous, serverUrl());
+			forgetMe(previous, serverUrl(), knewUs);
 		} else if (allowed && serverEnabled() && !closed) {
 			executor.execute(() -> {
 				announceHandle();
@@ -3098,7 +3279,7 @@ public final class LinkSessionManager implements Closeable {
 	private static final int FORGET_SECONDS = 30;
 
 	/** Who has no line now would go on leaving letters where we do not look any more: they are told there, then the server forgets us */
-	private void forgetMe(final LinkServerClient server, final String url) {
+	private void forgetMe(final LinkServerClient server, final String url, boolean knewUs) {
 		final List<LinkContact> writing = new ArrayList<LinkContact>();
 		for (LinkContact c : contacts()) {
 			if (c.viaServer() && c.rests() && c.mailOut() != null && !isConnected(c)) {
@@ -3106,8 +3287,8 @@ public final class LinkSessionManager implements Closeable {
 			}
 		}
 		synchronized (lock) {
-			if (state.serverKey == null) {
-				return; // it never knew us
+			if (state.serverKey == null || !knewUs) {
+				return; // it never knew us, and does not have to hear of us now
 			}
 		}
 		executor.execute(() -> {
@@ -3188,8 +3369,11 @@ public final class LinkSessionManager implements Closeable {
 		}
 		final LinkServerClient previous = serverClient();
 		final String previousUrl = serverUrl();
+		final boolean knewUs;
 		synchronized (lock) {
+			knewUs = state.serverTold;
 			if (!u.equals(state.serverUrl)) {
+				state.serverTold = false; // together with the address: the round of the new server can start at once
 				state.serverFast = "";
 				mail.hurry();
 				for (LinkContact c : state.contacts) {
@@ -3205,7 +3389,7 @@ public final class LinkSessionManager implements Closeable {
 		serverStatus = "";
 		if (previous != null && !previousUrl.equals(u)) {
 			// leaving a server (or switching to another): the record there is deleted, as far as it can be reached
-			forgetMe(previous, previousUrl);
+			forgetMe(previous, previousUrl, knewUs);
 		}
 		if (serverEnabled() && !closed) {
 			executor.execute(() -> {
@@ -3429,6 +3613,7 @@ public final class LinkSessionManager implements Closeable {
 
 	private void serverRound() {
 		try {
+			String url = serverUrl();
 			LinkServerClient server = serverClient();
 			ServerIdentity id = serverIdentity();
 			serverToldAt = System.currentTimeMillis();
@@ -3466,6 +3651,17 @@ public final class LinkSessionManager implements Closeable {
 				return;
 			}
 			serverUnused = false;
+			boolean first;
+			synchronized (lock) {
+				if (server == null || state.serverOff || !url.equals(state.serverUrl)) {
+					return; // changed in the meantime: this server must not hear of it, the new one has its own round
+				}
+				first = !state.serverTold;
+				state.serverTold = true;
+			}
+			if (first) {
+				persist();
+			}
 			LinkUpnp mapped = upnp;
 			int port = share ? (mapped != null && mapped.externalPort() > 0 ? mapped.externalPort() : listener.port()) : 0;
 			// the server tells us the address it sees; each contact gets it sealed, readable by that contact only
@@ -3822,10 +4018,7 @@ public final class LinkSessionManager implements Closeable {
 			name = state.profileName;
 			pic = state.profileAvatar;
 		}
-		if (name.isEmpty() && pic == null) {
-			return;
-		}
-		try {
+		try { // also when both are empty: the contact may still have the old ones
 			session.connection.send(SecureLink.TYPE_PROFILE, profileFrame(name, pic));
 		} catch (IOException | CryptoException e) {
 			session.close(false);
@@ -3958,7 +4151,7 @@ public final class LinkSessionManager implements Closeable {
 	/** One line, no control characters, at most {@link #MAX_PROFILE_NAME} characters. */
 	static String cleanName(String name) {
 		String s = screept.crypter.group.ShownName.of(name).replaceAll("\\s+", " ");
-		return s.length() > MAX_PROFILE_NAME ? s.substring(0, MAX_PROFILE_NAME).trim() : s;
+		return screept.crypter.group.ShownName.cut(s, MAX_PROFILE_NAME).trim();
 	}
 
 	public void setAddresses(LinkContact contact, List<String> addresses, String relay) {
@@ -4074,6 +4267,16 @@ public final class LinkSessionManager implements Closeable {
 	/** Says goodbye to everyone and stops listening. The identity belongs to the caller. */
 	@Override
 	public void close() {
+		synchronized (closeLock) { // the window and the end of ScreepT can both ask: the second waits for the first, then there is nothing left
+			if (!executor.isShutdown()) {
+				closeNow();
+			}
+		}
+	}
+
+	private void closeNow() {
+		stopTaking();
+		stored(); // the last ones: or they would come again, and be shown twice, the next time
 		if (!closed) {
 			mail.leaveAll(CLOSE_MILLIS);
 		}
@@ -4084,15 +4287,21 @@ public final class LinkSessionManager implements Closeable {
 			noteInvites();
 			invites.clear();
 		}
+		List<java.util.concurrent.Future<?>> goodbyes = new ArrayList<java.util.concurrent.Future<?>>();
 		for (Session s : all) {
-			s.close(true);
-			settle(s);
+			goodbyes.add(executor.submit(() -> {
+				s.close(true);
+				settleAll(s);
+			}));
 		}
 		closeQuietly(listener);
+		LinkMail.wait(goodbyes, CLOSE_MILLIS); // all together: many dead lines, or a server that does not answer, would take minutes
 		persist();
+		groups.saveAgain();
 		synchronized (lock) {
 			sealed = true;
 		}
+		groups.saveAgain(); // waits for one that was going on: who opens the chat again must read all of it
 		LinkUpnp mapped = upnp;
 		if (mapped != null) {
 			mapped.close(); // a few seconds at most; the lease would expire anyway

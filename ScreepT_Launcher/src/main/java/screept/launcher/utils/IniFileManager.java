@@ -27,6 +27,7 @@ import org.ini4j.InvalidFileFormatException;
 import org.ini4j.Wini;
 
 import screept.launcher.gui.utils.LauncherLoggerUtils;
+import various.common.light.files.FileWorker;
 import various.common.light.utility.string.StringWorker;
 
 public class IniFileManager {
@@ -92,6 +93,13 @@ public class IniFileManager {
 		}
 	}
 
+	/** Changes only the jar to launch, in the file: to be called before it is loaded */
+	public void setConfiguredJar(String jar) throws IOException {
+		Wini ini = new Wini(new File(DEFAULT_INI_PATH));
+		ini.put(INI_APP_OPT, "jarToLaunch", jar);
+		FileWorker.saveSafely(ini.getFile(), ini::store);
+	}
+
 	private static String atLeastSupportedMax(String fromIni) {
 		try {
 			return StringWorker.compareVersions(fromIni, SUPPORTED_MAX_JRE_VERSION) < 0 ? SUPPORTED_MAX_JRE_VERSION : fromIni;
@@ -143,7 +151,7 @@ public class IniFileManager {
 			if (showOnce != null && showOnce.equalsIgnoreCase("true")) {
 				showLauncherOnce = true;
 				iniConfigFile.put(INI_APP_OPT, "flagShowLauncherOnce", "false");
-				iniConfigFile.store();
+				save();
 			}
 			preferredJvm = StringWorker.trimToEmpty(iniConfigFile.get(IniFileManager.INI_JVM_OPT, "preferredJvm"));
 			preferredJvmVersionIfNotSpecified = StringWorker.trimToEmpty(iniConfigFile.get(IniFileManager.INI_JVM_OPT, "preferredJvmVersionIfNotSpecified"));
@@ -192,7 +200,7 @@ public class IniFileManager {
 			JVM_MEMORY_OPTIONS = args;
 			iniConfigFile.put(INI_JVM_OPT, "memoryArgs", args);
 			iniConfigFile.put(INI_JVM_OPT, "memoryDefaultMigrated", "true");
-			iniConfigFile.store();
+			save();
 			logger.info("Maximum memory set once to " + targetMb + " MB: " + args);
 		} catch (Exception e) {
 			logger.error("Cannot apply the default memory", e);
@@ -223,7 +231,7 @@ public class IniFileManager {
 			iniConfigFile.put(INI_JVM_OPT, "memoryArgs", args);
 			iniConfigFile.put(INI_JVM_OPT, "stackSizeArgs", String.valueOf(Math.min(stackMb, DEFAULT_JVM_STACK_MB)));
 			iniConfigFile.put(INI_JVM_OPT, "jvmDefaultsMigrated", "true");
-			iniConfigFile.store();
+			save();
 			logger.info("JVM defaults applied once: " + args + ", stack " + Math.min(stackMb, DEFAULT_JVM_STACK_MB) + " MB");
 		} catch (Exception e) {
 			logger.error("Cannot apply the JVM defaults", e);
@@ -248,10 +256,15 @@ public class IniFileManager {
 			JVM_MEMORY_OPTIONS = args;
 			iniConfigFile.put(INI_JVM_OPT, "memoryArgs", args);
 			iniConfigFile.put(INI_JVM_OPT, "initialMemoryMigrated", "true");
-			iniConfigFile.store();
+			save();
 		} catch (Exception e) {
 			logger.error("Cannot apply the initial memory", e);
 		}
+	}
+
+	/** Never leaves the file cut (full disk): without "jarToLaunch" ScreepT would not start any more */
+	private void save() throws IOException {
+		FileWorker.saveSafely(iniConfigFile.getFile(), iniConfigFile::store);
 	}
 
 	/** True when the launcher must not be shown at this start: hidden by configuration and not asked once by the application */
@@ -271,8 +284,9 @@ public class IniFileManager {
 		
 		if (iniConfigFile != null && iniConfigFile.getFile().exists()) {
 			try {
+				iniConfigFile.load(); // ScreepT can have changed the other values since this launcher was opened
 				iniConfigFile.put(OPT_SECTION, OPT_VAR, OPT_VALUE);
-				iniConfigFile.store();
+				save();
 				OK = true;
 			} catch (IOException e) {
 				OK = false;

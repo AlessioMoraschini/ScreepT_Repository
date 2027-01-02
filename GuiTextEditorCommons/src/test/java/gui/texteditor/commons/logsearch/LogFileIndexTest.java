@@ -86,6 +86,25 @@ public class LogFileIndexTest {
 		assertEquals("c", index.lineFull(2));
 	}
 
+	/** Chosen as the file for the matches, the log was emptied before its lines were read */
+	@Test
+	public void theMatchesCanBeSavedOverTheLogItself() throws IOException {
+		StringBuilder log = new StringBuilder();
+		StringBuilder kept = new StringBuilder();
+		LineSet lines = new LineSet();
+		for (int i = 0; i < 20000; i++) {
+			log.append("line number ").append(i).append("\n");
+			if (i % 2 == 1) {
+				lines.add(i);
+				kept.append("line number ").append(i).append(System.lineSeparator());
+			}
+		}
+		File file = LogFixtures.write(tmp.getRoot(), "self.log", LogFixtures.utf8(log.toString()));
+		LogSearchFrame.writeLines(LogFixtures.index(file), lines, lines.size(), file);
+		assertEquals(kept.toString(), new String(Files.readAllBytes(file.toPath()), "UTF-8"));
+		assertEquals(1, tmp.getRoot().list().length);
+	}
+
 	@Test
 	public void trailingNewlineDoesNotAddALine() throws IOException {
 		LogFileIndex index = index(LogFixtures.utf8("a\nb\nc\n"));

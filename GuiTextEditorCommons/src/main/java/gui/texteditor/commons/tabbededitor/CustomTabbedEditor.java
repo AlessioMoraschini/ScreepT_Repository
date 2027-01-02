@@ -31,6 +31,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -92,6 +93,7 @@ import gui.commons.tabbedpaneutils.TabUtils;
 import gui.commons.tabbedpaneutils.TabbedPaneMouseWheelListener;
 import gui.texteditor.commons.om.Bookmarks;
 import gui.texteditor.commons.om.ColumnTextArea;
+import gui.texteditor.commons.om.EditorHint;
 import gui.texteditor.commons.om.HistoryNode;
 import gui.texteditor.commons.om.SupportedFileTextEditor;
 import gui.commons.tabs.TabContent;
@@ -485,6 +487,14 @@ public class CustomTabbedEditor implements ITabsManager {
 		if(goToTabByFile(fileToLoad)) {
 			return;
 		}
+		// open in the other panel: two tabs on one file would overwrite each other
+		for (CustomTabbedEditor other : allEditors()) {
+			if (other != this && other.getAlreadyLoaded(fileToLoad) != null) {
+				tabEditorManager.activateEditor(other);
+				other.goToTabByFile(fileToLoad);
+				return;
+			}
+		}
 
 		// encrypted file: opened decrypted in memory (or not at all: the encrypted bytes are never shown as text)
 		if(openEncryptedFile(fileToLoad)) {
@@ -520,15 +530,19 @@ public class CustomTabbedEditor implements ITabsManager {
 			}
 			alreadyLoading = true;
 			TabTextEditorObject tab;
+			boolean explained = !isEncryptedFile(file); // addTab said that the file cannot be read
 			try {
 				tab = addTab(file);
 			} catch (Throwable e) {
 				logger.error("Cannot add the tab of " + file, e);
 				tab = null;
+				explained = false;
 			}
 			if (tab == null) {
 				// never bind the file to the tab in front: a save would write its text over the file
-				dialogHelper.error(I18n.fmt("msg.error_loading_into_tab", file.getAbsolutePath()), (String) null);
+				if (!explained) {
+					dialogHelper.error(I18n.fmt("msg.error_loading_into_tab", file.getAbsolutePath()), (String) null);
+				}
 				return;
 			}
 			currentConfiguration.getTextEditorOpt().addFileToTopLimitedList(file, currentConfiguration.getTextEditorOpt().lastOpenedFiles, "lastOpenedFiles");
@@ -619,11 +633,13 @@ public class CustomTabbedEditor implements ITabsManager {
 		return currentConfiguration.getTextEditorOpt().keepOriginalEol && tab.eol != null ? tab.eol : EOL.defaultEol;
 	}
 
-	/** Reads the file into the text area of the tab; the tab remembers the encoding, to save the file with the same one */
-	/** A file locked by another program or on a lost network drive: an empty tab bound to it would replace its content at the first save */
+	/** Told by {@link #canBeRead} of the file about to be shown, not to read it twice */
+	private boolean mixedLineEnds;
+
+	/** A file locked by another program (also in part) or on a lost network drive: a tab with less text would replace its content at the first save */
 	private boolean canBeRead(File file) {
-		try (java.io.InputStream in = new java.io.FileInputStream(file)) {
-			in.read();
+		try {
+			mixedLineEnds = FileLook.hasMixedLineEnds(file); // reads it all
 			return true;
 		} catch (IOException e) {
 			logger.error("Cannot read " + file, e);
@@ -632,18 +648,44 @@ public class CustomTabbedEditor implements ITabsManager {
 		}
 	}
 
+	/** Reads the file into the text area of the tab; the tab remembers the encoding, to save the file with the same one */
 	private void readFileIntoTab(TabTextEditorObject tab, File file, boolean goToStart) {
+		boolean mixed = mixedLineEnds;
+		mixedLineEnds = false;
 		if (file == null) {
 			return; // a new empty tab: nothing to read, the default encoding is used when it is saved
 		}
 		tab.diskStamp = DiskStamp.of(file); // before reading: a change made meanwhile is still seen
-		String encoding = tab.forcedEncoding != null ? tab.forcedEncoding : encodingFor(file);
+		// only for a text already known as UTF-8: a file of another encoding can really end with such a byte
+		boolean growing = tab.getTailMode().get() && "UTF-8".equalsIgnoreCase(tab.encoding);
+		String encoding = tab.forcedEncoding != null ? tab.forcedEncoding
+				: growing && isEncodingAutoDetected() ? EncodingDetector.detect(file, fixedEncoding(), true) : encodingFor(file);
 		tab.encoding = encoding;
 		tab.encodingConverted = false;
 		tab.eol = EolDetector.detect(file, encoding);
 		logger.info("Reading " + file.getName() + " as " + encoding);
 		// only \n in the document (a \r left there splits the line when the user types at its end): the EOL of the file is applied on save
 		FileWorker.appendFileTxtArea(file, tab.textArea, goToStart, EOL.LF, encoding);
+		tab.unreadableBytes = false;
+		tab.mixedLineEnds = mixed;
+		try {
+			if (FileLook.hasReplacementSigns(tab.textArea.getDocument()) && !FileLook.isValidIn(file, encoding)) {
+				// only the beginning of a big file is looked at to guess its encoding: here the whole file tells
+				String whole = tab.forcedEncoding != null || !isEncodingAutoDetected() ? encoding
+						: EncodingDetector.detect(Files.readAllBytes(file.toPath()), (int) file.length(), fixedEncoding(), !growing);
+				if (!whole.equals(encoding)) {
+					tab.encoding = whole;
+					tab.textArea.setText("");
+					FileWorker.appendFileTxtArea(file, tab.textArea, goToStart, EOL.LF, whole);
+				}
+				tab.unreadableBytes = whole.equals(encoding) || !FileLook.isValidIn(file, whole);
+			}
+			if (mixed && !tab.getTailMode().get()) { // a followed file is read again and again
+				EditorHint.show(tab.textArea, I18n.fmt("editor.mixed_eol", eolFor(tab).name()), 6000);
+			}
+		} catch (IOException | RuntimeException e) {
+			logger.warn("Cannot check the encoding of " + file, e);
+		}
 		if (tab.diffGutter != null) {
 			tab.diffGutter.refresh(); // the text is the file again: no faded marks, a new comparison
 		}
@@ -655,10 +697,21 @@ public class CustomTabbedEditor implements ITabsManager {
 	 */
 	public boolean writeTabToFile(TabTextEditorObject tab, String text, File target) {
 		try {
+			// a tab in the background, or with the check of the files turned off: nobody told that the file is another one now
+			if (target.equals(tab.loadedFile) && tab.diskStamp != null && target.isFile() && !tab.diskStamp.matches(target)
+					&& !dialogHelper.yesOrNo(I18n.fmt("editor.save_over_changed", target.getName()), I18n.t("msg.file_changed_externally"))) {
+				return false; // cancelled by user
+			}
 			if (tab.encrypted != null) {
 				tab.encrypted.write(text, target);
 				tab.diskStamp = DiskStamp.of(target);
 				return true;
+			}
+			if (tab.unreadableBytes && !tab.encodingConverted && target.equals(tab.loadedFile)) {
+				if (!dialogHelper.yesOrNo(I18n.fmt("editor.save_unreadable", target.getName(), tab.encoding), I18n.t("editor.encoding_menu"))) {
+					return false; // cancelled by user
+				}
+				tab.unreadableBytes = false; // asked once
 			}
 			if (!EncodingActions.confirmEncoding(this, tab, text)) {
 				return false; // cancelled by user
@@ -688,14 +741,28 @@ public class CustomTabbedEditor implements ITabsManager {
 			return written;
 		} catch (Exception e) {
 			logger.error("Cannot save " + target + (tab.encrypted != null ? " (encrypted)" : ""), e);
+			dialogHelper.error(I18n.t("common.error_saving_the_selected_file") + "\n" + target, I18n.t("common.error_saving_the_selected_file"));
 			return false;
 		}
+	}
+
+	/** The text, and how it would be written, are the ones of the file: nothing to save */
+	public boolean isSameAsItsFile(TabTextEditorObject tab) throws IOException {
+		if (tab.encrypted != null || tab.encodingConverted || tab.loadedFile == null || !tab.loadedFile.isFile()
+				|| tab.loadedFile.length() > 4L * tab.textArea.getDocument().getLength() + 4L) { // longer than that in any encoding and with any line end
+			return false;
+		}
+		String encoding = tab.encoding != null ? tab.encoding : System.getProperty("file.encoding");
+		String saved = new String(Files.readAllBytes(tab.loadedFile.toPath()), encoding);
+		return StringWorker.normalizeStringToLF(saved).equals(StringWorker.normalizeStringToLF(tab.textArea.getText()))
+				&& (tab.eol == null || EolDetector.detect(saved) == null || tab.eol == EolDetector.detect(saved));
 	}
 
 	/** After "Save as": the tab is the new file from now on, and the old one stays as it was on the disk */
 	public void followSavedFile(TabTextEditorObject tab, File file) {
 		tab.loadedFile = file;
 		tab.unsaved = false;
+		tab.deleteTempFile(); // it is in a file now: after a crash it would come back also as a draft
 		if (tab.encrypted == null) {
 			tab.diskStamp = DiskStamp.of(file);
 			if (tab.encodingConverted || tab.forcedEncoding != null) {
@@ -1027,6 +1094,9 @@ public class CustomTabbedEditor implements ITabsManager {
 	private TabTextEditorObject newTabObject(File file) {
 		TabTextEditorObject tab = new TabTextEditorObject(this, file, "", getChangeListener(), currentConfiguration,
 				changeMonManager, tabEditorManager.getShortcutManager());
+		// before the text: after it each one of these makes the area measure all its lines again
+		tab.textArea.setFont(currentConfiguration.getTextEditorOpt().font);
+		tab.updateTextAreaPreferences(currentConfiguration);
 		installTextAreaListeners(tab);
 		tab.textArea.addMouseWheelListener(tabEditorManager.getMouseWheelTabbedAreaListener());
 		return tab;
@@ -1104,6 +1174,8 @@ public class CustomTabbedEditor implements ITabsManager {
 		}
 	}
 
+	private static final long MAX_UNDOABLE_RELOAD = 2 * 1024 * 1024;
+
 	public void reloadCurrentTab(boolean askDialogOn) {
 
 		// an integrated viewer has no text to reload: it keeps showing its own content
@@ -1137,13 +1209,30 @@ public class CustomTabbedEditor implements ITabsManager {
 			}
 
 			alreadyLoading = true;
-			java.util.List<Integer> bookmarks = Bookmarks.lines(loadedTabObj.textArea);
-			loadedTabObj.textArea.setText("");
-			readFileIntoTab(loadedTabObj, new File(loadedTabObj.loadedFile.getAbsolutePath()), false);
-			Bookmarks.restore(loadedTabObj.textArea, bookmarks);
-			loadedTabObj.unsaved = false;
-			updateSavedLabelNTab(null);
-			alreadyLoading = false;
+			final TabTextEditorObject followed = loadedTabObj;
+			followed.readingFollowed = true;
+			try {
+				java.util.List<Integer> bookmarks = Bookmarks.lines(loadedTabObj.textArea);
+				// undo brings back the text before the reload, but each one keeps two copies in memory: not for a big file or one that is followed
+				boolean undoable = !loadedTabObj.getTailMode().get() && loadedTabObj.loadedFile.length() < MAX_UNDOABLE_RELOAD;
+				if (!undoable) {
+					loadedTabObj.textArea.discardAllEdits();
+				}
+				loadedTabObj.textArea.setText("");
+				if (!undoable) {
+					loadedTabObj.textArea.discardAllEdits();
+				}
+				readFileIntoTab(loadedTabObj, new File(loadedTabObj.loadedFile.getAbsolutePath()), false);
+				if (!undoable) {
+					loadedTabObj.textArea.discardAllEdits();
+				}
+				Bookmarks.restore(loadedTabObj.textArea, bookmarks);
+				loadedTabObj.unsaved = false;
+				updateSavedLabelNTab(null);
+			} finally {
+				alreadyLoading = false;
+				followed.readingFollowed = false;
+			}
 
 		} else if (loadedTabObj.loadedFile == null || !loadedTabObj.loadedFile.exists()) {
 			String msg = I18n.t("msg.file_not_exists");
@@ -1237,7 +1326,9 @@ public class CustomTabbedEditor implements ITabsManager {
 
 	/** Disposes the tab and selects the one that takes its place (the previous one if it was the last) */
 	private void closeTabAndSelectNeighbour(int index) {
-		disposeTab(loadedList.getList().get(index));
+		TabTextEditorObject closed = loadedList.getList().get(index);
+		disposeTab(closed);
+		RsyntaxUtils.removeAutoCompletion(closed.textArea);
 		loadedList.getList().remove(index);
 		mainTabList.remove(index);
 		int next = Math.min(index, mainTabList.getTabCount() - 1);
@@ -1261,6 +1352,7 @@ public class CustomTabbedEditor implements ITabsManager {
 				applyPinnedLook(tab);
 			}
 			getPanelFromTabHeader(0).setToolTipText(I18n.t("editor.unexisting_file"));
+			mainTabList.setTitleAt(0, DEFAULT_NEW_FILE_NAME); // the name in the question before closing: not the one of the file just closed
 			SwingUtilities.invokeLater(() -> {
 				resetTabHeaderString(0);
 				tabEditorManager.onLastTabClosed(CustomTabbedEditor.this);
@@ -1533,7 +1625,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			ArrayList<String> pinnedPaths = new ArrayList<String>();
 			for (CustomTabbedEditor editor : allEditors()) {
 				for (TabTextEditorObject tab : editor.loadedList.getList()) {
-					if (tab != null && tab.pinned && tab.loadedFile != null && tab.loadedFile.exists()) {
+					if (tab != null && tab.pinned && tab.loadedFile != null && tab.loadedFile.exists() && !GeneralConfig.isTempDecrypted(tab.loadedFile)) {
 						pinnedPaths.add(tab.loadedFile.getAbsolutePath());
 					}
 				}
@@ -1591,7 +1683,7 @@ public class CustomTabbedEditor implements ITabsManager {
 			ArrayList<String> entries = new ArrayList<String>();
 			for (CustomTabbedEditor editor : allEditors()) {
 				for (TabTextEditorObject tab : editor.loadedList.getList()) {
-					if (tab != null && tab.viewerId != null && tab.loadedFile != null && tab.loadedFile.exists()) {
+					if (tab != null && tab.viewerId != null && tab.loadedFile != null && tab.loadedFile.exists() && !GeneralConfig.isTempDecrypted(tab.loadedFile)) {
 						entries.add(tab.viewerId + "|" + tab.loadedFile.getAbsolutePath());
 					}
 				}
@@ -1647,6 +1739,7 @@ public class CustomTabbedEditor implements ITabsManager {
 				tab.releaseViewer();
 			}
 			tab.getTailMode().set(false);
+			tab.checkAndApplyTailMode();
 			closeMonitorOf(tab);
 			tab.fileMonitorManager = null; // only text tabs watch their file
 			Bookmarks.removeAll(tab.textArea); // of the file shown until now

@@ -161,8 +161,19 @@ public final class Identity {
 				throw new IOException("Cannot create " + dir);
 			}
 			File tmp = new File(dir, file.getName() + ".tmp");
-			Files.write(tmp.toPath(), enc);
-			Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			try {
+				try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+					out.write(enc);
+					try {
+						out.getFD().sync(); // on the disk before the old file goes: a power cut must not leave an empty key
+					} catch (java.io.SyncFailedException e) {
+						// some network disks refuse: it is not a reason not to save
+					}
+				}
+				Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			} finally {
+				Files.deleteIfExists(tmp.toPath()); // still there only when something failed
+			}
 		} finally {
 			Arrays.fill(plain, (byte) 0);
 		}

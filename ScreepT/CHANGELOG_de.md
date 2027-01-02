@@ -1,3 +1,30 @@
+## 0.9.137 - 2027-01-02
+
+> Nichts geht verloren, zweiter Teil: ungespeicherte Texte, Chats, Notizen und Updates
+
+### Improved
+- **Nach einem Absturz oder erzwungenem Beenden kommen die Tabs zurück**, auch die gespeicherter Dateien, mit demselben im Vordergrund.
+- **Update:** Wird es unterbrochen, kehrt ScreepT zur alten Version zurück oder schließt die neue ab. Im letzten Augenblick kann es noch mit dem Link zum erneuten Herunterladen anhalten: Ihre Daten bleiben erhalten.
+- Das Überschreiben einer Datei wird nun auch bei PDF, Logs, Notizen und Aufnahmen nachgefragt, und ScreepT meldet, wenn ein anderes Programm eine Datei geändert hat.
+- Öffnen, Speichern, Formatieren und Ersetzen sind bei großen Dateien schneller; geschlossene Tabs, Logs und Fenster belegen weniger Speicher.
+
+### Fixed
+- **Nie gespeicherte Texte** in einem neuen Tab konnten beim nächsten Start ohne Rückfrage gelöscht werden, wenn dazwischen eine andere Kopie von ScreepT geöffnet wurde, eine andere Einstellungsdatei benutzt wurde oder die Einstellungen nicht geschrieben werden konnten.
+- **Sicherer Chat:** Nachrichten, die beim Schließen ankamen, konnten verloren gehen, obwohl sie als zugestellt galten; von mehr als 200 wartenden Nachrichten wurden nicht alle behalten; die Reihenfolge konnte nach dem Öffnen falsch sein.
+- **Sicherer Chat, Privatsphäre:** Das Profilbild konnte den Aufnahmeort enthalten. Auch das bereits gewählte wird bereinigt.
+- **Shell-Bereich:** Erneutes Ausführen ohne Klick in den Text konnte den Befehl ohne den letzten Buchstaben starten. Antworten an ein fragendes Programm kommen nun genau einmal an.
+- **Schlüsselbilder:** Beim Neuerzeugen mit „Überschreiben“ wurde das alte gelöscht, bevor das neue fertig war.
+- **Sicherheit der Updates:** Eine nicht lesbare Datei bestand die Prüfung ihres Fingerabdrucks, und beim Start konnten andere Programmdateien im Ordner geladen werden. Jetzt werden nur die geprüften benutzt.
+- **Einstellungen:** ScreepT startete nicht bei fehlender oder beschädigter Einstellungsdatei oder nach dem Import aus einer anderen Version. Zwei offene Kopien löschen sich nicht mehr gegenseitig Vault-Einträge und Notizen.
+- **Formatieren** konnte in einigen Sprachen den Text ändern (mehrzeilige Zeichenketten, yml, SQL, JSP...). Im Zweifel bleibt er nun unverändert.
+- **Base64** verlor Emojis und Akzente; beim Verschlüsseln oder Dekodieren gingen Leerzeichen am Anfang und Ende verloren.
+- **LogSearch:** `"-Xmx"` in Anführungszeichen blendete die Zeilen aus, statt sie zu finden; einige Ausdrücke mit eckigen Klammern übersahen Zeilen.
+- **Dateibaum:** Löschen im Kontextmenü konnte die zuvor gewählte Datei treffen.
+- **Schnellnotizen, Markdown, Makros, Rechner:** mehrere Fälle mit verlorenem Text oder falschem Ergebnis.
+- **Bilder:** Stapelkonvertierung und Metadaten-Bereinigung konnten andere Originale ersetzen; mehrseitige TIFF- und transparente PSD-Dateien.
+- „Zufällig erzeugen“ aus einem Wort tat oft nichts. Auf fremden Tastaturen konnte AltGr mit einem Buchstaben beim Schreiben ein Werkzeug öffnen.
+- Das Ende einer Datei mit einer einzigen sehr langen Zeile blockiert den Editor nicht mehr. Das Öffnen einer solchen Datei mit 1 MB ist noch langsam.
+
 ## 0.9.136 - 2027-01-01
 
 > Sicherer Chat: Antworten, Reaktionen, vorbereitete Fotos, und niemand muss gleichzeitig online sein

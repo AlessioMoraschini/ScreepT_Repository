@@ -112,7 +112,8 @@ public final class TextTransforms {
 		}
 		String eol = text.contains("\r\n") ? "\r\n" : "\n";
 		boolean finalEol = text.endsWith("\n");
-		String body = finalEol ? text.substring(0, text.length() - eol.length()) : text;
+		// with mixed line ends the last one can be the short one
+		String body = text.endsWith("\r\n") ? text.substring(0, text.length() - 2) : finalEol ? text.substring(0, text.length() - 1) : text;
 		List<String> lines = new ArrayList<String>();
 		Collections.addAll(lines, body.split("\r?\n", -1));
 		List<String> result = operation.apply(lines);

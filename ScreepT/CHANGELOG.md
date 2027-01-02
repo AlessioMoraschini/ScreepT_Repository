@@ -6,6 +6,33 @@
   Newest version first. The raw git history stays in changelog.log.
 -->
 
+## 0.9.137 - 2027-01-02
+
+> Nothing gets lost, second part: unsaved texts, chats, notes and updates
+
+### Improved
+- **After a crash or a forced close, the tabs come back**: also the ones of saved files, with the same one in front.
+- **Update:** if it is interrupted (power cut, PC switched off) ScreepT goes back to the old version or completes the new one. In the last instant of the change it can still stop with the link to download it again: your data stay.
+- Saving over an existing file now asks first also for PDF, logs, notes and recordings, and ScreepT tells you when a file was changed by another program.
+- Quicker opening, saving, formatting and replacing on big files; less memory kept by closed tabs, logs and windows.
+
+### Fixed
+- **Texts never saved** in a new tab could be deleted at the next start, without a question, if another copy of ScreepT was opened in between, if another settings file was in use, or if the settings could not be written.
+- **Secure chat:** messages that arrived while you closed the chat could be lost although the other person saw them as delivered; more than 200 waiting messages were not all kept; messages could be out of order when the chat was opened again.
+- **Secure chat, privacy:** the profile picture could carry the place where it was taken. The one you already chose is cleaned too.
+- **Shell panel:** pressing Run again without clicking in the text could launch the command without its last letter. The answers to a program that asks something now reach it, once.
+- **Key images:** making one again with "overwrite" deleted the old one before the new one was ready.
+- **Safety of the updates:** a file that could not be read passed the check of its fingerprint, and the start could load other program files left in the folder. Now only the verified ones are used.
+- **Settings:** ScreepT did not start with a missing or damaged settings file, or after importing the settings of another version. Two open copies no longer delete each other's vault entries and notes.
+- **Format** could change the text in some languages (strings on more lines, yml, SQL, JSP...). When in doubt it now leaves the text as it is.
+- **Base64** lost emoji and accents; encrypting or decoding a text took away blanks at its beginning and end.
+- **LogSearch:** `"-Xmx"` in quotes hid the lines instead of finding them; some expressions with square brackets missed lines.
+- **File tree:** Delete in the right-click menu could act on the file selected before.
+- **Quick notes, Markdown, macros, calculator:** several cases in which a text was lost or a result was wrong.
+- **Images:** batch conversion and metadata cleaning could replace other originals; TIFF with more pages and transparent PSD files.
+- "Generate random" from a word often did nothing. With foreign keyboards AltGr and a letter could open a tool while you were writing.
+- The end of a file written on a single very long line no longer stops the editor. Opening one of 1 MB is still slow.
+
 ## 0.9.136 - 2027-01-01
 
 > Secure chat: replies, reactions, photos made ready, and nobody has to be online together

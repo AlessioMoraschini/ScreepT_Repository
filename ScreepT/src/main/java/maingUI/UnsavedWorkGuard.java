@@ -23,12 +23,12 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+
 import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
-import initializer.configs.impl.INItializer;
 import initializer.configs.impl.om.TextEditorOption;
 import screept.gui.panels.TextEditor;
-import various.common.light.files.FileVarious;
+import screept.gui.utils.texteditor.DraftFiles;
 import various.common.light.utility.log.SafeLogger;
 
 /**
@@ -93,23 +93,40 @@ public final class UnsavedWorkGuard {
 		boolean askCondition = false;
 		boolean atLeastOneTemp = false;
 		List<File> tempFiles = new ArrayList<>();
+		List<TabTextEditorObject> oldDrafts = new ArrayList<>();
+		List<TabTextEditorObject> drafts = new ArrayList<>();
 
 		for (TabTextEditorObject tabElement : allTabs()) {
-			boolean kept = false;
+			boolean isDraft = false;
 			if (tabElement.loadedFile == null) {
 				atLeastOneTemp = true;
+				isDraft = txtOpt.autosaveTempFiles && tabElement.unsaved && hasText(tabElement);
 				try {
-					if(txtOpt.autosaveTempFiles && tabElement.unsaved) {
-						File temp = tabElement.saveTempFile();
-						tempFiles.add(temp);
-						kept = true;
-						logger.debug("Temp file saved: " + temp);
+					if(isDraft) {
+						tempFiles.add(tabElement.saveTempFile());
+						drafts.add(tabElement);
+						logger.debug("Temp file saved: " + tabElement.tempFile);
 					}
 				} catch (IOException e) {
 					logger.error("can't add to tempFiles : " + tabElement.tempFile, e);
 				}
 			}
-			askCondition |= mustAsk(tabElement, kept);
+			if (!isDraft && tabElement.tempFile != null) {
+				oldDrafts.add(tabElement);
+			}
+		}
+
+		// before the question: drafts that the next start would not find are not kept, whatever is on the disk
+		boolean listed = DraftFiles.remember(ctx.config(), tempFiles, draftsOf(allTabs()));
+		if (!listed && !tempFiles.isEmpty()) {
+			logger.error("The next start will not open these drafts: " + tempFiles);
+		}
+		if (listed) {
+			drafts.forEach(TabTextEditorObject::deleteReplacedTempFile);
+		}
+		for (TabTextEditorObject tabElement : allTabs()) {
+			boolean emptied = tabElement.loadedFile == null && txtOpt.autosaveTempFiles && !hasText(tabElement);
+			askCondition |= mustAsk(tabElement, emptied || listed && drafts.contains(tabElement));
 		}
 
 		Boolean choiceY = ctx.dialogs().askYorNPrecond(
@@ -158,9 +175,17 @@ public final class UnsavedWorkGuard {
 			}
 		}
 
-		// also after "yes": else the texts of the previous start, saved in a file by now, would come back
-		ctx.config().writeSingleValue(INItializer.TEXT_EDITOR_OPT, "loadedTempFilesAtStart",
-				ctx.config().listToString(FileVarious.filesToPathList(tempFiles)));
+		// saved in a file, emptied or refused by now: in plain form, they must not stay
+		oldDrafts.forEach(TabTextEditorObject::deleteTempFile);
 		return true;
+	}
+
+	/** Without the ones that another ScreepT wrote meanwhile: they stay in the list */
+	private static List<File> draftsOf(List<TabTextEditorObject> tabs) {
+		List<File> files = new ArrayList<>();
+		for (TabTextEditorObject tab : tabs) {
+			files.addAll(tab.ownTempFiles());
+		}
+		return files;
 	}
 }

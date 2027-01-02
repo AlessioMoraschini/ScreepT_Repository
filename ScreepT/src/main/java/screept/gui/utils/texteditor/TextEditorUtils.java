@@ -65,6 +65,7 @@ import gui.texteditor.commons.om.TabTextEditorObject;
 import gui.texteditor.commons.om.themes.Themes;
 import gui.texteditor.commons.om.themes.ThemesWrapper;
 import gui.texteditor.commons.tabbededitor.CustomTabbedEditor;
+import gui.texteditor.commons.utils.RegexGuard;
 import gui.texteditor.commons.utils.RsyntaxUtils;
 import gui.texteditor.commons.utils.dialog.ITextAreaDialogs;
 import gui.texteditor.commons.utils.dialog.TextAreaDialogs;
@@ -261,12 +262,10 @@ public class TextEditorUtils {
 						chosenType = current;
 					}
 				}
-				// files without extension that are well known by name (e.g. "hosts")
-				if (FilenameUtils.getExtension(source.getName()).trim().isEmpty()) {
-					SupportedFileTextEditor byName = SupportedFileTextEditor.fromKnownFileName(source);
-					if (byName != null) {
-						chosenType = byName;
-					}
+				// well known by name (e.g. "hosts") or by another extension (e.g. "yaml")
+				SupportedFileTextEditor byName = SupportedFileTextEditor.fromKnownFileName(source);
+				if (byName != null) {
+					chosenType = byName;
 				}
 			}
 
@@ -433,7 +432,7 @@ public class TextEditorUtils {
 			public void run() {
 				CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
 				if(cipherPanel != null) {
-					cipherPanel.setAfterCompleteRunnable(returnAction);
+					cipherPanel.setAfterCompleteRunnable(toOpen, returnAction);
 				}
 			}
 		});
@@ -623,12 +622,19 @@ public class TextEditorUtils {
 
 			logger.info("Renaming file: " + toRename);
 
-			TabTextEditorObject tabObj = currentTextEditor.getCurrentTabEditor().getAlreadyLoaded(toRename);
+			CustomTabbedEditor owner = currentTextEditor.getCurrentTabEditor();
+			TabTextEditorObject tabObj = owner.getAlreadyLoaded(toRename);
+			for (CustomTabbedEditor panel : currentTextEditor.tabbedEditorsList) { // it can be in the other panel
+				if (tabObj == null) {
+					owner = panel;
+					tabObj = panel.getAlreadyLoaded(toRename);
+				}
+			}
 			if(tabObj != null && tabObj.unsaved) {
-				int choice = dialogHelper.yesNoOrCanc(I18n.t("app.file_is_not_saved_do_you"), "File changed");
+				int choice = dialogHelper.yesNoOrCanc(I18n.fmt("editor.save_named_q", toRename.getName()), I18n.t("app.do_you_want_to_save_current"));
 				if (choice == JOptionHelper.OK) {
 					// this file, not the tab in front
-					if (!currentTextEditor.getCurrentTabEditor().saveTab(tabObj)) {
+					if (!owner.saveTab(tabObj)) {
 						return false;
 					}
 				} else if(choice == JOptionHelper.CANC) {
@@ -640,16 +646,25 @@ public class TextEditorUtils {
 					? FileVarious.ensureValidExtension(newName, null)
 					: newName;
 			File newFile = new File(toRename.getParentFile().getCanonicalPath() + File.separator + newName);
+			if (!newFile.getName().equals(newName)) { // a path: it would be a move
+				dialogHelper.warn(I18n.t("app.cannot_rename"));
+				return false;
+			}
+			if (owner.isOpenInAnotherTab(tabObj, newFile)) {
+				dialogHelper.warn(I18n.fmt("editor.save_as_already_open", newName), I18n.t("app.cannot_rename"));
+				return false;
+			}
 
 			boolean overwrite = false;
 			if (newFile.exists() && !newFile.isDirectory() && !FileWorker.isCaseOnlyRename(toRename, newFile)) {
 				logger.info("File already exists: " + newFile);
 				overwrite = dialogHelper.askOverwriteFile(newFile);
 				if (!overwrite) {
-					newFile = FileVarious.uniqueJavaObjFile(newFile);
+					return false; // both files stay as they are
 				}
 			}
 
+			final File renamedFile = newFile; // the file may not be open in a tab
 			boolean renamed = false;
 			try {
 				FileWorker.renameFile(toRename, newFile, overwrite);
@@ -661,8 +676,16 @@ public class TextEditorUtils {
 			if (renamed) {
 				if (tabObj != null) {
 					tabObj.loadedFile = newFile;
+					if (tabObj == owner.loadedTabObj) {
+						owner.changeMonManager.updateCurrMonitor(newFile);
+					}
+					if (tabObj.pinned) {
+						owner.persistPinnedTabs();
+					}
+					final CustomTabbedEditor panel = owner;
 					SwingUtilities.invokeLater(() -> {
-						currentTextEditor.getCurrentTabEditor().changeMonManager.removePendingFiredChanges(tabObj.loadedFile);
+						panel.changeMonManager.removePendingFiredChanges(renamedFile);
+						panel.updateAllTabHeaders();
 					});
 				}
 				logger.info("File renamed to: " + newFile);
@@ -671,7 +694,6 @@ public class TextEditorUtils {
 				return false;
 			}
 
-			final File renamedFile = newFile; // the file may not be open in a tab
 			SwingUtilities.invokeLater(()->{
 				currentTextEditor.getCurrentTabEditor().tabRefreshAfterUpdate();
 				refreshTree(renamedFile, true);
@@ -911,8 +933,12 @@ public class TextEditorUtils {
 	/** "Show results in panel": the matches of the current file or of every text tab, under the editor */
 	public void showSearchResults(org.fife.ui.rtextarea.SearchContext context, boolean allDocuments) {
 		textAreaDialogs.searchList.addUniqueToTop(context.getSearchFor());
-		org.fife.ui.rtextarea.SearchEngine.markAll(currentTextEditor.getCurrentTabEditor().loadedTabObj.textArea, context);
-		showSearchMarks(context);
+		RSyntaxTextArea area = currentTextEditor.getCurrentTabEditor().loadedTabObj.textArea;
+		boolean marks = RegexGuard.canRun(area, context, true); // the list below is searched in another thread and has a stop button
+		if (marks) {
+			org.fife.ui.rtextarea.SearchEngine.markAll(area, context);
+		}
+		showSearchMarks(marks ? context : null);
 		currentTextEditor.searchResults.show(context, allDocuments);
 	}
 
@@ -1248,10 +1274,7 @@ public class TextEditorUtils {
 	 * @throws IOException
 	 */
 	public boolean checkCurrentFileIsUnsaved() throws IOException {
-		TabTextEditorObject loadedTabObj = currentTextEditor.getCurrentTabEditor().loadedTabObj;
-//		String text = loadedTabObj.textArea.getText();
-//		boolean normalized = !text.contains("\r\n") && !text.contains("\r");
-		return !FileWorker.isTextAreaEqualToFileContent(loadedTabObj.textArea, loadedTabObj.loadedFile);
+		return !currentTextEditor.getCurrentTabEditor().isSameAsItsFile(currentTextEditor.getCurrentTabEditor().loadedTabObj);
 	}
 
 	public void timeoutLblAdvice(int millisec) {
@@ -1416,14 +1439,11 @@ public class TextEditorUtils {
 			txtArea.setHighlightCurrentLine(true);
 			txtOpt.setSelectedTheme(theme.path);
 
-			boolean usePreloadedStringXml =
-					!forceFileRefresh &&
-					GeneralConfig.XML_THEMES_CONTENT_MAP != null &&
-					GeneralConfig.XML_THEMES_CONTENT_MAP.containsKey(theme.name);
+			String preloadedXml = forceFileRefresh ? null : GeneralConfig.cachedThemeContent(theme.name, theme.path);
 
-			if (usePreloadedStringXml) {
+			if (preloadedXml != null) {
 				// If available use lazy initialized in memory
-				RsyntaxUtils.changeStyleViaThemeXmlString(txtArea, GeneralConfig.XML_THEMES_CONTENT_MAP.get(theme.name));
+				RsyntaxUtils.changeStyleViaThemeXmlString(txtArea, preloadedXml);
 			}else {
 				// if not available read from file
 				RsyntaxUtils.changeStyleViaThemeXml(txtArea, theme.path);

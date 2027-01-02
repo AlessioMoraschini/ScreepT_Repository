@@ -73,6 +73,7 @@ public final class Bookmarks {
 		scrollPane.setIconRowHeaderEnabled(true);
 		Gutter gutter = scrollPane.getGutter();
 		gutter.setBookmarkingEnabled(true);
+		gutter.setIconRowHeaderInheritsGutterBackground(true); // otherwise a white strip by a dark editor in the light style
 		IconRowHeader column = columnOf(gutter);
 		if (column == null || column.getClientProperty(INSTALLED) != null) {
 			return;

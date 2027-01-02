@@ -39,6 +39,8 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Vector;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.swing.JProgressBar;
 
@@ -48,7 +50,6 @@ import org.apache.http.HttpEntity;
 import org.apache.http.HttpResponse;
 import org.apache.http.HttpStatus;
 import org.apache.http.ParseException;
-import org.apache.http.client.ClientProtocolException;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -75,6 +76,8 @@ public class NetworkUtils {
 	private static Vector<URI> pubIPServices;
 	
 	private static int timeout; // in milliseconds
+	/** A server that accepts and then says nothing for this long (ms) ends the speed and latency tests */
+	static int silenceLimit = 15000;
 	
 	private Vector<NetworkAdapter> networkAdapters;
 	
@@ -170,16 +173,15 @@ public class NetworkUtils {
 	}
 	
 	public static int retrieveLatencyV2(InetAddress localAddress) throws Exception {
-		try {
+		try (CloseableHttpClient httpClient = HttpClients.createSystem()) {
             // Indirizzo dell'host di test
             URI uri = new URI(GeneralConfig.testAddress);
 
             RequestConfig requestConfig = RequestConfig.custom()
                 .setLocalAddress(localAddress)
+                .setConnectTimeout(10000)
+                .setSocketTimeout(silenceLimit)
                 .build();
-
-            // Crea il client HTTP con la configurazione
-            CloseableHttpClient httpClient = HttpClients.createSystem();
 
             // Crea la richiesta HTTP GET
             HttpGet httpGet = new HttpGet(uri);
@@ -195,13 +197,10 @@ public class NetworkUtils {
             long endTime = System.nanoTime();
 
             // Calcola la latenza in millisecondi
-            int latency = (int)(endTime - startTime) / 1000000;
+            int latency = (int) ((endTime - startTime) / 1000000);
 
             // Stampa la latenza
             logger.debug("Latency: " + latency + " ms");
-
-            // Chiudi il client HTTP
-            httpClient.close();
 
             return latency;
         } catch (UnknownHostException e) {
@@ -367,6 +366,7 @@ public class NetworkUtils {
 		if(progressBar != null) progressBar.setIndeterminate(true);
 		updatePb(progressBar, 5);
 		int downSpeed = 0;
+		CloseableHttpClient httpClient = null;
 
         try {
             
@@ -375,10 +375,11 @@ public class NetworkUtils {
 
             RequestConfig requestConfig = RequestConfig.custom()
                 .setLocalAddress(localAddress)
+                .setConnectTimeout(10000)
+                .setSocketTimeout(silenceLimit)
                 .build();
 
-            // Crea il client HTTP con la configurazione
-            CloseableHttpClient httpClient = HttpClients.createSystem();
+            httpClient = HttpClients.createSystem();
 
             // Crea la richiesta HTTP GET
             HttpGet httpGet = new HttpGet(uri);
@@ -390,11 +391,16 @@ public class NetworkUtils {
             HttpEntity entity = response.getEntity();
             if(progressBar != null) progressBar.setIndeterminate(false);
 
+            int code = response.getStatusLine().getStatusCode();
+            if (code >= 400) {
+            	throw new IOException("The server answered HTTP " + code);
+            }
+
+            long totalMBytesRead = 0;
             if (entity != null) {
                 BufferedInputStream inputStream = new BufferedInputStream(entity.getContent());
 	            byte[] data = new byte[1048576];// 1MB of buffer
 	            int mbyteContent = 0;
-	            long totalMBytesRead = 0;
 	            while ((mbyteContent = inputStream.read(data, 0, 1048576)) != -1) {
 	                totalMBytesRead += mbyteContent;
 	                updatePb(progressBar, (int)(((float)totalMBytesRead)/testOptions.downSize * 100));
@@ -410,11 +416,12 @@ public class NetworkUtils {
 	            inputStream.close();
             }
             long endTime = System.nanoTime();
-            downSpeed = (int)(testOptions.downSize/((endTime-startTime)/(1000000000F)));
+            downSpeed = (int)(totalMBytesRead/((endTime-startTime)/(1000000000F))); // what really came, it can be less than expected
 
         } catch (Exception e) {
             throw e;
         } finally {
+        	if(httpClient != null) httpClient.close();
         	if(progressBar != null) progressBar.setIndeterminate(false);
     		updatePb(progressBar, 100);
         }
@@ -428,47 +435,36 @@ public class NetworkUtils {
 		}
 	}
 	
+	/** Asks the services in the order of the list, until one answers with an address */
 	private static byte[] retrievePublicIP(InetAddress localAddress) throws IOException {
-		
-		boolean retrieved = false;
-		String responseString = null;
-		
+
 		RequestConfig.Builder builder = RequestConfig.custom();
 		builder.setLocalAddress(localAddress);
 		builder.setConnectTimeout(timeout);
-		
+		builder.setSocketTimeout(timeout);
 		RequestConfig localAddressConfig = configureCustomRequest(builder);
-		
-		// Create an instance of HttpClient.
-		CloseableHttpClient httpclient = HttpClients.createSystem();
 
-	    while (!retrieved) {
-			// Create a method instance.
-			HttpGet request = new HttpGet(pubIPServices.iterator().next());
-			// set config to request before to make it
-			request.setConfig(localAddressConfig);
-			
-			HttpResponse response;
-			
-			try {
-				response = httpclient.execute(request);
-				HttpEntity entity = response.getEntity();
+		IOException last = null;
+		try (CloseableHttpClient httpclient = HttpClients.createSystem()) {
+			for (URI service : pubIPServices) {
+				HttpGet request = new HttpGet(service);
+				request.setConfig(localAddressConfig);
 				try {
-					responseString = EntityUtils.toString(entity, "UTF-8");
-					System.out.println("=> "+responseString);
-				} catch (ParseException e) {
-					logger.error("Error parsing IP", e);
+					HttpResponse response = httpclient.execute(request);
+					int code = response.getStatusLine().getStatusCode();
+					String responseString = EntityUtils.toString(response.getEntity(), "UTF-8");
+					byte[] address = code == HttpStatus.SC_OK ? IPaddressConverter.asBytes(responseString) : null;
+					if (address != null) {
+						return address;
+					}
+					last = new IOException("No address from " + service + " (HTTP " + code + ")");
+				} catch (IOException | ParseException | IllegalArgumentException e) {
+					last = new IOException("No address from " + service, e);
 				}
-				
-				if(response.getStatusLine().getStatusCode()==HttpStatus.SC_OK) 
-					return IPaddressConverter.asBytes(responseString);
-				
-			} catch (ClientProtocolException e) {
-				logger.error("Protocol error calling webService", e);
+				logger.warn(last.getMessage());
 			}
 		}
-	    
-	    return IPaddressConverter.asBytes(responseString);
+		throw last != null ? last : new IOException("No service for the public IP is configured");
 	}
 	
 	@SuppressWarnings("restriction")
@@ -519,44 +515,75 @@ public class NetworkUtils {
 	}
 	
 	public static List<String> getDnsServersForInterfaceWin(InetAddress localInterfaceAddress) throws Exception{
-		String targetIpAddress = localInterfaceAddress.getHostAddress(); // Indirizzo IP di destinazione
+		return dnsServersIn(linesOf("ipconfig /all"), localInterfaceAddress);
+	}
 
-		List<String> dnsServers = new ArrayList<>();
-        try {
-            // Esegui il comando ipconfig /all
-            Process process = Runtime.getRuntime().exec("ipconfig /all");
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
+	private static List<String> linesOf(String command) throws IOException, InterruptedException {
+		Process process = Runtime.getRuntime().exec(command);
+		List<String> lines = new ArrayList<>();
+		try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+			String line;
+			while ((line = reader.readLine()) != null) {
+				lines.add(line);
+			}
+		}
+		process.waitFor();
+		return lines;
+	}
 
-            String line;
-            boolean isCorrectAdapter = false;
+	/** "   DNS Servers . . . : 192.168.1.1"; the other servers follow, one for each line and without a label */
+	private static final Pattern IPCONFIG_LABEL = Pattern.compile("^\\s+(.+?)[\\s.]*:(?:\\s+(.*))?$");
 
-            while ((line = reader.readLine()) != null) {
-                // Verifica se la riga contiene l'indirizzo IP di destinazione
-                if (line.contains(targetIpAddress)) {
-                    isCorrectAdapter = true;
-                } else {
-                    isCorrectAdapter = false;
-                }
+	/**
+	 * DNS servers of the adapter with this address, from "ipconfig /all". Windows translates the labels: in all its languages the one
+	 * of the servers contains "DNS", and it is the only one of them with an address.
+	 */
+	static List<String> dnsServersIn(List<String> lines, InetAddress address) {
+		List<String> servers = new ArrayList<>();
+		boolean found = false;
+		boolean listing = false;
+		for (String line : lines) {
+			if (line.trim().isEmpty()) {
+				continue;
+			}
+			if (!Character.isWhitespace(line.charAt(0))) { // title of the next adapter
+				if (found) {
+					break;
+				}
+				servers.clear();
+				listing = false;
+				continue;
+			}
+			Matcher label = IPCONFIG_LABEL.matcher(line);
+			String value = line.trim();
+			if (label.matches()) {
+				value = label.group(2) == null ? "" : label.group(2).trim();
+				listing = label.group(1).contains("DNS");
+			}
+			InetAddress read = addressOf(value.replaceFirst("\\(.*", "")); // "192.168.1.50(Preferred)"
+			if (read == null) {
+				listing = false;
+			} else if (listing) {
+				servers.add(value);
+			} else {
+				found |= Arrays.equals(read.getAddress(), address.getAddress());
+			}
+		}
+		return found ? servers : new ArrayList<String>();
+	}
 
-                // Se siamo nell'adapter corretto e la linea contiene "Server DNS"
-                if (isCorrectAdapter) {
-                	while (!(line.trim().startsWith("Server DNS") || line.trim().startsWith("DNS Servers")) && line != null) {
-                		line = reader.readLine();
-                    }
-                    while ((line = reader.readLine()) != null && line.trim().matches("\\S+")) {
-                        dnsServers.add(line.trim());
-                    }
-                    break;
-                }
-            }
-            
-            reader.close();
-            process.waitFor();
-        } catch (Exception e) {
-            throw e;
-        }
-
-        return dnsServers;
+	/** The address written in the text, null if it is anything else: a name is never looked for in the network */
+	private static InetAddress addressOf(String text) {
+		String plain = text.trim().replaceFirst("%.*", "");
+		byte[] v4 = IPaddressConverter.asBytes(plain);
+		if (v4 == null && !plain.matches("[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*")) {
+			return null;
+		}
+		try {
+			return v4 != null ? InetAddress.getByAddress(v4) : InetAddress.getByName(plain);
+		} catch (UnknownHostException e) {
+			return null;
+		}
 	}
 	
 	private static final String LINUX_ROUTES = "/proc/net/route";
@@ -573,6 +600,7 @@ public class NetworkUtils {
 		return null;
 	}
 
+	/** @return null when there is no default gateway (no connection) */
 	public static String getIpNetstatGateway() throws Exception {
 		
 		// many Linux distributions no longer have netstat
@@ -584,45 +612,23 @@ public class NetworkUtils {
 			}
 		}
 
-		Process result = Runtime.getRuntime().exec("netstat -rn");
+		return gatewayInNetstat(linesOf("netstat -rn"));
+	}
 
-        BufferedReader output = new BufferedReader(new InputStreamReader(result.getInputStream()));
-        String thisLine = output.readLine();
-        
-        ArrayList<String> ips = new ArrayList<>();
-        int columnGateway = 0;
-
-        boolean ipLineFound = false;
-		while (thisLine != null) {
-			thisLine = output.readLine();
-			
-			if(ipLineFound) {
-				
-				String[] elements = thisLine.split(" ");
-				for(String element : elements) {
-					String ip = IPaddressConverter.extractIpFromString(element).trim();
-					if(!ip.isEmpty()) {
-						ips.add(ip);
-					}
-				}
-				
-				break;
+	/** Gateway of the default route, whatever the language: Windows "0.0.0.0  0.0.0.0  gateway", macOS "default  gateway", Linux "0.0.0.0  gateway" */
+	static String gatewayInNetstat(List<String> lines) {
+		for (String line : lines) {
+			String[] columns = line.trim().split("\\s+");
+			if (!columns[0].equals("0.0.0.0") && !columns[0].equals("default")) {
+				continue;
 			}
-			
-			if (thisLine.contains("Gateway")) {
-				String[] headStrings = thisLine.split("    ");
-				for(String elem : headStrings) {
-					if(!elem.trim().isEmpty() && !elem.trim().contains("Gateway")) {
-						columnGateway++;
-					} else if(elem.trim().contains("Gateway")) {
-						break;
-					}
+			for (int i = 1; i < Math.min(3, columns.length); i++) {
+				if (!columns[i].equals("0.0.0.0") && IPaddressConverter.asBytes(columns[i]) != null) {
+					return columns[i];
 				}
-				ipLineFound = true;
 			}
 		}
-		
-		return ips.get(columnGateway);
+		return null;
 	}
 	
 	private static FTPClient ftpDOWNinit(InetAddress localAddress) throws IOException {

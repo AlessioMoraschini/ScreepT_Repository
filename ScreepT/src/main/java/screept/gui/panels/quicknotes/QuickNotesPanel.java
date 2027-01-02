@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.quicknotes;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import gui.commons.help.GuideHelp;
 import gui.commons.help.GuideAnchors;
 import various.common.light.gui.ShortcutKeys;
@@ -97,6 +98,7 @@ import javax.swing.text.Highlighter;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 import gui.commons.dialogutils.NativeFileChooser;
+import gui.commons.dialogutils.SaveTarget;
 import screept.gui.panels.subpanels.texteditor.toolbar.EditorIcons;
 import screept.gui.speech.SpeechBar;
 import various.common.light.i18n.I18n;
@@ -168,11 +170,12 @@ public class QuickNotesPanel extends JPanel {
 	private final FlatButton undoBtn = new FlatButton(I18n.tr("Undo"), false);
 	private final Timer undoTimer = new Timer(6000, e -> hideUndo());
 	private DeletedNote lastDeleted;
+	private final JLabel saveWarning = new JLabel(I18n.t("app.qn_not_saved"));
 	private final SpeechBar speech = SpeechBar.narrow();
 
 	public QuickNotesPanel(QuickNotesWorkspaces workspaces, Runnable closeAction) {
 		this.workspaces = workspaces;
-		this.store = workspaces.current();
+		use(workspaces.current());
 		this.closeAction = closeAction;
 
 		setLayout(new BorderLayout());
@@ -225,6 +228,10 @@ public class QuickNotesPanel extends JPanel {
 		JPanel south = new JPanel(new BorderLayout());
 		south.setOpaque(false);
 		south.add(speech, BorderLayout.NORTH);
+		saveWarning.setForeground(new Color(0xE06C75));
+		saveWarning.setBorder(BorderFactory.createEmptyBorder(4, 14, 0, 14));
+		saveWarning.setToolTipText(saveWarning.getText());
+		south.add(saveWarning, BorderLayout.CENTER);
 		south.add(footer, BorderLayout.SOUTH);
 		add(south, BorderLayout.SOUTH);
 
@@ -452,10 +459,45 @@ public class QuickNotesPanel extends JPanel {
 		}
 		QuickNotesStore before = store;
 		boolean changed = workspaces.pullShared();
-		store = workspaces.current(); // another one if somebody deleted the workspace shown
+		use(workspaces.current()); // another one if somebody deleted the workspace shown
 		refreshWorkspaceButton();
 		if (changed || store != before) {
 			rebuild(null);
+		}
+	}
+
+	/** Shows these notes from now on */
+	private void use(QuickNotesStore next) {
+		if (store != null) {
+			store.setListener(null);
+		}
+		store = next;
+		store.setListener(this::storeChanged);
+		saveWarning.setVisible(store.isSaveFailed());
+	}
+
+	/** A save failed or works again; or the notes that another ScreepT wrote in the same file came in, and the cards are made again */
+	private void storeChanged(boolean otherNotes) {
+		saveWarning.setVisible(store.isSaveFailed());
+		if (!otherNotes) {
+			return;
+		}
+		if (drag != null) {
+			endDrag(false);
+		}
+		QuickNote edited = null;
+		int caret = 0;
+		for (Map.Entry<QuickNote, NoteCard> entry : cards.entrySet()) {
+			if (entry.getValue().area.isFocusOwner()) {
+				edited = entry.getKey();
+				caret = entry.getValue().area.getCaretPosition();
+			}
+		}
+		rebuild(edited);
+		NoteCard card = edited == null ? null : cards.get(edited);
+		if (card != null) {
+			int back = Math.min(caret, card.area.getDocument().getLength());
+			SwingUtilities.invokeLater(() -> card.area.setCaretPosition(back));
 		}
 	}
 
@@ -504,6 +546,7 @@ public class QuickNotesPanel extends JPanel {
 			workspaces.delete(id);
 			switchWorkspace(workspaces.currentId());
 		} catch (Exception ex) {
+			switchWorkspace(workspaces.currentId()); // something may have gone
 			JOptionPane.showMessageDialog(this, I18n.fmt("msg.qn_cannot_delete_workspace", ex.getMessage()), I18n.t("msg.qn_delete_failed"), JOptionPane.ERROR_MESSAGE);
 		}
 	}
@@ -517,7 +560,7 @@ public class QuickNotesPanel extends JPanel {
 		workspaces.flushAll();
 		workspaces.setCurrent(id);
 		workspaces.pullShared();
-		store = workspaces.current();
+		use(workspaces.current());
 		activeTags.clear();
 		refreshWorkspaceButton();
 		rebuild(null);
@@ -565,6 +608,10 @@ public class QuickNotesPanel extends JPanel {
 		File target = chooser.getSelectedFile().getAbsoluteFile();
 		if (!target.getName().toLowerCase(Locale.ROOT).endsWith(".md")) {
 			target = new File(target.getParentFile(), target.getName() + ".md");
+		}
+		target = SaveTarget.confirm(this, target);
+		if (target == null) {
+			return; // cancelled by user
 		}
 		try {
 			store.flush();
@@ -629,7 +676,7 @@ public class QuickNotesPanel extends JPanel {
 		}
 		try {
 			store.flush();
-			File written = store.backupTo(folder, QuickNotesStore.BACKUP_FILE_NAME);
+			File written = store.backupTo(folder, workspaces.backupFileName(workspaces.currentId()));
 			store.setBackupFolder(folder);
 			JOptionPane.showMessageDialog(this, I18n.fmt("app.quick_notes_saved_to_x", written.getAbsolutePath()), I18n.t("app.backup_saved"), JOptionPane.INFORMATION_MESSAGE);
 		} catch (Exception ex) {
@@ -645,7 +692,7 @@ public class QuickNotesPanel extends JPanel {
 		chooser.setFileFilter(new FileNameExtensionFilter("Markdown (*.md)", "md"));
 		if (folder != null && folder.exists()) {
 			chooser.setCurrentDirectory(folder);
-			File last = new File(folder, QuickNotesStore.BACKUP_FILE_NAME);
+			File last = new File(folder, workspaces.backupFileName(workspaces.currentId()));
 			if (last.exists()) {
 				chooser.setSelectedFile(last);
 			}
@@ -700,7 +747,7 @@ public class QuickNotesPanel extends JPanel {
 
 	public void applyPalette() {
 		palette = CardPalette.current();
-		Font base = UIManager.getFont("Label.font");
+		Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 		if (base == null) {
 			base = Fonts.of("Segoe UI", Font.PLAIN, 12);
 		}
@@ -939,7 +986,7 @@ public class QuickNotesPanel extends JPanel {
 
 	private JComponent completedHeader(int count, boolean collapsed) {
 		JLabel lbl = new JLabel((collapsed ? "\u25B8  " : "\u25BE  ") + I18n.fmt("app.qn_completed", count));
-		lbl.setFont(lbl.getFont().deriveFont(Font.BOLD));
+		lbl.setFont(UiScaleManager.derived(lbl.getFont()).deriveFont(Font.BOLD));
 		lbl.setForeground(palette.muted);
 		lbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		lbl.setToolTipText(collapsed ? "Show completed notes" : "Hide completed notes");
@@ -1206,7 +1253,7 @@ public class QuickNotesPanel extends JPanel {
 			check.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 			check.addActionListener(e -> toggleDone());
 
-			Font base = UIManager.getFont("Label.font");
+			Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 			Font font = base.deriveFont(base.getSize2D() + 1f);
 			if (note.isDone()) {
 				font = font.deriveFont(Collections.singletonMap(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON));
@@ -1462,7 +1509,7 @@ public class QuickNotesPanel extends JPanel {
 		private void installTagPicker() {
 			tagPick.setVisible(false);
 			tagPick.setToolTipText("Choose a tag for this note");
-			Font base = UIManager.getFont("Label.font");
+			Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 			tagPick.setFont(base.deriveFont(base.getSize2D() - 1f));
 			tagPick.addActionListener(e -> {
 				Object picked = tagPick.getSelectedItem();
@@ -1606,7 +1653,7 @@ public class QuickNotesPanel extends JPanel {
 		TagStrip() {
 			setFocusable(false);
 			setOpaque(false);
-			Font base = UIManager.getFont("Label.font");
+			Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 			setFont(base.deriveFont(base.getSize2D() - 1f));
 			ToolTipManager.sharedInstance().registerComponent(this);
 			addMouseListener(new MouseAdapter() {
@@ -1816,7 +1863,7 @@ public class QuickNotesPanel extends JPanel {
 			this.note = note;
 			setOpaque(false);
 			setFocusable(false);
-			Font base = UIManager.getFont("Label.font");
+			Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 			setFont(base.deriveFont(base.getSize2D() - 2f));
 			addMouseListener(new MouseAdapter() {
 				@Override

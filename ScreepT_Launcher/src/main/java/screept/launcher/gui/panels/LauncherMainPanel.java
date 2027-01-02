@@ -377,7 +377,11 @@ public class LauncherMainPanel extends JFrame{
 					Thread.sleep(400);
 				} catch (InterruptedException e1) {
 				}
-				SysUtils.launchBatchOrBash(ScreepTLauncher.generatedNativeLauncherPath, !ScreepTLauncher.iniFileManager.viewShellAfterStart);
+				String problem = ScreepTLauncher.startApplication(!ScreepTLauncher.iniFileManager.viewShellAfterStart);
+				if (problem != null) {
+					new JOptionHelper(LAUNCHER_GUI).error(problem);
+					return;
+				}
 				LAUNCHER_GUI.dispatchEvent(new WindowEvent(LAUNCHER_GUI, WindowEvent.WINDOW_CLOSING));
 			}
 		});

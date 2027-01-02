@@ -29,7 +29,6 @@ import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.concurrent.Callable;
 
 import javax.swing.JList;
 
@@ -66,13 +65,9 @@ public class SearchResultsGuiTest {
 		oldTempDir = resources.GeneralConfig.TEMP_DIRECTORY;
 		System.setProperty("screept.searchhistory.dir", tmp.newFolder("history").getAbsolutePath());
 		resources.GeneralConfig.TEMP_DIRECTORY = tmp.newFolder("apptemp").getAbsolutePath() + File.separator;
+		MapTextAreaPanel.singletonInstance = null; // the one of a test run before shows the texts of another editor
 		fx = GuiTestSupport.open(tmp.newFolder("editor"));
-		editor = edt(new Callable<TextEditor>() {
-			@Override
-			public TextEditor call() throws Exception {
-				return new TextEditor(fx.app, fx.conf);
-			}
-		});
+		editor = fx.textEditor();
 		flushEdt();
 	}
 

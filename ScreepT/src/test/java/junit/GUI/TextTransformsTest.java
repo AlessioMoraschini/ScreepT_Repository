@@ -44,4 +44,10 @@ public class TextTransformsTest {
 		assertEquals("", TextTransforms.sortLines("", true));
 		assertEquals(null, TextTransforms.removeDuplicateLines(null));
 	}
+
+	@Test
+	public void mixedLineEndsNeverEatTheLastLetter() {
+		assertEquals("a\r\nb\r\n", TextTransforms.trimTrailingSpaces("a \r\nb\n"));
+		assertEquals("a\r\nb", TextTransforms.trimTrailingSpaces("a \r\nb"));
+	}
 }

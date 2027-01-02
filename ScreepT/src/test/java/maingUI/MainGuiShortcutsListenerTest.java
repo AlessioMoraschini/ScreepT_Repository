@@ -259,6 +259,26 @@ public class MainGuiShortcutsListenerTest {
 		assertNull(MainGuiShortcutsListener.find(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_Z, true, true, true)));
 	}
 
+	/** AltGr arrives as Ctrl + Alt on Windows: a letter typed with it (Polish l with stroke, n with accent...) is not a shortcut */
+	@Test
+	public void aCharacterTypedWithAltGrIsNotAShortcut() {
+		org.junit.Assume.assumeTrue(System.getProperty("os.name", "").startsWith("Windows"));
+		int ctrlAlt = InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK;
+		for (Object[] k : new Object[][] { { KeyEvent.VK_L, '\u0142' }, { KeyEvent.VK_N, '\u0144' }, { KeyEvent.VK_S, '\u015b' }, { KeyEvent.VK_C, '\u0107' } }) {
+			assertNull("" + k[1], MainGuiShortcutsListener.find(new KeyEvent(frame, KeyEvent.KEY_RELEASED, 0, ctrlAlt, (Integer) k[0], (Character) k[1])));
+		}
+		assertNull(MainGuiShortcutsListener.find(new KeyEvent(frame, KeyEvent.KEY_RELEASED, 0, ctrlAlt | InputEvent.SHIFT_DOWN_MASK, KeyEvent.VK_S, '\u015a')));
+		// Italian and US: no character, or the control one of Ctrl
+		for (char none : new char[] { KeyEvent.CHAR_UNDEFINED, '\u000c' }) {
+			assertNotNull(MainGuiShortcutsListener.find(new KeyEvent(frame, KeyEvent.KEY_RELEASED, 0, ctrlAlt, KeyEvent.VK_L, none)));
+		}
+		// Alt + Shift always has the letter there, and types nothing
+		assertNotNull(MainGuiShortcutsListener.find(new KeyEvent(frame, KeyEvent.KEY_RELEASED, 0, InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, KeyEvent.VK_E, 'E')));
+		// the right Alt of a US keyboard, since Java 9
+		assertNotNull(MainGuiShortcutsListener.find(new KeyEvent(frame, KeyEvent.KEY_RELEASED, 0,
+				InputEvent.ALT_DOWN_MASK | InputEvent.ALT_GRAPH_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, KeyEvent.VK_E, 'E')));
+	}
+
 	@Test
 	public void knownShortcutsClickTheirEntry() throws Exception {
 		listener.dispatchKeyEvent(key(KeyEvent.KEY_RELEASED, KeyEvent.VK_ENTER, false, true, true));

@@ -20,23 +20,27 @@ package screept.gui.panels.quicknotes;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.log4j.Logger;
+
+import various.common.light.files.UserProperties;
 
 /**
  * Workspaces of the quick notes: separate notebooks, each one a Markdown file of its own in the notes folder.
@@ -58,6 +62,7 @@ public final class QuickNotesWorkspaces {
 	private static final int RECENT_MAX = 4;
 	private static final String SETTINGS_FILE = "quick_notes_workspaces.properties";
 	private static final String DELETED_DIR = "deleted";
+	private static final Pattern NOTES_FILE = Pattern.compile("quick_notes_(ws[0-9a-z]+)\\.md");
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
 
 	private final File dir;
@@ -73,6 +78,8 @@ public final class QuickNotesWorkspaces {
 	/** The last ones used, the newest first */
 	private final List<String> recent = new ArrayList<String>();
 	private String device;
+	/** The list as it was last read or written here: what is different in the file was changed by another ScreepT */
+	private Properties onDisk = new Properties();
 	private Runnable onNews;
 
 	public QuickNotesWorkspaces(File dir) {
@@ -154,6 +161,25 @@ public final class QuickNotesWorkspaces {
 		SharedNotes space = name == null && id != null ? space(id) : null;
 		SharedNotes.Item book = space == null ? null : space.get(book(id));
 		return book == null || book.deleted ? name : book.text;
+	}
+
+	/** Name of the backup file: each workspace has its own, or the backup of one would take the place of the one of another */
+	synchronized String backupFileName(String id) {
+		if (MAIN_ID.equals(id)) {
+			return QuickNotesStore.BACKUP_FILE_NAME;
+		}
+		String name = plainPath(id);
+		for (String other : ids()) {
+			if (!other.equals(id) && plainPath(other).equalsIgnoreCase(name)) { // "Work?" and "Work!" would be the same file
+				name += "_" + id.replaceAll("[^A-Za-z0-9]+", "-");
+				break;
+			}
+		}
+		return QuickNotesStore.BACKUP_FILE_NAME.replace(".md", "_" + name + ".md");
+	}
+
+	private String plainPath(String id) {
+		return path(id).replaceAll("[^\\p{L}\\p{N} _-]+", "_");
 	}
 
 	/** Names from the first level: "Work / Project" */
@@ -445,36 +471,48 @@ public final class QuickNotesWorkspaces {
 		List<String> branch = branch(id);
 		Collections.reverse(branch); // from the bottom: if something goes wrong nothing is left without its place
 		String next = parent(id);
-		for (String one : branch) {
-			if (isLink(one)) {
-				unlink(one);
-			} else if (isShared(one)) {
-				if (forEverybody) {
-					deleteBook(one);
+		try {
+			for (String one : branch) {
+				if (isLink(one)) {
+					unlink(one);
+				} else if (isShared(one)) {
+					if (forEverybody) {
+						deleteBook(one);
+					}
+				} else {
+					deleteFile(one);
 				}
-			} else {
-				deleteFile(one);
+				stores.remove(one);
+				favourites.remove(one);
+				recent.remove(one);
 			}
-			stores.remove(one);
-			favourites.remove(one);
-			recent.remove(one);
+		} finally { // also when only some of them went
+			if (name(currentId) == null) {
+				currentId = next != null ? next : names.keySet().iterator().next();
+			}
+			save();
 		}
-		if (name(currentId) == null) {
-			currentId = next != null ? next : names.keySet().iterator().next();
-		}
-		save();
 		return true;
 	}
 
-	private void unlink(String id) {
+	private void unlink(String id) throws IOException {
 		SharedNotes space = shared.get(id);
 		space.sync();
+		boolean complete = space.isAvailable() && !space.isUnsaved();
+		if (!complete) { // what the folder does not have stays readable on this PC
+			for (String one : branch(id)) {
+				QuickNotesStore store = store(one);
+				if (!store.getNotes().isEmpty()) {
+					store.backupTo(deletedDir(), "quick_notes_" + id + (one.equals(id) ? "" : "_" + book(one)) + "_" + LocalDateTime.now().format(STAMP) + ".md");
+				}
+			}
+		}
 		space.stop();
 		shared.remove(id);
 		names.remove(id);
 		parents.remove(id);
 		File cache = new File(dir, "shared_" + id + ".cache");
-		if (space.isAvailable() && !cache.delete()) { // without the folder it holds changes that nobody has
+		if (complete && !cache.delete()) { // without the folder it holds changes that nobody has
 			logger.warn("Cannot delete " + cache);
 		}
 	}
@@ -497,13 +535,16 @@ public final class QuickNotesWorkspaces {
 	private void deleteFile(String id) throws IOException {
 		QuickNotesStore store = store(id);
 		store.flush();
-		store.discard();
-		stores.remove(id);
+		if (store.isDirty()) {
+			throw new IOException("Cannot save " + store.getFile());
+		}
 		File file = fileOf(id);
 		if (file.exists()) {
 			String base = file.getName().replaceFirst("\\.md$", "");
 			Files.move(file.toPath(), new File(deletedDir(), base + "_" + LocalDateTime.now().format(STAMP) + ".md").toPath());
 		}
+		store.discard(); // only now: if the file cannot be moved the workspace stays, and goes on saving
+		stores.remove(id);
 		names.remove(id);
 		parents.remove(id);
 	}
@@ -576,15 +617,38 @@ public final class QuickNotesWorkspaces {
 	}
 
 	private void load() {
-		Properties p = new Properties();
-		File settings = new File(dir, SETTINGS_FILE);
-		if (settings.exists()) {
-			try (InputStream in = Files.newInputStream(settings.toPath())) {
-				p.load(in);
-			} catch (IOException e) {
-				logger.warn("Cannot read quick notes workspaces " + settings, e);
+		Properties p = null;
+		try {
+			p = UserProperties.read(new File(dir, SETTINGS_FILE));
+		} catch (IOException e) {
+			logger.warn("Cannot read quick notes workspaces", e);
+		}
+		take(p == null ? new Properties() : p);
+		addLostFiles();
+		onDisk = p == null ? toProperties() : p;
+	}
+
+	/** Workspaces with their notes but not in the list (it was damaged, or saved without them): they come back with a name to change */
+	private void addLostFiles() {
+		File[] files = dir.listFiles();
+		Arrays.sort(files == null ? files = new File[0] : files);
+		for (File file : files) {
+			Matcher m = NOTES_FILE.matcher(file.getName());
+			if (m.matches() && !names.containsKey(m.group(1)) && QuickNotesStore.countNotesIn(file) > 0) {
+				String name = MAIN_NAME;
+				for (int n = 2; nameTaken(name, null, null); n++) {
+					name = MAIN_NAME + " " + n;
+				}
+				names.put(m.group(1), name);
 			}
 		}
+	}
+
+	private void take(Properties p) {
+		names.clear();
+		parents.clear();
+		favourites.clear();
+		recent.clear();
 		for (String id : p.getProperty("ids", "").split(",")) {
 			String name = p.getProperty("name." + id.trim());
 			if (!id.trim().isEmpty() && name != null && !names.containsKey(id.trim())) {
@@ -594,10 +658,10 @@ public final class QuickNotesWorkspaces {
 		if (names.isEmpty()) {
 			names.put(MAIN_ID, MAIN_NAME);
 		}
-		device = p.getProperty("device");
+		device = p.getProperty("device", device);
 		for (String id : names.keySet()) {
 			String folder = p.getProperty("shared." + id);
-			if (folder != null) {
+			if (folder != null && !shared.containsKey(id)) {
 				link(id, new File(folder));
 			}
 		}
@@ -622,7 +686,62 @@ public final class QuickNotesWorkspaces {
 		}
 	}
 
-	private void save() {
+	/** Another ScreepT on the same folder may have changed the list after it was read here: its workspaces are taken, not cancelled */
+	private void mergeDisk() throws IOException {
+		Properties disk = UserProperties.read(new File(dir, SETTINGS_FILE));
+		if (disk == null || disk.isEmpty() || disk.equals(onDisk)) {
+			return;
+		}
+		Properties mine = toProperties();
+		Properties merged = new Properties();
+		merged.putAll(mine);
+		Set<String> keys = new LinkedHashSet<String>(disk.stringPropertyNames());
+		keys.addAll(onDisk.stringPropertyNames());
+		for (String key : keys) {
+			if (Objects.equals(mine.getProperty(key, ""), onDisk.getProperty(key, ""))) { // not changed here
+				if (disk.containsKey(key)) {
+					merged.setProperty(key, disk.getProperty(key));
+				} else {
+					merged.remove(key);
+				}
+			}
+		}
+		List<String> before = Arrays.asList(onDisk.getProperty("ids", "").split(","));
+		List<String> theirs = Arrays.asList(disk.getProperty("ids", "").split(","));
+		Set<String> ids = new LinkedHashSet<String>(names.keySet());
+		for (String id : theirs) {
+			if (!before.contains(id)) {
+				ids.add(id);
+			}
+		}
+		for (String id : names.keySet()) {
+			if (before.contains(id) && !theirs.contains(id)) { // deleted there: it goes, unless it is the one shown or has changes to save
+				QuickNotesStore store = stores.get(id);
+				if (!id.equals(currentId) && !shared.containsKey(id) && (store == null || !store.isDirty())) {
+					if (store != null) {
+						store.discard();
+						stores.remove(id);
+					}
+					ids.remove(id);
+					continue;
+				}
+				for (String key : new String[] { "name." + id, "parent." + id, "shared." + id }) {
+					if (mine.containsKey(key)) {
+						merged.setProperty(key, mine.getProperty(key));
+					}
+				}
+				if (!shared.containsKey(id)) {
+					store(id).changed(); // its file is not there any more: written again
+				}
+			}
+		}
+		merged.setProperty("ids", String.join(",", ids));
+		merged.setProperty("current", currentId);
+		merged.setProperty("recent", mine.getProperty("recent"));
+		take(merged);
+	}
+
+	private Properties toProperties() {
 		Properties p = new Properties();
 		p.setProperty("current", currentId);
 		p.setProperty("ids", String.join(",", names.keySet()));
@@ -640,13 +759,18 @@ public final class QuickNotesWorkspaces {
 		if (device != null) {
 			p.setProperty("device", device);
 		}
+		return p;
+	}
+
+	private void save() {
 		try {
 			if (!dir.exists() && !dir.mkdirs()) {
 				throw new IOException("Cannot create folder " + dir);
 			}
-			try (OutputStream out = Files.newOutputStream(new File(dir, SETTINGS_FILE).toPath())) {
-				p.store(out, "ScreepT quick notes workspaces");
-			}
+			mergeDisk();
+			Properties p = toProperties();
+			UserProperties.save(new File(dir, SETTINGS_FILE), p, "ScreepT quick notes workspaces");
+			onDisk = p;
 		} catch (IOException e) {
 			logger.warn("Cannot save quick notes workspaces", e);
 		}

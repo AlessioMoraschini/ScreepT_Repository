@@ -21,29 +21,34 @@ package screept.gui.panels.quicknotes;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 import org.apache.log4j.Logger;
 
 import resources.GeneralConfig;
+
+import various.common.light.files.FileWorker;
 
 /**
  * Persists quick notes as a readable Markdown task list ("- [ ] text"), so the file can also be opened in the editor.
@@ -63,6 +68,7 @@ public class QuickNotesStore {
 			Pattern.DOTALL); // a note can hold the line separators of the web pages (U+2028): without it the line is not a note and is lost
 	static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
 	private static final int SAVE_DELAY_MS = 400;
+	private static final int MAX_REMOVED = 200;
 
 	/** Name of the file written in the backup folder (always the same: "update backup" overwrites it) */
 	public static final String BACKUP_FILE_NAME = "quick_notes_backup.md";
@@ -77,6 +83,13 @@ public class QuickNotesStore {
 	private volatile boolean discarded;
 	/** The file is there but could not be read: the first save sets it aside instead of replacing it */
 	private boolean unreadable;
+	/** The damaged file that was already set aside: if the save fails after that, the next one does not do it again */
+	private byte[] setAside;
+	/** The file as it was last read or written here, and its notes (see {@link #key}): what is different now was changed by another ScreepT */
+	private String onDisk;
+	private List<String> notesOnDisk = new ArrayList<>();
+	private volatile Consumer<Boolean> listener;
+	private volatile boolean saveFailed;
 
 	public QuickNotesStore(File file) {
 		this(file, true);
@@ -219,12 +232,150 @@ public class QuickNotesStore {
 		if (!takeDirty()) {
 			return;
 		}
+		boolean merged = false;
+		boolean failedBefore = saveFailed;
 		try {
-			write(serialize());
+			merged = mergeDisk();
+			String content = asWritten(serialize());
+			write(content);
+			onDisk = content;
+			notesOnDisk = keys(notes);
+			saveFailed = false;
 		} catch (Exception e) {
 			dirty = true;
+			saveFailed = true;
 			logger.error("Cannot save quick notes to " + file, e);
 		}
+		Consumer<Boolean> toTell = listener;
+		if (toTell != null && (merged || saveFailed != failedBefore)) {
+			boolean otherNotes = merged;
+			if (SwingUtilities.isEventDispatchThread()) {
+				toTell.accept(otherNotes); // at once: the cards on the screen must be the ones of these notes before anything else is typed
+			} else {
+				SwingUtilities.invokeLater(() -> toTell.accept(otherNotes));
+			}
+		}
+	}
+
+	/** @param listener called on the event thread when a save failed or works again, and (true) when the notes of another ScreepT came in */
+	void setListener(Consumer<Boolean> listener) {
+		this.listener = listener;
+	}
+
+	/** The last save did not work: the notes are only in memory */
+	boolean isSaveFailed() {
+		return saveFailed;
+	}
+
+	/** There are changes still to be written */
+	boolean isDirty() {
+		return dirty;
+	}
+
+	/**
+	 * Another ScreepT on the same folder wrote the file after it was read here: its changes are taken, so the last one that saves does not
+	 * cancel them. A note changed on both sides stays in both versions. @return true if the notes here are different
+	 */
+	private boolean mergeDisk() throws IOException {
+		if (file.length() == 0) {
+			return false;
+		}
+		String now = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+		if (now.equals(onDisk)) {
+			return false;
+		}
+		QuickNotesStore other = new QuickNotesStore(file, false);
+		unreadable = !other.loadFrom(file, false); // zeros of a crash, or another text in its place: not notes deleted by somebody
+		if (unreadable) {
+			return false;
+		}
+		List<String> theirs = keys(other.notes);
+		List<String> gone = without(without(notesOnDisk, theirs), without(notesOnDisk, keys(notes))); // not the ones already taken away here too
+		List<String> typedHere = without(keys(notes), notesOnDisk);
+		List<String> typedThere = without(theirs, notesOnDisk);
+		keepRemoved(gone);
+		boolean changed = false;
+		int at = 0;
+		for (QuickNote note : other.notes) {
+			String key = key(note);
+			if (typedThere.remove(key) && !typedHere.remove(key)) {
+				notes.add(at++, note);
+				changed = true;
+			} else {
+				for (int i = 0; i < notes.size(); i++) {
+					if (key(notes.get(i)).equals(key)) {
+						at = i + 1;
+						break;
+					}
+				}
+			}
+		}
+		for (String key : gone) {
+			for (int i = notes.size() - 1; i >= 0; i--) {
+				if (key(notes.get(i)).equals(key)) {
+					notes.remove(i);
+					changed = true;
+					break;
+				}
+			}
+		}
+		changed |= knownTags.addAll(other.knownTags);
+		onDisk = now; // also if the save fails after this: at the next one these changes are not new
+		notesOnDisk = theirs;
+		return changed;
+	}
+
+	/**
+	 * The notes here that the file does not have any more: deleted or changed by the other ScreepT, or an older copy of the file was put back.
+	 * They are kept in a file of their own, the last {@value #MAX_REMOVED}: it can be read, and imported, like the one of the notes.
+	 */
+	private void keepRemoved(List<String> gone) throws IOException {
+		QuickNotesStore removed = new QuickNotesStore(new File(file.getParentFile(), file.getName() + ".removed"), false);
+		List<String> left = new ArrayList<>(gone);
+		for (QuickNote note : notes) {
+			if (left.remove(key(note))) {
+				removed.notes.add(note);
+			}
+		}
+		if (removed.notes.isEmpty()) {
+			return;
+		}
+		if (removed.file.exists() && !removed.loadFrom(removed.file, true)) { // the older ones after the new ones
+			throw new IOException("Cannot read " + removed.file); // not replaced: the notes stay here until it can be read
+		}
+		if (removed.notes.size() > MAX_REMOVED) {
+			removed.notes.subList(MAX_REMOVED, removed.notes.size()).clear();
+		}
+		removed.backupTo(removed.file.getParentFile(), removed.file.getName());
+	}
+
+	/** The text as the file gives it back: what is not a character (half an emoji) is written as another one */
+	private static String asWritten(String text) {
+		return new String(text.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+	}
+
+	/** A note as it is compared with the file; the time is not in it: a line written by hand has none */
+	private static String key(QuickNote note) {
+		return (note.isDone() ? "x " : "- ") + note.getTags() + asWritten(escape(note.getText())).replaceAll("\\s+$", ""); // as it is read again
+	}
+
+	/** Of the notes that go in the file: not the empty ones */
+	private static List<String> keys(List<QuickNote> notes) {
+		List<String> keys = new ArrayList<>(notes.size());
+		for (QuickNote note : notes) {
+			if (!note.isBlank()) {
+				keys.add(key(note));
+			}
+		}
+		return keys;
+	}
+
+	private static List<String> without(List<String> all, List<String> some) {
+		List<String> left = new ArrayList<>(all);
+		for (String one : some) {
+			left.remove(one);
+		}
+		return left;
 	}
 
 	/** The workspace was deleted: nothing more is written for it */
@@ -247,16 +398,22 @@ public class QuickNotesStore {
 		Path tmp = new File(dir, file.getName() + ".tmp").toPath();
 		Files.write(tmp, content.getBytes(StandardCharsets.UTF_8));
 		if (unreadable && Files.exists(target)) {
-			Files.copy(target, new File(dir, file.getName() + ".unreadable-" + System.currentTimeMillis()).toPath());
+			byte[] damaged = Files.readAllBytes(target);
+			if (!Arrays.equals(damaged, setAside)) {
+				Files.write(new File(dir, file.getName() + ".unreadable-" + System.currentTimeMillis()).toPath(), damaged, StandardOpenOption.CREATE_NEW);
+				setAside = damaged;
+			}
 		} else if (Files.exists(target) && Files.size(target) > 0) {
+			backupFile().setWritable(true); // the copy of a "read only" file is read only too, and could not be replaced any more
 			Files.copy(target, backupFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
 		}
-		unreadable = false;
 		try {
 			Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 		} catch (AtomicMoveNotSupportedException e) {
 			Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
 		}
+		unreadable = false; // only now: until then the file there is still the damaged one
+		setAside = null;
 	}
 
 	private synchronized String serialize() {
@@ -286,17 +443,46 @@ public class QuickNotesStore {
 	private synchronized void load() {
 		// an empty file is a write cut by a crash: the notes are in the copy
 		if (file.length() > 0) {
-			unreadable = !loadFrom(file);
+			unreadable = !loadFrom(file, false);
+			if (!unreadable) {
+				notesOnDisk = keys(notes);
+			}
 		}
-		if ((file.length() == 0 || unreadable) && backupFile().exists()) {
-			loadFrom(backupFile());
+		if (file.length() == 0 || unreadable) {
+			if (!(backupFile().exists() && loadFrom(backupFile(), false)) && unreadable) {
+				loadFrom(file, true); // what is left of it
+			}
 		}
 	}
 
-	/** @return false if the file cannot be read (nothing is loaded then) */
-	private boolean loadFrom(File source) {
+	/** Zeros at the end, left by a crash; or a text without the title and without notes: something else was written in its place */
+	private static boolean isDamaged(String text) {
+		if (text.endsWith("\0")) {
+			return true;
+		}
+		if (text.contains(HEADER) && text.indexOf('\0') < 0) {
+			return false;
+		}
+		for (String line : text.split("\\r?\\n|\\r")) {
+			if (NOTE_LINE.matcher(line).matches()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** @param damagedToo also what is left in a damaged file. @return false if the file cannot be read (nothing is loaded then) */
+	private boolean loadFrom(File source, boolean damagedToo) {
 		try {
-			for (String line : Files.readAllLines(source.toPath(), StandardCharsets.UTF_8)) {
+			String text = new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8);
+			if (source == file) {
+				onDisk = text;
+			}
+			if (!damagedToo && isDamaged(text)) {
+				logger.warn("Not notes, or damaged: " + source);
+				return false;
+			}
+			for (String line : damagedToo ? Arrays.asList(text.split("\\r?\\n|\\r")) : Files.readAllLines(source.toPath(), StandardCharsets.UTF_8)) {
 				if (COLLAPSED_FLAG.equals(line.trim())) {
 					completedCollapsed = true;
 					continue;
@@ -341,9 +527,7 @@ public class QuickNotesStore {
 		File settings = settingsFile();
 		try {
 			settings.getParentFile().mkdirs();
-			try (OutputStream out = Files.newOutputStream(settings.toPath())) {
-				p.store(out, "ScreepT quick notes settings");
-			}
+			FileWorker.saveSafely(settings, out -> p.store(out, "ScreepT quick notes settings"));
 		} catch (IOException e) {
 			logger.warn("Cannot save quick notes settings " + settings, e);
 		}

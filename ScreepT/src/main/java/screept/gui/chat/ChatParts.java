@@ -282,6 +282,11 @@ final class ChatParts {
 		return wrong ? I18n.t("enc.wrong_password") : I18n.fmt("chat.wrong_password", problem(e.getMessage()));
 	}
 
+	/** A text about how many: "{0} messages" has an "_one" of its own */
+	static String count(String id, int n) {
+		return n == 1 ? I18n.t(id + "_one") : I18n.fmt(id, n);
+	}
+
 	/**
 	 * What went wrong, in the language of the application: the engine of the chat (used by the command line too) speaks English.
 	 * "what: why" is translated in its two parts, and what is not ours (a name, a message of the system) stays as it is.
@@ -290,7 +295,8 @@ final class ChatParts {
 		String text = String.valueOf(english);
 		int cut = text.indexOf(": ");
 		if (cut < 0) {
-			return I18n.tr(text);
+			String said = I18n.tr(text);
+			return text.equals("The invite has expired") ? I18n.fmt("chat.err_expired_clock", said) : said; // by our clock, which can be the wrong one
 		}
 		String what = text.substring(0, cut);
 		return (what.startsWith("Could not ") || what.startsWith("group data ") ? I18n.tr(what) : what) + ": " + problem(text.substring(cut + 2));

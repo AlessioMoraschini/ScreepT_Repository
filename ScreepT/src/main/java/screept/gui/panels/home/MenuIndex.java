@@ -159,12 +159,16 @@ final class MenuIndex {
 			}
 		}
 		List<Entry> result = new ArrayList<>();
-		if (terms.isEmpty()) {
-			return result;
-		}
-
 		final List<Double> scores = new ArrayList<>();
 		for (Entry entry : entries) {
+			if (isNamedIn(query, entry)) {
+				result.add(entry);
+				scores.add(10.0 + entry.text.length());
+				continue;
+			}
+			if (terms.isEmpty()) {
+				continue;
+			}
 			int matched = 0;
 			for (String term : terms) {
 				if (matches(entry.stems, term)) {
@@ -209,6 +213,9 @@ final class MenuIndex {
 	 * the user named it, as in "file editor" or "home page".
 	 */
 	boolean covers(Entry entry, String query) {
+		if (isNamedIn(query, entry)) {
+			return true;
+		}
 		int words = 0;
 		for (String token : AssistantKnowledge.normalize(AssistantKnowledge.currentNames(query)).split("[^a-z0-9]+")) {
 			if (token.length() < 2 || AssistantKnowledge.isStopWord(token)) {
@@ -232,6 +239,21 @@ final class MenuIndex {
 			}
 		}
 		return words > 0;
+	}
+
+	/** The question is the name of the item; where words have no spaces between them (Chinese) it is enough that it contains the name, or a part of it */
+	private static boolean isNamedIn(String query, Entry entry) {
+		String asked = plain(query);
+		String name = plain(entry.text);
+		if (asked.equals(name)) {
+			return !name.isEmpty();
+		}
+		boolean ideograms = name.codePoints().anyMatch(Character::isIdeographic);
+		return ideograms && asked.length() > 1 && name.length() > 1 && (asked.contains(name) || name.contains(asked));
+	}
+
+	private static String plain(String text) {
+		return AssistantKnowledge.normalize(text).replaceAll("[\\s.?!。？！…]+$", "").trim();
 	}
 
 	/** Exact stem, or a typo of it (one letter) for words long enough */

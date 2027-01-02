@@ -25,6 +25,7 @@ import org.ini4j.Wini;
 
 import resources.GeneralConfig;
 import screept.launcher.utils.IniFileManager;
+import various.common.light.files.FileWorker;
 import various.common.light.utility.log.SafeLogger;
 
 /**
@@ -94,7 +95,7 @@ public final class LauncherIniOptions {
 			}
 			Wini ini = new Wini(iniFile);
 			ini.put(IniFileManager.INI_JVM_OPT, "memoryArgs", args);
-			ini.store();
+			FileWorker.saveSafely(iniFile, ini::store);
 			return true;
 		} catch (IOException e) {
 			logger.error("Exception happened writing launcher configuration!", e);
@@ -110,7 +111,7 @@ public final class LauncherIniOptions {
 			}
 			Wini ini = new Wini(iniFile);
 			ini.put(IniFileManager.INI_APP_OPT, key, value ? "true" : "false");
-			ini.store();
+			FileWorker.saveSafely(iniFile, ini::store);
 			return true;
 		} catch (IOException e) {
 			logger.error("Exception happened writing launcher configuration!", e);

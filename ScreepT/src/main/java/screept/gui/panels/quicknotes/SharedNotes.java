@@ -41,6 +41,7 @@ import java.util.regex.Pattern;
 import org.apache.log4j.Logger;
 
 import various.common.light.files.DriveFinder;
+import various.common.light.files.FileWorker;
 
 /**
  * Notes shared by more people through a folder that all of them see (Google Drive, OneDrive, Dropbox, a network folder):
@@ -197,6 +198,11 @@ final class SharedNotes {
 		return available;
 	}
 
+	/** There are changes that the shared folder does not have */
+	boolean isUnsaved() {
+		return unsaved;
+	}
+
 	// ------------------------------------------------------------------ items
 
 	synchronized Item get(String id) {
@@ -325,7 +331,8 @@ final class SharedNotes {
 				if (uncached) {
 					uncached = false;
 					content = serialize();
-					write(cache, content);
+					String whole = content;
+					FileWorker.saveSafely(cache, out -> out.write(whole.getBytes(StandardCharsets.UTF_8)));
 				}
 				File dir = new File(folder, DIR);
 				if (available && unsaved && (dir.isDirectory() || dir.mkdir())) {

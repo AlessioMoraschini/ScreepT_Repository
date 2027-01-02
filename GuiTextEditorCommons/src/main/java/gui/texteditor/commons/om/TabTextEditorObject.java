@@ -41,6 +41,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -144,11 +145,20 @@ public class TabTextEditorObject {
 	public String encoding;
 	/** Encoding chosen by hand to read the file of this tab, null = the one given by the preferences */
 	public String forcedEncoding;
+	/** The file has bytes that are not valid in the encoding: they are not in the text, a save would lose them */
+	public boolean unreadableBytes;
+	/** The file had line ends of more than one kind: a save makes them equal */
+	public volatile boolean mixedLineEnds;
 	/** The encoding was converted and the file not read again since */
 	public boolean encodingConverted;
 	/** Line ending found in the file, null for a new text or a file without line breaks */
 	public EOL eol;
 	public File tempFile;
+	/** How the temporary file was when this tab read or wrote it; null = not known */
+	public DiskStamp tempFileStamp;
+	/** The draft of an old version: its text is in {@link #tempFile} now, but the list of the next start can still have this one */
+	private File replacedTempFile;
+	private DiskStamp replacedTempFileStamp;
 	/** Marks of the lines changed since the last save, in the line number column */
 	public DiffGutter diffGutter;
 	public RTextScrollPane currentScrollPane;
@@ -385,26 +395,102 @@ public class TabTextEditorObject {
 		if (encrypted != null) {
 			throw new IOException("The text of an encrypted tab is never written in plain form");
 		}
-		if(tempFile == null || !tempFile.exists() || !tempFile.canWrite())
-			tempFile = AbstractPluginApplicationApi.getAvailableProviders().get(0).saveTempFileInApplicationFolder("tempFile.txt", true, "COMMON_DATA/TXT/");
-
-		if (!FileWorker.writeStringToFile(textArea.getText(), tempFile, true, EOL.defaultEol)) {
-			throw new IOException("Cannot write " + tempFile);
+		boolean mine = tempFile != null && tempFile.exists() && !isTempFileOfOthers();
+		// not in COMMON_DATA/TXT: the versions up to 0.9.136 delete there what is not in their tabs
+		File oldFolder = FileVarious.getCanonicalFileSafe(GeneralConfig.USER_PERSONAL_DIR_SCREEPT_ROOT_FOLDER + "COMMON_DATA/TXT/");
+		boolean again = mine && tempFile.canWrite() && !oldFolder.equals(FileVarious.getCanonicalFileSafe(tempFile).getParentFile());
+		File target = again ? tempFile
+				: AbstractPluginApplicationApi.getAvailableProviders().get(0).saveTempFileInApplicationFolder("draft-" + java.util.UUID.randomUUID() + ".txt", true, "COMMON_DATA/DRAFTS/");
+		if (again) {
+			tempFileStamp = null; // if the write fails nobody knows what is there
 		}
+
+		// UTF-8 whatever encoding was chosen in the preferences: a draft keeps every character
+		if (!FileWorker.writeStringToFileEncoded(StringWorker.normalizeStringToEol(textArea.getText(), EOL.defaultEol), target, true, "UTF-8")) {
+			if (!again) {
+				FileUtils.deleteQuietly(target); // new and half written: no tab and no list knows it
+			}
+			throw new IOException("Cannot write " + target);
+		}
+		if (mine && !again) {
+			replacedTempFile = tempFile;
+			replacedTempFileStamp = tempFileStamp;
+		}
+		tempFile = target;
+		tempFileStamp = DiskStamp.ofAnySize(target);
 
 		return tempFile;
 	}
 
+	/** Another ScreepT had the same draft open, and wrote its text there: neither to be written over nor deleted */
+	public boolean isTempFileOfOthers() {
+		return isOfOthers(tempFile, tempFileStamp);
+	}
+
+	private static boolean isOfOthers(File file, DiskStamp stamp) {
+		return file != null && stamp != null && file.isFile() && !stamp.matches(file);
+	}
+
+	/** The temporary files of this tab, without the ones that another ScreepT wrote meanwhile */
+	public List<File> ownTempFiles() {
+		List<File> own = new ArrayList<File>();
+		if (tempFile != null && !isTempFileOfOthers()) {
+			own.add(tempFile);
+		}
+		if (replacedTempFile != null && !isOfOthers(replacedTempFile, replacedTempFileStamp)) {
+			own.add(replacedTempFile);
+		}
+		return own;
+	}
+
+	/** To be called when the list of the next start has the new file: until then the old one is the one that it opens */
+	public void deleteReplacedTempFile() {
+		if (!isOfOthers(replacedTempFile, replacedTempFileStamp)) {
+			FileUtils.deleteQuietly(replacedTempFile);
+		}
+		replacedTempFile = null;
+		replacedTempFileStamp = null;
+	}
+
 	public void deleteTempFile() {
-		FileUtils.deleteQuietly(tempFile);
+		if (!isTempFileOfOthers()) {
+			FileUtils.deleteQuietly(tempFile);
+		}
+		deleteReplacedTempFile();
+	}
+
+	/** The text goes to this tab: closing the other one must not delete its temporary files */
+	public void takeTempFiles(TabTextEditorObject other) {
+		tempFile = other.tempFile;
+		tempFileStamp = other.tempFileStamp;
+		replacedTempFile = other.replacedTempFile;
+		replacedTempFileStamp = other.replacedTempFileStamp;
+		other.forgetTempFiles();
+	}
+
+	private void forgetTempFiles() {
+		tempFile = null;
+		tempFileStamp = null;
+		replacedTempFile = null;
+		replacedTempFileStamp = null;
 	}
 
 	public void resetData() {
 		try {
 			loadedFile = null;
+			tailMode.set(false);
+			checkAndApplyTailMode(); // the next text has to be typed
 			Bookmarks.removeAll(textArea); // without text they would all end up on the first line
 			textArea.setText("");
 			unsaved = false;
+			// how the closed file was written is not how the next text has to be
+			encoding = null;
+			forcedEncoding = null;
+			encodingConverted = false;
+			unreadableBytes = false;
+			eol = null;
+			diskStamp = null;
+			forgetTempFiles();
 			if (textArea.undoManager != null) {
 				textArea.undoManager.discardAllEdits();
 			}
@@ -471,7 +557,9 @@ public class TabTextEditorObject {
 				done = storeSelectionDto(lineOnly);
 
 			if(lineOnly) {
-				textArea.setCaretPosition(linePositionBackup);
+				if(linePositionBackup <= textArea.getDocument().getLength()) { // the text can be shorter now: the caret stays where the undo put it
+					textArea.setCaretPosition(linePositionBackup);
+				}
 				RXTextUtilities.centerLineInScrollPane(textArea);
 			} else {
 				textAreaContentBackup.applySelectionDTO(textArea);
@@ -879,9 +967,9 @@ public class TabTextEditorObject {
 				encapsulateTag.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_T, ShortcutKeys.MENU_MASK | ALT_MASK));
 				encapsulateTag.addActionListener(getEncapsulateTagListener());
 
-				String tabHint = "(See tabSize in textEditor subHead panel)";
+				String tabHint = I18n.t("editor.see_tabsize_in_texteditor_subhead_panel");
 
-				String tooltipTabsToSpaces = "Replace every tab with " + textArea.getTabSize() + " spaces " + tabHint;
+				String tooltipTabsToSpaces = I18n.fmt("misc.replace_every_tab_with_x_spaces", textArea.getTabSize(), tabHint);
 				final JMenuItem replaceTabsWithSpaces = new JMenuItem(tooltipTabsToSpaces);
 				replaceTabsWithSpaces.setToolTipText(tooltipTabsToSpaces);
 				replaceTabsWithSpaces.addActionListener(
@@ -891,7 +979,7 @@ public class TabTextEditorObject {
 						resetPositionAndRevalidate(linePosition);
 					});
 
-				String tooltipSpacesToTabs = "Replace every " + textArea.getTabSize() + " spaces with a tab " + tabHint;
+				String tooltipSpacesToTabs = I18n.fmt("misc.replace_every_x_spaces_with_a", textArea.getTabSize(), tabHint);
 				final JMenuItem replaceSpacesWithTabs = new JMenuItem(tooltipSpacesToTabs);
 				replaceSpacesWithTabs.setToolTipText(tooltipSpacesToTabs);
 				replaceSpacesWithTabs.addActionListener(
@@ -1171,11 +1259,47 @@ public class TabTextEditorObject {
 		};
 	}
 
+	/** True while the followed file is read again: the only change its text can have */
+	public boolean readingFollowed;
+
+	/**
+	 * The text of a followed file is the one on the disk. Not editable is not enough: Enter, the text tools, the case menus and the
+	 * replacements write in the document anyway, and a save would put that over a file that is still being written.
+	 */
+	private final javax.swing.text.DocumentFilter followedText = new javax.swing.text.DocumentFilter() {
+		@Override
+		public void remove(FilterBypass fb, int offset, int length) throws javax.swing.text.BadLocationException {
+			if(readingFollowed || !tailMode.get()) {
+				super.remove(fb, offset, length);
+			}
+		}
+
+		@Override
+		public void insertString(FilterBypass fb, int offset, String text, javax.swing.text.AttributeSet attributes) throws javax.swing.text.BadLocationException {
+			if(readingFollowed || !tailMode.get()) {
+				super.insertString(fb, offset, text, attributes);
+			}
+		}
+
+		@Override
+		public void replace(FilterBypass fb, int offset, int length, String text, javax.swing.text.AttributeSet attributes) throws javax.swing.text.BadLocationException {
+			if(readingFollowed || !tailMode.get()) {
+				super.replace(fb, offset, length, text, attributes);
+			}
+		}
+	};
+
 	public void checkAndApplyTailMode() {
+		javax.swing.text.AbstractDocument document = (javax.swing.text.AbstractDocument) textArea.getDocument();
 		if(tailMode.get()) {
 			textArea.setEditable(false);
+			document.setDocumentFilter(followedText);
+			textArea.discardAllEdits(); // undo does not pass from the filter
 		} else {
 			textArea.setEditable(true);
+			if(document.getDocumentFilter() == followedText) {
+				document.setDocumentFilter(null);
+			}
 		}
 	}
 

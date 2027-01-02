@@ -755,13 +755,11 @@ public class TextEditorGuiTest {
 		File a = newFile(tmp.getRoot(), "a.txt", "AAA");
 		File b = newFile(tmp.getRoot(), "b.txt", "BBB");
 		fx.dialogs.answers.add(Boolean.FALSE); // do not overwrite
-		assertTrue(editor.textEditorUtils.renameFile(a, "b.txt", false));
+		assertFalse(editor.textEditorUtils.renameFile(a, "b.txt", false));
 		flushEdt();
 		assertEquals("the existing file is intact", "BBB", read(b));
-		assertFalse(a.exists());
-		String[] names = tmp.getRoot().list();
-		Arrays.sort(names);
-		assertEquals("the renamed file got a unique name", 2, names.length);
+		assertEquals("nothing was renamed", "AAA", read(a));
+		assertEquals(2, tmp.getRoot().list().length);
 
 		File c = newFile(tmp.getRoot(), "c.txt", "CCC");
 		fx.dialogs.answers.add(Boolean.TRUE); // overwrite

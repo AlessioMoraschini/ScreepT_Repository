@@ -74,7 +74,7 @@ public final class CipherBreakerFrame extends EggFrame {
 	private boolean playing;
 
 	private CipherBreakerFrame() {
-		super("Cipher Breaker - ScreepT easter egg", GAME_ID, 640, 360);
+		super("Cipher Breaker - ScreepT easter egg", GAME_ID, scaled(640), 360);
 
 		JPanel content = new JPanel(new BorderLayout(0, 10));
 		content.setBackground(BACKGROUND);

@@ -56,6 +56,7 @@ import javax.swing.text.DefaultCaret;
 import org.apache.log4j.Logger;
 
 import gui.commons.dialogutils.NativeFileChooser;
+import gui.commons.dialogutils.SaveTarget;
 import gui.commons.frameutils.frame.arch.ToolIcons;
 import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.help.GuideAnchors;
@@ -659,7 +660,10 @@ class AudioToTextPanel extends StudioPanel {
 		if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
 			return;
 		}
-		File target = chooser.getSelectedFile();
+		File target = SaveTarget.confirm(this, chooser.getSelectedFile());
+		if (target == null) {
+			return; // cancelled by user
+		}
 		String extension = MediaEngines.extensionOf(target).equals("srt") ? ".srt" : ".txt";
 		try {
 			Files.write(target.toPath(), content(row.transcript, extension, (Integer) lineLength.getValue(), (Integer) lines.getValue()).getBytes(StandardCharsets.UTF_8));

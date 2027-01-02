@@ -48,6 +48,9 @@ final class ChatMarkdown {
 		}
 	}
 
+	/** Longest paragraph, in letters that Java cannot simply put side by side */
+	private static final int LONG = 600;
+
 	private ChatMarkdown() {
 	}
 
@@ -109,5 +112,39 @@ final class ChatMarkdown {
 				doc.setCharacterAttributes(from + e[0], e[1] - e[0], drawn, false);
 			}
 		}
+	}
+
+	/**
+	 * Java lays out a whole paragraph again for each of its lines when it has emoji, Arabic, Hebrew and the like: a very long one would
+	 * stop the window for half a minute. Here it goes on in a new line, after a space or an emoji.
+	 *
+	 * @return where a line end was added, in order: they are not part of the text
+	 */
+	static List<Integer> cutLong(StyledDocument doc) throws BadLocationException {
+		List<Integer> cuts = new ArrayList<Integer>();
+		if (!Boolean.TRUE.equals(doc.getProperty("i18n"))) {
+			return cuts;
+		}
+		String text = doc.getText(0, doc.getLength());
+		int start = 0;
+		for (int i = 0; i < text.length(); i++) {
+			if (text.charAt(i) == '\n') {
+				start = i + 1;
+			} else if (i - start >= LONG && i > 0 && (text.charAt(i - 1) == ' ' || StyleConstants.getIcon(doc.getCharacterElement(i - 1 + cuts.size()).getAttributes()) != null
+					&& doc.getCharacterElement(i + cuts.size()).getStartOffset() == i + cuts.size())) {
+				int at = i + cuts.size();
+				doc.insertString(at, "\n", plain(doc, at));
+				cuts.add(at);
+				start = i;
+			}
+		}
+		return cuts;
+	}
+
+	private static SimpleAttributeSet plain(StyledDocument doc, int at) {
+		SimpleAttributeSet a = new SimpleAttributeSet(doc.getCharacterElement(at).getAttributes());
+		a.removeAttribute(StyleConstants.IconAttribute);
+		a.removeAttribute(javax.swing.text.AbstractDocument.ElementNameAttribute);
+		return a;
 	}
 }

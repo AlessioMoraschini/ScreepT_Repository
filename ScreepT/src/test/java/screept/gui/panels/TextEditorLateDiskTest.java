@@ -28,7 +28,6 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Vector;
-import java.util.concurrent.Callable;
 
 import org.junit.After;
 import org.junit.Assume;
@@ -89,12 +88,7 @@ public class TextEditorLateDiskTest {
 		options.getOpenedFileList().clear();
 		options.getOpenedFileList().add(file);
 		options.lastSelectedWorkspaces.setList(new Vector<FileNamed>(Arrays.asList(new FileNamed(workspace))));
-		final TextEditor editor = edt(new Callable<TextEditor>() {
-			@Override
-			public TextEditor call() throws Exception {
-				return new TextEditor(fx.app, fx.conf);
-			}
-		});
+		final TextEditor editor = fx.textEditor();
 		flushEdt();
 		assertEquals("kept for the next start", Arrays.asList(file), editor.awayFiles());
 		assertEquals(workspace, options.defaultWorkspacePath);

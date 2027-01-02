@@ -18,6 +18,7 @@
  */
 package screept.gui.easteregg;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -129,7 +130,7 @@ public final class EasterEggPicker extends JPanel {
 	}
 
 	private static Font font(int style, int size) {
-		Font base = UIManager.getFont("Label.font");
+		Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 		return base != null ? base.deriveFont(style, size) : new Font(Font.SANS_SERIF, style, size);
 	}
 

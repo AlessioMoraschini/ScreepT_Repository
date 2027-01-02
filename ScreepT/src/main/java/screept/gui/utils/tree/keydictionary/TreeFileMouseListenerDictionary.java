@@ -48,6 +48,7 @@ import gui.commons.dialogutils.JOptionHelperExtended;
 import initializer.configs.impl.INItializer;
 import resources.GeneralConfig;
 import resources.IconsPathConfigurator;
+import screept.gui.frames.KeyDictionaryFrame;
 import screept.gui.frames.KeyGenFrame;
 import various.common.light.files.FileWorker;
 import various.common.light.gui.MenuSetter;
@@ -167,14 +168,22 @@ public class TreeFileMouseListenerDictionary {
 
 	            TreePath[] treeSelArr = tree.getSelectionPaths();
             	if(treeSelArr != null && dialogHelper.confirmDelete(I18n.fmt("msg.key_image_delete_question", treeSelArr.length), I18n.t("msg.delete_title"))){	        		
+		            java.util.List<File> files = new java.util.ArrayList<File>();
 		            for(TreePath tp : treeSelArr) {
 //		            	String path = tp.toString().replaceAll("\\]| |\\[|", "").replaceAll(",", File.separator);
 		            	String path = tp.getLastPathComponent().toString();
 		            	File selectedFile = new File(path);
 						if (selectedFile.isFile()) {
-							logger.debug(path + " Deleted: " + selectedFile.delete());
+							files.add(selectedFile);
 						}		        		
 			        }
+		            java.util.List<String> notDeleted = KeyDictionaryFrame.deleteKeys(files);
+		            if (!notDeleted.isEmpty()) {
+		            	String failed = I18n.fmt("diskusage.not_deleted", String.join(", ", notDeleted));
+		            	TEXT_LOG.setText(failed);
+		            	dialogHelper.warn(failed);
+		            	return;
+		            }
 		            String msg = I18n.t("msg.files_deleted");
 	            	logger.debug(msg+Arrays.toString(treeSelArr));
 	            	TEXT_LOG.setText("\n\n ### Completed ###\n\n  "+msg);
@@ -231,8 +240,9 @@ public class TreeFileMouseListenerDictionary {
 								selected.mkdirs();
 							}
 							TreePath[] treeSelArr = tree.getSelectionPaths();
-							int i = 0;
-							if (treeSelArr.length != 0) {
+							int i = 0, exported = 0;
+							StringBuilder failed = new StringBuilder();
+							if (treeSelArr != null && treeSelArr.length != 0) {
 								try {
 									progUpdater = new UpdateProgressPanel(false);
 									progUpdater.getPb().setValue(5);
@@ -242,14 +252,22 @@ public class TreeFileMouseListenerDictionary {
 										
 										String path = tp.getLastPathComponent().toString();
 										File selectedFile = new File(path);
-										FileWorker.copyFile(selectedFile,
-												new File(selected.getAbsolutePath() + "\\" + selectedFile.getName()), false);
-										logger.debug(selectedFile.getName() + " exported to " + selected.getAbsolutePath());
+										if (selectedFile.isFile() && ++exported > 0 && FileWorker.copyFile(selectedFile, new File(selected, selectedFile.getName()), false) == null) {
+											failed.append('\n').append(selectedFile.getName());
+										}
+									}
+									UpdateProgressPanel.forceDisposeSafe(progUpdater); // or it stays over the message
+									if (failed.length() > 0) {
+										dialogHelper.error(I18n.t("crypter.file_not_saved_in") + selected + failed, I18n.t("common.an_error_occurred"));
+										return;
+									}
+									if (exported == 0) { // only folders selected
+										dialogHelper.warn(I18n.fmt("msg.directory_not_exported", "0 png"));
+										return;
 									}
 									String msg = I18n.t("msg.files_exported");
 									logger.debug(msg + Arrays.toString(treeSelArr));
 									TEXT_LOG.setText("\n\n ### Completed ###\n\n  " + msg);
-									progUpdater.getPb().setValue(100);
 									dialogHelper.info(msg, I18n.t("msg.files_exported"));
 								
 								} catch (Exception e) {
@@ -259,9 +277,7 @@ public class TreeFileMouseListenerDictionary {
 								}
 
 							} else {
-								String msg = I18n.t("msg.skipped_by_user");
-								// cancelled by user: no message needed
-								logger.debug(msg);
+								dialogHelper.warn(I18n.fmt("msg.directory_not_exported", "0 png")); // nothing selected
 							}
 						}
 					}

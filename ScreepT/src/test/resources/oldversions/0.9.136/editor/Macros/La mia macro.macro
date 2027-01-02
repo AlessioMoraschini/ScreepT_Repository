@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<macro>
+<macroName><![CDATA[La mia macro]]></macroName>
+<action id="default-typed"><![CDATA[è<&>"]]></action>
+<action id="RTA.DumbCompleteWord"/>
+<action id="insert-break"/>
+</macro>

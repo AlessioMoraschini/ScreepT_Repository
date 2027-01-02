@@ -62,6 +62,20 @@ public class UserLanguagesFilesTest {
 	}
 
 	@Test
+	public void theFileIsReplacedNotWrittenInPlace() throws Exception {
+		java.io.File folder = tmp.newFolder();
+		UserLanguages.setFolder(folder);
+		UserLanguages.save(language("Mine", "perch\u00e9"));
+		java.io.File link = new java.io.File(tmp.getRoot(), "link"); // changes too when the file is written in place
+		java.nio.file.Files.createLink(link.toPath(), folder.listFiles()[0].toPath());
+		byte[] before = java.nio.file.Files.readAllBytes(link.toPath());
+		UserLanguages.save(language("Mine", "citt\u00e0"));
+		org.junit.Assert.assertArrayEquals(before, java.nio.file.Files.readAllBytes(link.toPath()));
+		assertEquals("citt\u00e0", UserLanguages.byName("Mine").keywords.get(0));
+		assertEquals(1, folder.list().length);
+	}
+
+	@Test
 	public void aFileOfALanguageOfTheUserOpensWithoutAQuestion() throws Exception {
 		java.io.File file = tmp.newFile("program.x");
 		UserLanguages.setFolder(tmp.newFolder());

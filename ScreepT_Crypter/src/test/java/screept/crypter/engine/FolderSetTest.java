@@ -81,6 +81,16 @@ public class FolderSetTest {
 	}
 
 	@Test
+	public void filesLeftOutAreTold() throws Exception {
+		write(new File(encrypted, "sub/plain.txt"), "never encrypted");
+		write(new File(encrypted, "desktop.ini"), "written by Windows");
+		FolderReport report = new FolderReport();
+		open(encrypted, report);
+		assertTrue(report.clean());
+		assertEquals(java.util.Collections.singletonList("sub/plain.txt"), report.skipped);
+	}
+
+	@Test
 	public void swappedFilesGoBackToTheirOwnNames() throws Exception {
 		File a = new File(encrypted, "contract.txt.scpt"), b = new File(encrypted, "invoice.txt.scpt"), t = new File(encrypted, "t");
 		assertTrue(a.renameTo(t));

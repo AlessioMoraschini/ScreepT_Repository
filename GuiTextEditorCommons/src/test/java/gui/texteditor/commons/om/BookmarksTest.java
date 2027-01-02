@@ -85,6 +85,17 @@ public class BookmarksTest {
 	}
 
 	@Test
+	public void theColumnHasTheColourOfTheNumbers() throws Exception {
+		onEdt(() -> {
+			gutter.setBackground(java.awt.Color.DARK_GRAY);
+			java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(16, 400, java.awt.image.BufferedImage.TYPE_INT_RGB);
+			column.paint(image.createGraphics());
+			assertEquals(java.awt.Color.DARK_GRAY.getRGB(), image.getRGB(3, 350));
+			return null;
+		});
+	}
+
+	@Test
 	public void onlyTheLeftButtonTogglesABookmark() throws Exception {
 		onEdt(() -> {
 			press(2, 1, false);

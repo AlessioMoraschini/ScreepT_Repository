@@ -19,8 +19,6 @@
 package gui.texteditor.commons.format;
 
 import static gui.texteditor.commons.format.CodeFormatter.repeat;
-import static gui.texteditor.commons.format.CodeFormatter.split;
-import static gui.texteditor.commons.format.CodeFormatter.format;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,6 +26,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class MarkupFormatter {
@@ -64,16 +63,21 @@ final class MarkupFormatter {
 			return text.startsWith("</");
 		}
 		boolean selfClosing() {
-			return text.endsWith("/>") || text.startsWith("<!") || text.startsWith("<?");
+			return text.endsWith("/>") || text.startsWith("<!") || text.startsWith("<?") || text.startsWith("<%");
 		}
 	}
 
 	static List<Token> tokens(String s) {
+		return tokens(s, false);
+	}
+
+	/** In a page also the JSP blocks, and the content of script, style, pre and textarea, which is not markup */
+	private static List<Token> tokens(String s, boolean html) {
 		List<Token> tokens = new ArrayList<Token>();
 		int i = 0;
 		while (i < s.length()) {
-			if (s.charAt(i) != '<') {
-				int next = s.indexOf('<', i);
+			if (s.charAt(i) != '<' || html && i + 1 < s.length() && " =\t\n<0123456789".indexOf(s.charAt(i + 1)) >= 0) {
+				int next = s.indexOf('<', i + 1);
 				next = next < 0 ? s.length() : next;
 				tokens.add(new Token(s.substring(i, next), false));
 				i = next;
@@ -84,20 +88,35 @@ final class MarkupFormatter {
 				end = endOf(s, "-->", i);
 			} else if (s.startsWith("<![CDATA[", i)) {
 				end = endOf(s, "]]>", i);
+			} else if (html && s.startsWith("<%", i)) {
+				end = endOf(s, "%>", i);
 			} else if (s.startsWith("<?", i)) {
 				end = endOf(s, "?>", i);
 			} else {
 				end = i + 1;
 				char quote = 0;
 				while (end < s.length() && (quote != 0 || s.charAt(end) != '>')) {
+					if (html && s.startsWith("<%", end)) {
+						end = endOf(s, "%>", end); // a JSP value inside the tag
+						continue;
+					}
 					char c = s.charAt(end);
 					quote = quote == 0 && (c == '"' || c == '\'') ? c : (c == quote ? 0 : quote);
 					end++;
 				}
 				end = Math.min(s.length(), end + 1);
 			}
-			tokens.add(new Token(s.substring(i, end), true));
+			Token token = new Token(s.substring(i, end), true);
+			tokens.add(token);
 			i = end;
+			if (html && !token.closing() && !token.selfClosing() && (RAW.contains(token.name()) || CODE.contains(token.name()))) {
+				Matcher close = Pattern.compile("</" + token.name() + "[\\s>]", Pattern.CASE_INSENSITIVE).matcher(s);
+				int to = close.find(i) ? close.start() : s.length();
+				if (to > i) {
+					tokens.add(new Token(s.substring(i, to), false));
+				}
+				i = to;
+			}
 		}
 		return tokens;
 	}
@@ -230,7 +249,7 @@ final class MarkupFormatter {
 
 	/** Block tags on their own lines, indentation from the tags; inline content flows as written */
 	static List<String> html(String source, String indent) {
-		List<Token> tokens = tokens(source);
+		List<Token> tokens = tokens(source, true);
 		List<String> out = new ArrayList<String>();
 		StringBuilder line = new StringBuilder();
 		int depth = 0;
@@ -255,9 +274,8 @@ final class MarkupFormatter {
 					out.add(prefix + t.text);
 					String code = content.toString().trim();
 					if (!code.isEmpty()) {
-						String formatted = format(code, name.equals("style") ? "css" : "js", indent);
-						for (String codeLine : split(formatted)) {
-							out.add(codeLine.isEmpty() ? "" : prefix + indent + codeLine);
+						for (String codeLine : CodeFormatter.lines(code, name.equals("style") ? "css" : "js", indent)) {
+							out.add(CodeFormatter.indented(codeLine, prefix + indent));
 						}
 					}
 					if (close < tokens.size()) {

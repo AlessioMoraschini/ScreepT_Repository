@@ -18,6 +18,7 @@
  */
 package screept.gui.frames.releasenotes;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import various.common.light.i18n.I18n;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -67,7 +68,7 @@ public class ReleaseCard extends JPanel {
 		setOpaque(false);
 		setLayout(new MigLayout("insets 14 18 14 18, fillx, wrap 1, gapy 4", "[grow,fill]"));
 
-		Font base = UIManager.getFont("Label.font");
+		Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 
 		JPanel header = new JPanel(new MigLayout("insets 0, fillx", "[][][]push[]", "[]"));
 		header.setOpaque(false);
@@ -199,7 +200,7 @@ public class ReleaseCard extends JPanel {
 		Badge(String text, Color fill, Color foreground) {
 			super(text);
 			this.fill = fill;
-			Font base = UIManager.getFont("Label.font");
+			Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 			setFont(base.deriveFont(Font.BOLD, base.getSize2D() - 2f));
 			setForeground(foreground);
 			setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8));

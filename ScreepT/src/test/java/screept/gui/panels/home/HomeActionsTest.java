@@ -80,6 +80,20 @@ public class HomeActionsTest {
 		}
 	}
 
+	/** The size of the interface changes the fonts after the page has been built */
+	@Test
+	public void theTextsAreWholeAlsoWithBiggerFonts() {
+		HomeActions actions = actions(7);
+		for (Component c : actions.getComponents()) {
+			c.setFont(c.getFont().deriveFont(28f));
+		}
+		actions.arrange(1400, 100);
+		actions.doLayout();
+		for (Component c : actions.getComponents()) {
+			assertTrue(c.getWidth() >= c.getPreferredSize().width && c.getHeight() >= c.getPreferredSize().height);
+		}
+	}
+
 	@Test
 	public void staysVisibleAndNeverUnderTheConsole() throws Exception {
 		HomeTerminalSession session = HomeTerminalSession.get();

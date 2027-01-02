@@ -104,6 +104,40 @@ public class LegacyManagerTest {
 		}
 	}
 
+	/** Files that end a few bytes before a whole megabyte could be encrypted but not opened any more */
+	@Test
+	public void aesRoundTripAroundTheSizeOfTheBuffer() throws Exception {
+		int mega = 1024 * 1024;
+		for (int size : new int[] { mega - 17, mega - 16, mega - 1, mega, mega + 1, 2 * mega - 16, 2 * mega - 3, 2 * mega }) {
+			byte[] plain = data(size, size);
+			File src = source("big" + size + ".bin", plain), encDir = tmp.newFolder(), decDir = tmp.newFolder();
+			assertTrue(aesManager(encDir, false).crypt(src, null));
+			assertTrue("size " + size, aesManager(decDir, false).deCrypt(new File(encDir, src.getName()), null));
+			assertArrayEquals("size " + size, plain, Files.readAllBytes(new File(decDir, src.getName()).toPath()));
+		}
+	}
+
+	@Test
+	public void aPictureMissingInTheMiddleIsTold() throws Exception {
+		Assume.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+		for (boolean withAes : new boolean[] { false, true }) {
+			File encDir = tmp.newFolder();
+			ScreeptManager enc = stegManager(encDir, withAes);
+			assertTrue(enc.crypt(source("secret.dat", data(30_000, 5)), null));
+			for (File picture : enc.currentOutFile.listFiles()) {
+				if (picture.getName().startsWith("2_")) {
+					assertTrue(picture.delete());
+				}
+			}
+			try {
+				stegManager(tmp.newFolder(), withAes).deCrypt(enc.currentOutFile, null);
+				org.junit.Assert.fail("a file with a hole");
+			} catch (screept.crypter.impl.steg.STEGException expected) {
+				assertTrue(expected.getMessage(), expected.getMessage().contains("[2]"));
+			}
+		}
+	}
+
 	@Test
 	public void aesOutputNeverOverwritesAnExistingFile() throws Exception {
 		File src = source("same.txt", data(300, 2));

@@ -40,9 +40,6 @@ import screept.crypter.engine.SecureLink;
  */
 final class LinkStore {
 
-	/** Messages kept for one offline contact */
-	static final int MAX_QUEUED = 200;
-
 	/** What the file holds. */
 	static final class State {
 		final List<LinkContact> contacts = new ArrayList<LinkContact>();
@@ -80,6 +77,8 @@ final class LinkStore {
 		String serverFast = "";
 		/** ECDSA key that signs for the server (ServerIdentity.toBytes), or null until the server is first used. */
 		byte[] serverKey;
+		/** That server was told something about us */
+		boolean serverTold;
 	}
 
 	private final File file;
@@ -95,7 +94,7 @@ final class LinkStore {
 		if (!file.isFile()) {
 			return state;
 		}
-		byte[] plain = SecureLink.openLocal(key, Files.readAllBytes(file.toPath()));
+		byte[] plain = SecureLink.openLocal(key, read(file));
 		Properties p = new Properties();
 		p.load(new ByteArrayInputStream(plain));
 		state.listenPort = intOf(p.getProperty("listenPort"), LinkSessionManager.DEFAULT_PORT);
@@ -122,6 +121,7 @@ final class LinkStore {
 		state.serverUsername = p.getProperty("serverUser", "");
 		state.serverShare = !"false".equals(p.getProperty("serverShare"));
 		state.serverKey = b64(p.getProperty("serverKey"));
+		state.serverTold = state.serverKey != null && !"false".equals(p.getProperty("serverTold")); // older versions do not say it
 		state.serverFast = p.getProperty("serverFast", "");
 		state.ownLocal = p.getProperty("ownLocal", "");
 		state.ownPublic = p.getProperty("ownPublic", "");
@@ -158,8 +158,8 @@ final class LinkStore {
 			contact.readUntil = longOf(p.getProperty(c + "readUntil"));
 			byte[] rxTag = b64(p.getProperty(c + "rxTag"));
 			if (rxTag != null && rxTag.length == 8) {
-				contact.rxTag = rxTag;
-				contact.rxCount = intOf(p.getProperty(c + "rxCount"), 0);
+				contact.came = new LinkContact.Came(rxTag);
+				contact.came.all = contact.came.stored = intOf(p.getProperty(c + "rxCount"), 0);
 			}
 			contact.doubtTag = b64(p.getProperty(c + "doubtTag"));
 			for (int d = 0; contact.doubtTag != null; d++) {
@@ -171,7 +171,7 @@ final class LinkStore {
 				sent.last = intOf(p.getProperty(c + "doubt" + d + "n"), Integer.MAX_VALUE);
 				contact.doubt.add(sent);
 			}
-			for (int q = 0; q < MAX_QUEUED; q++) {
+			for (int q = 0;; q++) {
 				String waiting = p.getProperty(c + "queue" + q);
 				if (waiting == null) {
 					break;
@@ -263,6 +263,7 @@ final class LinkStore {
 		p.setProperty("serverUser", state.serverUsername);
 		p.setProperty("serverShare", String.valueOf(state.serverShare));
 		p.setProperty("serverFast", state.serverFast);
+		p.setProperty("serverTold", String.valueOf(state.serverTold));
 		if (state.serverKey != null) {
 			p.setProperty("serverKey", b64(state.serverKey));
 		}
@@ -287,8 +288,9 @@ final class LinkStore {
 			p.setProperty(c + "lineAt", String.valueOf(contact.lineAt));
 			p.setProperty(c + "unread", String.valueOf(contact.unread()));
 			p.setProperty(c + "readUntil", String.valueOf(contact.readUntil));
-			p.setProperty(c + "rxTag", b64(contact.rxTag));
-			p.setProperty(c + "rxCount", String.valueOf(contact.rxCount));
+			LinkContact.Came came = contact.came;
+			p.setProperty(c + "rxTag", b64(came.tag));
+			p.setProperty(c + "rxCount", String.valueOf(came.stored));
 			byte[][] mail = contact.mailKeys();
 			String[] names = { "mailIn", "mailInBefore", "mailOut" };
 			for (int k = 0; k < names.length; k++) {
@@ -297,23 +299,24 @@ final class LinkStore {
 				}
 			}
 			p.setProperty(c + "mailInUsed", String.valueOf(mail[3] != null));
-			synchronized (contact.seen) {
-				p.setProperty(c + "seen_ids", String.join(",", contact.seen));
-			}
+			p.setProperty(c + "seen_ids", String.join(",", contact.seenAndStored()));
 			p.setProperty(c + "owed_ids", String.join(",", contact.owed()));
 			List<LinkContact.Sent> waiting;
 			synchronized (contact.queue) {
 				waiting = new ArrayList<LinkContact.Sent>(contact.queue);
-				if (contact.doubtTag != null) {
-					p.setProperty(c + "doubtTag", b64(contact.doubtTag));
+				// what is on a line now has to survive also when ScreepT is stopped before the answer
+				boolean onLine = contact.doubt.isEmpty() && !contact.onLine.isEmpty();
+				byte[] tag = onLine ? contact.onLineTag : contact.doubtTag;
+				if (tag != null) {
+					p.setProperty(c + "doubtTag", b64(tag));
 				}
 				int d = 0;
-				for (LinkContact.Sent sent : contact.doubt) {
+				for (LinkContact.Sent sent : onLine ? contact.onLine : contact.doubt) {
 					saveSent(p, c + "doubt" + d, sent);
 					p.setProperty(c + "doubt" + d++ + "n", String.valueOf(sent.last));
 				}
 			}
-			for (int q = 0; q < waiting.size() && q < MAX_QUEUED; q++) {
+			for (int q = 0; q < waiting.size(); q++) {
 				saveSent(p, c + "queue" + q, waiting.get(q));
 			}
 			byte[] latest = contact.latestKeyCopy();
@@ -332,9 +335,12 @@ final class LinkStore {
 			throw new IOException("Cannot create " + dir);
 		}
 		File tmp = new File(dir, file.getName() + ".tmp");
-		Files.write(tmp.toPath(), SecureLink.sealLocal(key, out.toByteArray()));
+		try (java.io.FileOutputStream fresh = new java.io.FileOutputStream(tmp)) {
+			fresh.write(SecureLink.sealLocal(key, out.toByteArray()));
+			sync(fresh.getFD(), dir); // or a power cut can leave the new name with nothing in it
+		}
 		// not REPLACE_EXISTING: Java 8 on Windows deletes the old file first, and for an instant there is none
-		Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE);
+		replace(tmp, file);
 		syncAvatars(state);
 	}
 
@@ -405,7 +411,7 @@ final class LinkStore {
 		}
 		File tmp = new File(avatarFile(id).getPath() + ".tmp");
 		Files.write(tmp.toPath(), SecureLink.sealLocal(key, pic));
-		Files.move(tmp.toPath(), avatarFile(id).toPath(), StandardCopyOption.ATOMIC_MOVE);
+		replace(tmp, avatarFile(id));
 		written.put(id, now);
 	}
 
@@ -469,5 +475,80 @@ final class LinkStore {
 			}
 		}
 		return out;
+	}
+
+	interface Sync {
+		void now(java.io.FileDescriptor file) throws IOException;
+	}
+
+	/** Changed only by the tests */
+	static volatile Sync sync = java.io.FileDescriptor::sync;
+	private static final java.util.concurrent.atomic.AtomicBoolean refusalTold = new java.util.concurrent.atomic.AtomicBoolean();
+
+	/**
+	 * On the disk now, where the disk can: some network disks always refuse, and it is not a reason not to save. But a write that went
+	 * wrong later is told in the same way: an empty file in the same folder tells which of the two it is.
+	 */
+	static void sync(java.io.FileDescriptor file, File folder) throws IOException {
+		try {
+			sync.now(file);
+		} catch (java.io.SyncFailedException failed) {
+			if (!refusesAll(folder)) {
+				throw failed;
+			}
+			if (refusalTold.compareAndSet(false, true)) {
+				java.util.logging.Logger.getLogger(LinkStore.class.getName()).warning("This disk cannot be told to write at once: " + folder);
+			}
+		}
+	}
+
+	private static boolean refusesAll(File folder) {
+		File probe = null;
+		try {
+			probe = File.createTempFile("sync", ".tmp", folder);
+			try (java.io.FileOutputStream out = new java.io.FileOutputStream(probe)) {
+				sync.now(out.getFD());
+			}
+			return false;
+		} catch (java.io.SyncFailedException e) {
+			return true;
+		} catch (IOException e) {
+			return false; // not known: the first error counts
+		} finally {
+			if (probe != null) {
+				probe.delete();
+			}
+		}
+	}
+
+	private interface Work<T> {
+		T now() throws IOException;
+	}
+
+	static byte[] read(File file) throws IOException {
+		return insist(() -> Files.readAllBytes(file.toPath()));
+	}
+
+	static void replace(File fresh, File old) throws IOException {
+		insist(() -> Files.move(fresh.toPath(), old.toPath(), StandardCopyOption.ATOMIC_MOVE));
+	}
+
+	/** Another program (antivirus, backup) can hold a file for a moment, and Windows does not let it be read or replaced meanwhile */
+	private static <T> T insist(Work<T> work) throws IOException {
+		for (int i = 0;; i++) {
+			try {
+				return work.now();
+			} catch (IOException e) { // "denied", "used by another process", "locked": each has its own exception
+				if (i == 20 || e instanceof java.nio.file.AtomicMoveNotSupportedException || e instanceof java.nio.file.NoSuchFileException) {
+					throw e;
+				}
+				try {
+					Thread.sleep(50);
+				} catch (InterruptedException closing) {
+					Thread.currentThread().interrupt();
+					throw e;
+				}
+			}
+		}
 	}
 }

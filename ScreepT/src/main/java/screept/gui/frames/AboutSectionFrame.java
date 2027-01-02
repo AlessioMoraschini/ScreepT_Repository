@@ -402,6 +402,11 @@ public class AboutSectionFrame extends ParentFrame {
 		// DEFAULT CLOSE OPERATION
 		addWindowListener(new java.awt.event.WindowAdapter() {
 			@Override
+			public void windowOpened(java.awt.event.WindowEvent e) {
+				SwingUtilities.invokeLater(() -> fitToContent()); // the interface size has enlarged the texts
+			}
+
+			@Override
 			public void windowClosing(java.awt.event.WindowEvent windowEvent) {
 
 				isActive.set(false);

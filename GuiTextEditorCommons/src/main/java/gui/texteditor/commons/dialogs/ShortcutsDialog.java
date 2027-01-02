@@ -57,6 +57,10 @@ public final class ShortcutsDialog {
 
 	/** @param persist receives the text to store in the configuration (see {@link EditorKeymap#serialize()}) */
 	public static void show(Window owner, final Consumer<String> persist) {
+		create(owner, persist).setVisible(true);
+	}
+
+	static JDialog create(Window owner, final Consumer<String> persist) {
 		final List<Entry> entries = EditorKeymap.entries();
 		// working copy: only the changed keys
 		final Map<String, Stroke> changed = new LinkedHashMap<String, Stroke>();
@@ -176,7 +180,7 @@ public final class ShortcutsDialog {
 		content.add(south, BorderLayout.SOUTH);
 		dialog.setContentPane(content);
 		DialogFit.apply(dialog, owner);
-		dialog.setVisible(true);
+		return dialog;
 	}
 
 	/** Asks for the new keys. Returns null when cancelled (Esc) or when the keys cannot be used (the reason is shown) */

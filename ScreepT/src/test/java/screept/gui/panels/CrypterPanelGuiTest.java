@@ -434,6 +434,65 @@ public class CrypterPanelGuiTest {
 		assertEquals(2, dialogs.errors.size());
 	}
 
+	/** A password typed while the files are being encrypted would become the key of the ones still to do */
+	@Test
+	public void anOperationKeepsThePasswordItStartedWithAndLocksTheControls() throws Exception {
+		setPassword("the password of the click");
+		final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1), ended = new java.util.concurrent.CountDownLatch(1);
+		final AtomicReference<char[]> given = new AtomicReference<char[]>();
+		final AtomicReference<String> used = new AtomicReference<String>();
+		final java.util.concurrent.atomic.AtomicInteger started = new java.util.concurrent.atomic.AtomicInteger();
+		final java.util.function.BiFunction<char[], File, Runnable> operation = (password, keyImage) -> {
+			given.set(password);
+			return () -> {
+				started.incrementAndGet();
+				try {
+					go.await();
+				} catch (InterruptedException e) {
+					throw new IllegalStateException(e);
+				}
+				used.set(new String(password));
+				ended.countDown();
+			};
+		};
+		Class<?>[] types = { char[].class, java.util.function.BiFunction.class };
+		invokePrivate("startOperation", types, psw().getPassword(), operation);
+		assertTrue(panel.isCoderUsed());
+		assertFalse(panel.btnCreept.isEnabled());
+		assertFalse(panel.btnDeCreept.isEnabled());
+		assertFalse(psw().isEnabled());
+		assertFalse(((JButton) field("btnProtectionOptions")).isEnabled());
+		setPassword("typed while it runs");
+		invokePrivate("startOperation", types, psw().getPassword(), operation); // a second click
+		go.countDown();
+		assertTrue(ended.await(5, java.util.concurrent.TimeUnit.SECONDS));
+		waitUntilFree();
+		assertEquals("the password of the click", used.get());
+		assertEquals(1, started.get());
+		assertArrayEquals("wiped at the end", new char[given.get().length], given.get());
+	}
+
+	/** An error that the operation does not expect is told, and the panel can be used again */
+	@Test
+	public void anUnexpectedErrorIsToldAndUnlocksThePanel() throws Exception {
+		java.util.function.BiFunction<char[], File, Runnable> operation = (password, keyImage) -> () -> {
+			throw new OutOfMemoryError("test");
+		};
+		invokePrivate("startOperation", new Class<?>[] { char[].class, java.util.function.BiFunction.class }, new char[] { 'a' }, operation);
+		waitUntilFree();
+		assertEquals(1, dialogs.errors.size());
+	}
+
+	private static void waitUntilFree() throws Exception {
+		for (int i = 0; i < 100 && panel.isCoderUsed(); i++) {
+			Thread.sleep(50);
+		}
+		invokePrivate("enableSelectionButtons", new Class<?>[0]); // in the application the watcher thread does it
+		panel.btnCreept.setEnabled(true);
+		panel.btnDeCreept.setEnabled(true);
+		assertFalse(panel.isCoderUsed());
+	}
+
 	/** What the Encrypt and Decrypt buttons do, with the state the panel holds */
 	private static CrypterResultDTO run(boolean encrypt, CryptoMode mode, File src, File outDir) throws Exception {
 		ScreeptManagerFileOrFolder m = (ScreeptManagerFileOrFolder) field("screeptManagerFoF");

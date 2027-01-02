@@ -26,7 +26,6 @@ import java.io.File;
 import java.io.IOException;
 import java.net.Proxy;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -112,6 +111,14 @@ public final class LinkGroups {
 		int read;
 	}
 
+	private static final class LineFell extends IOException {
+		private static final long serialVersionUID = 1L;
+
+		LineFell(IOException why) {
+			super(why.getMessage(), why);
+		}
+	}
+
 	private static final class Peer {
 		final LinkContact contact;
 		/** The session it belongs to: a session that ends late must not take away the one that replaced it */
@@ -139,21 +146,25 @@ public final class LinkGroups {
 	private final Set<String> declined = new HashSet<String>();
 	private volatile long lastRelayRound;
 
-	LinkGroups(Identity me, File file, LinkSessionManager manager, LinkSessionManager.Events events) {
+	LinkGroups(Identity me, File file, LinkSessionManager manager, LinkSessionManager.Events events) throws IOException {
 		this.me = me;
 		this.myStatic = SecureLink.staticKey(me);
 		this.key = SecureLink.storageKey(me);
 		this.file = file;
 		this.manager = manager;
 		this.events = events;
+		byte[] saved = file.isFile() ? LinkStore.read(file) : null; // not readable now does not mean damaged: the chat does not open, and can be opened again
 		try {
-			load();
+			if (saved != null) {
+				load(saved);
+			}
 		} catch (IOException | CryptoException | RuntimeException e) {
 			entries.clear();
 			farewells.clear();
 			// the next save would write over it: put aside, never lost
 			File aside = new File(file.getPath() + "_" + System.currentTimeMillis() + ".old");
-			events.problem("Could not read the group chats: " + e.getMessage() + (file.renameTo(aside) ? ". Kept as " + aside.getName() : ""));
+			LinkStore.replace(file, aside);
+			events.problem("Could not read the group chats: " + e.getMessage() + ". Kept as " + aside.getName());
 		}
 		manager.scheduler().scheduleWithFixedDelay(new Runnable() {
 			@Override
@@ -440,9 +451,14 @@ public final class LinkGroups {
 		afterChange(idHex);
 	}
 
+	/** @param address host:port, or empty for none; the members would leave out a longer or a wrong one without saying it */
 	public void setRelay(String idHex, String address) throws IOException {
+		String relay = address.trim();
+		if (!relay.isEmpty() && (LinkNet.splitAddress(relay) == null || relay.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > GroupNode.MAX_RELAY)) {
+			throw new IOException("Relay address must be host:port");
+		}
 		synchronized (this) {
-			entry(idHex).node.setRelay(address.trim());
+			entry(idHex).node.setRelay(relay);
 			save();
 		}
 		afterChange(idHex);
@@ -510,7 +526,11 @@ public final class LinkGroups {
 		GroupSync sync = new GroupSync(new GroupSync.Out() {
 			@Override
 			public void send(byte[] frame) throws IOException {
-				manager.sendFrame(contact, SecureLink.TYPE_GROUP, frame);
+				try {
+					manager.sendFrame(contact, SecureLink.TYPE_GROUP, frame);
+				} catch (IOException e) {
+					throw new LineFell(e);
+				}
 			}
 		}, new GroupSync.Lookup() {
 			@Override
@@ -652,6 +672,8 @@ public final class LinkGroups {
 		}
 		try {
 			peer.sync.onFrame(data);
+		} catch (LineFell e) {
+			// nothing was wrong with what came: the next line begins again
 		} catch (IOException | CryptoException | RuntimeException e) {
 			events.problem(contact.name() + ": group data ignored: " + e.getMessage());
 		}
@@ -908,6 +930,7 @@ public final class LinkGroups {
 
 	/** Visits the relay of every group that has one: swaps events, so members who are never online together still meet */
 	void relayRound() {
+		saveAgain();
 		Map<String, List<byte[]>> byRelay = new LinkedHashMap<String, List<byte[]>>();
 		synchronized (this) {
 			for (Map.Entry<String, Entry> en : entries.entrySet()) {
@@ -976,11 +999,8 @@ public final class LinkGroups {
 		return e;
 	}
 
-	private void load() throws IOException, CryptoException {
-		if (!file.isFile()) {
-			return;
-		}
-		byte[] plain = SecureLink.openLocal(key, Files.readAllBytes(file.toPath()));
+	private void load(byte[] saved) throws IOException, CryptoException {
+		byte[] plain = SecureLink.openLocal(key, saved);
 		DataInputStream in = new DataInputStream(new ByteArrayInputStream(plain));
 		int magic = in.readInt();
 		if (magic != MAGIC && magic != MAGIC_1) {
@@ -1024,6 +1044,16 @@ public final class LinkGroups {
 		return file.isFile() ? Files.readAllBytes(file.toPath()) : null;
 	}
 
+	/** The last save went wrong: what it had is only here */
+	private boolean unsaved;
+
+	/** Tries again what could not be saved. When this returns no save is going on */
+	synchronized void saveAgain() {
+		if (unsaved) {
+			save();
+		}
+	}
+
 	/** Writes everything, sealed. The caller holds the lock */
 	private void save() {
 		if (manager.isSealed()) {
@@ -1056,8 +1086,10 @@ public final class LinkGroups {
 			}
 			File tmp = new File(dir, file.getName() + ".tmp");
 			Files.write(tmp.toPath(), SecureLink.sealLocal(key, out.toByteArray()));
-			Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE);
+			LinkStore.replace(tmp, file);
+			unsaved = false;
 		} catch (IOException | CryptoException e) {
+			unsaved = true;
 			events.problem("Could not save the group chats: " + e.getMessage());
 		}
 	}

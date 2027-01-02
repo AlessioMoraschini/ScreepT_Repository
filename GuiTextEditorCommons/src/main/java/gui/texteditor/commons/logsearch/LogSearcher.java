@@ -24,7 +24,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import gui.texteditor.commons.utils.StoppableText;
 import various.common.light.files.EncodingDetector;
+import various.common.light.utility.log.SafeLogger;
 
 /**
  * One search over the file, streamed from the disk: the file is cut in big pieces that several threads scan at once, and the
@@ -33,6 +35,8 @@ import various.common.light.files.EncodingDetector;
  * Matching lines are added to {@link #results} while the search runs; {@link #cancel()} stops it.
  */
 final class LogSearcher {
+
+	private static final SafeLogger logger = new SafeLogger(LogSearcher.class);
 
 	/** Parts of a piece scanned at once by the automaton */
 	private static final int LANES = 4;
@@ -235,10 +239,15 @@ final class LogSearcher {
 					return verdict == 1;
 				}
 			}
-			if (SwarBytes.isAscii(data, from, from + size)) { // pure ASCII: no decoding, no allocation
-				return tester.test(ascii.wrap(data, from, size));
+			try {
+				if (SwarBytes.isAscii(data, from, from + size)) { // pure ASCII: no decoding, no allocation
+					return tester.test(ascii.wrap(data, from, size));
+				}
+				return tester.test(new StoppableText(EncodingDetector.decode(data, from, size), cancelled::get));
+			} catch (StackOverflowError e) { // only this line is lost, not the search
+				logger.warn("A line of " + size + " bytes is too long for this expression");
+				return false;
 			}
-			return tester.test(EncodingDetector.decode(data, from, size));
 		}
 
 		/** First position {@code >= cur} where one of the literals starts, or -1 */
@@ -451,8 +460,8 @@ final class LogSearcher {
 		}
 	}
 
-	/** The bytes of an ASCII line seen as characters, reused from one line to the next */
-	private static final class AsciiChars implements CharSequence {
+	/** The bytes of an ASCII line seen as characters, reused from one line to the next. Stops like {@link StoppableText} */
+	private final class AsciiChars implements CharSequence {
 		private byte[] data;
 		private int from;
 		private int size;
@@ -471,6 +480,9 @@ final class LogSearcher {
 
 		@Override
 		public char charAt(int index) {
+			if ((index & 15) == 0 && cancelled.get()) { // no counter: this is read for every character of the file
+				throw new StoppableText.Stopped();
+			}
 			return (char) data[from + index];
 		}
 

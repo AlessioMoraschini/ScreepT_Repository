@@ -298,7 +298,10 @@ public class KeyDictionaryFrame extends ParentFrame {
 
 				if (selectedImportDir != null) {
 					try {
-						FileWorker.copyDirectoryContents(selectedImportDir, KEY_DICTIONARY_FILE, currentConf.getFileOpt().isFlagOverwrite(), "png");
+						if (FileWorker.copyDirectoryContents(selectedImportDir, KEY_DICTIONARY_FILE, currentConf.getFileOpt().isFlagOverwrite(), "png") == 0) {
+							dialogHelper.warn(I18n.fmt("msg.import_skipped_invalid", selectedImportDir));
+							return;
+						}
 						dialogHelper.info(
 								"Directory :" + selectedImportDir.getName() + " added in the dictionary -> " + KEY_DICTIONARY,
 								"Directory added to dictionary :)");
@@ -344,7 +347,10 @@ public class KeyDictionaryFrame extends ParentFrame {
 					}
 					try {
 						String msg = I18n.fmt("msg.export_completed_in", selectedExportDir.getAbsolutePath());
-						FileWorker.copyDirectoryContents(KEY_DICTIONARY_FILE, selectedExportDir, false, "png");
+						if (FileWorker.copyDirectoryContents(KEY_DICTIONARY_FILE, selectedExportDir, false, "png") == 0) {
+							dialogHelper.warn(I18n.fmt("msg.directory_not_exported", "0 png"));
+							return;
+						}
 						dialogHelper.info(msg, I18n.t("msg.vault_exported"));
 						logger.debug(msg);
 					} catch (IOException e1) {
@@ -374,12 +380,23 @@ public class KeyDictionaryFrame extends ParentFrame {
 
 	/** Deletes the given files of the dictionary and refreshes the list */
 	void deleteFiles(java.util.List<File> files) {
+		java.util.List<String> notDeleted = deleteKeys(files);
+		reloadTree();
+		if (!notDeleted.isEmpty()) {
+			dialogHelper.warn(I18n.fmt("diskusage.not_deleted", String.join(", ", notDeleted)));
+		}
+	}
+
+	/** Deletes the files and returns the names of those still there: a key believed deleted must not stay on the disk in silence */
+	public static java.util.List<String> deleteKeys(java.util.List<File> files) {
+		java.util.List<String> notDeleted = new java.util.ArrayList<String>();
 		for (File file : files) {
-			if (!file.delete()) {
+			if (!file.delete() && file.exists()) {
 				logger.error("Key image not deleted: " + file.getAbsolutePath());
+				notDeleted.add(file.getName());
 			}
 		}
-		reloadTree();
+		return notDeleted;
 	}
 
 	/** Thumbnail of the selected key image, read in background so the list stays responsive */

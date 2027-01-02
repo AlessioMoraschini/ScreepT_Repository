@@ -70,6 +70,63 @@ public class LinkGroupScenariosTest {
 		}
 	}
 
+	@Test(timeout = 60000)
+	public void aRelayThatTheMembersWouldLeaveOutIsRefused() throws Exception {
+		String id = alice.groups().create("Band", "Alice");
+		alice.groups().setRelay(id, " 127.0.0.1:7000 ");
+		StringBuilder endless = new StringBuilder();
+		while (endless.length() < GroupNode.MAX_RELAY) {
+			endless.append('a');
+		}
+		for (String wrong : new String[] { "127.0.0.1", "127.0.0.1:", ":7000", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:x", endless + ":7000" }) {
+			try {
+				alice.groups().setRelay(id, wrong);
+				org.junit.Assert.fail("taken: " + wrong);
+			} catch (java.io.IOException e) {
+				assertEquals("Relay address must be host:port", e.getMessage());
+			}
+			assertEquals("the good one stays", "127.0.0.1:7000", alice.groups().with(id, n -> n.relay()));
+		}
+		alice.groups().setRelay(id, "[::1]:7000");
+		assertEquals("[::1]:7000", alice.groups().with(id, n -> n.relay()));
+		alice.groups().setRelay(id, "  ");
+		assertEquals("none any more", "", alice.groups().with(id, n -> n.relay()));
+	}
+
+	@Test(timeout = 90000)
+	public void aLineThatFallsWhileAGroupAnswersIsNotWrongData() throws Exception {
+		String id = pair();
+		LinkContact bobs = alice.contact(bob);
+		Object session = LinkNothingLostTest.sessions(alice).get(bobs.id());
+		java.util.List<byte[]> asked = new java.util.ArrayList<byte[]>();
+		new screept.crypter.group.GroupSync(asked::add, g -> new screept.crypter.group.GroupTarget() {
+			@Override
+			public byte[] have() {
+				return new byte[0];
+			}
+
+			@Override
+			public java.util.List<byte[]> missingFor(byte[] theirs) {
+				return new java.util.ArrayList<byte[]>();
+			}
+
+			@Override
+			public int receive(java.util.List<byte[]> blobs) {
+				return 0;
+			}
+		}, null).hello(LinkGroups.unhex(id), true);
+		alice.problems.clear();
+		LinkNothingLostTest.field(session, "ready").set(session, false); // the line fell a moment ago: what is answered now cannot leave
+		alice.groups().onFrame(bobs, session, asked.get(0));
+		assertEquals("[]", alice.problems.toString());
+		byte[] flood = java.util.Arrays.copyOf(asked.get(0), 60000);
+		flood[0] = (byte) screept.crypter.group.GroupSync.EVENT; // events that never end
+		for (int i = 0; i < 5000 && alice.problems.isEmpty(); i++) {
+			alice.groups().onFrame(bobs, session, flood);
+		}
+		assertEquals("what is wrong is still said", 1, alice.problems.size());
+	}
+
 	@Test(timeout = 180000)
 	public void whoWaitsForVotesToComeBackIsNotShownAsGoneAndReadsAgain() throws Exception {
 		String id = alice.groups().create("Band", "Alice");

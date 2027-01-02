@@ -45,6 +45,9 @@ public final class CodeFormatter {
 		BRACES, JSON, XML, HTML, SQL, KEYWORDS, PLAIN
 	}
 
+	/** Here a space or a tab at the end of a line is data */
+	private static final List<String> UNTOUCHED = Arrays.asList("diff", "patch", "csv", "tsv", "tab");
+
 	private CodeFormatter() {
 	}
 
@@ -79,36 +82,56 @@ public final class CodeFormatter {
 	 * @param indent    one level of indentation: a tab or some spaces
 	 */
 	public static String format(String text, String extension, String indent) {
-		String ext = normalize(extension);
 		String source = text.replace("\r\n", "\n").replace('\r', '\n');
-		List<String> lines;
+		List<String> lines = lines(source, normalize(extension), indent);
+		return lines == null ? source : cleanup(lines, normalize(extension), source.endsWith("\n"));
+	}
+
+	/**
+	 * The formatted lines; null when the text must stay as it is. The ones of a text written by the user (a long string, a here-document)
+	 * start with a line end, see {@link #append}: they cannot be moved.
+	 */
+	static List<String> lines(String source, String ext, String indent) {
+		if (UNTOUCHED.contains(ext)) {
+			return null;
+		}
 		switch (familyOf(ext)) {
 		case BRACES:
-			lines = new BraceIndenter(ext, indent).indent(split(source));
-			break;
+			return new BraceIndenter(ext, indent).indent(split(source));
 		case JSON:
 			String pretty = JsonPrinter.print(source, indent);
-			lines = pretty != null ? split(pretty) : new BraceIndenter("jsonc", indent).indent(split(source));
-			break;
+			return pretty != null ? split(pretty) : new BraceIndenter("jsonc", indent).indent(split(source));
 		case XML:
-			lines = MarkupFormatter.xml(source, indent);
-			if (lines == null) {
-				return source;
-			}
-			break;
+			return MarkupFormatter.xml(source, indent);
 		case HTML:
-			lines = MarkupFormatter.html(source, indent);
-			break;
+			return MarkupFormatter.html(source, indent);
 		case SQL:
-			lines = SqlFormatter.format(source, indent);
-			break;
+			return SqlFormatter.format(source, indent);
 		case KEYWORDS:
-			lines = new KeywordIndenter(ext, indent).indent(split(source));
-			break;
+			return new KeywordIndenter(ext, indent).indent(split(source));
 		default:
-			lines = split(source);
+			List<String> out = new ArrayList<String>();
+			MultilineText texts = new MultilineText(ext);
+			for (String line : split(source)) {
+				if (texts.holds(line)) {
+					append(out, line);
+				} else {
+					out.add(line);
+				}
+				texts.scan(line);
+			}
+			return out;
 		}
-		return cleanup(lines, ext.equals("md"), source.endsWith("\n"));
+	}
+
+	/** Adds a line that belongs to the text begun in the one before */
+	static void append(List<String> lines, String line) {
+		lines.add("\n" + line);
+	}
+
+	/** Moves a line to the right, if it is not empty and can be moved */
+	static String indented(String line, String base) {
+		return line.isEmpty() || line.charAt(0) == '\n' ? line : base + line;
 	}
 
 	/**
@@ -124,32 +147,17 @@ public final class CodeFormatter {
 				break;
 			}
 		}
-		if (familyOf(normalize(extension)) == Family.XML) {
-			// the indentation goes before the elements, never inside a text on several lines
-			List<String> lines = MarkupFormatter.xml(source, indent);
-			if (lines == null) {
-				return source;
-			}
+		String ext = normalize(extension);
+		List<String> lines = lines(source, ext, indent);
+		if (lines == null) {
+			return source;
+		}
+		if (familyOf(ext) != Family.PLAIN) {
 			for (int i = 0; i < lines.size(); i++) {
-				lines.set(i, base + lines.get(i));
+				lines.set(i, indented(lines.get(i), base));
 			}
-			return cleanup(lines, false, source.endsWith("\n"));
 		}
-		String formatted = format(source, extension, indent);
-		if (base.isEmpty() || familyOf(extension) == Family.PLAIN) {
-			return formatted;
-		}
-		StringBuilder out = new StringBuilder();
-		for (String line : split(formatted)) {
-			if (out.length() > 0) {
-				out.append('\n');
-			}
-			out.append(line.isEmpty() ? line : base + line);
-		}
-		if (formatted.endsWith("\n")) {
-			out.append('\n');
-		}
-		return out.toString();
+		return cleanup(lines, ext, source.endsWith("\n"));
 	}
 
 	// ------------------------------------------------------------------ helpers
@@ -175,17 +183,45 @@ public final class CodeFormatter {
 		return b.toString();
 	}
 
+	private static String trimEnd(String line) {
+		int end = line.length();
+		while (end > 0 && (line.charAt(end - 1) == ' ' || line.charAt(end - 1) == '\t')) {
+			end--;
+		}
+		return line.substring(0, end);
+	}
+
+	/** The blank lines before an indented line of Markdown can be in the middle of a piece of code */
+	private static boolean codeAfter(List<String> lines, int i) {
+		while (i < lines.size() && lines.get(i).trim().isEmpty()) {
+			i++;
+		}
+		return i < lines.size() && (lines.get(i).startsWith("    ") || lines.get(i).startsWith("\t"));
+	}
+
 	/** No trailing spaces (Markdown keeps its two-space line break), one blank line at most, none at the start */
-	static String cleanup(List<String> lines, boolean markdown, boolean finalNewline) {
+	static String cleanup(List<String> lines, String ext, boolean finalNewline) {
+		boolean markdown = ext.equals("md") || ext.equals("markdown");
+		boolean batch = ext.equals("bat") || ext.equals("cmd");
 		StringBuilder out = new StringBuilder();
 		boolean previousBlank = true;
-		for (String line : lines) {
-			String trimmed = line.replaceAll("[ \t]+$", "");
+		for (int i = 0; i < lines.size(); i++) {
+			String line = lines.get(i);
+			boolean data = line.startsWith("\n");
+			if (data || i + 1 < lines.size() && lines.get(i + 1).startsWith("\n")) {
+				out.append(line, data ? 1 : 0, line.length()).append('\n');
+				previousBlank = false;
+				continue;
+			}
+			String trimmed = trimEnd(line);
 			if (markdown && line.endsWith("  ") && !trimmed.isEmpty()) {
 				trimmed += "  ";
 			}
+			if (!trimmed.isEmpty() && (ext.equals("properties") || batch)) {
+				trimmed = line; // the spaces at the end are part of the value
+			}
 			boolean blank = trimmed.isEmpty();
-			if (blank && previousBlank) {
+			if (blank && previousBlank && !(markdown && codeAfter(lines, i))) {
 				continue;
 			}
 			out.append(trimmed).append('\n');

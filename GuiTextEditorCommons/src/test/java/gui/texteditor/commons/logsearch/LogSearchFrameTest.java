@@ -34,6 +34,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -536,5 +537,36 @@ public class LogSearchFrameTest {
 		assertTrue(tab.confirmClose(null));
 		tab.onSelected();
 		tab.dispose();
+	}
+
+	/** The hidden window the tab is made from has to go with the tab: one for every log opened would stay until the exit */
+	@Test
+	public void closedTabLeavesNoHiddenWindow() throws Exception {
+		final List<java.lang.ref.WeakReference<java.awt.Window>> made = new ArrayList<java.lang.ref.WeakReference<java.awt.Window>>();
+		edt(new Callable<Void>() {
+			@Override
+			public Void call() {
+				List<java.awt.Window> before = Arrays.asList(java.awt.Window.getWindows());
+				gui.commons.tabs.TabContent tab = LogSearchFrame.createTabContent(log);
+				for (java.awt.Window window : java.awt.Window.getWindows()) {
+					if (!before.contains(window)) {
+						made.add(new java.lang.ref.WeakReference<java.awt.Window>(window));
+					}
+				}
+				tab.dispose();
+				return null;
+			}
+		});
+		assertFalse(made.isEmpty());
+		boolean held = true;
+		for (int i = 0; i < 50 && held; i++) {
+			System.gc();
+			Thread.sleep(100);
+			held = false;
+			for (java.lang.ref.WeakReference<java.awt.Window> window : made) {
+				held |= window.get() != null;
+			}
+		}
+		assertFalse("the hidden window is still in memory", held);
 	}
 }

@@ -98,6 +98,7 @@ public class WindowCreator {
 	}
 
 	public SchemeManagerGui newSchemeManager() {
+		boolean alreadyOpen = SchemeManagerGui.isOpen();
 		SchemeManagerGui schemeManager = SchemeManagerGui.getInstance(
 				new File(
 					GeneralConfig.THEMES_FOLDER_CUSTOM),
@@ -111,21 +112,34 @@ public class WindowCreator {
 				new ImageIcon(IconsPathConfigurator.ICON_FILE_SAVE_AS)
 		);
 
-		schemeManager.setCloseAction(() -> {
-			if(ctx.textEditor() != null && ctx.textEditor().subHeaderPanel != null) {
-				ctx.textEditor().subHeaderPanel.initComboStyleScheme();
-				ctx.textEditor().subHeaderPanel.comboStylesScheme
-					.setSelectedItem(ThemesWrapper.getFromListByPath(
-							schemeManager.getSelectedColorSchemeObj().schemeSource.getAbsolutePath(),
-							ctx.textEditor().subHeaderPanel.themeList));
-				ctx.textEditor().textEditorUtils.applySelectedTheme(true);
-			}
-		});
+		if (!alreadyOpen) {
+			// on the theme in use: closing applies the selected one, and only looking must not change it
+			schemeManager.openOn(ThemesWrapper.getFromListByPath(ctx.config().getTextEditorOpt().getSelectedTheme(), knownThemes()).path);
+			schemeManager.setCloseAction(() -> {
+				GeneralConfig.refreshThemes();
+				if(ctx.textEditor() != null && ctx.textEditor().subHeaderPanel != null) {
+					String wanted = schemeManager.isOtherSchemeChosen() ? schemeManager.getSelectedColorSchemeObj().schemeSource.getAbsolutePath()
+							: ctx.config().getTextEditorOpt().getSelectedTheme();
+					ctx.textEditor().subHeaderPanel.initComboStyleScheme();
+					ctx.textEditor().subHeaderPanel.comboStylesScheme
+							.setSelectedItem(ThemesWrapper.getFromListByPath(wanted, ctx.textEditor().subHeaderPanel.themeList));
+					ctx.textEditor().textEditorUtils.applySelectedTheme(true);
+				}
+			});
+		}
 
 		schemeManager.setAlwaysOnTop(true);
 		schemeManager.setLocationRelativeTo(mainApplication.getMainFrame());
 
 		return schemeManager;
+	}
+
+	private static java.util.Vector<ThemesWrapper> knownThemes() {
+		try {
+			return ThemesWrapper.getDefaultAndCustomWrappers();
+		} catch (java.io.IOException e) {
+			return ThemesWrapper.getDefaultWrappers();
+		}
 	}
 
 	public HashCheckerFrame newHashChecker() {
@@ -352,7 +366,7 @@ public class WindowCreator {
 				prog.setLocationRelativeTo(ctx.frame());
 				prog.getPb().setIndeterminate(true);
 				prog.getLabel().setText("Loading Network informations...");
-				prog.getPb().setString("Loading...");
+				prog.getPb().setString(I18n.t("misc.loading") + "...");
 
 				new Thread(new Runnable() {
 					@Override
@@ -430,7 +444,7 @@ public class WindowCreator {
 				prog.setLocationRelativeTo(ctx.frame());
 				prog.getPb().setIndeterminate(true);
 				prog.getLabel().setText("Loading System informations...");
-				prog.getPb().setString("Loading...");
+				prog.getPb().setString(I18n.t("misc.loading") + "...");
 
 				try {
 					final HwInfoFrame panelHwInfo = HwInfoFrame.getInstance();
@@ -514,6 +528,14 @@ public class WindowCreator {
 		boolean unsupported = false;
 
 		try {
+			TutorialFrame opened = TutorialFrame.singletonInstance;
+			if (visible && opened != null && opened.isShowing()) {
+				if (anchor != null) {
+					opened.openAt(anchor);
+				}
+				bringBack(opened);
+				return opened;
+			}
 			TutorialFrame tutorialFrame = new TutorialFrame();
 
 			if(!SysUtils.getOsInfoLazy().isLinux() && visible) {

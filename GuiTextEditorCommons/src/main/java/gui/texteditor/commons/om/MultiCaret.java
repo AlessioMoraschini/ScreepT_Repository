@@ -482,13 +482,17 @@ public final class MultiCaret {
 		}
 		TreeMap<Integer, Integer> next = new TreeMap<Integer, Integer>();
 		int delta = 0;
+		int main = -1;
 		for (int i = 0; i < ranges.length; i++) {
 			int position = ranges[i][0] + delta + texts[i].length();
 			delta += texts[i].length() - (ranges[i][1] - ranges[i][0]);
 			if (i != mainIndex) {
 				next.put(position, position);
+			} else {
+				main = position;
 			}
 		}
+		next.remove(main); // two carets that meet become one: the next key would be typed twice there
 		extras.clear();
 		extras.putAll(next);
 		ownStart = -1;

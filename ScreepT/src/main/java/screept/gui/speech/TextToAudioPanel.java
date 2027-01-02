@@ -44,8 +44,8 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
-import gui.commons.dialogutils.JOptionHelperExtended;
 import gui.commons.dialogutils.NativeFileChooser;
+import gui.commons.dialogutils.SaveTarget;
 import gui.commons.frameutils.frame.arch.ToolIcons;
 import gui.commons.frameutils.frame.arch.ToolStyle;
 import gui.commons.help.GuideAnchors;
@@ -90,7 +90,6 @@ class TextToAudioPanel extends StudioPanel {
 	private final JLabel count = ToolStyle.mutedLabel(" ");
 	final JButton listen;
 	final JButton export;
-	private final JOptionHelperExtended dialogs = new JOptionHelperExtended(this);
 	private transient Reader reader;
 	private File folder;
 	private String name = "audio";
@@ -403,9 +402,10 @@ class TextToAudioPanel extends StudioPanel {
 		File target = chooser.getSelectedFile().getAbsoluteFile();
 		if (!target.getName().toLowerCase(Locale.ROOT).endsWith("." + extension)) {
 			target = new File(target.getPath() + "." + extension);
-			if (target.exists() && !dialogs.yesOrNo(I18n.fmt("media.export_overwrite", target.getName()))) {
-				return;
-			}
+		}
+		target = SaveTarget.confirm(this, target);
+		if (target == null) {
+			return; // cancelled by user
 		}
 		folder = target.getParentFile();
 		export(target);

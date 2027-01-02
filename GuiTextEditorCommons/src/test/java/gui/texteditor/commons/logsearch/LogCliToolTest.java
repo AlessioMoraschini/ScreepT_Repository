@@ -75,6 +75,17 @@ public class LogCliToolTest {
 		assertEquals("2026-11-02 08:00:00 ERROR Payment 42 failed: gateway timeout\n", r.out);
 	}
 
+	/** The same lines as the window: see LogQueryTest.whatIsInQuotesIsLiteral */
+	@Test
+	public void aMinusInQuotesIsLookedFor() throws Exception {
+		File options = tmp.newFile("java.log");
+		java.nio.file.Files.write(options.toPath(), "start -Xmx2g\nstart -jar\nstop\n".getBytes("UTF-8"));
+		assertEquals("start -Xmx2g\n", run(options.getPath(), "\"-Xmx\"").out);
+		assertEquals("1", run("-c", options.getPath(), "start", "\"-Xmx\"").out.trim());
+		assertEquals("start -jar\n", run(options.getPath(), "start", "-Xmx").out);
+		assertEquals("start -jar\nstop\n", run(options.getPath(), "-start -Xmx2g").out); // a minus and a phrase, as the shell gives it
+	}
+
 	@Test
 	public void theAccentsOfAnAnsiLogAreReadAndFound() throws Exception {
 		File ansi = tmp.newFile("ansi.log");

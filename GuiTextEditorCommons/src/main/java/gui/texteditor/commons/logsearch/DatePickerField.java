@@ -347,7 +347,8 @@ final class DatePickerField extends JPanel {
 		}
 
 		private void fill() {
-			monthLabel.setText(shown.getMonth().getDisplayName(TextStyle.FULL_STANDALONE, locale));
+			// not the standalone form: Java 8 gives a number for it in most languages
+			monthLabel.setText(shown.getMonth().getDisplayName(TextStyle.FULL, locale));
 			yearLabel.setText(String.valueOf(shown.getYear()));
 			grid.removeAll();
 			for (int d = 1; d <= 7; d++) {

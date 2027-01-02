@@ -982,7 +982,143 @@ public class CustomTabbedEditorTest {
 		assertTrue(gui.texteditor.commons.om.Bookmarks.lines(tab.textArea).isEmpty());
 	}
 
+	// ------------------------------------------------------------------ reload asked by the user
+
+	@Test
+	public void aReloadAskedByTheUserNeverThrowsAwayChangesInSilence() throws Exception {
+		File f = write("typed.txt", "on disk");
+		TabTextEditorObject tab = open(f);
+		SwingUtilities.invokeAndWait(() -> tab.textArea.append(" and typed"));
+		reloadAnswer = false;
+		questions.clear();
+		SwingUtilities.invokeAndWait(editor::reloadCurrentTabFromDisk);
+		SwingUtilities.invokeAndWait(() -> { });
+		assertEquals(1, questions.size());
+		assertEquals("on disk and typed", tab.textArea.getText());
+		reloadAnswer = true;
+		SwingUtilities.invokeAndWait(editor::reloadCurrentTabFromDisk);
+		SwingUtilities.invokeAndWait(() -> { });
+		assertEquals("on disk", tab.textArea.getText());
+	}
+
+	/** A file that was an image when it was opened and now is a text (and back): the same tab shows it in the right way */
+	@Test
+	public void aReloadFollowsTheViewerOfTheFile() throws Exception {
+		gui.commons.tabs.TabImplementors.register(new gui.commons.imagestudio.ImageStudioTabImplementor());
+		File f = new File(tmp.newFolder(), "pic.png");
+		javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(40, 30, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", f);
+		refreshEnabled = true;
+		TabTextEditorObject tab = open(f);
+		SwingUtilities.invokeAndWait(() -> {
+			if (!editor.loadedTabObj.isEmbeddedViewer()) {
+				editor.openViewerById(gui.commons.imagestudio.ImageStudioTabImplementor.ID, f);
+			}
+		});
+		SwingUtilities.invokeAndWait(() -> { });
+		TabTextEditorObject shown = editor.loadedTabObj;
+		assertTrue(shown.isEmbeddedViewer());
+		int tabs = editor.mainTabList.getTabCount();
+		SwingUtilities.invokeAndWait(editor::reloadCurrentTabFromDisk);
+		SwingUtilities.invokeAndWait(() -> { });
+		assertEquals(tabs, editor.mainTabList.getTabCount());
+		assertTrue(shown.isEmbeddedViewer());
+		assertFalse(shown.unsaved);
+		assertEquals(f, shown.loadedFile);
+	}
+
 	// ------------------------------------------------------------------ strip of the tabs
+
+	private String titles() {
+		StringBuilder sb = new StringBuilder();
+		for (TabTextEditorObject tab : editor.loadedList.getList()) {
+			sb.append(tab.loadedFile == null ? "-" : tab.loadedFile.getName().substring(0, 1));
+		}
+		return sb.toString();
+	}
+
+	private static void mouse(java.awt.Component c, int id, int x, int y, int mods) {
+		c.dispatchEvent(new java.awt.event.MouseEvent(c, id, 0, mods, x, y, 1, false, java.awt.event.MouseEvent.BUTTON1));
+	}
+
+	/** Press on the tab, move to the middle of another one, release */
+	private void drag(java.awt.Component from, java.awt.Point to, boolean escape) throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			int left = java.awt.event.InputEvent.BUTTON1_DOWN_MASK;
+			mouse(from, java.awt.event.MouseEvent.MOUSE_PRESSED, 8, 5, left);
+			mouse(from, java.awt.event.MouseEvent.MOUSE_DRAGGED, to.x / 2, to.y, left);
+			mouse(from, java.awt.event.MouseEvent.MOUSE_DRAGGED, to.x, to.y, left);
+			if (escape) {
+				java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().dispatchEvent(new java.awt.event.KeyEvent(from,
+						java.awt.event.KeyEvent.KEY_PRESSED, 0, 0, java.awt.event.KeyEvent.VK_ESCAPE, java.awt.event.KeyEvent.CHAR_UNDEFINED));
+			}
+			mouse(from, java.awt.event.MouseEvent.MOUSE_RELEASED, to.x, to.y, 0);
+		});
+		SwingUtilities.invokeAndWait(() -> { });
+	}
+
+	@Test
+	public void tabsAreReorderedWithTheMouseAndThePinnedOnesStayFirst() throws Exception {
+		for (String name : new String[] { "a.txt", "b.txt", "c.txt", "d.txt", "e.txt" }) {
+			open(write(name, name));
+		}
+		javax.swing.JFrame[] frame = new javax.swing.JFrame[1];
+		SwingUtilities.invokeAndWait(() -> {
+			editor.removeTab(0);
+			editor.pinTab(0);
+			editor.pinTab(1);
+			frame[0] = new javax.swing.JFrame();
+			frame[0].add(editor.getTabsComponent());
+			frame[0].addNotify();
+			frame[0].setSize(1200, 400);
+		});
+		try {
+			SwingUtilities.invokeAndWait(() -> { });
+			SwingUtilities.invokeAndWait(frame[0]::validate);
+			assertEquals("abcde", titles());
+			java.awt.Component c = editor.mainTabList.getTabComponentAt(2);
+			java.awt.Rectangle last = editor.mainTabList.getBoundsAt(4);
+			java.awt.Point onE = SwingUtilities.convertPoint(editor.mainTabList, last.x + last.width / 2, last.y + 8, c);
+			drag(c, onE, true);
+			assertEquals("Esc: nothing moves", "abcde", titles());
+			drag(c, onE, false);
+			assertEquals("abdec", titles());
+			SwingUtilities.invokeAndWait(frame[0]::validate);
+			java.awt.Component moved = editor.mainTabList.getTabComponentAt(4);
+			drag(moved, new java.awt.Point(-2000, 5), false);
+			assertEquals("never before the pinned ones", "abcde", titles());
+
+			java.awt.Container strip = (java.awt.Container) pinnedStrip();
+			assertEquals(2, strip.getComponentCount());
+			SwingUtilities.invokeAndWait(frame[0]::validate);
+			drag(strip.getComponent(0), new java.awt.Point(strip.getComponent(1).getX() + 20, 5), false);
+			assertEquals("bacde", titles());
+			SwingUtilities.invokeAndWait(frame[0]::validate);
+			drag(strip.getComponent(0), new java.awt.Point(3000, 5), false);
+			assertEquals("a pinned one stays among the pinned", "abcde", titles());
+			for (int i = 0; i < 5; i++) {
+				assertEquals(editor.loadedList.getList().get(i).currentScrollPane, editor.mainTabList.getComponentAt(i));
+			}
+			// the pin of the cell unpins it, Shift+click closes the tab
+			java.awt.Component cell = strip.getComponent(0);
+			SwingUtilities.invokeAndWait(() -> mouse(cell, java.awt.event.MouseEvent.MOUSE_CLICKED, cell.getWidth() - 4, 5, 0));
+			SwingUtilities.invokeAndWait(() -> { });
+			assertEquals(1, editor.getPinnedCount());
+			assertEquals("bacde", titles());
+			java.awt.Component close = editor.mainTabList.getTabComponentAt(3);
+			SwingUtilities.invokeAndWait(() -> mouse(close, java.awt.event.MouseEvent.MOUSE_PRESSED, 8, 5,
+					java.awt.event.InputEvent.BUTTON1_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+			SwingUtilities.invokeAndWait(() -> { });
+			assertEquals("bace", titles());
+		} finally {
+			SwingUtilities.invokeAndWait(frame[0]::dispose);
+		}
+	}
+
+	private Object pinnedStrip() throws Exception {
+		java.lang.reflect.Field f = CustomTabbedEditor.class.getDeclaredField("pinnedStrip");
+		f.setAccessible(true);
+		return f.get(editor);
+	}
 
 	/** With many files the tab in front was out of the strip, at the start and after a change of theme */
 	@Test
@@ -1021,5 +1157,62 @@ public class CustomTabbedEditorTest {
 		} finally {
 			SwingUtilities.invokeAndWait(frame[0]::dispose);
 		}
+	}
+
+	/** A word completion listens to the look and feel: left there, it keeps the closed tab and its text in memory */
+	@Test
+	public void closedTabLeavesNoCompletionBehind() throws Exception {
+		File words = tmp.newFile("words.txt");
+		Files.write(words.toPath(), "alpha\nbeta\n".getBytes(StandardCharsets.UTF_8));
+		SwingUtilities.invokeAndWait(() -> {
+			editor.addTab(null);
+			int before = javax.swing.UIManager.getPropertyChangeListeners().length;
+			TabTextEditorObject tab = editor.loadedList.getList().get(editor.loadedList.getList().size() - 1);
+			assertTrue(gui.texteditor.commons.utils.RsyntaxUtils.addAutoCompletion(tab.textArea, words.getAbsolutePath()));
+			assertEquals(before + 1, javax.swing.UIManager.getPropertyChangeListeners().length);
+			assertTrue(editor.removeTab(editor.indexOfTab(tab)));
+			assertTrue(javax.swing.UIManager.getPropertyChangeListeners().length <= before);
+		});
+	}
+
+	/** Undo of the last text written: the caret was after the end of what is left, and the log got an error each time */
+	@Test
+	public void undoThatShortensTheTextLogsNoError() throws Exception {
+		final List<String> errors = new ArrayList<String>();
+		org.apache.log4j.AppenderSkeleton appender = new org.apache.log4j.AppenderSkeleton() {
+			@Override
+			protected void append(org.apache.log4j.spi.LoggingEvent event) {
+				if (event.getLevel().isGreaterOrEqual(org.apache.log4j.Level.ERROR)) {
+					errors.add(event.getRenderedMessage() + " " + (event.getThrowableInformation() == null ? "" : event.getThrowableInformation().getThrowable()));
+				}
+			}
+
+			@Override
+			public boolean requiresLayout() {
+				return false;
+			}
+
+			@Override
+			public void close() {
+				// nothing to release
+			}
+		};
+		org.apache.log4j.Logger.getLogger(TabTextEditorObject.class).addAppender(appender);
+		try {
+			SwingUtilities.invokeAndWait(() -> {
+				TabTextEditorObject tab = editor.loadedList.getList().get(0);
+				tab.textArea.getUndoManager().setLimit(100); // filled at start-up, 0 here
+				tab.textArea.setSize(400, 300);
+				tab.textArea.setText("one\n");
+				tab.textArea.setCaretPosition(4);
+				tab.textArea.replaceSelection("two two two");
+				tab.textArea.undoLastAction();
+				assertEquals("one\n", tab.textArea.getText());
+				assertTrue(tab.textArea.getCaretPosition() <= tab.textArea.getDocument().getLength());
+			});
+		} finally {
+			org.apache.log4j.Logger.getLogger(TabTextEditorObject.class).removeAppender(appender);
+		}
+		assertEquals(new ArrayList<String>(), errors);
 	}
 }

@@ -74,6 +74,9 @@ public class LinkGroupsTest {
 		alice = new LinkSessionManager(Identity.generate(), new File(folder("a"), "alice.state"), LOCAL, 0, aliceEvents);
 		bob = new LinkSessionManager(Identity.generate(), new File(folder("b"), "bob.state"), LOCAL, 0, bobEvents);
 		carol = new LinkSessionManager(Identity.generate(), new File(folder("c"), "carol.state"), LOCAL, 0, carolEvents);
+		for (LinkSessionManager m : new LinkSessionManager[] { alice, bob, carol }) {
+			m.saveServerSettings("", "", "", false); // the default one is the real server
+		}
 	}
 
 	@After

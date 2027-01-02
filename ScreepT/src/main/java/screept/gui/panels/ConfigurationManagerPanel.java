@@ -42,7 +42,6 @@ import javax.swing.JSplitPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.log4j.Logger;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
@@ -250,11 +249,9 @@ public class ConfigurationManagerPanel extends ModulePanel {
 				// same rule of the window: the syntax colors follow the look and feel
 				Themes theme = ToolStyle.isDark() ? Themes.DARK : Themes.DEFAULT;
 
-				boolean usePreloadedStringXml = GeneralConfig.XML_THEMES_CONTENT_MAP != null
-						&& GeneralConfig.XML_THEMES_CONTENT_MAP.containsKey(theme.fileName);
-				if (usePreloadedStringXml) {
-					// If available use lazy initialized in memory
-					RsyntaxUtils.changeStyleViaThemeXmlString(textArea, GeneralConfig.XML_THEMES_CONTENT_MAP.get(theme.fileName));
+				String preloadedXml = GeneralConfig.cachedThemeContent(theme.fileName, theme.defaultPath);
+				if (preloadedXml != null) {
+					RsyntaxUtils.changeStyleViaThemeXmlString(textArea, preloadedXml);
 				} else {
 					// if not available read from file
 					RsyntaxUtils.changeStyleViaThemeXml(textArea, theme.defaultPath);
@@ -366,7 +363,7 @@ public class ConfigurationManagerPanel extends ModulePanel {
 			public void actionPerformed(ActionEvent e) {
 				if (dialogHelper.yesOrNo(I18n.t("cfg.really_want_to_reset_standard_screept"), I18n.t("cfg.warning_reset_ini_standard_config"))) {
 					try {
-						FileUtils.copyFile(new File(GeneralConfig.BACKUP_INI), new File(GeneralConfig.DEFAULT_INI));
+						FileWorker.copyAndReplace(new File(GeneralConfig.BACKUP_INI), new File(GeneralConfig.DEFAULT_INI));
 						config.setIniReadFile(new Wini(new File(GeneralConfig.DEFAULT_INI)));
 						config.setIniFile(new Wini(new File(GeneralConfig.DEFAULT_INI)));
 						lblAvviso.setText(I18n.t("cfg.status_reset"));
@@ -405,6 +402,11 @@ public class ConfigurationManagerPanel extends ModulePanel {
 						config.setIniFile(new Wini(new File(GeneralConfig.DEFAULT_INI)));
 						config.setIniReadFile(new Wini(new File(GeneralConfig.DEFAULT_INI)));
 						config.writeCurrentConfigIniFile();
+						if (!savedForReal()) {
+							config.setIniFile(new Wini(backupIni));
+							config.setIniReadFile(new Wini(backupIni));
+							return;
+						}
 						markSaved();
 						lblAvviso.setText(I18n.t("cfg.status_saved_default"));
 						config_PATH.setText(config.getIniFile().getFile().getPath());
@@ -458,6 +460,14 @@ public class ConfigurationManagerPanel extends ModulePanel {
 		return ToolStyle.hand(button);
 	}
 
+	/** "Saved" is told only when the file was really written */
+	private boolean savedForReal() {
+		if (!config.isStored()) {
+			dialogHelper.error(I18n.fmt("msg.file_not_saved_in", config.getIniFile().getFile().getAbsolutePath()), I18n.t("common.an_error_occurred"));
+		}
+		return config.isStored();
+	}
+
 	/** Remembers the configuration in memory as the saved one */
 	public void markSaved() {
 		savedSnapshot = config.toStringa();
@@ -479,6 +489,9 @@ public class ConfigurationManagerPanel extends ModulePanel {
 		int choice = dialogHelper.yesNoOrCanc(I18n.t("cfg.unsaved_changes_question"), I18n.t("cfg.unsaved_changes_title"));
 		if (choice == JOptionHelper.OK) {
 			config.writeCurrentConfigIniFile();
+			if (!savedForReal()) {
+				return false;
+			}
 			markSaved();
 			return true;
 		}

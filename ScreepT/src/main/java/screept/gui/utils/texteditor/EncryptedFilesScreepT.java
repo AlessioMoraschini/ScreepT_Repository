@@ -44,6 +44,7 @@ import screept.crypter.engine.CryptoEngine;
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.CryptoKey;
 import screept.crypter.engine.CryptoProfile;
+import various.common.light.files.FileWorker;
 import various.common.light.i18n.I18n;
 
 /**
@@ -56,7 +57,6 @@ public class EncryptedFilesScreepT implements EncryptedFileSupport {
 
 	/** Bigger files are not loaded as text (they go through the Crypter) */
 	private static final long MAX_BYTES = 64L * 1024 * 1024;
-	private static final int HEAD_BYTES = 256;
 
 	private final Component parent;
 	private final java.util.function.BooleanSupplier startupPhase;
@@ -88,9 +88,10 @@ public class EncryptedFilesScreepT implements EncryptedFileSupport {
 				return null;
 			}
 			byte[] encrypted = Files.readAllBytes(file.toPath());
-			CryptoProfile profile = CryptoEngine.readProfile(Arrays.copyOf(encrypted, Math.min(HEAD_BYTES, encrypted.length)));
-			if (profile.needsKeyImage()) {
-				info(I18n.t("enc.key_image_needed"));
+			CryptoProfile profile = CryptoEngine.readProfile(encrypted);
+			String notHere = needsMoreThanAPassword(profile);
+			if (notHere != null) {
+				info(notHere);
 				return null;
 			}
 			while (true) {
@@ -116,9 +117,20 @@ public class EncryptedFilesScreepT implements EncryptedFileSupport {
 			}
 		} catch (Exception e) {
 			logger.error("Cannot open the encrypted file " + file, e);
-			info(I18n.t("enc.wrong_password"));
+			info(reason(e));
 			return null;
 		}
+	}
+
+	/** What to say for a file that no password opens, null if the password is enough */
+	static String needsMoreThanAPassword(CryptoProfile profile) {
+		return !profile.kdf.passwordBased() ? I18n.t("crypterr.for_public_keys") : profile.needsKeyImage() ? I18n.t("enc.key_image_needed") : null;
+	}
+
+	/** A file in use, gone or too big for the memory is not a wrong password */
+	static String reason(Throwable e) {
+		Throwable cause = e instanceof IllegalStateException && e.getCause() != null ? e.getCause() : e;
+		return cause instanceof CryptoException ? I18n.t("enc.wrong_password") : I18n.t("app.an_error_occurred") + "\n" + cause;
 	}
 
 	/** Asks twice for a new password (with a warning if it is short); null if cancelled */
@@ -263,12 +275,14 @@ public class EncryptedFilesScreepT implements EncryptedFileSupport {
 		}
 
 		@Override
-		public void write(String text, File target) throws IOException {
+		public void write(String text, File file) throws IOException {
+			File target = Files.isSymbolicLink(file.toPath()) ? file.getCanonicalFile() : file; // the link stays, the real file changes
 			byte[] plain = text.getBytes(StandardCharsets.UTF_8);
 			File temp = new File(target.getAbsoluteFile().getParentFile(), target.getName() + "~.tmp"); // OneDrive does not sync .tmp files
 			try {
 				byte[] encrypted = withWaitCursor(parent, () -> CryptoEngine.encrypt(plain, key, profile));
 				Files.write(temp.toPath(), encrypted);
+				FileWorker.keepPermissions(target, temp);
 				try {
 					Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 				} catch (AtomicMoveNotSupportedException e) {

@@ -56,21 +56,17 @@ public class CommandsAssembler {
 		if (!pathEntry.equals(JvmHelper.JVM_OK) && !pathEntry.equals(JvmHelper.JVM_IGNORE_WARN)) {
 			if (currentOS.isWindows()) {
 				// bugfix - avoid ; char when path is null, for example when JVM is not found
-				pathEntry = (pathEntry != null && !pathEntry.equals(""))? pathEntry + ";": "";
+				pathEntry = (pathEntry != null && !pathEntry.equals(""))? pathEntry.replace("%", "%%") + ";": "";
 				for(String currentAddedCommand : GeneralConfig.BATCH_LAUNCHER_ADDED_INSTRUCTIONS) {
 					execCommand.add(currentAddedCommand);
 				}
-				execCommand.add("set JDK_PATH=" + pathEntry);
-				execCommand.add("set PATH=%JDK_PATH%%PATH%");
-				execCommand.add("echo %PATH%");
+				execCommand.add("set \"JDK_PATH=" + pathEntry + "\""); // quoted: a folder can have a & in its name
+				execCommand.add("set \"PATH=%JDK_PATH%%PATH%\"");
+				execCommand.add("path"); // shows it
 
-			} else if (currentOS.isLinux()) {
-				pathEntry = (pathEntry != null && !pathEntry.equals(""))? pathEntry + ":" : "";
-				execCommand.add("PATH=\"" + pathEntry + "$PATH\""); // quoted: the Java folder can contain spaces
-			
-			} else if (currentOS.isMac()) {
-				pathEntry = (pathEntry != null && !pathEntry.equals(""))? pathEntry + ":" : "";
-				execCommand.add("PATH=\"" + pathEntry + "$PATH\""); // quoted: the Java folder can contain spaces
+			} else if (currentOS.isLinux() || currentOS.isMac()) {
+				// quoted: the Java folder can contain spaces, or a $
+				execCommand.add(pathEntry.isEmpty() ? "PATH=\"$PATH\"" : "PATH=" + SysUtils.quoteFileArgument(pathEntry, false) + "\":$PATH\"");
 			} 
 		}		
 	}
@@ -122,7 +118,7 @@ public class CommandsAssembler {
 			
 			// THIS USES MAIN CLASS WITH CLASSPATH - USEFUL FOR FRAGMENTED BUILD JARS OR CLASSES
 			execCommand.add(SysUtils.startClassCommand(complete_ARGS, 
-					GeneralConfig.getMainClasspath(),
+					GeneralConfig.getMainClasspath(dto.MAIN_JAR_FILE),
 					GeneralConfig.MAIN_GENERAL_STARTER_PACKAGE, 
 					argumentsFiles, viewShell));
 		}

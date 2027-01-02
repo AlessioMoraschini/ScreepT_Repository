@@ -1,3 +1,30 @@
+## 0.9.137 - 2027-01-02
+
+> No se pierde nada, segunda parte: textos sin guardar, chats, notas y actualizaciones
+
+### Improved
+- **Después de un bloqueo o un cierre forzado vuelven las pestañas**, también las de archivos guardados, con la misma delante.
+- **Actualización:** si se interrumpe, ScreepT vuelve a la versión anterior o completa la nueva. En el último instante aún puede detenerse con el enlace para descargarlo otra vez: tus datos se conservan.
+- Guardar sobre un archivo existente ahora pregunta también para PDF, registros, notas y grabaciones, y ScreepT avisa si otro programa ha cambiado un archivo.
+- Abrir, guardar, formatear y reemplazar es más rápido en archivos grandes; las pestañas, los registros y las ventanas cerradas ocupan menos memoria.
+
+### Fixed
+- **Los textos nunca guardados** de una pestaña nueva podían borrarse en el siguiente inicio, sin preguntar, si entretanto se abría otra copia de ScreepT, si se usaba otro archivo de ajustes o si los ajustes no se podían escribir.
+- **Chat seguro:** los mensajes que llegaban mientras cerrabas el chat podían perderse aunque constaran como entregados; de más de 200 mensajes en espera no se guardaban todos; al volver a abrir podían aparecer desordenados.
+- **Chat seguro, privacidad:** la foto de perfil podía contener el lugar donde se tomó. También se limpia la que ya elegiste.
+- **Panel de shell:** al pulsar Ejecutar otra vez sin hacer clic en el texto, la orden podía salir sin la última letra. Las respuestas a un programa que pregunta ahora le llegan, una sola vez.
+- **Imágenes clave:** generar una de nuevo con «sobrescribir» borraba la anterior antes de tener lista la nueva.
+- **Seguridad de las actualizaciones:** un archivo que no se podía leer pasaba el control de su huella, y al iniciar se podían cargar otros archivos de programa de la carpeta. Ahora solo se usan los verificados.
+- **Ajustes:** ScreepT no arrancaba si el archivo de ajustes faltaba o estaba dañado, o tras importar los de otra versión. Dos copias abiertas ya no se borran entre sí entradas del vault y notas.
+- **Formatear** podía cambiar el texto en algunos lenguajes (cadenas de varias líneas, yml, SQL, JSP...). En caso de duda ahora lo deja como está.
+- **Base64** perdía emojis y acentos; cifrar o descodificar un texto quitaba espacios al principio y al final.
+- **LogSearch:** `"-Xmx"` entre comillas ocultaba las líneas en vez de encontrarlas; algunas expresiones con corchetes omitían líneas.
+- **Árbol de archivos:** Eliminar en el menú contextual podía actuar sobre el archivo seleccionado antes.
+- **Notas rápidas, Markdown, macros, calculadora:** varios casos en que se perdía un texto o el resultado era incorrecto.
+- **Imágenes:** la conversión por lotes y la limpieza de metadatos podían reemplazar otros originales; TIFF de varias páginas y PSD transparentes.
+- «Generar al azar» a partir de una palabra a menudo no hacía nada. Con teclados extranjeros, AltGr y una letra podían abrir una herramienta mientras escribías.
+- El final de un archivo escrito en una sola línea larguísima ya no bloquea el editor. Abrir uno de 1 MB sigue siendo lento.
+
 ## 0.9.136 - 2027-01-01
 
 > Chat segura: respuestas, reacciones, fotos preparadas, y no hace falta estar en línea a la vez

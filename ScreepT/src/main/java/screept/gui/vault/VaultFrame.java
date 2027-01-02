@@ -36,8 +36,11 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.event.AWTEventListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
@@ -109,11 +112,13 @@ public class VaultFrame extends JFrame {
 	private final JPanel form = new JPanel(new GridBagLayout());
 	private final JPanel loginRows = new JPanel(new GridBagLayout());
 	private final JPanel imageRows = new JPanel(new BorderLayout(0, 6));
-	private final Timer autoLock = new Timer(AUTO_LOCK_MILLIS, e -> lock());
+	private final Timer autoLock = new Timer(AUTO_LOCK_MILLIS, e -> lockAlone());
 	private final transient AWTEventListener activity = this::onActivity;
 
 	transient Vault vault;
 	transient VaultEntry editing;
+	/** What the fields showed when the entry was opened or saved */
+	private String shown = "";
 
 	/** One window for the whole application */
 	public static void open(Component owner) {
@@ -129,7 +134,13 @@ public class VaultFrame extends JFrame {
 	VaultFrame() {
 		super(I18n.t("vault.title"));
 		setName("VaultFrame");
-		setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+		setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+		addWindowListener(new WindowAdapter() {
+			@Override
+			public void windowClosing(WindowEvent e) {
+				leaveEntry(VaultFrame.this::dispose);
+			}
+		});
 		root.add(buildLibrary(), "library");
 		root.add(buildVault(), "vault");
 		setContentPane(root);
@@ -225,16 +236,17 @@ public class VaultFrame extends JFrame {
 		I18n.userContent(entryList);
 		((javax.swing.JComponent) entryList.getCellRenderer()).putClientProperty("html.disable", Boolean.TRUE); // titles can come from an imported file
 		entryList.addListSelectionListener(e -> {
-			if (!e.getValueIsAdjusting() && entryList.getSelectedValue() != null) {
-				edit(entryList.getSelectedValue());
+			VaultEntry chosen = entryList.getSelectedValue();
+			if (!e.getValueIsAdjusting() && chosen != null && chosen != editing) {
+				leaveEntry(() -> edit(chosen));
 			}
 		});
 		left.add(new JScrollPane(entryList), BorderLayout.CENTER);
 		JButton add = new JButton(I18n.t("vault.add"));
 		JPopupMenu menu = new JPopupMenu();
-		menu.add(item("vault.add_login", () -> edit(VaultEntry.of(VaultEntry.Type.LOGIN, ""))));
-		menu.add(item("vault.add_note", () -> edit(VaultEntry.of(VaultEntry.Type.NOTE, ""))));
-		menu.add(item("vault.add_key_image", this::addKeyImage));
+		menu.add(item("vault.add_login", () -> leaveEntry(() -> edit(VaultEntry.of(VaultEntry.Type.LOGIN, "")))));
+		menu.add(item("vault.add_note", () -> leaveEntry(() -> edit(VaultEntry.of(VaultEntry.Type.NOTE, "")))));
+		menu.add(item("vault.add_key_image", () -> leaveEntry(this::addKeyImage)));
 		add.addActionListener(e -> menu.show(add, 0, add.getHeight()));
 		left.add(add, BorderLayout.SOUTH);
 
@@ -245,16 +257,16 @@ public class VaultFrame extends JFrame {
 		JPanel top = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
 		JButton more = new JButton(I18n.t("vault.more"));
 		JPopupMenu actions = new JPopupMenu();
-		actions.add(item("vault.export_encrypted", this::exportEncrypted));
-		actions.add(item("vault.export_decrypted", this::exportDecrypted));
+		actions.add(item("vault.export_encrypted", () -> leaveEntry(this::exportEncrypted)));
+		actions.add(item("vault.export_decrypted", () -> leaveEntry(this::exportDecrypted)));
 		actions.addSeparator();
-		actions.add(item("vault.import_encrypted", this::importEncrypted));
-		actions.add(item("vault.import_decrypted", this::importDecrypted));
+		actions.add(item("vault.import_encrypted", () -> leaveEntry(this::importEncrypted)));
+		actions.add(item("vault.import_decrypted", () -> leaveEntry(this::importDecrypted)));
 		actions.addSeparator();
 		actions.add(item("vault.change_master", this::changeMaster));
 		more.addActionListener(e -> actions.show(more, 0, more.getHeight()));
 		top.add(more);
-		top.add(button("vault.lock", this::lock));
+		top.add(button("vault.lock", () -> leaveEntry(this::lock)));
 
 		JPanel panel = new JPanel(new BorderLayout(0, 4));
 		panel.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
@@ -469,6 +481,112 @@ public class VaultFrame extends JFrame {
 		autoLock.restart();
 	}
 
+	/** The entry on screen has something typed, or a picture added, that is not in the vault yet */
+	boolean unsaved() {
+		return vault != null && editing != null && (!shown.equals(typed()) || (editing.file.length > 0 && !vault.contains(editing.id)));
+	}
+
+	private String typed() {
+		return String.join("\0", title.getText(), username.getText(), new String(password.getPassword()), url.getText(), notes.getText());
+	}
+
+	/** Before the entry on screen goes away: what was typed is saved or dropped by the user's choice, never silently */
+	void leaveEntry(Runnable next) {
+		if (!unsaved()) {
+			next.run();
+			return;
+		}
+		int answer = askUnsaved();
+		if (vault == null) {
+			return; // it locked itself while the question was open
+		}
+		if (answer == JOptionPane.YES_OPTION) {
+			saveEntry(next);
+		} else if (answer == JOptionPane.NO_OPTION) {
+			edit(null);
+			next.run();
+		} else if (vault.contains(editing.id)) {
+			entryList.setSelectedValue(editing, true);
+		} else {
+			entryList.clearSelection();
+		}
+	}
+
+	/** Tests answer in its place */
+	int askUnsaved() {
+		return JOptionPane.showConfirmDialog(this, I18n.fmt("vault.unsaved_question", title.getText().trim()), I18n.t("vault.title"), JOptionPane.YES_NO_CANCEL_OPTION);
+	}
+
+	/** Before ScreepT closes. @return false when the user prefers to stay */
+	public static boolean confirmUnsavedEntry() {
+		if (instance == null || !instance.isDisplayable() || !instance.unsaved()) {
+			return true;
+		}
+		instance.toFront();
+		int answer = instance.askUnsaved();
+		if (answer != JOptionPane.YES_OPTION || !instance.unsaved()) { // it can lock itself while the question is open
+			return answer == JOptionPane.YES_OPTION || answer == JOptionPane.NO_OPTION;
+		}
+		boolean saved = instance.saveDraft(false);
+		instance.tellIfLeft(instance.vault);
+		return saved;
+	}
+
+	/** Nobody is there to answer: what was typed is kept in an entry of its own, the saved one is not touched */
+	void lockAlone() {
+		if (unsaved() && !saveDraft(true)) {
+			autoLock.restart(); // not written (disk full?): locking now would lose it
+			return;
+		}
+		Vault locked = vault;
+		lock();
+		tellIfLeft(locked);
+	}
+
+	private void tellIfLeft(Vault saved) {
+		File left = saved == null ? null : saved.takeLeft();
+		if (left != null) {
+			tellSavedApart(I18n.fmt("vault.saved_apart", Vault.displayName(left), saved.name()));
+		}
+	}
+
+	/** Tests listen in its place */
+	void tellSavedApart(String message) {
+		JOptionPane.showMessageDialog(this, "<html><body style='width:340px'>" + message + "</body></html>", I18n.t("vault.title"), JOptionPane.WARNING_MESSAGE);
+	}
+
+	private boolean saveDraft(boolean apart) {
+		VaultEntry entry = editing;
+		if (apart && vault.contains(editing.id)) {
+			entry = VaultEntry.of(editing.type, "");
+			entry.fileName = editing.fileName;
+			entry.file = editing.file.clone();
+		}
+		fill(entry);
+		if (apart || entry.title.isEmpty()) {
+			entry.title = I18n.fmt("vault.draft", entry.title).trim();
+		}
+		vault.put(entry);
+		try {
+			vault.save();
+			return true;
+		} catch (IOException | CryptoException | RuntimeException e) {
+			if (entry != editing) {
+				vault.remove(entry.id);
+			}
+			status.setText(String.valueOf(e.getMessage()));
+			return false;
+		}
+	}
+
+	private void fill(VaultEntry e) {
+		e.title = title.getText().trim();
+		e.username = username.getText();
+		e.password = new String(password.getPassword());
+		e.url = url.getText();
+		e.notes = notes.getText();
+	}
+
 	void lock() {
 		if (vault == null) {
 			return;
@@ -537,9 +655,14 @@ public class VaultFrame extends JFrame {
 			}
 			preview.setText(preview.getIcon() == null ? e.fileName : null);
 		}
+		shown = entry == null ? "" : typed();
 	}
 
 	void saveEntry() {
+		saveEntry(() -> {});
+	}
+
+	private void saveEntry(Runnable then) {
 		if (vault == null || editing == null) {
 			return;
 		}
@@ -547,15 +670,10 @@ public class VaultFrame extends JFrame {
 			JOptionPane.showMessageDialog(this, I18n.t("vault.title_required"), I18n.t("vault.title"), JOptionPane.WARNING_MESSAGE);
 			return;
 		}
-		VaultEntry e = editing;
-		e.title = title.getText().trim();
-		e.username = username.getText();
-		e.password = new String(password.getPassword());
-		e.url = url.getText();
-		e.notes = notes.getText();
+		fill(editing);
 		Vault target = vault;
-		target.put(e);
-		persist(target);
+		target.put(editing);
+		persist(target, then);
 	}
 
 	private void deleteEntry() {
@@ -565,10 +683,10 @@ public class VaultFrame extends JFrame {
 		}
 		Vault target = vault;
 		target.remove(editing.id);
-		persist(target);
+		persist(target, () -> {});
 	}
 
-	private void persist(Vault target) {
+	private void persist(Vault target, Runnable then) {
 		work(() -> {
 			target.save();
 			return target;
@@ -577,6 +695,7 @@ public class VaultFrame extends JFrame {
 				refreshEntries();
 				edit(null);
 				status.setText(I18n.t("vault.saved"));
+				then.run();
 			}
 		});
 	}
@@ -605,7 +724,7 @@ public class VaultFrame extends JFrame {
 		File target = choose(true, new File(editing.fileName));
 		if (target != null) {
 			try {
-				Files.write(target.toPath(), editing.file);
+				various.common.light.files.FileWorker.saveSafely(target, out -> out.write(editing.file));
 			} catch (Exception e) {
 				failed(e);
 			}
@@ -715,6 +834,7 @@ public class VaultFrame extends JFrame {
 
 	/** Key derivation takes a moment on purpose: off the screen thread, with the window locked meanwhile */
 	private <T> void work(Callable<T> job, Consumer<T> then) {
+		Vault used = vault;
 		setEnabled(false);
 		status.setText(I18n.t("vault.working"));
 		new SwingWorker<T, Void>() {
@@ -729,6 +849,7 @@ public class VaultFrame extends JFrame {
 				status.setText(" ");
 				try {
 					then.accept(get());
+					tellIfLeft(used);
 				} catch (ExecutionException e) {
 					failed(e.getCause());
 				} catch (InterruptedException e) {
@@ -740,7 +861,11 @@ public class VaultFrame extends JFrame {
 	}
 
 	private void failed(Throwable e) {
-		String message = e instanceof CryptoException ? I18n.t("vault.wrong_password") : String.valueOf(e.getMessage());
-		JOptionPane.showMessageDialog(this, message, I18n.t("vault.title"), JOptionPane.ERROR_MESSAGE);
+		JOptionPane.showMessageDialog(this, reason(e), I18n.t("vault.title"), JOptionPane.ERROR_MESSAGE);
+	}
+
+	/** A file in use or not reachable is not a wrong password: who reads that thinks the vault is lost */
+	static String reason(Throwable e) {
+		return e instanceof CryptoException ? I18n.t("vault.wrong_password") : e.getMessage() == null ? e.toString() : e.getMessage();
 	}
 }

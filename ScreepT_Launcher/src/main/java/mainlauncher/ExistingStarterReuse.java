@@ -22,7 +22,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
-import java.util.List;
 
 import os.commons.utils.SysUtils;
 import resources.GeneralConfig;
@@ -83,8 +82,7 @@ public final class ExistingStarterReuse {
 				return false;
 			}
 
-			SysUtils.launchBatchOrBash(ScreepTLauncher.generatedNativeLauncherPath, hiddenShell);
-			if (waitForApplication()) {
+			if (SysUtils.launchBatchOrBash(ScreepTLauncher.generatedNativeLauncherPath, hiddenShell) != null && waitForApplication()) {
 				return true;
 			}
 
@@ -120,15 +118,21 @@ public final class ExistingStarterReuse {
 	}
 
 	/** The Java the starter was generated for must still be there (empty path means "the one in the PATH") */
-	private static boolean javaOfStarterExists(File starter) throws IOException {
-		List<String> lines = Files.readAllLines(starter.toPath(), Charset.defaultCharset());
-		for (String line : lines) {
+	static boolean javaOfStarterExists(File starter) throws IOException {
+		byte[] content = Files.readAllBytes(starter.toPath());
+		boolean accents = false;
+		for (byte b : content) {
+			accents |= b < 0;
+		}
+		// on Windows a starter with accents is written for cmd.exe
+		Charset charset = accents && SysUtils.getOsInfoLazy().isWindows() ? Charset.forName(SysUtils.consoleEncoding()) : Charset.defaultCharset();
+		for (String line : new String(content, charset).split("\\r?\\n")) {
 			String javaDir = null;
-			if (line.startsWith("set JDK_PATH=")) {
-				javaDir = line.substring("set JDK_PATH=".length()).trim();
+			if (line.startsWith("set \"JDK_PATH=")) {
+				javaDir = line.trim().substring("set \"JDK_PATH=".length()).replace("\"", "").replace("%%", "%").trim();
 				javaDir = javaDir.endsWith(";") ? javaDir.substring(0, javaDir.length() - 1) : javaDir;
-			} else if (line.startsWith("PATH=") && line.contains(":$PATH")) {
-				javaDir = line.substring("PATH=".length(), line.lastIndexOf(":$PATH")).replace("\"", "").trim();
+			} else if (line.startsWith("PATH='") && line.contains("'\":$PATH")) {
+				javaDir = line.substring("PATH='".length(), line.lastIndexOf("'\":$PATH")).replace("'\\''", "'");
 			}
 			if (javaDir == null) {
 				continue;

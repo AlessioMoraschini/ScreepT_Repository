@@ -90,6 +90,9 @@ public class LinkFilesAndHistoryTest {
 		bobEvents = new Recorder();
 		alice = new LinkSessionManager(aliceId, new File(dir, "alice.state"), LOCAL, 0, aliceEvents);
 		bob = new LinkSessionManager(Identity.generate(), new File(dir, "bob.state"), LOCAL, 0, bobEvents);
+		for (LinkSessionManager m : new LinkSessionManager[] { alice, bob }) {
+			m.saveServerSettings("", "", "", false); // the default one is the real server
+		}
 	}
 
 	@After
@@ -232,6 +235,38 @@ public class LinkFilesAndHistoryTest {
 		history.delete(id);
 		assertFalse(history.exists(id));
 		assertEquals(0, dir.listFiles(f -> f.getName().startsWith("link_chat_")).length);
+	}
+
+	/** A save went wrong and what it had written could not be taken away at once: it is not there twice after the next one */
+	@Test
+	public void aSaveDoneAgainDoesNotDoubleWhatWasWritten() throws Exception {
+		File dir = Files.createTempDirectory("linkhistory").toFile();
+		try {
+			LinkHistory history = new LinkHistory(dir, Identity.generate());
+			String id = "ab";
+			history.append(id, Arrays.asList(text(1, "zero")), null);
+			File file = dir.listFiles((d, n) -> n.endsWith(".hist"))[0];
+			List<LinkHistory.Entry> more = Arrays.asList(text(2, "one"), text(3, "two"), text(4, "three"));
+			try {
+				history.append(id, more, (done, total) -> {
+					if (done == 2) {
+						assertTrue(file.setReadOnly());
+						throw new IllegalStateException("the disk is full");
+					}
+				});
+				fail("it was to go wrong");
+			} catch (IOException | IllegalStateException expected) {
+				// either of the two
+			}
+			assertTrue(file.setWritable(true));
+			history.append(id, more, null);
+			assertEquals("zero one two three", texts(history.load(id)).trim());
+		} finally {
+			for (File f : dir.listFiles()) {
+				f.delete();
+			}
+			dir.delete();
+		}
 	}
 
 	private static LinkHistory.Entry text(long time, String text) {

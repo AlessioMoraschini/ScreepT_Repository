@@ -1,49 +1,57 @@
 package updates;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
-import resources.GeneralConfig;
-import screept.general.utils.WindowCreator;
-import various.common.light.gui.LightLicenseViewer;
-import various.common.light.gui.LightLicenseViewer.UserLicenseChoice;
+import com.sun.net.httpserver.HttpServer;
+
 import various.common.light.network.utils.DownloadUtils;
 import various.common.light.utility.hash.ChecksumHasher;
 import various.common.light.utility.hash.HashingFunction;
-import various.common.light.utility.log.SafeLogger;
 
+/** The license on the site is compared with the one of the application (here the site is a server on this computer) */
 public class LicenseCheckerTest {
 
-	public static File LICENSE_FILE = new File("./TEST_FILES/License_ScreepT.html");
-	public static SafeLogger logger = new SafeLogger(LicenseCheckerTest.class);
+	private static final File LICENSE_FILE = new File("./TEST_FILES/License_ScreepT.html");
+
+	@Rule
+	public TemporaryFolder tmp = new TemporaryFolder();
 
 	@Test
-	public void testLicenseCheck() {
-		GeneralConfig.LICENSE_FILE = LICENSE_FILE;
-		GeneralConfig.TEMP_DIRECTORY = "TEST_FILES/";
-		LightLicenseViewer.MAIN_LIBRARIES_FOLDER_DETAIL = new File("./TEST_FILES/Libraries_licenses/detailedReport");
-		LightLicenseViewer.MAIN_LIBRARIES_FOLDER = new File("TEST_FILES/Libraries_licenses");
-		assertTrue(checkNewLicense());
+	public void theSameLicenseIsRecognized() throws Throwable {
+		assertTrue(sameAsOurs(Files.readAllBytes(LICENSE_FILE.toPath())));
 	}
 
-	public static boolean checkNewLicense() {
+	@Test
+	public void aNewLicenseIsNoticed() throws Throwable {
+		assertFalse(sameAsOurs("<html>new license</html>".getBytes(StandardCharsets.UTF_8)));
+	}
 
+	private boolean sameAsOurs(byte[] online) throws Throwable {
+		HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+		server.createContext("/", exchange -> {
+			exchange.sendResponseHeaders(200, online.length);
+			exchange.getResponseBody().write(online);
+			exchange.close();
+		});
+		server.start();
 		try {
-			File newLicense = DownloadUtils.downloadFile(false, new URL(GeneralConfig.WEB_UPDATES_LICENSE_URL), GeneralConfig.TEMP_DIRECTORY+"tempNewLicense.html", null);
-
-			if (!ChecksumHasher.equalsFilesChecksum(newLicense, GeneralConfig.LICENSE_FILE, HashingFunction.SHA512)) {
-				LightLicenseViewer licenseViewer = new WindowCreator(null).newLicenseFrame(newLicense, true, false, new boolean[] {true, false, false});
-				return UserLicenseChoice.ACCEPTED.equals(licenseViewer.userChoice);
-			} else {
-				return true;
-			}
-		} catch (Throwable e) {
-			logger.error("An error occurred while comparing license!", e);
-			return true;
+			URL url = new URL("http://127.0.0.1:" + server.getAddress().getPort() + "/license.html");
+			File downloaded = DownloadUtils.downloadFile(true, url, new File(tmp.getRoot(), "license.html").getPath(), null);
+			return ChecksumHasher.equalsFilesChecksum(downloaded, LICENSE_FILE, HashingFunction.SHA512);
+		} finally {
+			server.stop(0);
 		}
 	}
 }

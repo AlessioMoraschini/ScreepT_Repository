@@ -143,6 +143,38 @@ public class CrashRecoveryTest {
 		assertEquals("nothing comes back twice", 0, root.listFiles().length);
 	}
 
+	/** The file came back also in the first panel, in a second tab */
+	@Test
+	public void aFileOfTheSecondPanelComesBackThere() throws Exception {
+		Assume.assumeFalse("needs a display server (windows are never shown)", GraphicsEnvironment.isHeadless());
+		Assume.assumeTrue(AbstractPluginApplicationApi.getAvailableProviders().isEmpty());
+		fx = GuiTestSupport.open(tmp.newFolder("editor"));
+		File left = tmp.newFile("left.txt");
+		File right = tmp.newFile("right.txt");
+		fx.conf.getTextEditorOpt().getOpenedTempFileList().clear();
+		fx.conf.getTextEditorOpt().getOpenedFileList().clear();
+		fx.conf.getTextEditorOpt().getOpenedFileList().add(left.getAbsolutePath());
+		fx.conf.getTextEditorOpt().setSecondPanelFileList(new ArrayList<>(Arrays.asList(right.getAbsolutePath())));
+		File folder = new File(root, "crashed");
+		Files.createDirectories(folder.toPath());
+		java.util.Properties index = new java.util.Properties();
+		index.setProperty("a.file", right.getAbsolutePath());
+		index.setProperty("a.stamp", RecoveryStore.stamp(right));
+		try (java.io.OutputStream out = Files.newOutputStream(new File(folder, "index.properties").toPath())) {
+			index.store(out, null);
+		}
+		Files.write(new File(folder, "a.txt").toPath(), "not saved".getBytes("UTF-8"));
+
+		TextEditor after = GuiTestSupport.edt(() -> new TextEditor(fx.app, fx.conf));
+		CrashRecovery next = new CrashRecovery(root);
+		assertEquals(1, (int) GuiTestSupport.edt(() -> next.restore(after)));
+		assertEquals(1, after.tabbedEditorsList.get(0).loadedList.getSize());
+		TabTextEditorObject tab = after.tabbedEditorsList.get(1).loadedList.getList().get(0);
+		assertEquals("not saved", tab.textArea.getText());
+		assertTrue(tab.unsaved);
+		next.end();
+	}
+
 	/** The text kept is older than what another program wrote: saving it over that would lose the work of somebody */
 	@Test
 	public void aFileWrittenAfterTheCopyIsNotCovered() throws Exception {

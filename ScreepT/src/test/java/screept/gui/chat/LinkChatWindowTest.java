@@ -21,6 +21,7 @@ package screept.gui.chat;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -66,6 +67,7 @@ import screept.crypter.link.LinkFiles;
 import screept.crypter.link.LinkGroups;
 import screept.crypter.link.LinkInvite;
 import screept.crypter.link.LinkSessionManager;
+import screept.crypter.link.server.LinkServerClient;
 import screept.gui.GuiTestSupport;
 import screept.gui.panels.crypter.KeysDialog;
 import various.common.light.i18n.I18n;
@@ -91,7 +93,17 @@ public class LinkChatWindowTest {
 		}
 
 		Friend(Identity id, File state, int port) throws Exception {
-			manager = new LinkSessionManager(id, state, "127.0.0.1", port, this);
+			manager = new LinkSessionManager(id, inItsFolder(state), "127.0.0.1", port, this);
+			if (LinkServerClient.DEFAULT_URL.equals(manager.serverUrl())) {
+				manager.saveServerSettings("", "", "", false);
+			}
+		}
+
+		/** The groups are beside the state, always with the same name: in the folder of the window each would write over those of the other */
+		private static File inItsFolder(File state) {
+			File own = new File(state.getParentFile(), "of_" + state.getName());
+			own.mkdirs();
+			return new File(own, state.getName());
 		}
 
 		@Override
@@ -165,6 +177,10 @@ public class LinkChatWindowTest {
 			System.setProperty(KeysDialog.FOLDER_PROPERTY, oldFolder);
 		}
 		for (File x : dir.listFiles()) {
+			File[] of = x.listFiles(); // the folder of a contact
+			for (File y : of == null ? new File[0] : of) {
+				y.delete();
+			}
 			x.delete();
 		}
 		dir.delete();
@@ -189,6 +205,9 @@ public class LinkChatWindowTest {
 		GuiTestSupport.set(frame, "requestPrompt", (Function<LinkSessionManager.ContactRequest, String>) r -> "Bob");
 		GuiTestSupport.set(frame, "deletePrompt", (Predicate<String>) t -> asked.add(t));
 		GuiTestSupport.call(frame, "unlock");
+		if (manager() != null && LinkServerClient.DEFAULT_URL.equals(manager().serverUrl())) {
+			manager().saveServerSettings("http://127.0.0.1:9/v1", "", "", false); // nobody is there: never the real one
+		}
 	}
 
 	private void close() throws Exception {
@@ -391,7 +410,7 @@ public class LinkChatWindowTest {
 			manager().setProfile("Me", new byte[] { 1 });
 			waitFor("files written", () -> KeysDialog.folder().list().length > 2);
 			for (String name : KeysDialog.folder().list()) {
-				assertTrue(name + " is not explained", name.startsWith("bob") || name.endsWith(".tmp") || name.equals(KeysDialog.identityFile().getName()) || name.equals("contacts.properties")
+				assertTrue(name + " is not explained", name.startsWith("of_") || name.endsWith(".tmp") || name.equals(KeysDialog.identityFile().getName()) || name.equals("contacts.properties")
 						|| name.startsWith("link_chat") || name.equals("link-groups.scpt") || name.endsWith(".scptkey"));
 			}
 		} finally {
@@ -470,6 +489,48 @@ public class LinkChatWindowTest {
 		assertEquals("no number for messages that are gone", 0, item("Bob").unread);
 		pick("Bob");
 		assertFalse(chatText().contains("secret"));
+	}
+
+	/** The box above the chat: on, what is already there is written at once; off, the saved copy stays until the exit asks */
+	@Test(timeout = 120000)
+	public void theBoxThatSavesAChatWritesItAtOnceAndForgetsItOnlyAfterAsking() throws Exception {
+		Friend bob = bob();
+		LinkContact c = item("Bob").contact;
+		manager().setPersistent(c, false);
+		pick(null);
+		pick("Bob");
+		bob.manager.send(bob.me(), "written before the choice");
+		waitFor("arrived", () -> chatText().contains("written before the choice"));
+		assertEquals(0, historyFiles().length);
+		final javax.swing.JCheckBox box = (javax.swing.JCheckBox) GuiTestSupport.get(frame, "persistBox");
+		GuiTestSupport.edt(() -> {
+			box.doClick(0);
+			return null;
+		});
+		long end = System.currentTimeMillis() + 5000;
+		while (!onDisk(c).contains("written before the choice") && System.currentTimeMillis() < end) {
+			Thread.sleep(50);
+		}
+		assertTrue("saved, and not on the disk", onDisk(c).contains("written before the choice"));
+
+		GuiTestSupport.edt(() -> {
+			box.doClick(0);
+			return null;
+		});
+		assertFalse(c.isPersistent());
+		bob.manager.send(bob.me(), "only on the screen");
+		waitFor("arrived", () -> chatText().contains("only on the screen"));
+		assertTrue("a chat that is not saved keeps nobody waiting", isConfirmed());
+		assertEquals("nothing more is written", Arrays.asList("written before the choice"), onDisk(c));
+		final List<String> names = new ArrayList<String>();
+		GuiTestSupport.set(frame, "exitPrompt", (Function<List<String>, Integer>) n -> {
+			names.addAll(n);
+			return LinkChatFrame.EXIT_DELETE;
+		});
+		GuiTestSupport.set(frame, "losePrompt", (Function<List<LinkContact>, Integer>) l -> LinkChatFrame.EXIT_DELETE);
+		close();
+		assertEquals(Arrays.asList("Bob"), names);
+		assertEquals(0, historyFiles().length);
 	}
 
 	@Test(timeout = 120000)
@@ -810,6 +871,75 @@ public class LinkChatWindowTest {
 		shot(frame, "q4-group");
 	}
 
+	/** What a message of the group looks like to the window of who reads it, found by its words */
+	private ChatMessage inGroup(String id, String text, int which) throws Exception {
+		int found = 0;
+		for (GroupNode.Line l : manager().groups().with(id, n -> n.messages())) {
+			if (l.text.equals(text) && ++found == which) {
+				ChatMessage m = new ChatMessage(l.mine, 1, text, null);
+				m.author = l.author;
+				m.groupLine = l.id;
+				return m;
+			}
+		}
+		throw new AssertionError("no line " + text + " " + which);
+	}
+
+	@Test(timeout = 120000)
+	public void theOthersOfAGroupReactAnswerAndDelete() throws Exception {
+		press(frame, "chat.understood");
+		String id = manager().groups().create("Trip", "Me");
+		waitFor("the group in the list", () -> item("Trip") != null);
+		pick("Trip");
+		Friend carl = friend("carl.state");
+		join(carl, id);
+		waitFor("the request is asked in the window", () -> banners().contains("Carl"));
+		press(frame, "chat.accept");
+		waitFor("Carl is in", () -> carl.manager.groups().with(id, n -> n.isMember() && n.canWrite()));
+		pick("Trip");
+		String hard = "\u05E9\u05DC\u05D5\u05DD \uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67 perch\u00E9";
+		write(groupPanel(), hard);
+		waitFor("at Carl's", () -> carlHas(carl, id, hard));
+		String me = manager().groups().with(id, n -> n.messages()).get(0).author;
+		carl.manager.groups().send(id, "\uD83D\uDE02\n> " + me + ": " + hard);
+		waitFor("the reaction of Carl", () -> groupPanel().view().plainText().contains(hard + " {\uD83D\uDE02=[Carl]}"));
+		carl.manager.groups().send(id, "\u2764\uFE0F\n> " + me + ": " + hard);
+		waitFor("the new one takes the place of the first", () -> groupPanel().view().plainText().contains(hard + " {\u2764\uFE0F=[Carl]}"));
+		carl.manager.groups().send(id, "\u2715\n> " + me + ": " + hard);
+		waitFor("taken back", () -> groupPanel().view().plainText().contains(hard) && !groupPanel().view().plainText().contains("{"));
+		carl.manager.groups().send(id, "> " + me + ": " + hard + "\nmy answer");
+		waitFor("the answer", () -> groupPanel().view().plainText().contains(hard + ") my answer"));
+
+		// two equal texts: the first is meant, and Carl reads it the same way
+		carl.manager.groups().send(id, "ok");
+		carl.manager.groups().send(id, "ok");
+		waitFor("both", () -> manager().groups().with(id, n -> n.messages()).stream().filter(l -> l.text.equals("ok")).count() == 2);
+		final ChatMessage first = inGroup(id, "ok", 1);
+		GuiTestSupport.edt(() -> {
+			groupPanel().react(first, "\uD83D\uDC4D");
+			return null;
+		});
+		waitFor("at Carl's too", () -> carlHas(carl, id, "\uD83D\uDC4D\n> #2 Carl: ok"));
+		waitFor("under the first", () -> groupPanel().view().plainText().indexOf("ok {\uD83D\uDC4D") >= 0
+				&& groupPanel().view().plainText().indexOf("ok {\uD83D\uDC4D") < groupPanel().view().plainText().lastIndexOf("ok"));
+
+		// mine goes away for everybody, with what was under it
+		final ChatMessage mine = inGroup(id, hard, 1);
+		GuiTestSupport.edt(() -> {
+			assertTrue(groupPanel().canDeleteEveryone(mine));
+			assertFalse("not the ones of the others", groupPanel().canDeleteEveryone(first));
+			groupPanel().delete(mine, true);
+			return null;
+		});
+		waitFor("gone at Carl's", () -> !carlHas(carl, id, hard));
+		waitFor("gone here", () -> groupPanel().view().plainText().contains("my answer") && !groupPanel().view().plainText().startsWith(hard));
+		shot(frame, "q5-group-others");
+	}
+
+	private static boolean carlHas(Friend carl, String id, String text) throws Exception {
+		return carl.manager.groups().with(id, n -> n.messages()).stream().anyMatch(l -> text.equals(l.text));
+	}
+
 	@Test(timeout = 120000)
 	public void theFilesArePreparedBeforeTheyLeave() throws Exception {
 		File picture = new File(dir, "IMG_0001.png");
@@ -850,6 +980,146 @@ public class LinkChatWindowTest {
 		GuiTestSupport.call(frame, "sendNow", item("Bob").contact, java.util.Collections.singletonList(new OutgoingFile(f)));
 	}
 
+	/** Bob goes on writing while the window closes: each text is in the saved chat, or comes the next time */
+	@Test(timeout = 180000)
+	public void whatComesWhileTheChatClosesIsNotLost() throws Exception {
+		Friend bob = bob();
+		manager().setPersistent(item("Bob").contact, true);
+		LinkContact me = bob.manager.contacts().get(0);
+		final int[] wrote = { 0 };
+		for (int round = 0; round < 4; round++) {
+			final boolean[] enough = { false };
+			Thread writing = new Thread(() -> {
+				try {
+					while (!enough[0]) {
+						bob.manager.send(me, "n" + wrote[0]++);
+						Thread.sleep(3);
+					}
+				} catch (Exception e) {
+					// the count shows it
+				}
+			});
+			int before = lines(item("Bob").contact).size();
+			writing.start();
+			waitFor("some", () -> lines(item("Bob").contact).size() > before + 20);
+			close();
+			enough[0] = true;
+			writing.join();
+			open();
+			bob.manager.setAddresses(me, Arrays.asList("127.0.0.1:" + manager().listenPort()), "");
+			bob.manager.connectNow(me);
+			waitFor("the rest", () -> me.queued() == 0 && me.state() == LinkContact.State.ONLINE);
+			Thread.sleep(500);
+		}
+		List<String> want = new ArrayList<String>();
+		for (int i = 0; i < wrote[0]; i++) {
+			want.add("n" + i);
+		}
+		List<String> got = new ArrayList<String>();
+		for (ChatMessage m : lines(item("Bob").contact)) {
+			got.add(m.text);
+		}
+		List<String> lost = new ArrayList<String>(want);
+		lost.removeAll(got);
+		assertEquals("lost", "[]", lost.toString());
+		assertEquals(want, got);
+	}
+
+	/** The only line is still in line when the chat is closed, and its write goes wrong: the closing waits for it, and tries again */
+	@Test(timeout = 90000)
+	public void theClosingWaitsForWhatIsBeingWritten() throws Exception {
+		LinkContact c = savedChat();
+		java.util.concurrent.ExecutorService saver = (java.util.concurrent.ExecutorService) GuiTestSupport.get(frame, "saver");
+		File file = saved(c, ".hist");
+		GuiTestSupport.edt(() -> {
+			saver.execute(() -> {
+				try {
+					Thread.sleep(500);
+				} catch (InterruptedException e) {
+					// now
+				}
+				file.mkdirs(); // no file can be written in the place of a folder
+			});
+			came(c, "first");
+			GuiTestSupport.call(frame, "writeNow", c);
+			saver.execute(() -> file.delete());
+			GuiTestSupport.call(frame, "flush", false);
+			return null;
+		});
+		assertEquals(Arrays.asList("first"), onDisk(c));
+	}
+
+	/** It could not be written, then the chat was not to be saved any more and it was deleted: it does not come back when it is saved again */
+	@Test(timeout = 90000)
+	public void aLineDeletedWhileNothingIsSavedDoesNotComeBack() throws Exception {
+		LinkContact c = savedChat();
+		java.util.concurrent.ExecutorService saver = (java.util.concurrent.ExecutorService) GuiTestSupport.get(frame, "saver");
+		File file = saved(c, ".hist");
+		saver.submit(() -> file.mkdirs()).get();
+		GuiTestSupport.edt(() -> {
+			came(c, "deleted");
+			GuiTestSupport.call(frame, "writeNow", c);
+			return null;
+		});
+		saver.submit(() -> file.delete()).get();
+		GuiTestSupport.edt(() -> {
+			manager().setPersistent(c, false);
+			GuiTestSupport.call(frame, "removeLine", c, lines(c).get(0));
+			manager().setPersistent(c, true);
+			came(c, "kept");
+			GuiTestSupport.call(frame, "writeNow", c);
+			return null;
+		});
+		saver.submit(() -> null).get();
+		assertEquals(Arrays.asList("kept"), onDisk(c));
+	}
+
+	/** Another program holds the file for a moment (on Windows): what could not be written goes before what came later, or the chat would be read in another order */
+	@Test(timeout = 90000)
+	public void aWriteThatFailedDoesNotChangeTheOrder() throws Exception {
+		Friend bob = bob();
+		LinkContact c = item("Bob").contact;
+		manager().setPersistent(c, true);
+		LinkContact me = bob.manager.contacts().get(0);
+		bob.manager.send(me, "zero");
+		waitFor("zero on the disk", () -> lines(c).size() == 1 && lines(c).get(0).persisted);
+		java.util.concurrent.ExecutorService saver = (java.util.concurrent.ExecutorService) GuiTestSupport.get(frame, "saver");
+		java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+		try (java.io.RandomAccessFile other = new java.io.RandomAccessFile(saved(c, ".hist"), "rw")) {
+			saver.execute(() -> {
+				try {
+					go.await();
+				} catch (InterruptedException e) {
+					// now
+				}
+			});
+			java.nio.channels.FileLock held = other.getChannel().lock();
+			bob.manager.send(me, "one");
+			waitFor("one is in line", () -> lines(c).size() == 2 && lines(c).get(1).saving);
+			saver.execute(() -> {
+				try {
+					held.release();
+				} catch (java.io.IOException e) {
+					// the test shows it
+				}
+			});
+			bob.manager.send(me, "two");
+			waitFor("two is in line", () -> lines(c).size() == 3 && lines(c).get(2).saving);
+			go.countDown();
+			bob.manager.send(me, "three");
+			waitFor("all on the disk", () -> lines(c).size() == 4 && lines(c).stream().allMatch(m -> m.persisted));
+		} finally {
+			go.countDown();
+		}
+		close();
+		open();
+		List<String> got = new ArrayList<String>();
+		for (ChatMessage m : lines(item("Bob").contact)) {
+			got.add(m.text);
+		}
+		assertEquals(Arrays.asList("zero", "one", "two", "three"), got);
+	}
+
 	/** The window is closed while a file leaves: it is kept, and leaves the next time */
 	@Test(timeout = 90000)
 	public void aFileThatIsLeavingIsNotLostWhenTheChatCloses() throws Exception {
@@ -859,7 +1129,7 @@ public class LinkChatWindowTest {
 		sendFile("big.bin", 45 << 20);
 		waitFor("it is there at once", () -> lines("Bob").size() == 1);
 		close();
-		assertTrue("it had no time to arrive", bob.files.isEmpty());
+		assertFalse("it had no time to arrive", bob.files.contains("big.bin " + (45 << 20))); // at most he knows that it was interrupted
 		assertEquals(1, waitingFiles());
 		open();
 		assertEquals("big.bin", lines("Bob").get(0).fileName);
@@ -960,6 +1230,395 @@ public class LinkChatWindowTest {
 			}
 		}
 		return found;
+	}
+
+	/** The disk does not finish in time while ScreepT ends: the contacts are told that we are gone all the same, and nothing is confirmed */
+	@Test(timeout = 120000)
+	public void whoLeavesWithASlowDiskSaysGoodbyeAllTheSame() throws Exception {
+		LinkContact c = savedChat();
+		Friend bob = friends.get(0);
+		java.util.concurrent.ExecutorService saver = (java.util.concurrent.ExecutorService) GuiTestSupport.get(frame, "saver");
+		java.util.concurrent.CountDownLatch disk = new java.util.concurrent.CountDownLatch(1);
+		java.lang.reflect.Field shown = LinkChatFrame.class.getDeclaredField("instance");
+		shown.setAccessible(true);
+		shown.set(null, frame);
+		try {
+			saver.execute(() -> {
+				try {
+					disk.await(60, java.util.concurrent.TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					// closing
+				}
+			});
+			long began = System.currentTimeMillis();
+			LinkChatFrame.saveOnAppExit();
+			long took = System.currentTimeMillis() - began;
+			assertFalse("confirmed without knowing", isConfirmed());
+			assertTrue("the end took ms " + took, took < 25000);
+			waitFor("Bob is told", () -> bob.me().state() == LinkContact.State.OFFLINE);
+		} finally {
+			disk.countDown();
+			shown.set(null, null);
+		}
+	}
+
+	private ChatMessage came(LinkContact c, String text) throws Exception {
+		ChatMessage m = new ChatMessage(false, System.currentTimeMillis(), text, null);
+		GuiTestSupport.call(frame, "remember", c, m);
+		return m;
+	}
+
+	/** What the engine would tell who wrote, now or at the end of ScreepT */
+	private boolean isConfirmed() {
+		try {
+			frame.messagesStored();
+			return true;
+		} catch (IllegalStateException e) {
+			return false;
+		}
+	}
+
+	private LinkContact savedChat() throws Exception {
+		bob();
+		LinkContact c = item("Bob").contact;
+		manager().setPersistent(c, true);
+		return c;
+	}
+
+	private File saved(LinkContact c, String end) {
+		return new File(dir, "link_chat_" + c.id().substring(0, Math.min(32, c.id().length())) + end);
+	}
+
+	private List<String> onDisk(LinkContact c) throws Exception {
+		List<String> texts = new ArrayList<String>();
+		for (screept.crypter.link.LinkHistory.Entry e : ((screept.crypter.link.LinkHistory) GuiTestSupport.get(frame, "history")).load(c.id())) {
+			texts.add(e.text);
+		}
+		return texts;
+	}
+
+	/** Two writes of a chat in line: the first goes wrong, the second works before the window hears of it */
+	@Test(timeout = 90000)
+	public void aTextThatCouldNotBeWrittenIsNotHiddenByTheNextOne() throws Exception {
+		LinkContact c = savedChat();
+		java.util.concurrent.ExecutorService saver = (java.util.concurrent.ExecutorService) GuiTestSupport.get(frame, "saver");
+		File file = saved(c, ".hist");
+		GuiTestSupport.edt(() -> {
+			saver.execute(() -> file.mkdirs()); // no file can be written in the place of a folder
+			came(c, "first");
+			GuiTestSupport.call(frame, "writeNow", c);
+			saver.execute(() -> file.delete());
+			came(c, "second");
+			GuiTestSupport.call(frame, "writeNow", c);
+			GuiTestSupport.call(frame, "saveLast"); // as when ScreepT ends here
+			return null;
+		});
+		assertTrue("the first goes with the second", isConfirmed());
+		assertEquals(Arrays.asList("first", "second"), onDisk(c));
+	}
+
+	/** A line is deleted while a new text is not written yet, and the file cannot be written again */
+	@Test(timeout = 90000)
+	public void aTextKeptByADeletionThatGoesWrongIsNotConfirmed() throws Exception {
+		LinkContact c = savedChat();
+		ChatMessage old = GuiTestSupport.edt(() -> came(c, "old"));
+		assertTrue(isConfirmed());
+		File blocked = saved(c, ".hist.tmp");
+		assertTrue(blocked.mkdirs());
+		GuiTestSupport.edt(() -> {
+			came(c, "new");
+			GuiTestSupport.call(frame, "removeLine", c, old);
+			GuiTestSupport.call(frame, "saveLast");
+			return null;
+		});
+		boolean told = isConfirmed();
+		List<String> then = onDisk(c);
+		assertFalse("told as arrived, on the disk there is " + then, told);
+		GuiTestSupport.set(frame, "lastSave", null);
+		assertTrue("added", isConfirmed());
+		assertTrue(onDisk(c).contains("new"));
+	}
+
+	private java.util.concurrent.ExecutorService saver() throws Exception {
+		return (java.util.concurrent.ExecutorService) GuiTestSupport.get(frame, "saver");
+	}
+
+	private static void hold(java.util.concurrent.CountDownLatch disk) {
+		try {
+			disk.await(60, java.util.concurrent.TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			// closing
+		}
+	}
+
+	/** A line is deleted, the disk is slow, a text comes and the window closes: the file is written again without the line, and with the text */
+	@Test(timeout = 90000)
+	public void aTextThatComesAfterADeletionStillInLineIsNotWrittenOver() throws Exception {
+		LinkContact c = savedChat();
+		ChatMessage old = GuiTestSupport.edt(() -> came(c, "old"));
+		assertTrue(isConfirmed());
+		java.util.concurrent.CountDownLatch disk = new java.util.concurrent.CountDownLatch(1);
+		new Thread(() -> {
+			try {
+				Thread.sleep(700);
+			} catch (InterruptedException e) {
+				// goes on
+			}
+			disk.countDown();
+		}).start();
+		GuiTestSupport.edt(() -> {
+			came(c, "kept");
+			saver().execute(() -> hold(disk));
+			GuiTestSupport.call(frame, "removeLine", c, old);
+			came(c, "last");
+			assertTrue(frame.flush(false));
+			GuiTestSupport.call(frame, "saveLast");
+			return null;
+		});
+		boolean told = isConfirmed();
+		assertEquals("told as arrived: " + told, Arrays.asList("kept", "last"), onDisk(c));
+		assertTrue(told);
+	}
+
+	/** The disk writes nothing for too long: the window goes on, nothing is confirmed, and what was in line is written later, once */
+	@Test(timeout = 90000)
+	public void aSaveThatIsNotWaitedForIsNotDoneTwice() throws Exception {
+		LinkContact c = savedChat();
+		java.util.concurrent.CountDownLatch disk = new java.util.concurrent.CountDownLatch(1);
+		long took = GuiTestSupport.edt(() -> {
+			saver().execute(() -> hold(disk));
+			came(c, "slow");
+			long began = System.currentTimeMillis();
+			frame.flush(false);
+			return System.currentTimeMillis() - began;
+		});
+		assertTrue("waited ms " + took, took < 15000);
+		assertFalse(isConfirmed());
+		disk.countDown();
+		waitFor("known as written", () -> lines(c).stream().allMatch(m -> m.persisted));
+		assertTrue(isConfirmed());
+		assertEquals(Arrays.asList("slow"), onDisk(c));
+	}
+
+	/** Two contacts write at once: the turn of one takes the text of the other out of the line */
+	@Test(timeout = 90000)
+	public void aTextNotYetInTheWindowIsNotConfirmed() throws Exception {
+		LinkContact c = savedChat();
+		@SuppressWarnings("unchecked")
+		java.util.Queue<Runnable> arrivals = (java.util.Queue<Runnable>) GuiTestSupport.get(frame, "arrivals");
+		arrivals.add(() -> { // in the line, its turn not asked yet
+		});
+		frame.messageReceived(c, "mine", System.currentTimeMillis());
+		assertTrue(isConfirmed());
+		assertEquals(Arrays.asList("mine"), onDisk(c));
+	}
+
+	/** The window is busy: a turn asked before takes all that came, and each thing keeps its place */
+	@Test(timeout = 90000)
+	public void whatComesWhileTheWindowIsBusyKeepsItsOrder() throws Exception {
+		LinkContact c = savedChat();
+		java.util.concurrent.CountDownLatch busy = new java.util.concurrent.CountDownLatch(1);
+		javax.swing.SwingUtilities.invokeLater(() -> hold(busy));
+		Thread other = new Thread(frame::messagesStored); // of another contact
+		other.setDaemon(true);
+		other.start();
+		while (other.getState() != Thread.State.WAITING && other.getState() != Thread.State.TIMED_WAITING) {
+			Thread.sleep(5); // the turn is asked
+		}
+		frame.fileProgress(c, 7, true, "photo.bin", 0, 3);
+		frame.fileFinished(c, 7, true, "photo.bin", new byte[] { 1, 2, 3 }, null, System.currentTimeMillis());
+		frame.typing(c, true);
+		frame.messageReceived(c, "written", System.currentTimeMillis());
+		busy.countDown();
+		GuiTestSupport.edt(() -> null);
+		List<ChatMessage> lines = lines(c);
+		assertEquals("one line for the file, one for the text", 2, lines.size());
+		assertFalse("in transfer for ever", lines.get(0).transferring || lines.get(1).transferring);
+		assertTrue(((java.util.Map<?, ?>) GuiTestSupport.get(frame, "incomingFiles")).isEmpty());
+		assertFalse("writing after its text came", ((java.util.Map<?, ?>) GuiTestSupport.get(frame, "typingUntil")).containsKey(c.id()));
+	}
+
+	/** Saving switched on and off at once, before the first write: the file that comes after is asked about and goes */
+	@Test(timeout = 90000)
+	public void savingSwitchedOnAndOffAtOnceLeavesNothing() throws Exception {
+		LinkContact c = savedChat();
+		manager().setPersistent(c, false);
+		GuiTestSupport.edt(() -> came(c, "private"));
+		pick(null);
+		pick("Bob");
+		java.util.concurrent.CountDownLatch disk = new java.util.concurrent.CountDownLatch(1);
+		final javax.swing.JCheckBox box = (javax.swing.JCheckBox) GuiTestSupport.get(frame, "persistBox");
+		GuiTestSupport.edt(() -> {
+			saver().execute(() -> hold(disk));
+			box.doClick(0);
+			box.doClick(0);
+			return null;
+		});
+		final List<String> names = new ArrayList<String>();
+		GuiTestSupport.set(frame, "exitPrompt", (Function<List<String>, Integer>) n -> {
+			names.addAll(n);
+			disk.countDown();
+			return LinkChatFrame.EXIT_DELETE;
+		});
+		GuiTestSupport.set(frame, "losePrompt", (Function<List<LinkContact>, Integer>) l -> {
+			disk.countDown();
+			return LinkChatFrame.EXIT_DELETE;
+		});
+		close();
+		assertEquals(0, historyFiles().length);
+		assertEquals(Arrays.asList("Bob"), names);
+	}
+
+	/** "Delete" to the first question, "Cancel" to the second: nothing was done, and the saved chat is whole */
+	@Test(timeout = 90000)
+	public void whoCancelsTheExitHasDeletedNothing() throws Exception {
+		LinkContact c = savedChat();
+		GuiTestSupport.edt(() -> came(c, "saved"));
+		assertTrue(isConfirmed());
+		pick(null);
+		pick("Bob");
+		final javax.swing.JCheckBox box = (javax.swing.JCheckBox) GuiTestSupport.get(frame, "persistBox");
+		GuiTestSupport.edt(() -> {
+			box.doClick(0);
+			GuiTestSupport.call(c, "setSaveChosen", false);
+			came(c, "only here");
+			return null;
+		});
+		GuiTestSupport.set(frame, "exitPrompt", (Function<List<String>, Integer>) n -> LinkChatFrame.EXIT_DELETE);
+		GuiTestSupport.set(frame, "losePrompt", (Function<List<LinkContact>, Integer>) l -> LinkChatFrame.EXIT_STAY);
+		GuiTestSupport.edt(() -> {
+			frame.requestClose();
+			return null;
+		});
+		assertNotNull("still open", manager());
+		GuiTestSupport.edt(() -> {
+			box.doClick(0);
+			return null;
+		});
+		assertTrue(isConfirmed());
+		assertEquals(Arrays.asList("saved", "only here"), onDisk(c));
+	}
+
+	/** Something nobody thought of goes wrong while writing */
+	@Test(timeout = 90000)
+	public void aTextWhoseWriteEndsWithAnUnexpectedErrorIsNotConfirmed() throws Exception {
+		LinkContact c = savedChat();
+		GuiTestSupport.edt(() -> {
+			Object history = GuiTestSupport.get(frame, "history");
+			came(c, "x");
+			GuiTestSupport.set(frame, "history", null); // who writes meets a NullPointerException
+			GuiTestSupport.call(frame, "writeNow", c);
+			GuiTestSupport.set(frame, "history", history);
+			GuiTestSupport.call(frame, "saveLast");
+			return null;
+		});
+		assertFalse(isConfirmed());
+		GuiTestSupport.set(frame, "lastSave", null);
+		assertTrue("written again", isConfirmed());
+		assertEquals(Arrays.asList("x"), onDisk(c));
+	}
+
+	private static final String[] HARD_TEXTS = { "ok", "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83C\uDDEE\uD83C\uDDF9\uD83D\uDC4D\uD83C\uDFFD", "\u0645\u0631\u062D\u0628\u0627 ScreepT 123 \u05E9\u05DC\u05D5\u05DD", "a\u0301e\u0300 perch\u00e9 \u00e8 cos\u00ec", "**bold** `code` <b>not html</b> &amp; {0} %s",
+			"line one\nline two\n\n\tindented", "\u202Eright to left override\u202C end", "\u90AE\u4EF6\u5DF2\u53D1\u9001" };
+
+	private static String repeat(String s, int times) {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < times; i++) {
+			sb.append(s);
+		}
+		return sb.toString();
+	}
+
+	/** A chat of years: opening it, writing, receiving and reacting must not wait */
+	@Test(timeout = 180000)
+	public void aChatWithTenThousandMessagesIsQuickAndWhole() throws Exception {
+		Friend bob = bob();
+		LinkContact c = item("Bob").contact;
+		manager().setPersistent(c, true);
+		bob.manager.send(bob.me(), "the first");
+		waitFor("the first", () -> lines(c).size() == 1);
+		String id = c.id();
+		int port = bob.manager.listenPort();
+		close();
+		Identity me = Identity.load(KeysDialog.identityFile(), PASSWORD);
+		List<screept.crypter.link.LinkHistory.Entry> years = new ArrayList<screept.crypter.link.LinkHistory.Entry>();
+		long start = System.currentTimeMillis() - 10000 * 60000L;
+		for (int i = 0; i < 10000; i++) {
+			years.add(new screept.crypter.link.LinkHistory.Entry(i % 3 == 0, start + i * 60000L, HARD_TEXTS[i % HARD_TEXTS.length] + " " + i, null, null));
+		}
+		new screept.crypter.link.LinkHistory(dir, me).append(id, years, null);
+		long t = System.nanoTime();
+		open();
+		long opened = (System.nanoTime() - t) / 1000000;
+		t = System.nanoTime();
+		pick("Bob");
+		GuiTestSupport.edt(() -> null);
+		long shown = (System.nanoTime() - t) / 1000000;
+		assertEquals(10001, lines("Bob").size());
+		waitFor("the line again", () -> item("Bob").contact.state() == LinkContact.State.ONLINE);
+		t = System.nanoTime();
+		for (int i = 0; i < 100; i++) {
+			bob.manager.send(bob.me(), i % 2 == 0 ? "news " + i : "\uD83D\uDC4D\n>> news " + (i - 1));
+		}
+		waitFor("the news", () -> lines("Bob").size() == 10101);
+		GuiTestSupport.edt(() -> null);
+		long received = (System.nanoTime() - t) / 1000000;
+		t = System.nanoTime();
+		write(frame, "mine");
+		GuiTestSupport.edt(() -> null);
+		long written = (System.nanoTime() - t) / 1000000;
+		System.out.println("10000 messages: open " + opened + " ms, show " + shown + " ms, 100 received " + received + " ms, one written " + written + " ms");
+		waitFor("arrived", () -> bob.texts.contains("mine"));
+		close();
+		open();
+		assertEquals(10102, lines("Bob").size());
+		assertTrue("one written " + written, written < 2000);
+		assertTrue("shown " + shown, shown < 10000);
+	}
+
+	/** What is hard to draw, to cut and to keep: it arrives, is shown, copied and saved as it was written. Both languages of the owner */
+	@Test(timeout = 180000)
+	public void hardTextsArriveAreSavedAndCopiedAsTheyWereWritten() throws Exception {
+		Friend bob = bob();
+		LinkContact c = item("Bob").contact;
+		manager().setPersistent(c, true);
+		String before = I18n.getLanguage();
+		List<String> sent = new ArrayList<String>();
+		try {
+			for (String language : new String[] { "it", "en" }) {
+				I18n.setLanguage(language);
+				pick("Bob");
+				for (String s : HARD_TEXTS) {
+					write(frame, s + " " + language);
+					bob.manager.send(bob.me(), s + " da Bob " + language);
+					sent.add(s + " " + language);
+				}
+				String huge = repeat("\uD83D\uDE00 molto lungo, senza fine. ", 600) + language; // more than one letter and one frame
+				write(frame, huge);
+				sent.add(huge);
+				String oneWord = repeat("x", 19000) + language;
+				write(frame, oneWord);
+				sent.add(oneWord);
+				// a very long one goes in more parts, and the marks that turn a text round do not get in
+				String whole = String.join("", sent).replaceAll("[\\u202A-\\u202E]", "");
+				waitFor("all there", () -> String.join("", new ArrayList<String>(bob.texts)).length() >= whole.length());
+				assertEquals(whole, String.join("", bob.texts));
+			}
+		} finally {
+			I18n.setLanguage(before);
+		}
+		waitFor("all here", () -> lines(c).size() == sent.size() + 2 * HARD_TEXTS.length);
+		close();
+		open();
+		List<String> mine = new ArrayList<String>();
+		for (ChatMessage m : lines("Bob")) {
+			if (m.mine) {
+				mine.add(m.text);
+			}
+		}
+		assertEquals(sent, mine);
+		pick("Bob");
+		assertTrue(chatText().contains("\u0645\u0631\u062D\u0628\u0627"));
 	}
 
 	/** Somebody writes a lot while nobody looks: the window does not stop */
@@ -1240,7 +1899,58 @@ public class LinkChatWindowTest {
 		write(groupPanel(), "sent just before closing");
 		close();
 		open();
-		assertTrue(manager().groups().with(id, n -> n.lastMessage().text).equals("sent just before closing"));
+		assertNotNull("not open: " + GuiTestSupport.edt(() -> ((javax.swing.JLabel) GuiTestSupport.get(frame, "unlockMessage")).getText()), manager());
+		assertEquals("sent just before closing", manager().groups().with(id, n -> n.lastMessage() == null ? "nothing" : n.lastMessage().text));
+	}
+
+	/** The file of the groups cannot be replaced while the text is written, and can when the window closes (on Windows) */
+	@Test(timeout = 120000)
+	public void aGroupTextThatCouldNotBeSavedIsSavedWhenClosing() throws Exception {
+		press(frame, "chat.understood");
+		String id = manager().groups().create("Trip", "Me");
+		waitFor("the group", () -> model().size() == 1);
+		pick("Trip");
+		File file = null;
+		for (File f : dir.listFiles()) {
+			if (f.getName().contains("group") && !f.getName().endsWith(".tmp")) {
+				file = f;
+			}
+		}
+		try (java.io.FileInputStream held = new java.io.FileInputStream(file)) {
+			write(groupPanel(), "sent just before closing");
+			waitFor("sent", () -> "sent just before closing".equals(manager().groups().with(id, n -> n.lastMessage() == null ? "" : n.lastMessage().text)));
+		}
+		close();
+		open();
+		assertEquals("sent just before closing", manager().groups().with(id, n -> n.lastMessage() == null ? "nothing" : n.lastMessage().text));
+	}
+
+	/** A slow PC, or a big group being synchronized: the groups are busy for some seconds while the window closes */
+	@Test(timeout = 120000)
+	public void aGroupTextWrittenJustBeforeClosingIsKeptAlsoOnASlowPc() throws Exception {
+		press(frame, "chat.understood");
+		String id = manager().groups().create("Trip", "Me");
+		waitFor("the group", () -> model().size() == 1);
+		pick("Trip");
+		final Object groups = manager().groups();
+		final java.util.concurrent.CountDownLatch busy = new java.util.concurrent.CountDownLatch(1);
+		Thread slow = new Thread(() -> {
+			synchronized (groups) {
+				busy.countDown();
+				try {
+					Thread.sleep(5000);
+				} catch (InterruptedException e) {
+					// now
+				}
+			}
+		});
+		slow.start();
+		busy.await();
+		write(groupPanel(), "sent just before closing");
+		close();
+		slow.join();
+		open();
+		assertEquals("sent just before closing", manager().groups().with(id, n -> n.lastMessage() == null ? "nothing" : n.lastMessage().text));
 	}
 
 	@Test(timeout = 120000)
@@ -1540,7 +2250,7 @@ public class LinkChatWindowTest {
 			waitFor("a group too", () -> groupPanel().bannerText().contains(I18n.t("chat.group_alone")) && banners().contains(I18n.fmt("chat.data_text", KeysDialog.folder().getAbsolutePath())));
 
 			I18n.setLanguage("it");
-			assertEquals("L'invito \u00e8 scaduto", ChatParts.problem("The invite has expired"));
+			assertEquals("L'invito \u00e8 scaduto. Se \u00e8 stato appena creato, controlla data e ora di questo PC.", ChatParts.problem("The invite has expired"));
 			assertEquals("Non \u00e8 un invito di ScreepT (inizia con scpt-link:1:)", ChatParts.problem("Not a ScreepT invite (it starts with scpt-link:1:)"));
 			assertEquals("Impossibile salvare i contatti della chat: Accesso negato", ChatParts.problem("Could not save the chat contacts: Accesso negato"));
 			assertEquals("a name is not translated", "Settings: Il gruppo \u00e8 pieno", ChatParts.problem("Settings: The group is full"));
@@ -1656,6 +2366,88 @@ public class LinkChatWindowTest {
 		assertTrue(item("Bob").contact.isPersistent());
 		assertEquals("still to read", 1, (int) GuiTestSupport.edt(() -> item("Bob").unread));
 		assertTrue(item("Bob").preview.contains("read me"));
+	}
+
+	/** Closing ScreepT closes the chat too: the same questions, and the contacts are told */
+	@Test(timeout = 120000)
+	public void closingScreepTAsksTheSameAndSaysGoodbye() throws Exception {
+		Friend bob = bob();
+		manager().setPersistent(item("Bob").contact, false);
+		bob.manager.send(bob.me(), "read me");
+		waitFor("unread", () -> item("Bob").unread == 1);
+		List<Integer> asks = new ArrayList<Integer>();
+		GuiTestSupport.set(frame, "losePrompt", (Function<List<LinkContact>, Integer>) l -> {
+			asks.add(l.size());
+			return asks.size() == 1 ? LinkChatFrame.EXIT_STAY : LinkChatFrame.EXIT_KEEP;
+		});
+		java.lang.reflect.Field shown = LinkChatFrame.class.getDeclaredField("instance");
+		shown.setAccessible(true);
+		shown.set(null, frame);
+		try {
+			assertFalse("the user stays", GuiTestSupport.edt(LinkChatFrame::confirmAppExit));
+			assertEquals("nothing was closed", LinkContact.State.ONLINE, bob.me().state());
+			assertTrue("asked from another thread too", LinkChatFrame.confirmAppExit());
+			assertEquals(Arrays.asList(1, 1), asks);
+			LinkChatFrame.saveOnAppExit();
+			waitFor("Bob is told", () -> bob.me().state() == LinkContact.State.OFFLINE && bob.me().lastSeen() > 0);
+		} finally {
+			shown.set(null, null);
+		}
+		close();
+		open();
+		waitFor("back", () -> item("Bob") != null);
+		assertEquals("still to read", 1, (int) GuiTestSupport.edt(() -> item("Bob").unread));
+	}
+
+	@Test(timeout = 120000)
+	public void aGroupNeedsANameAndATextThatCannotLeaveIsNotLost() throws Exception {
+		GuiTestSupport.edt(() -> {
+			frame.newGroup("  ", "Me");
+			return null;
+		});
+		assertEquals(I18n.t("chat.group_name_missing"), ((NoticeBar) GuiTestSupport.get(frame, "status")).getText());
+		assertEquals(0, model().size());
+		StringBuilder endless = new StringBuilder();
+		while (endless.length() <= 120) {
+			endless.append('a');
+		}
+		GuiTestSupport.edt(() -> {
+			frame.newGroup(endless.toString(), "Me");
+			return null;
+		});
+		assertEquals(I18n.fmt("chat.too_long", 120), ((NoticeBar) GuiTestSupport.get(frame, "status")).getText());
+		assertEquals(0, model().size());
+		GuiTestSupport.edt(() -> {
+			frame.newGroup(" Band ", "Me");
+			return null;
+		});
+		waitFor("the group is open", () -> groupPanel().current() != null);
+		JTextArea input = (JTextArea) GuiTestSupport.get(groupPanel(), "input");
+		GuiTestSupport.edt(() -> {
+			manager().groups().leave(groupPanel().current()); // the window does not know yet
+			input.setText("a long thought");
+			groupPanel().sendInput();
+			assertEquals("", input.getText());
+			return null;
+		});
+		waitFor("it is there again", () -> "a long thought".equals(input.getText()));
+	}
+
+	@Test
+	public void oneIsNotSaidAsMany() {
+		String before = I18n.getLanguage();
+		try {
+			for (String code : new String[] { "zh", "de", "es", "fr", "pt", "it", "en" }) {
+				I18n.setLanguage(code);
+				for (String id : new String[] { "chat.queued", "chat.left_there", "chat.chats_unread", "chat.backup_waiting" }) {
+					String one = ChatParts.count(id, 1);
+					assertTrue(code + " " + one, one.contains("1") && !one.contains("{") && !one.contains("(s)") && !one.contains("/i"));
+					assertTrue(code + " " + id, ChatParts.count(id, 2).contains("2"));
+				}
+			}
+		} finally {
+			I18n.setLanguage(before);
+		}
 	}
 
 	/** Paints the pictures of the guide in a language: -Dchat.guide=it -Dchat.shots=folder. Not a check. */
@@ -1843,8 +2635,10 @@ public class LinkChatWindowTest {
 			shot(t, code + "9-traffic-" + (size >> 20));
 			dispose(t);
 		}
-		GuiTestSupport.set(manager(), "serverStatus", LinkSessionManager.SERVER_CLOSED);
-		GuiTestSupport.call(frame, "settingsDialog");
+		synchronized (GuiTestSupport.get(manager(), "serverTickLock")) { // a check still on the way would put its own answer there
+			GuiTestSupport.set(manager(), "serverStatus", LinkSessionManager.SERVER_CLOSED);
+			GuiTestSupport.call(frame, "settingsDialog");
+		}
 		assertTrue(asked.contains("settings"));
 		JDialog d = GuiTestSupport.edt(() -> groupPanel().details(id));
 		fits(d);

@@ -23,22 +23,32 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import gui.commons.utils.Csv;
 import resources.GeneralConfig;
 import screept.crypter.engine.CryptoEngine;
 import screept.crypter.engine.CryptoException;
 import screept.crypter.engine.CryptoProfile;
+import various.common.light.files.FileWorker;
+import various.common.light.i18n.I18n;
 
 /**
  * An open vault: its entries in memory, its file on disk always encrypted as a whole with the master password (the
@@ -53,9 +63,15 @@ public final class Vault {
 	/** Cheaper in tests only */
 	static CryptoProfile profile = CryptoProfile.ultra();
 
-	private final File file;
+	private File file;
+	/** The file this vault was in, when it had to go on in another one */
+	private File left;
 	private char[] master;
 	private final List<VaultEntry> entries = new ArrayList<VaultEntry>();
+	/** Deleted since the vault was opened: a copy of the file written by someone else must not bring them back */
+	private final Set<String> removed = new HashSet<String>();
+	/** Digest of the file as it was last read or written here */
+	private byte[] known;
 
 	private Vault(File file, char[] master) {
 		this.file = file;
@@ -90,12 +106,22 @@ public final class Vault {
 	/** @throws CryptoException if the password is wrong or the file has been altered */
 	static Vault open(File file, char[] master) throws IOException, CryptoException {
 		Vault vault = new Vault(file, master);
-		vault.entries.addAll(read(file, master));
+		byte[] sealed = Files.readAllBytes(file.toPath());
+		vault.entries.addAll(read(sealed, master));
+		vault.known = digest(sealed);
 		return vault;
 	}
 
-	private static List<VaultEntry> read(File file, char[] password) throws IOException, CryptoException {
-		byte[] plain = CryptoEngine.decrypt(Files.readAllBytes(file.toPath()), password);
+	private static byte[] digest(byte[] content) throws IOException {
+		try {
+			return MessageDigest.getInstance("SHA-256").digest(content);
+		} catch (NoSuchAlgorithmException e) {
+			throw new IOException(e);
+		}
+	}
+
+	private static List<VaultEntry> read(byte[] sealed, char[] password) throws IOException, CryptoException {
+		byte[] plain = CryptoEngine.decrypt(sealed, password);
 		try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(plain))) {
 			int format = in.readInt();
 			if (format != FORMAT) {
@@ -150,9 +176,65 @@ public final class Vault {
 	}
 
 	synchronized void save() throws IOException, CryptoException {
-		if (master == null) {
-			throw new IOException("The vault is locked");
+		save(master);
+	}
+
+	/**
+	 * Another ScreepT, or the same vault in a synced folder, can have written the file since it was read: its entries are kept, and of the
+	 * same entry the newest version. A file that does not open with our password (master changed elsewhere, damaged) stays as it is: written over,
+	 * the password that somebody wanted to replace would open the vault again. From now on ours is saved in a file of its own.
+	 */
+	private void keepChangesOnDisk(char[] masterOnDisk) throws IOException {
+		if (known == null || !file.exists()) {
+			return;
 		}
+		byte[] sealed = Files.readAllBytes(file.toPath());
+		if (sealed.length == 0 || Arrays.equals(known, digest(sealed))) {
+			return;
+		}
+		try {
+			for (VaultEntry entry : read(sealed, masterOnDisk)) {
+				if (!removed.contains(entry.id)) {
+					merge(entry);
+				}
+			}
+		} catch (CryptoException | IOException | RuntimeException unreadable) {
+			left = file;
+			file = FileWorker.renameJavaObjFile(file);
+		}
+	}
+
+	/** @return once, the file this vault is no longer saved in, or null */
+	synchronized File takeLeft() {
+		File out = left;
+		left = null;
+		return out;
+	}
+
+	/** @return true if the entry was added or is newer than the one already here */
+	private boolean merge(VaultEntry incoming) {
+		for (VaultEntry mine : entries) {
+			if (mine.id.equals(incoming.id)) {
+				if (mine.modified >= incoming.modified) {
+					return false;
+				}
+				entries.remove(mine);
+				break;
+			}
+		}
+		entries.add(incoming);
+		return true;
+	}
+
+	private void requireUnlocked() throws IOException {
+		if (master == null) {
+			throw new IOException(I18n.t("vault.locked"));
+		}
+	}
+
+	private void save(char[] masterOnDisk) throws IOException, CryptoException {
+		requireUnlocked();
+		keepChangesOnDisk(masterOnDisk);
 		Plain buffer = new Plain();
 		byte[] plain = null;
 		try {
@@ -169,6 +251,7 @@ public final class Vault {
 			plain = buffer.toByteArray();
 			byte[] sealed = CryptoEngine.encrypt(plain, master, profile);
 			replace(file, sealed);
+			known = digest(sealed);
 		} finally {
 			buffer.wipe();
 			if (plain != null) {
@@ -177,10 +260,14 @@ public final class Vault {
 		}
 	}
 
-	private static void replace(File target, byte[] content) throws IOException {
+	private static void replace(File file, byte[] content) throws IOException {
+		File target = Files.isSymbolicLink(file.toPath()) ? file.getCanonicalFile() : file; // the link stays, the real file changes
 		File partial = File.createTempFile(".vault", ".partial", target.getAbsoluteFile().getParentFile());
 		try {
-			Files.write(partial.toPath(), content);
+			try (FileOutputStream out = new FileOutputStream(partial)) {
+				out.write(content);
+				FileWorker.sync(out, partial); // on the disk before the old file goes: a power cut must not leave an empty vault
+			}
 			try {
 				Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			} catch (AtomicMoveNotSupportedException e) {
@@ -213,19 +300,26 @@ public final class Vault {
 	/** Adds the entry, or replaces the one with the same id */
 	synchronized void put(VaultEntry entry) {
 		remove(entry.id);
+		removed.remove(entry.id);
 		entry.modified = System.currentTimeMillis();
 		entries.add(entry);
 	}
 
 	synchronized void remove(String id) {
 		entries.removeIf(e -> e.id.equals(id));
+		removed.add(id);
+	}
+
+	synchronized boolean contains(String id) {
+		return entries.stream().anyMatch(e -> e.id.equals(id));
 	}
 
 	synchronized void changeMaster(char[] newMaster) throws IOException, CryptoException {
+		requireUnlocked();
 		char[] old = master;
 		master = newMaster.clone();
 		try {
-			save();
+			save(old);
 		} catch (IOException | CryptoException | RuntimeException e) {
 			Arrays.fill(master, '\0');
 			master = old;
@@ -248,6 +342,7 @@ public final class Vault {
 			Arrays.fill(e.file, (byte) 0);
 		}
 		entries.clear();
+		removed.clear();
 	}
 
 	// ------------------------------------------------------------------ export and import
@@ -262,13 +357,17 @@ public final class Vault {
 
 	/** Everything in clear, as csv: the caller has warned the user */
 	synchronized void exportDecrypted(File target) throws IOException {
+		requireUnlocked(); // it can lock itself while the file is being chosen: an empty csv would look like a good export
+		if (target.exists() && Files.isSameFile(target.toPath(), file.toPath())) {
+			throw new IOException(I18n.t("vault.export_own_file"));
+		}
 		List<List<String>> rows = new ArrayList<List<String>>();
 		rows.add(Arrays.asList(CSV_HEADER));
 		for (VaultEntry e : entries()) {
 			rows.add(Arrays.asList(e.type.name(), e.title, e.username, e.password, e.url, e.notes, e.fileName,
 					Base64.getEncoder().encodeToString(e.file)));
 		}
-		Files.write(target.toPath(), Csv.format(rows, ',', "\r\n").getBytes(StandardCharsets.UTF_8));
+		replace(target, Csv.format(rows, ',', "\r\n").getBytes(StandardCharsets.UTF_8));
 	}
 
 	/**
@@ -277,35 +376,53 @@ public final class Vault {
 	 * @return how many entries were added or updated
 	 */
 	synchronized int importEncrypted(File source, char[] password) throws IOException, CryptoException {
+		requireUnlocked();
+		List<VaultEntry> before = new ArrayList<VaultEntry>(entries);
 		int changed = 0;
-		for (VaultEntry incoming : read(source, password)) {
-			VaultEntry mine = null;
-			for (VaultEntry e : entries) {
-				if (e.id.equals(incoming.id)) {
-					mine = e;
-				}
-			}
-			if (mine == null || mine.modified < incoming.modified) {
-				if (mine != null) {
-					entries.remove(mine);
-				}
-				entries.add(incoming);
+		for (VaultEntry incoming : read(Files.readAllBytes(source.toPath()), password)) {
+			if (merge(incoming)) {
+				removed.remove(incoming.id);
 				changed++;
 			}
 		}
-		save();
+		saveOrGoBackTo(before);
 		return changed;
+	}
+
+	/** An import that could not be written is told as an error: trying again must not add everything twice */
+	private void saveOrGoBackTo(List<VaultEntry> before) throws IOException, CryptoException {
+		try {
+			save();
+		} catch (IOException | CryptoException | RuntimeException e) {
+			entries.clear();
+			entries.addAll(before);
+			throw e;
+		}
+	}
+
+	/** A spreadsheet can have saved the file again with its own mark at the beginning, or in the old Windows encoding */
+	private static String decode(byte[] csv) {
+		try {
+			String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(csv)).toString();
+			return text.startsWith("\uFEFF") ? text.substring(1) : text;
+		} catch (CharacterCodingException e) {
+			return new String(csv, Charset.forName("windows-1252"));
+		}
 	}
 
 	/** Adds the rows of a csv written by {@link #exportDecrypted}. All or nothing. */
 	synchronized int importDecrypted(File source) throws IOException, CryptoException {
-		String text = new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8);
-		List<List<String>> rows = Csv.parse(text, ',');
+		requireUnlocked();
+		String text = decode(Files.readAllBytes(source.toPath()));
+		List<List<String>> rows = Csv.parse(text, Csv.guessSeparator(text));
 		if (rows.isEmpty() || !rows.get(0).equals(Arrays.asList(CSV_HEADER))) {
 			throw new IOException("Not a csv exported from a ScreepT vault");
 		}
 		List<VaultEntry> incoming = new ArrayList<VaultEntry>();
 		for (List<String> row : rows.subList(1, rows.size())) {
+			if (row.size() == 1 && row.get(0).isEmpty()) {
+				continue; // an empty line, usually the last one
+			}
 			if (row.size() != CSV_HEADER.length) {
 				throw new IOException("Row " + (incoming.size() + 2) + " has " + row.size() + " columns instead of " + CSV_HEADER.length);
 			}
@@ -322,8 +439,9 @@ public final class Vault {
 				throw new IOException("Row " + (incoming.size() + 2) + " is not valid");
 			}
 		}
+		List<VaultEntry> before = new ArrayList<VaultEntry>(entries);
 		entries.addAll(incoming);
-		save();
+		saveOrGoBackTo(before);
 		return incoming.size();
 	}
 }

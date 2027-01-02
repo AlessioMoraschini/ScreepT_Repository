@@ -97,6 +97,14 @@ public final class GroupRelayClient {
 					}
 				}
 			}
+			if (pending == 0) {
+				try {
+					socket.shutdownOutput();
+					in.read(); // the relay closes once it has kept what we brought: who comes after us finds it
+				} catch (IOException e) {
+					// it has it, or gets it at the next visit
+				}
+			}
 			return added[0];
 		} finally {
 			socket.close();

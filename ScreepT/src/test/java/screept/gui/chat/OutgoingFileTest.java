@@ -240,6 +240,25 @@ public class OutgoingFileTest {
 		assertFalse(text(out.ready().data).contains("SECRETO"));
 	}
 
+	/** One text of a contact must not hold the window, now and each time the chat is opened */
+	@Test(timeout = 5000)
+	public void aChainOfEmojiWithoutEndIsPlainText() {
+		Assume.assumeTrue("only with the font of Windows", EmojiFont.inColour());
+		StringBuilder chain = new StringBuilder("hi ");
+		while (chain.length() < 8000) {
+			chain.append("\uD83D\uDC4D\u200D");
+		}
+		List<int[]> found = EmojiFont.find(chain + " \uD83D\uDC4D");
+		assertEquals(1, found.size()); // the one after
+		while (chain.length() < 19800) {
+			chain.append("\uD83D\uDC4D\u200D");
+		}
+		for (int i = 0; i < 30; i++) { // the window asks each time it draws
+			assertEquals(0, EmojiFont.find(chain + "5").size());
+			assertEquals(1, EmojiFont.find(chain + "\uD83C\uDDEE \uD83D\uDC4D").size());
+		}
+	}
+
 	@Test
 	public void emojiAreFoundInTheTextAndDrawnInColour() {
 		Assume.assumeTrue("only with the font of Windows", EmojiFont.inColour());

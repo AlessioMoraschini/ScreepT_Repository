@@ -68,6 +68,27 @@ public class LogQueryTest {
 		assertTrue(q.test("ERROR: disk almost full"));
 	}
 
+	/** Options and flags are what one looks for in a log: in quotes the minus is a character like the others */
+	@Test
+	public void whatIsInQuotesIsLiteral() {
+		for (String quoted : new String[] { "-Xmx", "-two words", "OR", "|", "level:error", "-" }) {
+			LogQuery q = plain('"' + quoted + '"');
+			assertTrue(quoted, q.test("a line with " + quoted + " in it"));
+			assertFalse(quoted, q.test("a line without"));
+			assertNotNull(quoted, q.highlight);
+			Matcher found = q.highlight.matcher("a line with " + quoted + " in it");
+			assertTrue(quoted, found.find());
+			assertEquals(quoted, found.group());
+			byte[] line = ("a line with " + quoted + " in it").getBytes(StandardCharsets.UTF_8);
+			assertTrue(quoted, q.testBytes(line, 0, line.length));
+		}
+		LogQuery both = plain("java \"-Xmx\" -server -\"out of memory\"");
+		assertTrue(both.test("java -Xmx2g"));
+		assertFalse(both.test("java -jar"));
+		assertFalse(both.test("java -Xmx2g server"));
+		assertFalse(both.test("java -Xmx2g: Out of memory"));
+	}
+
 	@Test
 	public void queryOnlyMadeOfExclusions() {
 		LogQuery q = plain("-healthcheck");
@@ -291,5 +312,23 @@ public class LogQueryTest {
 		assertTrue(q.passesPrefilter(hit, 0, hit.length));
 		assertFalse(q.passesPrefilter(miss, 0, miss.length));
 		assertNotNull(q.highlight);
+	}
+
+	/** The pieces looked for first must be in every line that matches, also with the unusual ways to write a class */
+	@Test
+	public void bracketsInsideAClassNeverHideALine() {
+		String[][] cases = { { "[]ab]", "x]" }, { "[^]ab]+", "zzz" }, { "[x[abc]]", "b" }, { "one[]|]two|[]abc]", "c" }, { "[a\\]bcd]", "d" } };
+		for (String[] c : cases) {
+			LogQuery query = new LogQuery(c[0], true, true, false);
+			byte[] line = c[1].getBytes(java.nio.charset.StandardCharsets.UTF_8);
+			assertTrue(c[0], query.test(c[1]));
+			assertTrue(c[0], query.passesPrefilter(line, 0, line.length));
+			byte[][] anchors = query.anchors();
+			boolean found = anchors == null;
+			for (int i = 0; !found && i < anchors.length; i++) {
+				found = c[1].contains(new String(anchors[i], java.nio.charset.StandardCharsets.UTF_8));
+			}
+			assertTrue(c[0], found);
+		}
 	}
 }

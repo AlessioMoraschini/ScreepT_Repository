@@ -104,6 +104,43 @@ public class ImageWorkerScreepTKeyImageTest {
 		assertEquals(0, (int) seen.get(0));
 	}
 
+	/** "Added" was said also when nothing had been written, and the old key had already been deleted */
+	@Test
+	public void aKeyThatCannotBeSavedIsToldAndTheOldOneStays() throws Exception {
+		BufferedImage img = ImageWorkerScreepT.generateKeyImage(60, 40, KeyGenImageType.MID_SECURITY.getType(), null, null);
+		File folder = new File(tmp.getRoot(), "keys");
+		File first = ImageWorkerScreepT.addKeyImage(folder, "my key 1.2", img, f -> true);
+		assertEquals("my key 1.2.png", first.getName());
+		byte[] old = java.nio.file.Files.readAllBytes(first.toPath());
+		BufferedImage broken = new BufferedImage(60, 40, BufferedImage.TYPE_INT_RGB) {
+			@Override
+			public java.awt.image.Raster getData(java.awt.Rectangle rect) {
+				throw new IllegalStateException("the writing stops half way");
+			}
+
+			@Override
+			public java.awt.image.WritableRaster getRaster() {
+				throw new IllegalStateException("the writing stops half way");
+			}
+		};
+		try {
+			ImageWorkerScreepT.addKeyImage(folder, "my key 1.2", broken, f -> true);
+			org.junit.Assert.fail();
+		} catch (IllegalStateException | java.io.IOException expected) {
+			org.junit.Assert.assertArrayEquals(old, java.nio.file.Files.readAllBytes(first.toPath()));
+		}
+		for (String bad : new String[] { "a:b", "..\\a", "a/b", " ", "who?" }) {
+			try {
+				ImageWorkerScreepT.addKeyImage(folder, bad, img, f -> true);
+				org.junit.Assert.fail(bad);
+			} catch (java.io.IOException expected) {
+				assertEquals(bad, 1, folder.list().length);
+			}
+		}
+		assertEquals("the old one must stay: a new name", "my key 1.2(1).png", ImageWorkerScreepT.addKeyImage(folder, "my key 1.2", img, f -> false).getName());
+		assertEquals(2, folder.list().length);
+	}
+
 	@Test
 	public void stoppedGenerationGivesNoImage() {
 		final AtomicBoolean cancel = new AtomicBoolean(true);

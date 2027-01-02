@@ -125,6 +125,10 @@ public final class LinkHistory {
 	private final byte[] key;
 	/** The conversations whose file is known to end with a whole record */
 	private final Set<String> whole = new HashSet<String>();
+	/** How long the file was before a save that went wrong, when what was written could not be taken away: done before the next one, or it would be there twice */
+	private final java.util.Map<String, Long> toCut = new java.util.HashMap<String, Long>();
+	/** Written, but maybe still only in the memory of the system */
+	private final Set<File> unsynced = new HashSet<File>();
 
 	public LinkHistory(File dir, Identity me) {
 		this.dir = dir;
@@ -152,6 +156,12 @@ public final class LinkHistory {
 	public synchronized List<Entry> append(String contactId, List<Entry> entries, Progress progress) throws IOException, CryptoException {
 		makeDir();
 		File file = log(contactId);
+		if (toCut.containsKey(contactId)) {
+			if (file.isFile()) {
+				cut(file, toCut.get(contactId));
+			}
+			toCut.remove(contactId);
+		}
 		if (!whole.contains(contactId)) {
 			repair(file);
 			whole.add(contactId);
@@ -160,6 +170,7 @@ public final class LinkHistory {
 		List<Entry> stored = new ArrayList<Entry>();
 		boolean done = false;
 		try {
+			unsynced.add(file);
 			try (FileOutputStream out = new FileOutputStream(file, true)) {
 				write(out, contactId, entries, stored, progress);
 			}
@@ -169,9 +180,17 @@ public final class LinkHistory {
 			if (!done) {
 				whole.remove(contactId); // looked at again before the next save, if it cannot be cut now
 				dropNew(entries, stored);
-				try (RandomAccessFile f = new RandomAccessFile(file, "rw")) {
-					f.setLength(before);
-				}
+				toCut.put(contactId, before);
+				cut(file, before);
+				toCut.remove(contactId);
+			}
+		}
+	}
+
+	private static void cut(File file, long length) throws IOException {
+		try (RandomAccessFile f = new RandomAccessFile(file, "rw")) {
+			if (f.length() > length) {
+				f.setLength(length);
 			}
 		}
 	}
@@ -194,7 +213,7 @@ public final class LinkHistory {
 		try {
 			try (FileOutputStream out = new FileOutputStream(fresh)) {
 				write(out, contactId, entries, stored, null);
-				out.getFD().sync();
+				LinkStore.sync(out.getFD(), dir);
 			}
 			Files.move(fresh.toPath(), log(contactId).toPath(), StandardCopyOption.REPLACE_EXISTING);
 			done = true;
@@ -205,6 +224,7 @@ public final class LinkHistory {
 			}
 		}
 		whole.add(contactId);
+		toCut.remove(contactId);
 		Set<String> used = new HashSet<String>();
 		for (Entry e : stored) {
 			if (e.blob != null) {
@@ -216,6 +236,19 @@ public final class LinkHistory {
 			f.delete();
 		}
 		return stored;
+	}
+
+	/** What was added is really on the disk when this returns, also if the power goes: once for many additions, it is slow */
+	public synchronized void sync() throws IOException {
+		for (java.util.Iterator<File> all = unsynced.iterator(); all.hasNext();) {
+			File file = all.next();
+			if (file.isFile()) { // else deleted in the meantime
+				try (RandomAccessFile f = new RandomAccessFile(file, "rw")) {
+					LinkStore.sync(f.getFD(), dir);
+				}
+			}
+			all.remove();
+		}
 	}
 
 	private void makeDir() throws IOException {
@@ -252,6 +285,7 @@ public final class LinkHistory {
 					try {
 						Files.write(tmp.toPath(), SecureLink.sealLocal(key, e.data));
 						Files.move(tmp.toPath(), blob.toPath(), StandardCopyOption.REPLACE_EXISTING);
+						unsynced.add(blob);
 					} finally {
 						tmp.delete();
 					}
@@ -401,7 +435,7 @@ public final class LinkHistory {
 			for (int[] place : scan.places) {
 				out.write(all, place[0], place[1] - place[0]);
 			}
-			out.getFD().sync();
+			LinkStore.sync(out.getFD(), dir);
 		}
 		Files.move(fresh.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
 	}
@@ -429,6 +463,7 @@ public final class LinkHistory {
 	/** Removes the saved conversation and its files. */
 	public synchronized void delete(String contactId) {
 		whole.remove(contactId);
+		toCut.remove(contactId);
 		final String prefix = prefix(contactId);
 		File[] all = dir.listFiles();
 		if (all != null) {

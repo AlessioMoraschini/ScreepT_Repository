@@ -2,18 +2,21 @@ package screept.launcher.gui.utils;
 
 import java.awt.AlphaComposite;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GradientPaint;
 import java.awt.LayoutManager;
 import java.awt.RadialGradientPaint;
-import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.io.File;
 import java.util.Random;
 
 import javax.imageio.ImageIO;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 import org.apache.log4j.Logger;
@@ -24,7 +27,8 @@ import resources.ImagesPathConfigurator;
  * Animated pixel art background of the launcher, in the style of the ScreepT home page: columns of code rain fall
  * and, where they pass, draw the ScreepT icon pixel by pixel; when the icon is complete the rain calms down and a
  * soft light sweeps over it now and then. Everything is drawn on a 4 px grid with the teal palette of the home page.
- * The animation runs only while the window is visible.
+ * The animation runs only while the window is visible. A frame is thousands of small translucent squares: they are
+ * blended by hand in the pixels of one picture, which costs a tenth of as many calls to Graphics.
  */
 public class LauncherBackdropPanel extends JPanel {
 
@@ -46,8 +50,14 @@ public class LauncherBackdropPanel extends JPanel {
 	private static final long SHINE_EVERY_MS = 6500;
 	private static final int SHINE_FRAMES = 36;
 
-	private final Color[] trailActive = new Color[TRAIL_SHADES];
-	private final Color[] trailIdle = new Color[TRAIL_SHADES];
+	private static final Ink HEAD = new Ink(RAIN_HEAD);
+	private static final Ink HEAD_IDLE = new Ink(new Color(RAIN_HEAD.getRed(), RAIN_HEAD.getGreen(), RAIN_HEAD.getBlue(), 120));
+	private static final Ink GLASS = new Ink(new Color(8, 12, 20, 205));
+	private static final Ink GLASS_EDGE = new Ink(new Color(RAIN_BODY.getRed(), RAIN_BODY.getGreen(), RAIN_BODY.getBlue(), 110));
+	private static final Ink SCANLINE = new Ink(new Color(0, 0, 0, 34));
+
+	private final Ink[] trailActive = new Ink[TRAIL_SHADES];
+	private final Ink[] trailIdle = new Ink[TRAIL_SHADES];
 	private final Random random = new Random();
 	private final Timer timer;
 
@@ -79,7 +89,9 @@ public class LauncherBackdropPanel extends JPanel {
 	private int shineFrame = -1;
 	private long frame;
 
-	private BufferedImage base;
+	/** The still background, and the picture every frame is composed in */
+	private int[] base;
+	private BufferedImage picture;
 
 	public LauncherBackdropPanel(int reservedTop, int reservedBottom) {
 		super(null);
@@ -89,8 +101,8 @@ public class LauncherBackdropPanel extends JPanel {
 
 		for (int i = 0; i < TRAIL_SHADES; i++) {
 			float fade = 1f - (float) i / TRAIL_SHADES;
-			trailActive[i] = new Color(RAIN_BODY.getRed(), RAIN_BODY.getGreen(), RAIN_BODY.getBlue(), Math.round(TRAIL_MAX_ALPHA * fade * fade));
-			trailIdle[i] = new Color(RAIN_BODY.getRed(), RAIN_BODY.getGreen(), RAIN_BODY.getBlue(), Math.round(TRAIL_IDLE_MAX_ALPHA * fade * fade));
+			trailActive[i] = new Ink(new Color(RAIN_BODY.getRed(), RAIN_BODY.getGreen(), RAIN_BODY.getBlue(), Math.round(TRAIL_MAX_ALPHA * fade * fade)));
+			trailIdle[i] = new Ink(new Color(RAIN_BODY.getRed(), RAIN_BODY.getGreen(), RAIN_BODY.getBlue(), Math.round(TRAIL_IDLE_MAX_ALPHA * fade * fade)));
 		}
 
 		loadLogo();
@@ -165,7 +177,6 @@ public class LauncherBackdropPanel extends JPanel {
 		int stageHeight = height - reservedTop - reservedBottom;
 		logoCol0 = (cols - logoW) / 2;
 		logoRow0 = Math.max(0, (reservedTop + (stageHeight - logoH * CELL) / 2) / CELL);
-		base = null;
 		revealedCells = 0;
 		complete = false;
 		if (progress != null) {
@@ -183,7 +194,7 @@ public class LauncherBackdropPanel extends JPanel {
 	// ------------------------------------------------------------------ animation
 
 	private void tick() {
-		if (!isShowing() || head == null) {
+		if (!isShowing() || head == null || isMinimized()) {
 			return;
 		}
 		frame++;
@@ -250,7 +261,44 @@ public class LauncherBackdropPanel extends JPanel {
 		repaint();
 	}
 
+	/** A minimized window is still "showing" for Swing */
+	private boolean isMinimized() {
+		java.awt.Window window = SwingUtilities.getWindowAncestor(this);
+		return window instanceof Frame && (((Frame) window).getExtendedState() & Frame.ICONIFIED) != 0;
+	}
+
 	// ------------------------------------------------------------------ painting
+
+	/** A color, maybe translucent, to fill squares of a picture with: the same result of Graphics.fillRect, without its cost for each call */
+	static final class Ink {
+		private final int rgb;
+		/** What remains of each level (0-255) of the color below; null when this one covers it */
+		private final int[] below;
+
+		Ink(Color color) {
+			int alpha = color.getAlpha();
+			rgb = multiply(alpha, color.getRed()) << 16 | multiply(alpha, color.getGreen()) << 8 | multiply(alpha, color.getBlue());
+			below = alpha == 255 ? null : new int[256];
+			for (int level = 0; below != null && level < 256; level++) {
+				below[level] = multiply(255 - alpha, level);
+			}
+		}
+
+		private static int multiply(int a, int b) {
+			return (a * b * 0x10101 + 0x800000) >>> 24; // a * b / 255 rounded, as Java 2D does
+		}
+
+		void fill(int[] pixels, int width, int x, int y, int w, int h) {
+			int right = Math.min(width, x + w);
+			int end = Math.min(pixels.length / width, y + h);
+			for (int row = Math.max(0, y); row < end; row++) {
+				for (int i = row * width + Math.max(0, x), last = row * width + right; i < last; i++) {
+					int old = pixels[i];
+					pixels[i] = below == null ? rgb : rgb + (below[old >> 16 & 0xFF] << 16 | below[old >> 8 & 0xFF] << 8 | below[old & 0xFF]);
+				}
+			}
+		}
+	}
 
 	@Override
 	protected void paintComponent(Graphics g0) {
@@ -262,20 +310,35 @@ public class LauncherBackdropPanel extends JPanel {
 		if (head == null || cols != w / CELL || rows != h / CELL) {
 			initGrid(w, h);
 		}
-		if (base == null || base.getWidth() != w || base.getHeight() != h) {
-			base = renderBase(w, h);
+		if (picture == null || picture.getWidth() != w || picture.getHeight() != h) {
+			base = pixels(renderBase(w, h));
+			picture = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
 		}
 
-		Graphics2D g = (Graphics2D) g0.create();
+		int[] pixels = pixels(picture);
+		System.arraycopy(base, 0, pixels, 0, base.length);
+		paintLogo(pixels, w);
+		paintRain(pixels, w);
+		Graphics2D g = picture.createGraphics();
 		try {
-			g.drawImage(base, 0, 0, null);
-			paintLogo(g);
-			paintRain(g);
 			cats.paint(g, h - reservedBottom - 8);
-			paintScanlines(g, w, h);
 		} finally {
 			g.dispose();
 		}
+		for (int y = CELL - 1; y < h; y += CELL) {
+			SCANLINE.fill(pixels, w, 0, y, w, 1);
+		}
+		for (Component child : getComponents()) {
+			if (child instanceof Glass && child.isVisible()) {
+				GLASS.fill(pixels, w, child.getX(), child.getY(), child.getWidth(), child.getHeight());
+				GLASS_EDGE.fill(pixels, w, child.getX(), child.getY(), child.getWidth(), 1);
+			}
+		}
+		g0.drawImage(picture, 0, 0, null);
+	}
+
+	private static int[] pixels(BufferedImage image) {
+		return ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
 	}
 
 	private BufferedImage renderBase(int w, int h) {
@@ -294,7 +357,7 @@ public class LauncherBackdropPanel extends JPanel {
 		return image;
 	}
 
-	private void paintLogo(Graphics2D g) {
+	private void paintLogo(int[] pixels, int w) {
 		if (logo == null) {
 			return;
 		}
@@ -333,14 +396,20 @@ public class LauncherBackdropPanel extends JPanel {
 						}
 					}
 				}
-				g.setColor(new Color(r, gr, b));
-				g.fillRect((logoCol0 + lx) * CELL, (logoRow0 + ly) * CELL, CELL, CELL);
+				int x0 = (logoCol0 + lx) * CELL;
+				int end = Math.min(pixels.length, ((logoRow0 + ly) * CELL + CELL) * w);
+				if (x0 < 0 || x0 + CELL > w) {
+					continue;
+				}
+				for (int i = (logoRow0 + ly) * CELL * w + x0; i < end; i += w) {
+					java.util.Arrays.fill(pixels, i, i + CELL, r << 16 | gr << 8 | b);
+				}
 			}
 		}
 	}
 
-	private void paintRain(Graphics2D g) {
-		Color[] shades = complete ? trailIdle : trailActive;
+	private void paintRain(int[] pixels, int w) {
+		Ink[] shades = complete ? trailIdle : trailActive;
 		for (int c = 0; c < cols; c++) {
 			if (wait[c] > 0) {
 				continue;
@@ -351,29 +420,16 @@ public class LauncherBackdropPanel extends JPanel {
 				if (y < 0 || y >= rows) {
 					continue;
 				}
-				if (complete && k == 0) {
-					g.setColor(new Color(RAIN_HEAD.getRed(), RAIN_HEAD.getGreen(), RAIN_HEAD.getBlue(), 120));
-				} else if (k == 0) {
-					g.setColor(RAIN_HEAD);
-				} else {
-					g.setColor(shades[Math.min(TRAIL_SHADES - 1, k * TRAIL_SHADES / length[c])]);
-				}
+				Ink ink = k > 0 ? shades[Math.min(TRAIL_SHADES - 1, k * TRAIL_SHADES / length[c])] : complete ? HEAD_IDLE : HEAD;
 				// a thin gap between the pixels gives the grid look
-				g.fillRect(c * CELL, y * CELL, CELL - 1, CELL - 1);
+				ink.fill(pixels, w, c * CELL, y * CELL, CELL - 1, CELL - 1);
 			}
-		}
-	}
-
-	private void paintScanlines(Graphics2D g, int w, int h) {
-		g.setColor(new Color(0, 0, 0, 34));
-		for (int y = 0; y < h; y += CELL) {
-			g.fillRect(0, y + CELL - 1, w, 1);
 		}
 	}
 
 	// ------------------------------------------------------------------ translucent panel for the controls
 
-	/** Dark glass panel over the animation (keeps buttons and texts readable) */
+	/** Dark glass panel over the animation (keeps buttons and texts readable); the glass itself is drawn by the animation below */
 	public static class Glass extends JPanel {
 
 		private static final long serialVersionUID = 3481709155182340977L;
@@ -381,20 +437,6 @@ public class LauncherBackdropPanel extends JPanel {
 		public Glass(LayoutManager layout) {
 			super(layout);
 			setOpaque(false);
-		}
-
-		@Override
-		protected void paintComponent(Graphics g0) {
-			Graphics2D g = (Graphics2D) g0.create();
-			try {
-				g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-				g.setColor(new Color(8, 12, 20, 205));
-				g.fillRect(0, 0, getWidth(), getHeight());
-				g.setColor(new Color(RAIN_BODY.getRed(), RAIN_BODY.getGreen(), RAIN_BODY.getBlue(), 110));
-				g.fillRect(0, 0, getWidth(), 1);
-			} finally {
-				g.dispose();
-			}
 		}
 	}
 }

@@ -16,10 +16,42 @@ if [ -z "$JAVA" ]; then
 	echo "scpt: Java 8 or newer is needed: start ScreepT.sh once to get it." >&2
 	exit 2
 fi
+# is version $1 after $2? 0.9.137 is after 0.9.99: numbers are compared, not letters
+newer() {
+	a="$1."; b="$2."
+	while [ -n "$a$b" ]; do
+		x="${a%%.*}"; y="${b%%.*}"; a="${a#*.}"; b="${b#*.}"
+		case "$x" in '' | *[!0-9]*) x=0 ;; esac
+		case "$y" in '' | *[!0-9]*) y=0 ;; esac
+		[ "$x" -gt "$y" ] && return 0
+		[ "$x" -lt "$y" ] && return 1
+	done
+	return 1
+}
+# the jar ScreepT starts; only if the launcher settings do not say it, the one with the highest version
 JAR=""
-for j in "$ROOT"/Application/ScreepT_*.jar; do
-	case "$j" in *ScreepT_Launcher.jar) ;; *) [ -f "$j" ] && JAR="$j" ;; esac
-done
+INI="$ROOT/Application/LAUNCHER/Launcher_Configuration.ini"
+if [ -r "$INI" ]; then
+	while IFS= read -r line || [ -n "$line" ]; do
+		case "$line" in jarToLaunch*=*) JAR="${line#*=}" ;; esac
+	done < "$INI"
+	# no spaces, end of line of Windows or quotes around
+	JAR="${JAR#"${JAR%%[![:space:]]*}"}"
+	JAR="${JAR%"${JAR##*[![:space:]]}"}"
+	JAR="${JAR#\"}"
+	JAR="${JAR%\"}"
+fi
+if [ -n "$JAR" ] && [ -f "$ROOT/Application/$JAR" ]; then
+	JAR="$ROOT/Application/$JAR"
+else
+	JAR=""
+	BEST=""
+	for j in "$ROOT"/Application/ScreepT_*.jar; do
+		v="${j##*/ScreepT_}"; v="${v%.jar}"
+		[ -f "$j" ] && [ "$v" != Launcher ] || continue
+		if [ -z "$JAR" ] || newer "$v" "$BEST"; then JAR="$j"; BEST="$v"; fi
+	done
+fi
 if [ -z "$JAR" ]; then
 	echo "scpt: ScreepT jar not found in $ROOT/Application" >&2
 	exit 2

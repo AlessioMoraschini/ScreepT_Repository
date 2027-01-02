@@ -59,8 +59,12 @@ public final class MacrosDialog {
 	private MacrosDialog() {
 	}
 
-	@SuppressWarnings("unchecked")
 	public static void show(Window owner, final ColumnTextArea area, final MacroLibrary library) {
+		create(owner, area, library).setVisible(true);
+	}
+
+	@SuppressWarnings("unchecked")
+	static JDialog create(Window owner, final ColumnTextArea area, final MacroLibrary library) {
 		final JDialog dialog = new JDialog(owner, I18n.t("macros.title"), JDialog.ModalityType.APPLICATION_MODAL);
 		dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
@@ -253,6 +257,6 @@ public final class MacrosDialog {
 			table.setRowSelectionInterval(0, 0);
 		}
 		DialogFit.apply(dialog, owner);
-		dialog.setVisible(true);
+		return dialog;
 	}
 }

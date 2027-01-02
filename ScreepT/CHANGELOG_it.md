@@ -1,3 +1,30 @@
+## 0.9.137 - 2027-01-02
+
+> Non si perde più nulla, seconda parte: testi non salvati, chat, note e aggiornamenti
+
+### Improved
+- **Dopo un blocco o una chiusura forzata le schede tornano**: anche quelle dei file salvati, con la stessa in primo piano.
+- **Aggiornamento:** se si interrompe (corrente, PC spento) ScreepT torna alla versione vecchia o completa quella nuova. Nell'ultimo istante del cambio può ancora fermarsi e darti il link per riscaricarlo: i tuoi dati restano.
+- Salvare sopra un file esistente ora chiede conferma anche per PDF, log, note e registrazioni, e ScreepT avvisa se un file è stato cambiato da un altro programma.
+- Apertura, salvataggio, formattazione e sostituzione più veloci sui file grandi; meno memoria occupata da schede, log e finestre chiuse.
+
+### Fixed
+- **I testi mai salvati** di una scheda nuova potevano essere cancellati all'avvio successivo, senza domande, se nel frattempo si apriva un'altra copia di ScreepT, se era in uso un altro file di impostazioni o se le impostazioni non si potevano scrivere.
+- **Chat sicura:** i messaggi arrivati mentre chiudevi la chat potevano andare persi, anche se l'altra persona li vedeva consegnati; oltre 200 messaggi in attesa non venivano tenuti tutti; riaprendo la chat i messaggi potevano essere fuori ordine.
+- **Chat sicura, privacy:** la foto del profilo poteva contenere il luogo dello scatto. Viene ripulita anche quella già scelta.
+- **Pannello shell:** premendo di nuovo Esegui senza cliccare nel testo, il comando poteva partire senza l'ultima lettera. Le risposte a un programma che chiede qualcosa ora gli arrivano, una volta sola.
+- **Immagini chiave:** rigenerarne una con "sovrascrivi" cancellava la vecchia prima che la nuova fosse pronta.
+- **Sicurezza degli aggiornamenti:** un file che non si riusciva a leggere superava il controllo dell'impronta, e all'avvio si potevano caricare altri file di programma rimasti nella cartella. Ora si usano solo quelli verificati.
+- **Impostazioni:** ScreepT non partiva con il file delle impostazioni mancante o rovinato, o dopo aver importato quelle di un'altra versione. Due copie aperte non si cancellano più a vicenda voci del vault e note.
+- **Formatta** poteva cambiare il testo in alcuni linguaggi (stringhe su più righe, yml, SQL, JSP...). Nel dubbio ora lo lascia com'è.
+- **Base64** perdeva emoji e accenti; cifrare o decodificare un testo toglieva gli spazi all'inizio e alla fine.
+- **LogSearch:** `"-Xmx"` tra virgolette nascondeva le righe invece di trovarle; alcune espressioni con parentesi quadre perdevano righe.
+- **Albero dei file:** Elimina dal menu del tasto destro poteva agire sul file selezionato prima.
+- **Note rapide, Markdown, macro, calcolatrice:** vari casi in cui si perdeva un testo o il risultato era sbagliato.
+- **Immagini:** la conversione in blocco e la pulizia dei metadati potevano sostituire altri originali; TIFF a più pagine e PSD trasparenti.
+- "Genera casuale" a partire da una parola spesso non faceva nulla. Con tastiere straniere AltGr e una lettera potevano aprire uno strumento mentre scrivevi.
+- La fine di un file scritto su una sola riga lunghissima non blocca più l'editor. Aprirne uno da 1 MB è ancora lento.
+
 ## 0.9.136 - 2027-01-01
 
 > Chat sicura: risposte, reazioni, foto preparate, e non serve essere online insieme

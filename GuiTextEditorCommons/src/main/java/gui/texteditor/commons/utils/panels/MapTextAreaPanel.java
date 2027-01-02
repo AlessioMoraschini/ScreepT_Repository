@@ -43,6 +43,7 @@ import gui.commons.guistyle.GUIStyleSettingsExtended;
 import gui.texteditor.commons.diff.DiffGutter;
 import gui.texteditor.commons.diff.LineDiff;
 import gui.texteditor.commons.om.Bookmarks;
+import gui.texteditor.commons.utils.RegexGuard;
 import gui.texteditor.commons.utils.dialog.ITextAreaDialogs;
 import gui.texteditor.commons.utils.panels.arch.IParentPanel;
 import gui.texteditor.commons.utils.panels.arch.TogglePanelTextArea;
@@ -170,7 +171,6 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 //					txtAreaMiniMap.setForeground(targetTemp.getForeground());
 //					RsyntaxUtils.setForeground(txtAreaMiniMap, targetTemp.getCaretColor());
 //					// sync Text and caret position
-					showText(textForTheMap());
 //					txtAreaMiniMap.setCurrentLineHighlightColor(txtAreaMiniMap.getBackground().brighter());
 					txtAreaMiniMap.setFont(GeneralConfig.TXT_EDITOR_MINIMAP_FONT);
 					
@@ -178,6 +178,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 					dialogManager.loadThemeIntoTarget(txtAreaMiniMap);
 //					currentScrollPane.setBackground(Color.black);
 
+					showText(textForTheMap()); // after the theme, that measures every line again
 					safeSyncCaretFromTxtReference();
 					applySearchMarks();
 				});
@@ -252,7 +253,7 @@ public class MapTextAreaPanel extends TogglePanelTextArea implements IParentPane
 	}
 
 	private void applySearchMarks() {
-		if (searchMarks == null) {
+		if (searchMarks == null || !RegexGuard.canRun(txtAreaMiniMap, searchMarks, true)) {
 			return;
 		}
 		txtAreaMiniMap.setMarkAllHighlightColor(MATCH_COLOR);

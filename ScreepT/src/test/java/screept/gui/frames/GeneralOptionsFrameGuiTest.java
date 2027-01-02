@@ -183,6 +183,10 @@ public class GeneralOptionsFrameGuiTest {
 		launcher.put("APPLICATION_OPTIONS", "flagHideNStartDirect", "false");
 		launcher.store(fx.launcherIni);
 		GeneralOptionsFrame.singletonInstance = null;
+		openFrame();
+	}
+
+	private void openFrame() throws Exception {
 		frame = edt(new Callable<GeneralOptionsFrame>() {
 			@Override
 			public GeneralOptionsFrame call() throws Exception {
@@ -323,6 +327,31 @@ public class GeneralOptionsFrameGuiTest {
 	}
 
 	@Test
+	public void theLanguageIsWrittenAloneAndDiscardBringsItBackInTheFileToo() throws Exception {
+		fx.conf.getGenOpt().setLanguage("en");
+		fx.conf.writeCurrentConfigIniFile();
+		closeWindow();
+		GeneralOptionsFrame.singletonInstance = null;
+		openFrame();
+		run(() -> {
+			try {
+				userName().setText("not saved");
+				((JCheckBox) get(frame, "chckbxHints")).doClick();
+				((JComboBox<?>) get(frame, "comboLocale")).setSelectedItem(new Locale("it"));
+			} catch (Exception e) {
+				throw new AssertionError(e);
+			}
+		});
+		assertEquals("it", iniValue(INItializer.GEN_OPT, "language"));
+		assertEquals("the other changes wait for Save", "tester", iniValue(INItializer.GEN_OPT, "userName"));
+		boolean hints = fx.conf.getGenOpt().hintsEnabled;
+		click(button("btnDiscard"));
+		assertEquals("en", fx.conf.getGenOpt().getLanguage());
+		assertEquals("en", iniValue(INItializer.GEN_OPT, "language"));
+		assertEquals("the suggestions are restored too", !hints, fx.conf.getGenOpt().hintsEnabled);
+	}
+
+	@Test
 	public void discardButtonRestoresAndCloses() throws Exception {
 		run(new Runnable() {
 			@Override
@@ -392,6 +421,22 @@ public class GeneralOptionsFrameGuiTest {
 		assertEquals("false", launcherHide());
 		assertSame(frame, GeneralOptionsFrame.singletonInstance);
 		assertEquals("the live value is kept", "not saved", fx.conf.getGenOpt().getUserName());
+	}
+
+	/** ScreepT in a folder that cannot be written: it answered "General Options Saved" */
+	@Test
+	public void aSaveThatCannotWriteIsNotToldAsDone() throws Exception {
+		Assume.assumeTrue(fx.iniFile.setReadOnly());
+		try {
+			fx.dialogs.answers.add(Boolean.TRUE);
+			click(button("btnSaveConf"));
+			Assume.assumeFalse("the disk lets a read only file be replaced", fx.conf.isStored());
+			assertEquals(1, fx.dialogs.errors());
+			assertEquals(0, fx.dialogs.infos());
+			assertSame("the window stays, the changes can be tried again", frame, GeneralOptionsFrame.singletonInstance);
+		} finally {
+			fx.iniFile.setWritable(true);
+		}
 	}
 
 	@Test

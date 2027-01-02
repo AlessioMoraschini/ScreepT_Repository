@@ -77,8 +77,9 @@ public final class ServerIdentity {
 	}
 
 	/** Milliseconds for a signed request: always greater than the last one given (the server refuses to go back in time) */
-	public synchronized long nextStamp() {
-		lastStamp = Math.max(System.currentTimeMillis(), lastStamp + 1);
+	public synchronized long nextStamp(long now) {
+		// far ahead = given before the clock, or what we know of it, was corrected: the server did not take it
+		lastStamp = lastStamp - now > 60000 ? now : Math.max(now, lastStamp + 1);
 		return lastStamp;
 	}
 

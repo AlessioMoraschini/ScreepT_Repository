@@ -599,7 +599,8 @@ public class NetInfoFrame extends ParentFrame{
 		}
 
 		try {
-			setText(dynLblDefGateway, NetworkUtils.getIpNetstatGateway());
+			String gateway = NetworkUtils.getIpNetstatGateway();
+			setText(dynLblDefGateway, gateway == null ? UNSELECTED : gateway);
 		} catch (Exception e) {
 			String msg = I18n.t("net.error_retrieving_network_informations");
 			setText(dynLblDefGateway, errMSG);

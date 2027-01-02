@@ -51,6 +51,7 @@ import screept.crypter.util.ImageEncodingUtils;
 import screept.crypter.util.ScreeptUtils;
 import screept.crypter.util.UpdateProgressPanelCrypter;
 import various.common.light.files.CustomFileComparator;
+import various.common.light.i18n.I18n;
 import various.common.light.utility.log.SafeLogger;
 
 /**
@@ -456,7 +457,7 @@ public class ScreeptManager {
 		// calculate available avoiding overflow
 		long progN = 0;
 		long available = getAvailable(srcFile, progN);
-		if (AES_BUFFER_SIZE >= available) {
+		if (buffer.length >= available) {
 			buffer = new byte[(int)available];
 		}
 		
@@ -504,7 +505,7 @@ public class ScreeptManager {
 			progN += buffer.length; 
 			available = getAvailable(srcFile, progN);
 			
-			if (AES_BUFFER_SIZE >= available) {
+			if (buffer.length >= available) {
 				buffer = new byte[(int)available];
 			}
 			readFlag = streamIN.read(buffer);
@@ -540,7 +541,7 @@ public class ScreeptManager {
 		
 		long progN = 0;
 		long available = getAvailable(srcFile, progN);
-		if (AES_BUFFER_SIZE >= available) {
+		if (buffer.length >= available) {
 			buffer = new byte[(int)available];
 		}
 		
@@ -588,7 +589,7 @@ public class ScreeptManager {
 			progN += buffer.length; 
 			available = getAvailable(srcFile, progN);
 			
-			if (AES_BUFFER_SIZE >= available) {
+			if (buffer.length >= available) {
 				buffer = new byte[(int)available];
 			}
 			readFlag = streamIN.read(buffer);
@@ -747,6 +748,7 @@ public class ScreeptManager {
 		});
 		// order files in source folder using first element(see STEGcrypter) with "_" separator
 		Arrays.sort(cryptedImgList, new CustomFileComparator("_", 0));
+		checkNoneMissing(cryptedImgList);
 		
 		int i=1;
 		
@@ -810,13 +812,10 @@ public class ScreeptManager {
 		
 		// set buffer at 1 byte per px of image key if <= than available
 		//int available = streamIN.available();
-		long srcSize = srcFile.length();
-		if(srcSize>Integer.MAX_VALUE)
-			srcSize = Integer.MAX_VALUE;
-		int available = (int)srcSize;
+		long available = srcFile.length();
 		
 		if (STEG_BUFFER_SIZE >= available) {
-			buffer = new byte[available];
+			buffer = new byte[(int)available];
 		}else {
 			buffer = new byte[STEG_BUFFER_SIZE];
 		}
@@ -845,7 +844,7 @@ public class ScreeptManager {
 		File outFile;
 		
 		int n = 1;
-		int progN = 0;
+		long progN = 0;
 		
 		while(readFlag > 0) {
 			
@@ -871,13 +870,10 @@ public class ScreeptManager {
 			
 			//available = streamIN.available();
 			progN += buffer.length; 
-			srcSize = srcFile.length();
-			if(srcSize>Integer.MAX_VALUE)
-				srcSize = Integer.MAX_VALUE;
-			available = (int)srcSize-progN;
+			available = getAvailable(srcFile, progN);
 			
 			if (STEG_BUFFER_SIZE >= available) {
-				buffer = new byte[available];
+				buffer = new byte[(int)available];
 			}
 			readFlag = streamIN.read(buffer);
 			
@@ -959,6 +955,7 @@ public class ScreeptManager {
 		
 		// order files in source folder using first element(see STEGcrypter) with "_" separator
 		Arrays.sort(cryptedImgList, new CustomFileComparator("_", 0));
+		checkNoneMissing(cryptedImgList);
 		
 		int i = 1;
 		
@@ -996,11 +993,24 @@ public class ScreeptManager {
 		logger.info(msg);
 	}
 	
+	/** The pictures are numbered from 1: without one in the middle the file would have a hole and look good */
+	private static void checkNoneMissing(File[] sorted) throws STEGException {
+		List<Integer> missing = new ArrayList<Integer>();
+		int expected = 1;
+		for (File picture : sorted) {
+			int number = Integer.parseInt(picture.getName().split("_")[0]);
+			while (expected < number && missing.size() < 20) {
+				missing.add(expected++);
+			}
+			expected = number + 1;
+		}
+		if (!missing.isEmpty()) {
+			throw new STEGException(I18n.fmt("crypterr.pictures_missing", missing));
+		}
+	}
+
 	private long getAvailable(File source, long progN) {
-		long srcSize = source.length();
-		if(srcSize>Integer.MAX_VALUE)
-			srcSize = Integer.MAX_VALUE;
-		return (srcSize-progN);
+		return source.length() - progN;
 	}
 	
 	/**

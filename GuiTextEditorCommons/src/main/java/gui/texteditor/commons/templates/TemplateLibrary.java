@@ -31,6 +31,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import gui.texteditor.commons.om.SupportedFileTextEditor;
+import various.common.light.files.EncodingDetector;
+import various.common.light.files.FileWorker;
 
 /**
  * The templates folder: one text file per template, the file name is the template name.
@@ -125,7 +127,7 @@ public final class TemplateLibrary {
 		if (cached != null && cached.modified == file.lastModified() && cached.length == file.length()) {
 			return cached.text;
 		}
-		String text = normalize(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+		String text = decode(file);
 		cache.put(file, new Cached(file.lastModified(), file.length(), text));
 		return text;
 	}
@@ -159,7 +161,7 @@ public final class TemplateLibrary {
 	/** Writes the template (UTF-8, line feeds as given), creating the folder if needed */
 	public Template save(File file, String text) throws IOException {
 		Files.createDirectories(folder.toPath());
-		Files.write(file.toPath(), (text == null ? "" : text).getBytes(StandardCharsets.UTF_8));
+		FileWorker.saveSafely(file, out -> out.write((text == null ? "" : text).getBytes(StandardCharsets.UTF_8)));
 		Template template = new Template(file);
 		touch(template);
 		return template;
@@ -167,7 +169,7 @@ public final class TemplateLibrary {
 
 	/** Copies a file into the templates, with a free name ("name (2).ext") when one with the same name exists */
 	public Template importFile(File source) throws IOException {
-		String text = normalize(new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8));
+		String text = decode(source);
 		File target = fileFor(source.getName());
 		if (target == null) {
 			throw new IOException("Invalid template name: " + source.getName());
@@ -176,10 +178,15 @@ public final class TemplateLibrary {
 	}
 
 	public Template rename(Template template, File target) throws IOException {
-		if (target.exists() && !target.equals(template.file)) {
+		boolean exists = target.exists();
+		if (exists && !Files.isSameFile(target.toPath(), template.file.toPath())) {
 			throw new IOException("A template named " + target.getName() + " already exists");
 		}
-		Files.move(template.file.toPath(), target.toPath());
+		if (!exists) {
+			Files.move(template.file.toPath(), target.toPath());
+		} else if (!template.file.renameTo(target)) { // only the case changes: Files.move does nothing, it is the same file
+			throw new IOException(template.fileName());
+		}
 		cache.remove(template.file);
 		List<String> recent = recent();
 		int index = indexOfIgnoreCase(recent, template.fileName());
@@ -241,6 +248,12 @@ public final class TemplateLibrary {
 	}
 
 	// ------------------------------------------------------------------ helpers
+
+	/** A template written by another program can be in ANSI or UTF-16: read as UTF-8 its accents were lost */
+	private static String decode(File file) throws IOException {
+		byte[] bytes = Files.readAllBytes(file.toPath());
+		return normalize(new String(bytes, EncodingDetector.detect(bytes, bytes.length, EncodingDetector.DEFAULT, true)));
+	}
 
 	static String normalize(String text) {
 		String clean = text.startsWith("﻿") ? text.substring(1) : text;

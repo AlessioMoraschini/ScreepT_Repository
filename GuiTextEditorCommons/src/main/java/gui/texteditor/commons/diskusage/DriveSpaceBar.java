@@ -186,7 +186,7 @@ final class DriveSpaceBar extends JPanel {
 		private final JProgressBar bar = new JProgressBar(0, 1000);
 
 		Meter() {
-			super(new MigLayout("insets 0, wrap 1, gapy 1", "[110lp:140lp,grow,fill]"));
+			super(new MigLayout("insets 0, wrap 1, gapy 1", "[110lp:pref:300lp,grow,fill]"));
 			text.setFont(ToolStyle.font(-1f, java.awt.Font.PLAIN));
 			bar.setBorderPainted(false);
 			add(text, "wmin 0");

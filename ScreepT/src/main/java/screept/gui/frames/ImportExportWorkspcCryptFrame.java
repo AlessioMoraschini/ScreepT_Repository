@@ -325,7 +325,7 @@ public class ImportExportWorkspcCryptFrame extends ParentFrame {
 		SwingUtilities.invokeLater(new Runnable() {
 			public void run() {
 				final CrypterPanel cipherPanel = ctx.app().getPanelCrypter();
-				cipherPanel.setAfterCompleteRunnable(null);
+				cipherPanel.setAfterCompleteRunnable(null, null);
 				cipherPanel.setCompletedDirectoryImportExport(null);
 			}
 		});

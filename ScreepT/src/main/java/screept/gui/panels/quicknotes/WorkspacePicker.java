@@ -18,6 +18,7 @@
  */
 package screept.gui.panels.quicknotes;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -148,7 +149,7 @@ final class WorkspacePicker extends JPopupMenu {
 			return;
 		}
 		JLabel label = new JLabel(I18n.t(title));
-		label.setFont(label.getFont().deriveFont(Font.BOLD, label.getFont().getSize2D() - 1f));
+		label.setFont(UiScaleManager.derived(label.getFont()).deriveFont(Font.BOLD, label.getFont().getSize2D() - 1f));
 		label.setForeground(UIManager.getColor("Label.disabledForeground"));
 		label.setBorder(BorderFactory.createEmptyBorder(4, 8, 2, 8));
 		top.add(label);

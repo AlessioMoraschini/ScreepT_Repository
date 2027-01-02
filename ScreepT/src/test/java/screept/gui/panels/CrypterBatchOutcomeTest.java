@@ -13,6 +13,17 @@ import screept.crypter.om.CrypterResultDTO;
 /** A false "success" is the worst bug a crypter can have: the user deletes the originals */
 public class CrypterBatchOutcomeTest {
 
+	@Test
+	public void theGoodResultsAreCountedAndTheFilesLeftOutAreListed() {
+		CrypterBatchOutcome outcome = new CrypterBatchOutcome();
+		CrypterResultDTO good = new CrypterResultDTO(true, false);
+		good.report.skipped.add("sub/plain.txt");
+		outcome.record(new java.io.File("a"), good);
+		outcome.record(new java.io.File("b"), new CrypterResultDTO(false, false));
+		assertEquals(1, outcome.succeeded());
+		assertTrue(outcome.skippedReport(), outcome.skippedReport().contains("sub/plain.txt"));
+	}
+
 	private static CrypterResultDTO ok() {
 		return new CrypterResultDTO(true, false);
 	}

@@ -18,6 +18,7 @@
  */
 package gui.texteditor.commons.utils.panels;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -130,7 +131,7 @@ public final class StructurePanel extends JPanel {
 		readTimer.setRepeats(false);
 		caretTimer.setRepeats(false);
 
-		title.setFont(title.getFont().deriveFont(Font.BOLD));
+		title.setFont(UiScaleManager.derived(title.getFont()).deriveFont(Font.BOLD));
 		JButton close = new JButton("\u00d7");
 		close.setToolTipText(I18n.t("structure.close"));
 		close.setFocusable(false);

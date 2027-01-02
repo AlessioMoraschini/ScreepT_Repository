@@ -77,6 +77,16 @@ final class StartupIntegrityDialog {
 		if (problem == null) {
 			return;
 		}
+		try {
+			String newJar = StartupCheck.jarOfCutUpdate(appDir, ScreepTLauncher.iniFileManager.configuredJar());
+			if (newJar != null) {
+				ScreepTLauncher.iniFileManager.setConfiguredJar(newJar);
+				logger.warn("The last update was interrupted after its files: completed, " + newJar + " is started");
+				return;
+			}
+		} catch (java.io.IOException | RuntimeException e) { // refused below
+			logger.error("Cannot complete the interrupted update", e);
+		}
 		logger.error("Program files check failed: " + problem);
 		if (java.awt.GraphicsEnvironment.isHeadless()) {
 			// nobody can answer a dialog: say it where it can be read and stop on a real finding

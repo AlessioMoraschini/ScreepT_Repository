@@ -20,10 +20,8 @@ package gui.texteditor.commons.udl;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -43,6 +41,7 @@ import org.fife.ui.rsyntaxtextarea.TokenMaker;
 import org.fife.ui.rsyntaxtextarea.TokenMakerFactory;
 
 import gui.texteditor.commons.om.MacroLibrary;
+import various.common.light.files.FileWorker;
 
 /**
  * The languages defined by the user (one {@code .udl} file each in the user folder): list, save, delete, and the link with the
@@ -159,10 +158,16 @@ public final class UserLanguages {
 	public static void save(UserLanguage language) throws IOException {
 		Files.createDirectories(folder().toPath());
 		File file = fileOf(language);
-		try (OutputStream out = new FileOutputStream(file); OutputStreamWriter writer = new OutputStreamWriter(out, StandardCharsets.UTF_8)) {
-			language.toProperties().store(writer, null);
-		}
+		FileWorker.saveSafely(file, out -> language.toProperties().store(new OutputStreamWriter(out, StandardCharsets.UTF_8), null)); // store flushes it
 		reload();
+	}
+
+	/** Same, for a language that had another name: the old one goes away, once the new one is written */
+	public static void rename(UserLanguage old, UserLanguage language) throws IOException {
+		save(language);
+		if (!old.name.equalsIgnoreCase(language.name)) {
+			delete(old);
+		}
 	}
 
 	public static void delete(UserLanguage language) throws IOException {

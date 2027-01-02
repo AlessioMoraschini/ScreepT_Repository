@@ -546,15 +546,78 @@ final class ChatView extends JPanel implements Scrollable {
 			setSelectedTextColor(Color.WHITE);
 		}
 
-		void setMarkdown(String text) {
-			StyledDocument doc = getStyledDocument();
+		@Override
+		public void setFont(Font font) {
+			super.setFont(font);
+			measured = null;
+		}
+
+		@Override
+		public void updateUI() {
+			super.updateUI();
+			measured = null;
+		}
+
+		@Override
+		public void setDocument(javax.swing.text.Document doc) {
+			super.setDocument(doc);
+			measured = null;
+		}
+
+		/** As it was written, without the line ends added to a very long paragraph */
+		@Override
+		public String getText() {
+			if (cuts == null || cuts.isEmpty()) {
+				return super.getText();
+			}
 			try {
-				doc.remove(0, doc.getLength());
+				return written(getDocument().getText(0, getDocument().getLength()), 0);
+			} catch (BadLocationException e) {
+				return super.getText();
+			}
+		}
+
+		@Override
+		public String getSelectedText() {
+			String s = super.getSelectedText();
+			return s == null ? null : written(s, getSelectionStart());
+		}
+
+		private String written(String s, int from) {
+			if (cuts == null) {
+				return s;
+			}
+			StringBuilder sb = new StringBuilder(s);
+			for (int i = cuts.size() - 1; i >= 0; i--) {
+				int at = cuts.get(i) - from;
+				if (at >= 0 && at < sb.length()) {
+					sb.deleteCharAt(at);
+				}
+			}
+			return sb.toString();
+		}
+
+		/** What Ctrl+C takes */
+		@Override
+		public void copy() {
+			if (cuts == null || cuts.isEmpty()) {
+				super.copy();
+			} else if (getSelectedText() != null) {
+				java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(getSelectedText()), null);
+			}
+		}
+
+		void setMarkdown(String text) {
+			// written before it is shown: in a document on the screen every emoji would lay out the whole text again
+			StyledDocument doc = (StyledDocument) getEditorKit().createDefaultDocument();
+			try {
 				SimpleAttributeSet base = new SimpleAttributeSet();
 				StyleConstants.setForeground(base, ChatStyle.text());
 				StyleConstants.setFontFamily(base, getFont().getFamily());
 				StyleConstants.setFontSize(base, getFont().getSize());
 				ChatMarkdown.append(doc, text, base);
+				cuts = ChatMarkdown.cutLong(doc);
+				setDocument(doc);
 			} catch (BadLocationException e) {
 				setText(text);
 			}
@@ -563,9 +626,8 @@ final class ChatView extends JPanel implements Scrollable {
 
 		/** Paragraphs without markup; the first one bold and centred. */
 		void setNotice(String title, List<String> lines) {
-			StyledDocument doc = getStyledDocument();
+			StyledDocument doc = (StyledDocument) getEditorKit().createDefaultDocument();
 			try {
-				doc.remove(0, doc.getLength());
 				SimpleAttributeSet head = new SimpleAttributeSet();
 				StyleConstants.setBold(head, true);
 				StyleConstants.setForeground(head, ChatStyle.text());
@@ -581,14 +643,31 @@ final class ChatView extends JPanel implements Scrollable {
 					doc.insertString(at, "\u2022  " + line + "\n", body);
 					doc.setParagraphAttributes(at, 1, body, true);
 				}
+				cuts = null;
+				setDocument(doc);
 			} catch (BadLocationException e) {
 				setText(title);
 			}
 			setCaretPosition(0);
 		}
 
+		/** What {@link #measure} said last, and for what: a long chat asks it again for every text at every change */
+		private Dimension measured;
+		private List<Integer> cuts;
+		private int measuredFor;
+		private java.awt.GraphicsConfiguration measuredOn;
+
 		/** The size the text takes when it may be up to {@code maxWidth} wide: as wide as it needs, wrapping beyond that. */
 		Dimension measure(int maxWidth) {
+			if (measured == null || measuredFor != maxWidth || measuredOn != getGraphicsConfiguration()) {
+				measured = measureNow(maxWidth);
+				measuredFor = maxWidth;
+				measuredOn = getGraphicsConfiguration();
+			}
+			return new Dimension(measured);
+		}
+
+		private Dimension measureNow(int maxWidth) {
 			setSize(maxWidth, Short.MAX_VALUE);
 			int natural = getPreferredSize().width;
 			int w = Math.max(1, Math.min(natural, maxWidth));

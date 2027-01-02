@@ -25,7 +25,6 @@ import javax.swing.JLabel;
 import javax.swing.JTextArea;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.log4j.Logger;
 import org.ini4j.Wini;
@@ -42,6 +41,8 @@ import resources.GeneralConfig;
 import various.common.light.files.FileVarious;
 import various.common.light.files.FileWorker;
 import various.common.light.files.search.FileNameSearchAdvanced;
+import various.common.light.gui.dialogs.msg.JOptionHelper;
+import various.common.light.utility.properties.PropertiesManager;
 
 import java.io.File;
 import java.io.IOException;
@@ -158,12 +159,7 @@ public class INIfileChoosER {
 			updateFromExternalGeneralConfig(resourcesFolder.getParentFile());
 			importLauncherConfiguration(sourceFolder);
 			if (importCopy) {
-				try {
-					FileUtils.copyFileToDirectory(ini, new File(GeneralConfig.DEFAULT_INI_FOLDER));
-					logger.info("Configuration imported from another installation: " + ini);
-				} catch (IOException e) {
-					logger.error("Cannot import configuration's copy from " + ini, e);
-				}
+				keepCopy(ini);
 			}
 			MainGuiGeneralAppStarter.dialogHelper.info(I18n.fmt("cfg.import_done", ini), I18n.t("app.configuration_loaded"));
 			return true;
@@ -172,13 +168,22 @@ public class INIfileChoosER {
 		return false;
 	}
 
+	/** Among the saved configurations, beside the ones with the same name */
+	static void keepCopy(File ini) {
+		if (FileWorker.copyFile(ini, new File(GeneralConfig.DEFAULT_INI_FOLDER, ini.getName()), false) != null) {
+			logger.info("Configuration imported from another installation: " + ini);
+		} else {
+			logger.error("Cannot import configuration's copy from " + ini);
+		}
+	}
+
 	private static void importLauncherConfiguration(File sourceFolder) {
 		File launcherIni = new File(GeneralConfig.DEFAULT_LAUNCHER_INI_PATH);
 		for (File launcherFolder : foldersNamed(sourceFolder, launcherIni.getParentFile().getName())) {
 			File found = fileNamed(launcherFolder, launcherIni.getName());
 			if (found != null) {
 				try {
-					FileUtils.copyFileToDirectory(found, launcherIni.getParentFile(), true);
+					adoptLauncherConfiguration(found, launcherIni);
 				} catch (IOException e) {
 					logger.error("Can't copy configuration from " + found + " to " + launcherIni.getParentFile(), e);
 				}
@@ -186,6 +191,19 @@ public class INIfileChoosER {
 			}
 		}
 	}
+
+	/** The options of another installation, but this one goes on starting its own jar: the one of another version is not here, ScreepT would not start any more */
+	public static void adoptLauncherConfiguration(File found, File mine) throws IOException {
+		Wini adopted = new Wini(found);
+		String jar = mine.isFile() ? new Wini(mine).get(LAUNCHER_APP_OPT, LAUNCHER_JAR) : null;
+		if (jar == null) {
+			throw new IOException("Which jar to start is not known: " + mine);
+		}
+		adopted.put(LAUNCHER_APP_OPT, LAUNCHER_JAR, jar);
+		FileWorker.saveSafely(mine, adopted::store);
+	}
+
+	private static final String LAUNCHER_APP_OPT = "APPLICATION_OPTIONS", LAUNCHER_JAR = "jarToLaunch";
 
 	private static List<File> foldersNamed(File root, String name) {
 		return FileNameSearchAdvanced.findOnlyFoldersByMatch(root, name, true, true, false, false, Long.MAX_VALUE);
@@ -232,7 +250,7 @@ public class INIfileChoosER {
         
 	public static boolean copyNloadIniAsDefault(INItializer iniFileToLoad) {
 		try {
-			FileUtils.copyFile(iniFileToLoad.getIniFile().getFile(), ctx.config().getIniFile().getFile());
+			FileWorker.copyAndReplace(iniFileToLoad.getIniFile().getFile(), ctx.config().getIniFile().getFile());
 			ctx.config().readConfigIniFile();
 			MainGUI.updateGuiFromCurrConfig();
 			
@@ -249,7 +267,7 @@ public class INIfileChoosER {
 		try {
 			String defaultIniPath = ctx.config().getIniFile().getFile().getAbsolutePath();
 			
-			FileUtils.copyFile(iniFileToLoad, ctx.config().getIniFile().getFile());
+			FileWorker.copyAndReplace(iniFileToLoad, ctx.config().getIniFile().getFile());
 			ctx.config().setIniFile(new Wini(new File(defaultIniPath)));
 			ctx.config().setIniReadFile(new Wini(new File(defaultIniPath)));
 			ctx.config().readConfigIniFile();
@@ -280,14 +298,23 @@ public class INIfileChoosER {
             	}
             	if (write) {
             		// the file in use is copied as it is on disk: the configuration in memory is not touched
-            		FileUtils.copyFile(fileINI.getIniFile().getFile(), selectedFile);
+            		FileWorker.copyAndReplace(fileINI.getIniFile().getFile(), selectedFile);
             		dialogHelper.info(I18n.t("cfg.file_2") + selectedFile.getName() + " " + I18n.t("cfg.export_file_created"));
             		if (lblAvviso != null) lblAvviso.setText(I18n.t("cfg.status_exported"));
             	}
 			} catch (IOException e) {
-				logger.error(e);
+				logger.error("Configuration not exported to " + selectedFile, e);
+				dialogHelper.error(I18n.fmt("msg.directory_not_exported", e.getMessage()), I18n.t("common.an_error_occurred"));
 			}
         }
+    }
+
+    /** The proxy is the only choice of the user in that file; a version without it leaves the one of here */
+    public static void adoptProxy(File other, String mine) {
+    	PropertiesDTO taken = MainStandAloneUpdater.getPropertiesToKeep(new PropertiesManager(other.getPath()));
+    	if (taken.proxyConfString != null && !taken.proxyConfString.isEmpty()) {
+    		MainStandAloneUpdater.restorePropertiesToKeep(taken, mine);
+    	}
     }
 
     public static void updateFromExternalGeneralConfig(File generalConfigRootSearch) {
@@ -297,8 +324,7 @@ public class INIfileChoosER {
     	if (!matchedGeneralConf.isEmpty()) {
     		
     		try {
-    			PropertiesDTO propertiesToRestore = MainStandAloneUpdater.getPropertiesToKeep(GeneralConfig.resourcesFilePathsMappings);
-    			MainStandAloneUpdater.restorePropertiesToKeep(propertiesToRestore, GeneralConfig.resourcesMappingDefPath);
+    			adoptProxy(matchedGeneralConf.get(0), GeneralConfig.resourcesMappingDefPath);
     			GeneralConfig.reloadProperties();
     			logger.info("General config file imported and reloaded from " + matchedGeneralConf.get(0));
     		} catch (Exception e) {
@@ -316,7 +342,7 @@ public class INIfileChoosER {
 		if (!matchedGeneralConf.isEmpty()) {
 			
 			try {
-				FileUtils.copyFile(matchedGeneralConf.get(0), new File(GeneralConfig.resourcesMappingDefPath));
+				FileWorker.copyAndReplace(matchedGeneralConf.get(0), new File(GeneralConfig.resourcesMappingDefPath));
 				GeneralConfig.reloadProperties();
 				logger.info("General config file imported and reloaded from " + matchedGeneralConf.get(0));
 			} catch (IOException e) {
@@ -332,28 +358,41 @@ public class INIfileChoosER {
 		File selectedImportDir = MainGuiGeneralAppStarter.fileDialogHelper.fileAndDirRead(ctx.app().getMainFrame());
 		if (selectedImportDir!=null && selectedImportDir.isDirectory()) {
 			try {
-				FileWorker.copyDirectoryContents(selectedImportDir, new File(GeneralConfig.DEFAULT_INI_FOLDER), false, "ini");
+				if (FileWorker.copyDirectoryContents(selectedImportDir, new File(GeneralConfig.DEFAULT_INI_FOLDER), false, "ini") == 0) {
+					MainGuiGeneralAppStarter.dialogHelper.warn(I18n.fmt("msg.import_skipped_invalid", selectedImportDir));
+					return;
+				}
 				MainGuiGeneralAppStarter.dialogHelper.info(I18n.fmt("msg.directory_added_to_configs", selectedImportDir.getName(), GeneralConfig.DEFAULT_INI_FOLDER), I18n.t("msg.directory_added_title"));
 				logger.debug("Directory :" + selectedImportDir.getName() + " added to the configurations -> " + GeneralConfig.DEFAULT_INI_FOLDER);
 			} catch (IOException e1) {
-				dialogHelper.error(I18n.fmt("msg.directory_not_imported", GeneralConfig.DEFAULT_INI_FOLDER),	I18n.t("common.an_error_occurred"));
+				MainGuiGeneralAppStarter.dialogHelper.error(I18n.fmt("msg.directory_not_imported", GeneralConfig.DEFAULT_INI_FOLDER),	I18n.t("common.an_error_occurred"));
 				logger.error("Directory not imported, some error occurred :( ");
 			} 
 		}else if(selectedImportDir!=null && selectedImportDir.isFile() && selectedImportDir.getName().toLowerCase().endsWith(".ini")) {
-			try {
-				FileUtils.copyFileToDirectory(selectedImportDir, new File(GeneralConfig.DEFAULT_INI_FOLDER));
-				logger.debug("Directory :" + selectedImportDir.getName() + " added to the configurations -> " + GeneralConfig.DEFAULT_INI_FOLDER);
-			} catch (IOException e) {
-				logger.error("An error occurred during import :(");
-				dialogHelper.error(I18n.t("msg.import_error"), I18n.t("common.an_error_occurred"));
+			// a configuration with the same name stays, as when a whole folder is imported
+			if (FileWorker.copyFile(selectedImportDir, new File(GeneralConfig.DEFAULT_INI_FOLDER, selectedImportDir.getName()), false) != null) {
+				logger.debug("File :" + selectedImportDir.getName() + " added to the configurations -> " + GeneralConfig.DEFAULT_INI_FOLDER);
+			} else {
+				MainGuiGeneralAppStarter.dialogHelper.error(I18n.t("msg.import_error"), I18n.t("common.an_error_occurred"));
 			}
 		}
+	}
+
+	/** After a save: an error message when the file could not be written. @return true if it is on disk */
+	public static boolean checkStored(INItializer configuration, JOptionHelper dialogs) {
+		if (!configuration.isStored()) {
+			dialogs.error(I18n.fmt("msg.file_not_saved_in", configuration.getIniFile().getFile().getAbsolutePath()), I18n.t("common.an_error_occurred"));
+		}
+		return configuration.isStored();
 	}
 
 	public static boolean saveCurrentConf(INItializer configuration, JFrame parent) {
 		JOptionHelperExtended dialogHelper = new JOptionHelperExtended(parent);
 		if(dialogHelper.yesOrNo(I18n.t("app.are_you_sure_to_overwrite_current"), "Overwrite current Config?")) {
 			configuration.writeCurrentConfigIniFile();
+			if (!checkStored(configuration, dialogHelper)) {
+				return false;
+			}
 			dialogHelper.info(configuration.getIniFile().getFile().getAbsolutePath() + " -> Saved", "Configuration saved");
 			return true;
 		}

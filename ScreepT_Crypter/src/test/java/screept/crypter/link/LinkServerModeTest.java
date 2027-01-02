@@ -125,6 +125,8 @@ public class LinkServerModeTest {
 
 	@Before
 	public void setUp() throws Exception {
+		test.util.gui.NoRealServer.install();
+		test.util.gui.NoRealServer.tried().clear();
 		Path project = Paths.get(System.getProperty("scpt.server.project", "../../../scpt-link-server")).toAbsolutePath().normalize();
 		assumeTrue("server project not found: " + project, Files.isDirectory(project.resolve("core")));
 		String php = null;
@@ -165,6 +167,7 @@ public class LinkServerModeTest {
 		if (dir != null) {
 			deleteTree(dir);
 		}
+		assertEquals("the real server is not for the tests", "[]", test.util.gui.NoRealServer.tried().toString());
 	}
 
 	private static boolean canRunPhp(String exe) {
@@ -511,11 +514,15 @@ public class LinkServerModeTest {
 		LinkContact[] c = atTheServer();
 		alice.disconnect(c[0]);
 		waitFor("offline", () -> c[0].state() != LinkContact.State.ONLINE && c[1].state() != LinkContact.State.ONLINE);
+		alice.setAddresses(c[0], Collections.<String>emptyList(), ""); // the ones that the line brought late: no direct way
+		bob.setAddresses(c[1], Collections.<String>emptyList(), "");
+		alice.disconnect(c[0]);
+		waitFor("still offline", () -> c[0].state() != LinkContact.State.ONLINE && c[1].state() != LinkContact.State.ONLINE);
 		alice.send(c[0], "no pipe");
-		assertEquals("no pipe", bobEvents.texts.poll(8, TimeUnit.SECONDS));
+		assertEquals("no pipe", bobEvents.texts.poll(30, TimeUnit.SECONDS));
 		bob.send(c[1], "none here");
-		assertEquals("none here", aliceEvents.texts.poll(8, TimeUnit.SECONDS));
-		assertTrue(c[0].state() != LinkContact.State.ONLINE);
+		assertEquals("none here", aliceEvents.texts.poll(30, TimeUnit.SECONDS));
+		assertTrue("a line with no room for it, addresses known " + c[0].addresses() + c[1].addresses(), c[0].state() != LinkContact.State.ONLINE);
 		waitFor("both to know", () -> c[0].nothingWaits() && c[1].nothingWaits());
 	}
 
@@ -1263,9 +1270,18 @@ public class LinkServerModeTest {
 		LinkContact[] c = atTheServer();
 		alice.disconnect(c[0]);
 		waitFor("the old line to end", () -> c[0].state() != LinkContact.State.ONLINE && c[1].state() != LinkContact.State.ONLINE);
+		alice.setAddresses(c[0], Collections.<String>emptyList(), ""); // the ones that the line brought late: a direct line never rests
+		bob.setAddresses(c[1], Collections.<String>emptyList(), "");
+		alice.disconnect(c[0]);
+		waitFor("no line at all", () -> c[0].state() != LinkContact.State.ONLINE && c[1].state() != LinkContact.State.ONLINE);
 		alice.open(c[0]);
 		waitFor("a line at the server", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
-		waitFor("the line to be given back", () -> isResting(c[0]) && isResting(c[1]));
+		try {
+			waitFor("the line to be given back", () -> isResting(c[0]) && isResting(c[1]));
+		} catch (AssertionError e) {
+			throw new AssertionError(e.getMessage() + ": alice sees bob " + how(c[0]) + ", bob sees alice " + how(c[1])
+					+ (alice.passesServer(c[0]) ? ", line of the server" : ", direct line, which is never given back"), e);
+		}
 		return c;
 	}
 
@@ -1363,9 +1379,10 @@ public class LinkServerModeTest {
 	@Test(timeout = 240000)
 	public void twoPhonesThatKeepTheLineUpGiveItBackAnyway() throws Exception {
 		LinkContact[] c = resting();
-		LinkDemand.talkRest = 5000;
+		LinkDemand.talkRest = 60000; // on a slow PC a line that lasts 5 s ends before both see it
 		alice.open(c[0]);
 		waitFor("a line", () -> c[0].state() == LinkContact.State.ONLINE && c[1].state() == LinkContact.State.ONLINE);
+		LinkDemand.talkRest = 5000;
 		long end = System.currentTimeMillis() + 25000;
 		while (System.currentTimeMillis() < end && !(isResting(c[0]) && isResting(c[1]))) {
 			alice.sendTyping(c[0], false);

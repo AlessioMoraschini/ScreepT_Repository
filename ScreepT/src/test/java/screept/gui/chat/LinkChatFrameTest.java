@@ -128,6 +128,7 @@ public class LinkChatFrameTest {
 			GuiTestSupport.call(f, "unlock");
 			final LinkSessionManager mine = (LinkSessionManager) GuiTestSupport.get(f, "manager");
 			assertNotNull(mine);
+			mine.saveServerSettings("", "", "", false); // the default one is the real server
 			GuiTestSupport.set(f, "requestPrompt", (Function<LinkSessionManager.ContactRequest, String>) r -> "Bob");
 
 			final BlockingQueue<String> bobTexts = new LinkedBlockingQueue<String>();
@@ -137,6 +138,7 @@ public class LinkChatFrameTest {
 					bobTexts.add(text);
 				}
 			});
+			bob.saveServerSettings("", "", "", false);
 			LinkInvite invite = mine.createInvite(false, Arrays.asList("127.0.0.1:" + mine.listenPort()), 10);
 			final LinkContact bobSide = bob.acceptInvite(invite.toText());
 
@@ -221,5 +223,33 @@ public class LinkChatFrameTest {
 			}
 			dir.delete();
 		}
+	}
+
+	/** A text of only emoji, as long as the chat allows, stopped the window for minutes */
+	@Test(timeout = 60000)
+	public void aVeryLongTextWithEmojiIsShownSoonAndCopiedAsItWasWritten() throws Exception {
+		StringBuilder sb = new StringBuilder();
+		while (sb.length() < 19900) {
+			sb.append("\uD83D\uDE00 molto lungo, senza fine. ");
+		}
+		final String text = sb.toString();
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			ChatView.TextBox box = new ChatView.TextBox();
+			box.setMarkdown(text);
+			long t = System.nanoTime();
+			java.awt.Dimension d = box.measure(500);
+			long ms = (System.nanoTime() - t) / 1000000;
+			org.junit.Assert.assertTrue("measured in ms " + ms, ms < 20000);
+			org.junit.Assert.assertEquals(d, box.measure(500));
+			org.junit.Assert.assertTrue(box.getDocument().getDefaultRootElement().getElementCount() > 1);
+			org.junit.Assert.assertEquals(text, box.getText());
+			box.select(0, box.getDocument().getLength());
+			org.junit.Assert.assertEquals(text, box.getSelectedText());
+			box.select(1000, 1010);
+			org.junit.Assert.assertEquals(10, box.getSelectedText().length());
+			box.setMarkdown("short");
+			org.junit.Assert.assertTrue(box.measure(500).height < d.height);
+			org.junit.Assert.assertEquals("short", box.getText());
+		});
 	}
 }

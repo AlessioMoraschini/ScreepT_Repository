@@ -18,6 +18,7 @@
 */
 package screept.gui.frames;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import various.common.light.i18n.I18n;
 import java.awt.Cursor;
 import java.awt.Font;
@@ -77,7 +78,7 @@ public final class RestartLauncherDialog extends JDialog {
 	}
 
 	private RestartLauncherDialog(Window owner, boolean asAdmin) {
-		super(owner, I18n.t("launcher.restart") + GeneralConfig.APPLICATION_SHORT_NAME, ModalityType.APPLICATION_MODAL);
+		super(owner, I18n.fmt("launcher.restart", GeneralConfig.APPLICATION_SHORT_NAME), ModalityType.APPLICATION_MODAL);
 		setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 
 		getContentPane().setLayout(new MigLayout("insets 18 22 14 22, gapy 10", "[]18[grow]", "[]6[]10[]20[]"));
@@ -86,8 +87,8 @@ public final class RestartLauncherDialog extends JDialog {
 		icon.setVerticalAlignment(SwingConstants.TOP);
 		getContentPane().add(icon, "cell 0 0 1 3, aligny top");
 
-		JLabel title = new JLabel(I18n.t("launcher.restart") + GeneralConfig.APPLICATION_SHORT_NAME + (asAdmin ? I18n.t("launcher.as_administrator") : "") + "?");
-		title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 4f));
+		JLabel title = new JLabel(I18n.fmt(asAdmin ? "launcher.as_administrator" : "launcher.restart", GeneralConfig.APPLICATION_SHORT_NAME) + "?");
+		title.setFont(UiScaleManager.derived(title.getFont()).deriveFont(Font.BOLD, title.getFont().getSize2D() + 4f));
 		getContentPane().add(title, "cell 1 0");
 
 		JLabel text = new JLabel(I18n.t("launcher.the_launcher_is_hidden_at_start"));

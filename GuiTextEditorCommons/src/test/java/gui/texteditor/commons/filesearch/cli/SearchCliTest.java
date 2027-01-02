@@ -96,6 +96,26 @@ public class SearchCliTest {
 		assertEquals(1, run("Gateway Timeout", root.getPath()).code);
 	}
 
+	/** A file or a folder that cannot be opened is not the same as "nothing found" */
+	@Test
+	public void whatCannotBeReadIsTold() throws Exception {
+		org.junit.Assume.assumeTrue(File.separatorChar == '\\');
+		for (String denied : new String[] { "docs/notes.txt", "docs" }) {
+			File file = new File(root, denied);
+			assertEquals(0, new ProcessBuilder("icacls", file.getPath(), "/deny", "*S-1-1-0:(RD)").inheritIO().redirectOutput(new File(tmp.getRoot(), "o")).start().waitFor());
+			try {
+				Run r = run("reorder", root.getPath());
+				assertEquals(denied, 2, r.code);
+				assertTrue(r.err, r.err.contains(new File(denied).getName()));
+				Run found = run("gateway timeout", root.getPath());
+				assertEquals("what was found is printed", 2, found.lines.size());
+			} finally {
+				new ProcessBuilder("icacls", file.getPath(), "/remove:d", "*S-1-1-0").redirectOutput(new File(tmp.getRoot(), "o")).start().waitFor();
+			}
+		}
+		assertEquals(0, run("reorder", root.getPath()).code);
+	}
+
 	@Test
 	public void ignoreCaseWholeWordAndRegex() {
 		assertEquals(Arrays.asList("src/OrderService.java:3:32:\tvoid save() { repository.save(order); }",

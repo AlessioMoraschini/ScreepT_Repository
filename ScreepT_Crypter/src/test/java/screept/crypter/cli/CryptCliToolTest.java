@@ -105,6 +105,56 @@ public class CryptCliToolTest {
 		assertArrayEquals(Files.readAllBytes(src.toPath()), Files.readAllBytes(new File(dec.out).toPath()));
 	}
 
+	/** A password file written by Notepad or PowerShell begins with a mark: the password is what is read, not the mark */
+	@Test
+	public void passwordFilesOfWindowsToolsGiveThePasswordThatIsSeen() throws Exception {
+		File src = text("n.txt", "abc");
+		Run enc = run(withPw("encrypt", src.getPath(), "-p", "aes128"));
+		String seen = "\uFEFFcorrect horse battery\r\n";
+		byte[][] files = { seen.getBytes(StandardCharsets.UTF_8), seen.getBytes(StandardCharsets.UTF_16LE), seen.getBytes(StandardCharsets.UTF_16BE) };
+		for (byte[] content : files) {
+			File f = tmp.newFile();
+			Files.write(f.toPath(), content);
+			Run dec = run("decrypt", enc.out, "--password-file", f.getPath(), "-o", tmp.newFolder().getPath());
+			assertEquals(dec.err, 0, dec.code);
+		}
+	}
+
+	/** Bytes that are not text would become a password that nobody can type again */
+	@Test
+	public void aPasswordThatIsNotUtf8IsRefusedWhenEncrypting() throws Exception {
+		File src = text("n.txt", "abc");
+		File f = tmp.newFile();
+		Files.write(f.toPath(), "perch\u00e9 no".getBytes(StandardCharsets.ISO_8859_1));
+		Run enc = run("encrypt", src.getPath(), "-p", "aes128", "--password-file", f.getPath());
+		assertEquals(2, enc.code);
+		assertTrue(enc.err, enc.err.contains("UTF-8"));
+		assertEquals(1, work.list().length);
+	}
+
+	/** Exit code 0 only when what comes out is the whole folder */
+	@Test
+	public void aFolderThatIsNotCompleteIsNotASuccess() throws Exception {
+		File dir = new File(work, "docs");
+		assertTrue(dir.mkdirs());
+		Files.write(new File(dir, "a.txt").toPath(), "a".getBytes());
+		Files.write(new File(dir, "b.txt").toPath(), "b".getBytes());
+		Run enc = run(withPw("encrypt", dir.getPath(), "--tree", "-p", "aes128", "-o", tmp.newFolder().getPath()));
+		assertEquals(enc.err, 0, enc.code);
+		assertEquals(0, run(withPw("decrypt", enc.out, "-o", tmp.newFolder().getPath())).code);
+
+		Files.write(new File(enc.out, "plain.txt").toPath(), "never encrypted".getBytes());
+		Run mixed = run(withPw("decrypt", enc.out, "-o", tmp.newFolder().getPath()));
+		assertEquals(mixed.err, 1, mixed.code);
+		assertTrue(mixed.err, mixed.err.contains("plain.txt"));
+
+		assertTrue(new File(enc.out, "plain.txt").delete());
+		assertTrue(new File(enc.out, "a.txt.scpt").delete());
+		Run missing = run(withPw("decrypt", enc.out, "-o", tmp.newFolder().getPath()));
+		assertEquals(missing.err, 1, missing.code);
+		assertTrue(missing.err, missing.err.contains("Missing files: 1"));
+	}
+
 	@Test
 	public void wrongPasswordFailsAndWritesNothing() throws Exception {
 		File src = text("a.txt", "abc");

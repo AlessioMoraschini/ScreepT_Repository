@@ -927,7 +927,7 @@ public final class TemplatePalette extends JDialog {
 				return clean;
 			}
 		}
-		return "New template";
+		return I18n.t("editor.new_template");
 	}
 
 	static String firstLine(String text) {

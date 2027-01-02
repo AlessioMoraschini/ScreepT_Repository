@@ -393,4 +393,36 @@ public class SharedNotesTest {
 		assertEquals(4, w.ids().size());
 		assertEquals(QuickNotesWorkspaces.MAIN_ID, w.currentId());
 	}
+
+	/** The copy kept here is all there is when the folder of the others is away: a full disk or a crash must not cut it */
+	@Test
+	public void theLocalCopyIsReplacedNotWrittenInPlace() throws Exception {
+		ann.current().addFirst("first");
+		ann.syncShared();
+		File[] caches = new File(tmp.getRoot(), "ann").listFiles((dir, name) -> name.endsWith(".cache"));
+		assertEquals(1, caches.length);
+		File link = new File(tmp.getRoot(), "link"); // changes too when the file is written in place
+		java.nio.file.Files.createLink(link.toPath(), caches[0].toPath());
+		byte[] before = java.nio.file.Files.readAllBytes(link.toPath());
+		ann.current().addFirst("second");
+		ann.syncShared();
+		org.junit.Assert.assertArrayEquals(before, java.nio.file.Files.readAllBytes(link.toPath()));
+		assertTrue(new String(java.nio.file.Files.readAllBytes(caches[0].toPath()), "UTF-8").contains("second"));
+	}
+
+	/** The folder is there but nothing can be written in it: the changes were only in the local copy, that was deleted */
+	@Test
+	public void takingAwayTheLinkKeepsWhatTheFolderDoesNotHave() throws Exception {
+		File place = tmp.newFolder("readonly");
+		Files.write(new File(place, SharedNotes.DIR).toPath(), new byte[1]); // a file where the folder should be
+		File home = tmp.newFolder("eve");
+		QuickNotesWorkspaces eve = new QuickNotesWorkspaces(home);
+		String id = eve.openShared(place);
+		eve.current().addFirst("only here");
+		assertTrue(eve.delete(id));
+		File[] kept = new File(home, "deleted").listFiles();
+		assertEquals(1, kept.length);
+		assertEquals(1, QuickNotesStore.countNotesIn(kept[0]));
+		assertTrue(new String(Files.readAllBytes(kept[0].toPath()), StandardCharsets.UTF_8).contains("only here"));
+	}
 }

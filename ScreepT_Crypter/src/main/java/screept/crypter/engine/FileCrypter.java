@@ -304,7 +304,7 @@ public final class FileCrypter {
 			Thread.currentThread().interrupt();
 			part.delete();
 			throw new CryptoException("Interrupted");
-		} catch (CryptoException | IOException | RuntimeException e) {
+		} catch (CryptoException | IOException | RuntimeException | Error e) { // Error: out of memory
 			part.delete();
 			throw e;
 		} finally {
@@ -370,7 +370,7 @@ public final class FileCrypter {
 			throw new CryptoException("Cannot create the destination folder");
 		}
 		if (isPictureFolder(src)) {
-			return decryptPictureFolder(src, destDir, password);
+			return decryptPictureFolder(src, destDir, password, report);
 		}
 		if (src.isDirectory()) {
 			return decryptTree(src, destDir, password, report);
@@ -606,7 +606,8 @@ public final class FileCrypter {
 		return restore(new ByteArrayInputStream(payload), destDir, password);
 	}
 
-	private static File decryptPictureFolder(File dir, File destDir, CryptoKey password) throws CryptoException, IOException {
+	private static File decryptPictureFolder(File dir, File destDir, CryptoKey password, FolderReport report)
+			throws CryptoException, IOException {
 		File[] pictures = dir.listFiles();
 		Arrays.sort(pictures);
 		Set<File> used = new HashSet<File>();
@@ -624,6 +625,7 @@ public final class FileCrypter {
 					throw e; // it hides something that cannot be given back
 				}
 				nothing = e;
+				report.skip(p.getName());
 			}
 		}
 		if (result == null) {
@@ -859,6 +861,8 @@ public final class FileCrypter {
 						continue;
 					}
 					receiver.add(path.substring(0, path.length() - EXT.length()), staged, entry);
+				} else {
+					report.skip(path);
 				}
 			}
 			File tree = receiver.assemble(report);
@@ -1013,6 +1017,9 @@ public final class FileCrypter {
 		}
 		if (unzipError.get() != null) {
 			Throwable t = unzipError.get();
+			if (t instanceof IOException && !(t instanceof java.util.zip.ZipException)) {
+				throw (IOException) t; // a full disk, as for a single file
+			}
 			throw new CryptoException("Cannot extract the decrypted folder: " + t.getClass().getSimpleName());
 		}
 	}
@@ -1122,7 +1129,7 @@ public final class FileCrypter {
 			return f;
 		}
 		String name = f.getName();
-		int dot = name.indexOf('.');
+		int dot = f.isDirectory() ? -1 : name.indexOf('.'); // the folder "v1.5" has no extension
 		String base = dot > 0 ? name.substring(0, dot) : name;
 		String ext = dot > 0 ? name.substring(dot) : "";
 		for (int i = 1;; i++) {

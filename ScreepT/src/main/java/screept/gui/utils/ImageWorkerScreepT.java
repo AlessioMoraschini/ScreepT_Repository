@@ -31,8 +31,11 @@ import org.apache.log4j.Logger;
 import screept.gui.frames.KeyGenFrame;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 import various.common.light.files.FileVarious;
+import various.common.light.files.FileWorker;
 import various.common.light.gui.dialogs.msg.JOptionHelper;
+import various.common.light.i18n.I18n;
 
 public class ImageWorkerScreepT {
 
@@ -135,59 +138,45 @@ public class ImageWorkerScreepT {
 	}
 	
 	/**
-	 * 
-	 * @param imageName is the name of the image to be written in the dictionary folder
-	 * 			(too see that please look at FileStuff class) 
-	 * @param img the image to write on file
-	 * @return esit of the write operation
+	 * Adds the key to the dictionary folder: see {@link #addKeyImage}. The user is asked about a name already used.
 	 */
-	public static File addKeyImgToDictionary(String imageName, BufferedImage img, KeyGenFrame parent){
-				
-		boolean esit = false;
-		File destFile = new File(KeyGenFrame.KEY_DICTIONARY+imageName);
-	
-		destFile = FileVarious.changeExtension(destFile, ".png");
-		// if directory does not exist create it
-		
-		if (!destFile.exists()) {
-			esit = destFile.getParentFile().mkdirs();
-			try {
-				esit = ImageIO.write(img, "png", destFile);
-				loGGer.debug("Image written: "+destFile.getAbsolutePath());
-			} catch (IOException e) {
-				loGGer.error("Exception happened!", e);
+	public static File addKeyImgToDictionary(String imageName, BufferedImage img, KeyGenFrame parent) throws IOException {
+		try {
+			return addKeyImage(new File(KeyGenFrame.KEY_DICTIONARY), imageName, img,
+					file -> new JOptionHelper(parent).yesOrNo("File " + file.getName() + " exists, overwrite it?"));
+		} finally {
+			parent.getBtnGenerateKey().setEnabled(true);
+			parent.getBtnExport().setEnabled(true);
+		}
+	}
+
+	/** @return the file written: a new name if the one chosen is used and must stay. An exception means that nothing was added or replaced */
+	static File addKeyImage(File folder, String imageName, BufferedImage img, Predicate<File> overwrite) throws IOException {
+		if (imageName.trim().isEmpty() || imageName.matches(".*[\\\\/:*?\"<>|].*")) {
+			throw new IOException(I18n.t("tpl.invalid_name"));
+		}
+		File file = FileVarious.withExtension(new File(folder, imageName.trim()), ".png");
+		if (file.exists() && !overwrite.test(file)) {
+			file = FileVarious.uniqueJavaObjFile(file);
+		}
+		saveKeyImage(img, file);
+		return file;
+	}
+
+	/** The old image goes only when the new one is complete: without it the files encrypted with it are lost */
+	public static void saveKeyImage(BufferedImage img, File file) throws IOException {
+		File folder = file.getAbsoluteFile().getParentFile();
+		folder.mkdirs();
+		File complete = File.createTempFile("key", ".tmp", folder); // beside it: the key must not touch another disk
+		try {
+			if (!ImageIO.write(img, "png", complete)) {
+				throw new IOException("This image cannot be written as png");
 			}
-			if (esit) {
-				loGGer.debug(destFile.getAbsolutePath() + " Created!");
-			}
-		} else if(destFile.exists()) {
-    		if(new JOptionHelper(parent).yesOrNo("File "+destFile.getName()+" exists, overwrite it?")) {
-    			destFile.delete();	
-               	try {
-                  	esit = destFile.createNewFile();
-        			esit = ImageIO.write(img, "png", destFile);
-        			if(esit) {
-        				loGGer.info("Image written: "+destFile.getAbsolutePath());
-        			}
-        		} catch (IOException e) {
-        			loGGer.error("Exception happened!", e);
-        		}
-    		} else {
-               	try {
-               		destFile = FileVarious.uniqueJavaObjFile(destFile);
-        			esit = ImageIO.write(img, "png", destFile);
-        			if(esit) {
-        				loGGer.info("Image written: "+destFile.getAbsolutePath());
-        			}
-        		} catch (IOException e) {
-        			loGGer.error("Exception happened!", e);
-        		}
-    		}
-    		
-    	}
-		parent.getBtnGenerateKey().setEnabled(true);
-		parent.getBtnExport().setEnabled(true);
-		return destFile;
+			FileWorker.copyAndReplace(complete, file);
+			loGGer.info("Image written: " + file.getAbsolutePath());
+		} finally {
+			complete.delete();
+		}
 	}
 	
 	/////////////////////

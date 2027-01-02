@@ -25,7 +25,8 @@ package screept.crypter.group;
  */
 public final class ShownName {
 
-	private static final int MAX = 120;
+	/** What is beyond is not shown to anybody */
+	public static final int MAX = 120;
 
 	private ShownName() {
 	}
@@ -42,6 +43,15 @@ public final class ShownName {
 				sb.append(c);
 			}
 		}
-		return sb.toString().trim();
+		return cut(sb.toString(), MAX).trim();
+	}
+
+	/** The beginning of a text, never with half a character at the end (an emoji is two of Java's) */
+	public static String cut(String s, int max) {
+		int end = Math.min(s.length(), max);
+		if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) {
+			end--;
+		}
+		return s.substring(0, end);
 	}
 }

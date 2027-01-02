@@ -67,6 +67,10 @@ public interface ITabbedEditorOwner {
 		return null;
 	}
 
+	/** The editor of another panel becomes the one in use */
+	default void activateEditor(CustomTabbedEditor editor) {
+	}
+
 	/**
 	 * A tab is being dragged and the pointer is over the content area (not the tab strip): the owner can show where the tab
 	 * would land. Returns true if a drop here would be handled by the owner (then the editor shows no reorder mark).

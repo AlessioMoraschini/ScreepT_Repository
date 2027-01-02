@@ -18,6 +18,7 @@
  */
 package screept.gui.frames.releasenotes;
 
+import gui.commons.guistyle.scale.UiScaleManager;
 import maingUI.AppContext;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -62,7 +63,7 @@ public class WhatsNewDialog extends JDialog {
 	private WhatsNewDialog(Window owner, Release release, Runnable openFullChangelog) {
 		super(owner, "What's new in ScreepT " + release.version, ModalityType.MODELESS);
 		CardPalette palette = CardPalette.current();
-		Font base = UIManager.getFont("Label.font");
+		Font base = UiScaleManager.derived(UIManager.getFont("Label.font"));
 
 		JPanel content = new JPanel(new BorderLayout());
 		content.setBackground(palette.background);
