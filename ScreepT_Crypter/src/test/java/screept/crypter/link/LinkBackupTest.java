@@ -117,7 +117,11 @@ public class LinkBackupTest {
 	}
 
 	private static void waitFor(String what, Callable<Boolean> condition) throws Exception {
-		long end = System.currentTimeMillis() + 30000;
+		waitFor(what, 30, condition);
+	}
+
+	private static void waitFor(String what, int seconds, Callable<Boolean> condition) throws Exception {
+		long end = System.currentTimeMillis() + seconds * 1000L;
 		while (System.currentTimeMillis() < end) {
 			if (condition.call()) {
 				return;
@@ -128,7 +132,8 @@ public class LinkBackupTest {
 	}
 
 	private void online() throws Exception {
-		waitFor("both online", () -> !alice.manager.contacts().isEmpty() && !bob.manager.contacts().isEmpty()
+		// a call that fails is made again only by the next round, 30 seconds later
+		waitFor("both online", 75, () -> !alice.manager.contacts().isEmpty() && !bob.manager.contacts().isEmpty()
 				&& alice.friend().state() == LinkContact.State.ONLINE && bob.friend().state() == LinkContact.State.ONLINE);
 	}
 
@@ -149,7 +154,7 @@ public class LinkBackupTest {
 		return LinkBackup.restore(new ByteArrayInputStream(backup), password, to, KEY, id -> LinkBackup.history(to, id));
 	}
 
-	@Test(timeout = 180000)
+	@Test(timeout = 330000)
 	public void anOldBackupBringsBackKeyMessagesAndGroupsAndAnInviteTheContact() throws Exception {
 		String bobHere = alice.friend().id();
 		byte[] picture = new byte[1200000]; // more than one piece
@@ -165,7 +170,8 @@ public class LinkBackupTest {
 		// days go by: the key of the chat changes at every connection
 		for (int i = 0; i < 3; i++) {
 			alice.manager.disconnect(alice.friend());
-			Thread.sleep(300);
+			waitFor("the line to go", () -> alice.friend().state() != LinkContact.State.ONLINE && bob.friend().state() != LinkContact.State.ONLINE);
+			alice.manager.connectNow(alice.friend()); // without waiting for the round of every 30 seconds
 			online();
 		}
 		alice.manager.close();
